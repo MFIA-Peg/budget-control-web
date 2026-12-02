@@ -129,35 +129,6 @@ create table if not exists budget_v2.pricing_import_batches (
   created_at timestamptz not null default now()
 );
 
-create table if not exists budget_v2.pricing_budget_transfers (
-  id bigint generated always as identity primary key,
-  comparison_id bigint not null references budget_v2.pricing_comparisons(id),
-  target_order_id bigint not null references budget_v2.orders(id),
-  target_project_id bigint not null references budget_v2.projects(id),
-  target_revision integer not null check (target_revision >= 0),
-  status text not null default 'draft_created'
-    check (status in ('draft_created', 'reviewed', 'cancelled')),
-  transferred_by uuid not null references auth.users(id),
-  transferred_at timestamptz not null default now(),
-  unique (comparison_id, target_revision)
-);
-
-create table if not exists budget_v2.pricing_budget_transfer_lines (
-  transfer_id bigint not null references budget_v2.pricing_budget_transfers(id) on delete cascade,
-  comparison_id bigint not null,
-  item_id bigint not null,
-  award_offer_id bigint not null,
-  target_department_id bigint not null references budget_v2.departments(id),
-  target_category_code text not null references budget_v2.categories(code),
-  target_budget_date date not null,
-  amount_sar numeric(15,2) not null check (amount_sar >= 0),
-  primary key (transfer_id, item_id),
-  foreign key (comparison_id, item_id)
-    references budget_v2.pricing_items(comparison_id, id),
-  foreign key (comparison_id, item_id, award_offer_id)
-    references budget_v2.pricing_offers(comparison_id, item_id, id)
-);
-
 create table if not exists budget_v2.pricing_audit_log (
   id bigint generated always as identity primary key,
   actor uuid references auth.users(id),
@@ -174,8 +145,6 @@ create index if not exists pricing_items_comparison_idx
   on budget_v2.pricing_items (comparison_id, line_no);
 create index if not exists pricing_offers_item_idx
   on budget_v2.pricing_offers (comparison_id, item_id);
-create index if not exists pricing_transfers_order_idx
-  on budget_v2.pricing_budget_transfers (target_order_id, target_revision);
 
 alter table budget_v2.pricing_members enable row level security;
 alter table budget_v2.pricing_suppliers enable row level security;
@@ -185,8 +154,6 @@ alter table budget_v2.pricing_comparison_suppliers enable row level security;
 alter table budget_v2.pricing_offers enable row level security;
 alter table budget_v2.pricing_awards enable row level security;
 alter table budget_v2.pricing_import_batches enable row level security;
-alter table budget_v2.pricing_budget_transfers enable row level security;
-alter table budget_v2.pricing_budget_transfer_lines enable row level security;
 alter table budget_v2.pricing_audit_log enable row level security;
 
 revoke all on budget_v2.pricing_members from anon, authenticated;
@@ -197,8 +164,6 @@ revoke all on budget_v2.pricing_comparison_suppliers from anon, authenticated;
 revoke all on budget_v2.pricing_offers from anon, authenticated;
 revoke all on budget_v2.pricing_awards from anon, authenticated;
 revoke all on budget_v2.pricing_import_batches from anon, authenticated;
-revoke all on budget_v2.pricing_budget_transfers from anon, authenticated;
-revoke all on budget_v2.pricing_budget_transfer_lines from anon, authenticated;
 revoke all on budget_v2.pricing_audit_log from anon, authenticated;
 
 revoke all on sequence budget_v2.pricing_suppliers_id_seq from anon, authenticated;
@@ -207,10 +172,8 @@ revoke all on sequence budget_v2.pricing_items_id_seq from anon, authenticated;
 revoke all on sequence budget_v2.pricing_comparison_suppliers_id_seq from anon, authenticated;
 revoke all on sequence budget_v2.pricing_offers_id_seq from anon, authenticated;
 revoke all on sequence budget_v2.pricing_import_batches_id_seq from anon, authenticated;
-revoke all on sequence budget_v2.pricing_budget_transfers_id_seq from anon, authenticated;
 revoke all on sequence budget_v2.pricing_audit_log_id_seq from anon, authenticated;
 
 comment on table budget_v2.pricing_members is 'Pricing-module grants; independent from Budget membership.';
 comment on table budget_v2.pricing_offers is 'Supplier-item offers. Discount percent applies to gross unit price; missing offers have no row.';
 comment on table budget_v2.pricing_comparison_suppliers is 'Supplier participation and payment terms are recorded per comparison.';
-comment on table budget_v2.pricing_budget_transfers is 'Traceable handoff to an unapproved Budget revision; application RPC must aggregate by Budget line key.';
