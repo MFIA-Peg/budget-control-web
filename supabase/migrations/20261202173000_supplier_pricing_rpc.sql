@@ -103,3 +103,49 @@ end;
 $function$;
 revoke all on function public.budget_v2_pricing_submit_saved(bigint) from public,anon;
 grant execute on function public.budget_v2_pricing_submit_saved(bigint) to authenticated;
+
+create or replace function public.budget_v2_pricing_list_members()
+returns jsonb language plpgsql stable security definer set search_path=''
+as $function$
+declare v_user uuid:=auth.uid(); v_rows jsonb;
+begin
+ if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active and role='pricing_admin') then raise exception 'Pricing administrator permission required'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object(
+   'user_id',pm.user_id,'email',u.email,'display_name',coalesce(m.display_name,u.email),
+   'role',pm.role,'active',pm.active
+ ) order by coalesce(m.display_name,u.email)), '[]'::jsonb)
+ into v_rows from budget_v2.pricing_members pm
+ join auth.users u on u.id=pm.user_id
+ left join budget_v2.members m on m.user_id=pm.user_id;
+ return v_rows;
+end;
+$function$;
+
+create or replace function public.budget_v2_pricing_save_member(p_email text,p_role text,p_active boolean)
+returns jsonb language plpgsql security definer set search_path=''
+as $function$
+declare v_user uuid:=auth.uid(); v_target uuid; v_old_role text; v_old_active boolean;
+begin
+ if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active and role='pricing_admin') then raise exception 'Pricing administrator permission required'; end if;
+ if p_role not in ('purchasing_rep','pricing_admin') then raise exception 'Invalid pricing role'; end if;
+ select id into v_target from auth.users where lower(email)=lower(btrim(p_email)) limit 1;
+ if v_target is null then raise exception 'Create the user authentication account before granting access'; end if;
+ select role,active into v_old_role,v_old_active from budget_v2.pricing_members where user_id=v_target;
+ if v_target=v_user and (p_role<>'pricing_admin' or not p_active) then raise exception 'You cannot remove your own Pricing administrator access'; end if;
+ if v_old_role='pricing_admin' and v_old_active and (p_role<>'pricing_admin' or not p_active)
+    and not exists(select 1 from budget_v2.pricing_members where active and role='pricing_admin' and user_id<>v_target) then
+  raise exception 'At least one active Pricing administrator must remain';
+ end if;
+ insert into budget_v2.pricing_members(user_id,role,active,created_by)
+ values(v_target,p_role,p_active,v_user)
+ on conflict(user_id) do update set role=excluded.role,active=excluded.active,updated_at=now();
+ insert into budget_v2.pricing_audit_log(actor,entity_type,entity_id,action,details)
+ values(v_user,'pricing_member',null,'permission_changed',jsonb_build_object('email',lower(btrim(p_email)),'role',p_role,'active',p_active));
+ return jsonb_build_object('user_id',v_target,'role',p_role,'active',p_active);
+end;
+$function$;
+
+revoke all on function public.budget_v2_pricing_list_members() from public,anon;
+revoke all on function public.budget_v2_pricing_save_member(text,text,boolean) from public,anon;
+grant execute on function public.budget_v2_pricing_list_members() to authenticated;
+grant execute on function public.budget_v2_pricing_save_member(text,text,boolean) to authenticated;
