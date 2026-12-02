@@ -125,6 +125,9 @@ main.workspace .offer-table :is(input,select){padding-block:4px;min-height:28px}
 .report-chart-wrap svg{width:100%;min-width:0}
 .pricing-column-item{margin-block:8px 12px}
 .pricing-column-item h4{margin:0 0 4px}
+main.workspace > [data-pricing-view][data-inactive]{display:none!important}
+.workflow-nav .workflow-button{display:block;text-decoration:none}
+@media print{main.workspace > [data-pricing-view][data-inactive]{display:none!important}}
 </style>
 <header class="app-header"><div class="brand-lockup"><span class="brand-mark">PE</span><div class="brand-copy"><strong>POWER ENERGY GULF</strong><small>Procurement Intelligence</small></div></div><div class="header-right"><span class="live-indicator">Pricing Workspace</span><span class="header-context" id="user-label">Shared sign-in session</span><a class="back-link" href="./?v=20261202-2050">Workspace Home <span aria-hidden="true">↗</span></a></div></header>
 <main class="workspace">
@@ -132,19 +135,19 @@ main.workspace .offer-table :is(input,select){padding-block:4px;min-height:28px}
  <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> PROCUREMENT INTELLIGENCE</div><h1>Supplier Price Intelligence</h1><p>Compare supplier offers, commercial terms and award decisions in one controlled workspace.</p></div>
  <div class="hero-side"><span class="currency-chip">SAR · BASE CURRENCY</span><small>Transparent comparison · Human-approved award</small></div>
 </section>
-<nav class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a><a href="#submit">Submit for approval</a></div></details></div></nav><details class="workflow-guide" lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من New Comparison. اكتب اسم المقارنة وحدد تاريخ التسعير واختر المشروع والعميل والقسم وأمر الشراء بحسب السجل.</li><li>أضف الأصناف يدويًا أو استوردها من Excel. اختر الورقة وصف العناوين وطابق الوصف والكمية والوحدة. أضف كود الصنف عند توفره لسهولة الرجوع إلى الأسعار السابقة.</li><li>أضف الموردين حسب عدد العروض. أدخل سعر الوحدة قبل الخصم ونسبة الخصم، واترك السعر فارغًا عند غياب العرض. راجع صافي السعر وحدد الفائز لكل بند عند الحاجة.</li><li>سجّل شروط الدفع والتوريد والتسليم وأرفق عرض كل مورد. احفظ المسودة، ثم راجع تقرير المقارنة والأسعار التاريخية قبل الإرسال للاعتماد.</li></ol></details>
-<section class="metrics-grid" aria-label="Comparison overview">
+<nav class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a><a href="#submit">Submit for approval</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div></nav><details class="workflow-guide" lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من New Comparison. اكتب اسم المقارنة وحدد تاريخ التسعير واختر المشروع والعميل والقسم وأمر الشراء بحسب السجل.</li><li>أضف الأصناف يدويًا أو استوردها من Excel. اختر الورقة وصف العناوين وطابق الوصف والكمية والوحدة. أضف كود الصنف عند توفره لسهولة الرجوع إلى الأسعار السابقة.</li><li>أضف الموردين حسب عدد العروض. أدخل سعر الوحدة قبل الخصم ونسبة الخصم، واترك السعر فارغًا عند غياب العرض. راجع صافي السعر وحدد الفائز لكل بند عند الحاجة.</li><li>سجّل شروط الدفع والتوريد والتسليم وأرفق عرض كل مورد. احفظ المسودة، ثم راجع تقرير المقارنة والأسعار التاريخية قبل الإرسال للاعتماد.</li></ol></details>
+<p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><section class="metrics-grid" data-pricing-view="intake offers" aria-label="Comparison overview">
  <article class="metric-card"><span class="metric-label">Request lines</span><strong class="metric-value" id="metric-items">0</strong><small class="metric-note">Items in this comparison</small></article>
  <article class="metric-card"><span class="metric-label">Suppliers</span><strong class="metric-value" id="metric-suppliers">0</strong><small class="metric-note">Invited to quote</small></article>
  <article class="metric-card"><span class="metric-label">Offer coverage</span><strong class="metric-value" id="metric-coverage">0 / 0</strong><small class="metric-note" id="metric-coverage-note">Quotes received</small></article>
  <article class="metric-card"><span class="metric-label">Lowest complete total</span><strong class="metric-value" id="metric-lowest-total">—</strong><small class="metric-note" id="metric-lowest-note">Waiting for complete offers</small></article>
 </section>
-<section id="admin" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><div class="permission-checks"><label><input type="checkbox" name="can_enter"> Enter pricing</label><label><input type="checkbox" name="can_read"> Monitor / read</label><label><input type="checkbox" name="can_review"> Review</label><label><input type="checkbox" name="can_add"> Add</label><label><input type="checkbox" name="can_edit"> Edit</label><label><input type="checkbox" name="can_delete"> Delete</label><label><input type="checkbox" name="can_approve"> Approve</label></div><button type="submit">Save User Permissions</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
-<section class="panel" id="pricing-history"><span class="panel-kicker">Historical intelligence</span><div class="panel-heading"><h2>Item and Supplier History</h2><div class="actions"><button id="load-history" class="secondary" type="button">Load Historical Reports</button><button id="export-history" class="secondary" type="button">Export History XLSX</button><button id="print-history" class="secondary" type="button">Print History / PDF</button></div></div><div id="history-reports"></div></section><section class="panel history-panel" id="comparison-records"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>Supplier Comparisons</h2><button id="refresh-comparisons" class="secondary" type="button">Refresh</button></div><div id="my-comparisons"></div></section>
-<section class="panel" id="report-panel" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="print-report" class="secondary" type="button">Print / Save PDF</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
-<section class="panel intake-panel" id="pricing-intake"><span class="panel-kicker">01 · Request setup</span><div class="panel-heading"><h2>New Comparison</h2><span class="pill">Draft</span></div><p class="subtle">Import request items from Excel, then add any number of suppliers. Excel is used for items only; supplier offers are entered in this application.</p><div class="grid"><label>Comparison Name<input id="title" required placeholder="Example: Project equipment pricing"></label><label>Pricing Date<input id="date" type="date"></label><label>Project<select id="project-id"><option value="">Select project</option></select></label><label>Customer<select id="customer-id"><option value="">Select customer</option></select></label><label>Department<select id="department-id"><option value="">Select department</option></select></label><label>Customer Purchase Order<select id="order-id"><option value="">Select purchase order</option></select></label><label>Cost Category<select id="category-code"><option value="">Materials (default)</option></select></label><label>Budget Period<input id="budget-date" type="date"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><p class="subtle">Required columns: item description, quantity and unit. Model year is optional. You can map columns after reading the workbook.</p><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div></section>
-<section class="panel comparison-panel" id="pricing-offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2>Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
-<section class="panel advisor-panel" id="decision-advisor">
+<section id="admin" data-pricing-view="system-administration" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><div class="permission-checks"><label><input type="checkbox" name="can_enter"> Enter pricing</label><label><input type="checkbox" name="can_read"> Monitor / read</label><label><input type="checkbox" name="can_review"> Review</label><label><input type="checkbox" name="can_add"> Add</label><label><input type="checkbox" name="can_edit"> Edit</label><label><input type="checkbox" name="can_delete"> Delete</label><label><input type="checkbox" name="can_approve"> Approve</label></div><button type="submit">Save User Permissions</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
+<section class="panel" id="pricing-history" data-pricing-view="history"><span class="panel-kicker">Historical intelligence</span><div class="panel-heading"><h2>Item and Supplier History</h2><div class="actions"><button id="load-history" class="secondary" type="button">Load Historical Reports</button><button id="export-history" class="secondary" type="button">Export History XLSX</button><button id="print-history" class="secondary" type="button">Print History / PDF</button></div></div><div id="history-reports"></div></section><section class="panel history-panel" id="comparison-records" data-pricing-view="comparisons"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>Supplier Comparisons</h2><button id="refresh-comparisons" class="secondary" type="button">Refresh</button></div><div id="my-comparisons"></div></section>
+<section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="print-report" class="secondary" type="button">Print / Save PDF</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
+<section class="panel intake-panel" id="pricing-intake" data-pricing-view="intake"><span class="panel-kicker">01 · Request setup</span><div class="panel-heading"><h2>New Comparison</h2><span class="pill">Draft</span></div><p class="subtle">Import request items from Excel, then add any number of suppliers. Excel is used for items only; supplier offers are entered in this application.</p><div class="grid"><label>Comparison Name<input id="title" required placeholder="Example: Project equipment pricing"></label><label>Pricing Date<input id="date" type="date"></label><label>Project<select id="project-id"><option value="">Select project</option></select></label><label>Customer<select id="customer-id"><option value="">Select customer</option></select></label><label>Department<select id="department-id"><option value="">Select department</option></select></label><label>Customer Purchase Order<select id="order-id"><option value="">Select purchase order</option></select></label><label>Cost Category<select id="category-code"><option value="">Materials (default)</option></select></label><label>Budget Period<input id="budget-date" type="date"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><p class="subtle">Required columns: item description, quantity and unit. Model year is optional. You can map columns after reading the workbook.</p><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div></section>
+<section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2>Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
+<section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
  <p class="panel-copy">Price rankings compare suppliers only when they quote every request line. Payment terms are shown separately as a cash-flow consideration.</p>
  <div class="advisor-grid">
@@ -156,7 +159,7 @@ main.workspace .offer-table :is(input,select){padding-block:4px;min-height:28px}
  <p class="advisor-disclaimer">Guidance is advisory. It does not automatically select or approve a supplier.</p>
  <h3>Supplier Scorecard</h3><div class="table-wrap" id="supplier-scorecard"></div>
 </section>
-<section class="panel approval-panel" id="pricing-approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Payment Terms and Approval</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button><span id="status" role="status" aria-live="polite"></span></div></section>
+<section class="panel approval-panel" id="pricing-approval" data-pricing-view="approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Payment Terms and Approval</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button></div></section>
 </main>
 <script>
 'use strict';
@@ -166,20 +169,55 @@ for(const menu of pricingNavigation.querySelectorAll('details')){
   if(menu.open)pricingNavigation.querySelectorAll('details[open]').forEach(other=>{if(other!==menu)other.open=false;});
  });
 }
+const pricingViews={
+ 'comparison-records':'comparisons','pricing-history':'history','report-panel':'report',
+ 'pricing-intake':'intake','xlsx':'intake','add-item':'intake','add-supplier':'intake',
+ 'pricing-offers':'offers','decision-advisor':'offers','pricing-approval':'approval',
+ 'supplier-terms':'approval','save':'approval','submit':'approval','admin':'system-administration'
+};
+for(const link of pricingNavigation.querySelectorAll('a[href^="#"]')){
+ const target=link.hash.slice(1);
+ link.href='?view='+pricingViews[target]+'#'+target;
+}
+function showPricingView(view,record=true,target=''){
+ const url=new URL(location.href);
+ if(!Object.values(pricingViews).includes(view)||
+    (view==='report'&&document.getElementById('report-panel').hidden)||
+    (view==='system-administration'&&document.getElementById('pricing-admin-tab').hidden))view='comparisons';
+ if(record){
+  url.searchParams.set('view',view);
+  url.hash=target;
+  if(url.href!==location.href)history.pushState(null,'',url);
+ }
+ for(const panel of document.querySelectorAll('[data-pricing-view]')){
+  panel.toggleAttribute('data-inactive',!panel.dataset.pricingView.split(' ').includes(view));
+ }
+ for(const tab of pricingNavigation.querySelectorAll('.workflow-button')){
+  const group=tab.closest('.workflow-group');
+  const active=[...group.querySelectorAll('a')].some(link=>new URL(link.href).searchParams.get('view')===view);
+  if(active)tab.setAttribute('aria-current','page');else tab.removeAttribute('aria-current');
+ }
+ const field=document.getElementById(target);
+ if(field?.getClientRects().length&&field.matches('input,button,select,textarea'))field.focus();
+ else window.scrollTo(0,0);
+}
 pricingNavigation.addEventListener('click',event=>{
  const link=event.target.closest('a');
- if(!link)return;
- const target=document.getElementById(link.hash.slice(1));
- if(!target||target.hidden)return;
+ if(!link||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||event.button!==0)return;
+ event.preventDefault();
  const menu=link.closest('details');
  if(menu)menu.open=false;
- pricingNavigation.querySelector('[aria-current="page"]')?.removeAttribute('aria-current');
- link.closest('.workflow-group').querySelector('.workflow-button').setAttribute('aria-current','page');
- if(!target.matches('input,button,select,textarea'))target.tabIndex=-1;
- target.focus({preventScroll:true});
+ const url=new URL(link.href);
+ showPricingView(url.searchParams.get('view'),true,url.hash.slice(1));
 });
+function restorePricingView(){
+ const url=new URL(location.href);
+ showPricingView(url.searchParams.get('view'),false,url.hash.slice(1));
+}
+window.addEventListener('popstate',restorePricingView);
+restorePricingView();
 const pricingReport=document.getElementById('report-panel');
-const reportShortcut=pricingNavigation.querySelector('a[href="#report-panel"]');
+const reportShortcut=pricingNavigation.querySelector('a[href$="#report-panel"]');
 new MutationObserver(()=>{reportShortcut.hidden=pricingReport.hidden;}).observe(pricingReport,{attributes:true,attributeFilter:['hidden']});
 const q=s=>document.querySelector(s),state={items:[],suppliers:[],fileRows:[]};let savedId=null,session=null;
 const status=q('#status'),sessionKey='budget-v2-session',api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
@@ -294,33 +332,31 @@ q('#import-btn').onclick=async()=>{
 
 function fmtReportMoney(value){return value===null||value===undefined||!Number.isFinite(Number(value))?'—':money(Number(value))}
 function reportChart(report){
- const suppliers=report.suppliers||[], items=report.items||[];
- const colors=['#4272e8','#7857af','#b36d1b','#bc526a','#298ca8'];
- const step=138, width=Math.max(340,40+suppliers.length*step), baseline=136;
- const charts=items.map(item=>{
-  const offers=new Map((item.offers||[]).map(offer=>[Number(offer.supplier_id),offer.net_unit_price_sar]));
-  const values=suppliers.map(supplier=>{
-   const value=offers.get(Number(supplier.id));
-   return value!=null&&Number.isFinite(Number(value))?Number(value):null;
-  });
-  const quoted=values.filter(value=>value!==null);
-  const highest=Math.max(0,...quoted),lowest=quoted.length?Math.min(...quoted):null;
-  const label=[item.item_code,item.description].filter(Boolean).join(' · ');
-  const columns=suppliers.map((supplier,index)=>{
-   const value=values[index],x=20+step*(index+.5);
-   const height=value===null?0:(highest>0?value/highest*103:0);
-   const best=value!==null&&value===lowest, color=best?'#087c6b':colors[index%colors.length];
-   const name=String(supplier.name??'');
-   const shortName=name.length>21?name.slice(0,20)+'…':name;
-   const amount=value===null?'No quote':fmtReportMoney(value)+(best?' · Lowest':'');
-   return '<g><title>'+escape(name+' · '+amount)+'</title>'+
-    (height>0?'<rect x="'+(x-25)+'" y="'+(baseline-height)+'" width="50" height="'+height+'" rx="3" fill="'+color+'"/>':'')+
-    '<text x="'+x+'" y="'+(baseline-height-6)+'" text-anchor="middle" fill="'+(value===null?'#64748b':color)+'" font-size="11">'+escape(amount)+'</text>'+
-    '<text x="'+x+'" y="154" text-anchor="middle" fill="#31455f" font-size="11">'+escape(shortName)+'</text></g>';
+ const suppliers=report.suppliers||[],items=report.items||[];
+ if(!items.length||!suppliers.length)return '<p>No supplier prices to chart.</p>';
+ const palette=['#315dcc','#087c6b','#9449a4','#a66013','#a33d55','#177189'];
+ const colors=suppliers.map((_,i)=>palette[i%palette.length]);
+ const valueFor=offer=>offer.net_unit_price_sar!=null&&Number.isFinite(Number(offer.net_unit_price_sar))?Number(offer.net_unit_price_sar):null;
+ const max=items.reduce((highest,item)=>(item.offers||[]).reduce((amount,offer)=>Math.max(amount,valueFor(offer)??0),highest),0);
+ const left=78, step=58, groupWidth=Math.max(160,step*suppliers.length+30),baseline=215,width=left+items.length*groupWidth+16;
+ const y=value=>baseline-(max?value/max*175:0);
+ const short=text=>text.length>22?text.slice(0,21)+'…':text;
+ const ticks=Array.from({length:max?5:1},(_,i)=>{
+  const value=max*i/4, pos=y(value);
+  return '<line x1="'+left+'" x2="'+width+'" y1="'+pos+'" y2="'+pos+'" stroke="#d7e0eb"/><text x="'+(left-8)+'" y="'+(pos+4)+'" text-anchor="end" font-size="10">'+escape(new Intl.NumberFormat('en',{notation:'compact'}).format(value))+'</text>';
+ }).join('');
+ const groups=items.map((item,i)=>{
+  const offers=new Map((item.offers||[]).map(offer=>[Number(offer.supplier_id),valueFor(offer)]));
+  const label=[item.item_code,item.description].filter(Boolean).join(' · '), x0=left+i*groupWidth;
+  const bars=suppliers.map((supplier,j)=>{
+   const value=offers.get(Number(supplier.id))??null,x=x0+groupWidth/2+step*(j-(suppliers.length-1)/2);
+   const tip=escape(label+' · '+supplier.name+' · '+(value===null?'No quote':fmtReportMoney(value)));
+   return '<g><title>'+tip+'</title>'+(value>0?'<rect x="'+(x-15)+'" y="'+y(value)+'" width="30" height="'+(baseline-y(value))+'" fill="'+colors[j]+'"/>':'<text x="'+x+'" y="'+(baseline-6)+'" text-anchor="middle" fill="'+(value===null?'#64748b':colors[j])+'" font-size="10">'+(value===null?'N/Q':'0')+'</text>')+'</g>';
   }).join('');
-  return '<div class="pricing-column-item"><h4>'+escape(label)+'</h4><div class="report-chart-wrap"><svg role="img" aria-label="'+escape('Net unit prices for '+label)+'" viewBox="0 0 '+width+' 164" style="min-width:'+width+'px" xmlns="http://www.w3.org/2000/svg"><line x1="20" x2="'+(width-20)+'" y1="'+baseline+'" y2="'+baseline+'" stroke="#a7b7cb"/>'+columns+'</svg></div></div>';
- });
- return charts.join('')+'<p class="panel-copy">Each chart compares net unit prices for one item in SAR. Payment terms are listed separately below.</p>';
+  return bars+'<text x="'+(x0+groupWidth/2)+'" y="238" font-size="11" text-anchor="middle"><title>'+escape(label)+'</title>'+escape(short(label))+'</text>';
+ }).join('');
+ const legend=suppliers.map((supplier,i)=>'<li style="color:'+colors[i]+'">'+escape(supplier.name)+' (S'+(i+1)+')</li>').join('');
+ return '<div class="report-chart-wrap"><svg role="img" aria-label="Net unit prices by item and supplier in SAR" viewBox="0 0 '+width+' 252" style="min-width:'+width+'px">'+ticks+groups+'</svg></div><ul class="actions" aria-label="Suppliers">'+legend+'</ul><p class="panel-copy">Net unit prices in SAR. Supplier columns follow the legend order. N/Q means no quote.</p>';
 }
 function showReport(report){
  const suppliers=report.suppliers||[],items=report.items||[];q('#report-title').textContent=report.title||'Comparison Report';
@@ -334,19 +370,19 @@ function showReport(report){
  '</tbody></table></div><h3 class="report-section-title">Supplier payment terms</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Payment terms</th><th>Offers received</th></tr></thead><tbody>'+
  suppliers.map(s=>'<tr><td><strong>'+escape(s.name)+'</strong></td><td>'+escape(s.payment_terms||'Not provided')+'</td><td>'+items.filter(i=>(i.offers||[]).some(o=>Number(o.supplier_id)===Number(s.id)&&o.net_unit_price_sar!==null&&o.net_unit_price_sar!==undefined)).length+' / '+items.length+'</td></tr>').join('')+
  '</tbody></table></div>'+(report.notes?'<h3 class="report-section-title">Notes</h3><p class="report-note">'+escape(report.notes)+'</p>':'');
- q('#report-panel').hidden=false;q('#report-panel').scrollIntoView({behavior:'smooth',block:'start'});
+ q('#report-panel').hidden=false;showPricingView('report');
 }
 async function openReport(id){try{message('Loading comparison report…');const report=await rpc('pricing_get_report',{p_comparison_id:id});showReport(report);message('Report ready.','ok')}catch(e){message(e.message,'error')}}
-q('#close-report').onclick=()=>q('#report-panel').hidden=true;
+q('#close-report').onclick=()=>{q('#report-panel').hidden=true;showPricingView('comparisons');};
 q('#print-report').onclick=()=>{document.body.classList.add('report-printing');window.print();setTimeout(()=>document.body.classList.remove('report-printing'),1000)};
 
 async function loadPending(){const list=await rpc('pricing_pending'),host=q('#pending-reviews');host.replaceChildren();if(!list.length){host.textContent='No comparisons are awaiting approval.';return}for(const c of list){const card=document.createElement('article');card.innerHTML='<h4>'+escape(c.title)+'  -  '+escape(c.comparison_no)+'</h4><p class="subtle">'+escape(c.comparison_date)+'  -  Submitted by '+escape(c.created_by_name)+(c.notes?'<br>'+escape(c.notes):'')+'</p><div class="table-wrap"><table><thead><tr><th>Item</th><th>Quantity</th><th>Selected Supplier</th><th>Gross Unit Price</th><th>Discount</th><th>Line Total</th><th>Payment Terms</th></tr></thead><tbody>'+c.items.map(i=>'<tr><td>'+escape(i.description)+'</td><td>'+escape(i.quantity)+' '+escape(i.unit)+'</td><td>'+escape(i.award_supplier||'Not selected')+'</td><td>'+Number(i.gross_unit_price_sar||0).toLocaleString()+' SAR</td><td>'+escape(i.discount_percent)+'%</td><td>'+Number(i.line_total_sar||0).toLocaleString()+' SAR</td><td>'+escape(i.payment_terms||'Not provided')+'</td></tr>').join('')+'</tbody></table></div>';const actions=document.createElement('div');actions.className='actions';const view=document.createElement('button');view.textContent='Open Decision Report';view.className='secondary';view.onclick=()=>openReport(c.id);actions.append(view);const yes=document.createElement('button');yes.textContent='Approve';yes.onclick=async()=>{try{await rpc('pricing_decide',{p_comparison_id:c.id,p_approve:true,p_reason:null});await loadPending();await loadMyComparisons();message('Comparison approved.','ok')}catch(e){message(e.message,'error')}};const no=document.createElement('button');no.textContent='Return to Purchasing';no.className='secondary';no.onclick=async()=>{const reason=prompt('Enter the reason for returning this comparison:');if(!reason?.trim())return;try{await rpc('pricing_decide',{p_comparison_id:c.id,p_approve:false,p_reason:reason.trim()});await loadPending();await loadMyComparisons();message('Comparison returned to Purchasing.','ok')}catch(e){message(e.message,'error')}};actions.append(yes,no);card.append(actions);host.append(card)}}
-async function editComparison(id){try{const c=await rpc('pricing_get_editable',{p_comparison_id:id});savedId=c.id;q('#title').value=c.title;q('#date').value=c.comparison_date;q('#notes').value=c.notes||'';q('#xlsx').value='';q('#mapping').hidden=true;state.suppliers=c.suppliers.map(s=>({...s,id:crypto.randomUUID()}));state.items=c.items.map(i=>({...i,id:crypto.randomUUID()}));document.querySelectorAll('#title,#date,#xlsx,#import-btn,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#notes,#save,#submit').forEach(el=>el.disabled=false);render();message('Editing '+c.title+'. Save changes or submit it for approval.','ok');window.scrollTo({top:0,behavior:'smooth'})}catch(e){message(e.message,'error')}}
+async function editComparison(id){try{const c=await rpc('pricing_get_editable',{p_comparison_id:id});savedId=c.id;q('#title').value=c.title;q('#date').value=c.comparison_date;q('#notes').value=c.notes||'';q('#xlsx').value='';q('#mapping').hidden=true;state.suppliers=c.suppliers.map(s=>({...s,id:crypto.randomUUID()}));state.items=c.items.map(i=>({...i,id:crypto.randomUUID()}));document.querySelectorAll('#title,#date,#xlsx,#import-btn,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#notes,#save,#submit').forEach(el=>el.disabled=false);render();showPricingView('intake');message('Editing '+c.title+'. Save changes or submit it for approval.','ok');window.scrollTo({top:0,behavior:'smooth'})}catch(e){message(e.message,'error')}}
 async function loadMyComparisons(){const list=await rpc('pricing_my_comparisons'),host=q('#my-comparisons');host.replaceChildren();if(!list.length){host.textContent='No comparisons have been created yet.';return}const table=document.createElement('table');table.innerHTML='<thead><tr><th>Comparison</th><th>Date</th><th>Status</th><th>Details</th><th></th></tr></thead>';const body=document.createElement('tbody');for(const c of list){const tr=document.createElement('tr');tr.innerHTML='<td>'+escape(c.title)+' ('+escape(c.comparison_no)+')</td><td>'+escape(c.comparison_date)+'</td><td>'+escape(c.status)+'</td><td>'+escape(c.return_reason||'')+'</td><td></td>';const view=document.createElement('button');view.type='button';view.textContent='View Report';view.className='secondary';view.onclick=()=>openReport(c.id);tr.lastElementChild.append(view);if(c.status==='draft'||c.status==='returned'){const b=document.createElement('button');b.type='button';b.style.marginLeft='6px';b.textContent='Continue Editing';b.onclick=()=>editComparison(c.id);tr.lastElementChild.append(b)}body.append(tr)}table.append(body);host.append(table)}
 q('#refresh-comparisons').onclick=()=>loadMyComparisons().catch(e=>message(e.message,'error'));
 async function loadMembers(){const users=await rpc('pricing_list_members');q('#member-list').innerHTML='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escape(u.display_name)+'</td><td>'+escape(u.email)+'</td><td>'+(u.role==='pricing_admin'?'Pricing Administrator':'Purchasing Representative')+'</td><td>'+(u.active?'Active':'Suspended')+'</td></tr>').join('')+'</tbody></table></div>';await loadPending()}
 q('#member-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.currentTarget);await rpc('pricing_save_member',{p_email:f.get('email'),p_role:f.get('role'),p_active:f.get('active')==='true'});e.currentTarget.reset();await loadMembers();message('Permission saved.','ok')}catch(err){message(err.message,'error')}};
-rpc('pricing_access').then(async x=>{if(!x?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');await loadMyComparisons();if(x.can_approve){q('#admin').hidden=false;await loadMembers()}}).catch(e=>{message(e.message,'error');setTimeout(()=>location.href='./',2500)});
+rpc('pricing_access').then(async x=>{if(!x?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');await loadMyComparisons();if(x.can_approve){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false;restorePricingView();await loadMembers()}}).catch(e=>{message(e.message,'error');setTimeout(()=>location.href='./',2500)});
 
 /* Extended workflow: Budget master data, controlled permissions, quote files and historical exports. */
 const pricingMaster={projects:[],customers:[],departments:[],orders:[],categories:[]};

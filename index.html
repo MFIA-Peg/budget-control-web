@@ -104,7 +104,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
 <section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button></div></section>
-<section id="members" data-workspace="members" hidden><h2>User administration</h2>
+<section id="members" data-workspace="members" hidden><h2>User administration</h2><p id="pricing-admin-link" hidden><a href="./supplier-pricing.html?view=system-administration">Supplier Pricing Permissions</a></p>
 <form id="member-form">
 <label>Email of a verified Supabase account<input name="email" type="email" required></label>
 <label>Display name<input name="display_name" required></label>
@@ -205,6 +205,7 @@ async function openSession(){
  nav.hidden=true;login.hidden=true;byId('sign-in-label').hidden=true;
  byId('logout').hidden=false;byId('workspace-home').hidden=false;byId('refresh-workspace').hidden=true;
  status.textContent='Signed in. Choose a workspace.';
+ if(allowedBudgetView(new URL(location.href).searchParams.get('view')))await enterBudget();
 }
 async function enterBudget(){
  if(!currentAccess)return;
@@ -220,13 +221,14 @@ async function enterBudget(){
 }
 function showWorkspaceHub(){
  if(!currentAccess)return;
+ const url=new URL(location.href);url.searchParams.delete('view');history.replaceState(null,'',url);
  byId('work-nav').hidden=true;byId('budget-entry-guide').hidden=true;byId('refresh-workspace').hidden=true;
  for(const button of nav.querySelectorAll('button'))button.removeAttribute('aria-current');
  byId('module-hub').hidden=false;byId('workspace').dataset.view='module-hub';
  status.textContent='Choose a workspace.';
 }
 byId('budget-module').onclick=()=>run(byId('budget-module'),enterBudget);
-byId('pricing-module').onclick=()=>{if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261203-navigation'};
+byId('pricing-module').onclick=()=>{if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261203-workspace-pages'};
 byId('workspace-home').onclick=showWorkspaceHub;
 login.addEventListener('submit',event=>{
  event.preventDefault();
@@ -348,19 +350,37 @@ for(const button of workspaceButtons){
  const options=show('div','',menu);options.className='workflow-options';
  for(const [target,label] of workspaceOptions[view]){
   const option=show('button',label,options);option.type='button';
-  option.onclick=()=>{menu.open=false;menu.querySelector('summary').focus();actualCostOrder=null;selectWorkspace(target);};
+  option.onclick=()=>{menu.open=false;menu.querySelector('summary').focus();actualCostOrder=null;navigateBudget(target);};
  }
  menu.addEventListener('toggle',()=>{
   if(menu.open)nav.querySelectorAll('details[open]').forEach(other=>{if(other!==menu)other.open=false;});
  });
 }
+function allowedBudgetView(view){
+ return view==='members'?Boolean(currentAccess?.system_admin):
+  Boolean(currentAccess?.finance_admin&&Object.values(workspaceOptions).some(options=>options.some(([target])=>target===view)));
+}
+function navigateBudget(view){
+ const url=new URL(location.href);
+ url.searchParams.set('view',view);
+ if(url.href!==location.href)history.pushState(null,'',url);
+ selectWorkspace(view);
+ window.scrollTo(0,0);
+}
+window.addEventListener('popstate',()=>{
+ if(nav.hidden)return;
+ const view=new URL(location.href).searchParams.get('view');
+ selectWorkspace(allowedBudgetView(view)?view:currentAccess.finance_admin?'dashboard':'members');
+});
 function configureNavigation(access){
  for(const button of workspaceButtons){
   button.closest('.workflow-group').hidden=button.dataset.view==='members'?!access.system_admin:!access.finance_admin;
   button.hidden=false;
-  button.onclick=()=>{button.closest('.workflow-group').querySelector('details').open=false;actualCostOrder=null;selectWorkspace(button.dataset.view);};
+  button.onclick=()=>{button.closest('.workflow-group').querySelector('details').open=false;actualCostOrder=null;navigateBudget(button.dataset.view);};
  }
- selectWorkspace(access.finance_admin?'dashboard':'members');
+ const requested=new URL(location.href).searchParams.get('view');
+ selectWorkspace(allowedBudgetView(requested)?requested:access.finance_admin?'dashboard':'members');
+ byId('pricing-admin-link').hidden=!(access.system_admin&&currentPricingAccess?.can_enter&&currentPricingAccess?.can_approve);
  nav.hidden=false;
  byId('budget-entry-guide').hidden=!access.finance_admin;
 }
@@ -1070,7 +1090,7 @@ byId('upload').onclick=()=>run(byId('upload'),async()=>{
 lookup.onsubmit=event=>{event.preventDefault();run(event.submitter,()=>openBatch(lookup.elements.batch.value));};
 
 const dashboard=byId('dashboard'), dashboardForm=byId('dashboard-form');
-const dashboardColors=['#2563eb','#0f766e','#c2410c'];
+const dashboardColors=['#2563eb','#0f766e','#c2410c','#7c3aed','#a21caf'];
 const amountFormat=new Intl.NumberFormat('en',{maximumFractionDigits:2});
 async function configureDashboard(data){
  const {customer,department,project,order,from,to}=dashboardForm.elements;
@@ -1255,11 +1275,11 @@ async function loadDashboard(auto=false){
   }
   monthlyChart(target,'Monthly planned and actual cost',months,[['planned_cost','Planned cost'],['actual_cost','Actual cost']],false);
   await renderCashCurves(target,null,result,true);
-  const comparisons=show('div','',target);
-  comparisons.className='dashboard-comparisons';
-  columnComparison(comparisons,'Planned and actual billing',[['Planned billing',total('planned_billing')],['Actual billing',total('actual_billing')]]);
-  columnComparison(comparisons,'Actual billing and collections',[['Actual billing',total('actual_billing')],['Actual collections',total('actual_receipts')]]);
-  columnComparison(comparisons,'Actual cash inflows and outflows',[['Actual collections',total('actual_receipts')],['Actual payments',total('payments')]]);
+  columnComparison(target,'Billing, collections and payments',[
+   ['Planned billing',total('planned_billing')],['Actual billing',total('actual_billing')],
+   ['Expected collections',total('planned_receipts')],['Actual collections',total('actual_receipts')],
+   ['Actual payments',total('payments')]
+  ]);
   const costTitle='Planned and actual costs by parent item';
   if(result.categories.length){
    monthlyChart(target,costTitle,result.categories,[['planned_cost','Planned cost'],['actual_cost','Actual cost']],false,null,true);
@@ -1486,20 +1506,14 @@ function renderOrderOverviewCharts(panel,rows,data){
  renderOrderBillingCharts(layout,rows);
 }
 function renderOrderBillingCharts(chart,rows){
- const pies=show('div','',chart);pies.className='dashboard-comparisons order-pies';
- for(const [title,plannedMetric,actualMetric] of [
-  ['Collections · planned vs actual','planned_receipt','actual_receipt'],
-  ['Billing · planned vs actual','planned_invoice','actual_invoice']
- ]){
-  const sum=metric=>rows.filter(row=>row.metric===metric).reduce((total,row)=>total+Number(row.amount),0);
-  const planned=sum(plannedMetric), actual=sum(actualMetric);
-  columnComparison(pies,title,[['Planned',planned],['Actual',actual]]);
-  const card=pies.lastElementChild;
-  if(!planned&&!actual)show('p','No amounts in this period.',card);
-  reportTable(card,['Planned total','Actual total','Variance (actual − planned)'],[[
-   reportMoney.format(planned),reportMoney.format(actual),reportMoney.format(actual-planned)
-  ]]);
- }
+ const sum=metric=>rows.filter(row=>row.metric===metric).reduce((total,row)=>total+Number(row.amount),0);
+ const totals=[['Billing',sum('planned_invoice'),sum('actual_invoice')],['Collections',sum('planned_receipt'),sum('actual_receipt')]];
+ const holder=show('div','',chart);holder.className='order-pies';
+ columnComparison(holder,'Billing and collections · planned vs actual',
+  totals.flatMap(([label,planned,actual])=>[[label+' planned',planned],[label+' actual',actual]]));
+ reportTable(holder.lastElementChild,['Item','Planned','Actual','Variance (actual − planned)'],totals.map(([label,planned,actual])=>[
+  label,reportMoney.format(planned),reportMoney.format(actual),reportMoney.format(actual-planned)
+ ]));
 }
 function renderOrderComparison(panel,rows,data){
  const groups=new Map();
