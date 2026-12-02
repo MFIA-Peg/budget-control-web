@@ -28,8 +28,8 @@ begin
  v_supplier_count := jsonb_array_length(p_payload->'suppliers');
  v_date := coalesce(nullif(p_payload->>'date','')::date,current_date);
  v_no := 'PR-'||to_char(v_date,'YYYYMMDD')||'-'||upper(substr(gen_random_uuid()::text,1,8));
- insert into budget_v2.pricing_comparisons(comparison_no,title,comparison_date,status,created_by)
- values(v_no,left(btrim(p_payload->>'title'),300),v_date,case when p_submit then 'submitted' else 'draft' end,v_user) returning id into v_id;
+ insert into budget_v2.pricing_comparisons(comparison_no,title,comparison_date,notes,status,created_by)
+ values(v_no,left(btrim(p_payload->>'title'),300),v_date,nullif(p_payload->>'notes',''),case when p_submit then 'submitted' else 'draft' end,v_user) returning id into v_id;
  for v_supplier,v_supplier_no in select value,(ordinality-1)::integer from jsonb_array_elements(p_payload->'suppliers') with ordinality loop
   if length(btrim(coalesce(v_supplier->>'name','')))=0 then raise exception 'Supplier name is required'; end if;
   insert into budget_v2.pricing_suppliers(name,created_by) values(btrim(v_supplier->>'name'),v_user)
@@ -149,3 +149,57 @@ revoke all on function public.budget_v2_pricing_list_members() from public,anon;
 revoke all on function public.budget_v2_pricing_save_member(text,text,boolean) from public,anon;
 grant execute on function public.budget_v2_pricing_list_members() to authenticated;
 grant execute on function public.budget_v2_pricing_save_member(text,text,boolean) to authenticated;
+
+create or replace function public.budget_v2_pricing_decide(p_comparison_id bigint,p_approve boolean,p_reason text default null)
+returns jsonb language plpgsql security definer set search_path=''
+as $function$
+declare v_user uuid:=auth.uid(); v_status text;
+begin
+ if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active and role='pricing_admin') then raise exception 'Pricing administrator permission required'; end if;
+ if not p_approve and length(btrim(coalesce(p_reason,'')))=0 then raise exception 'A return reason is required'; end if;
+ select status into v_status from budget_v2.pricing_comparisons where id=p_comparison_id for update;
+ if v_status is distinct from 'submitted' then raise exception 'Only submitted comparisons can be decided'; end if;
+ update budget_v2.pricing_comparisons set status=case when p_approve then 'approved' else 'returned' end,
+  approved_by=case when p_approve then v_user else null end,approved_at=case when p_approve then now() else null end,
+  returned_by=case when p_approve then null else v_user end,returned_at=case when p_approve then null else now() end,
+  return_reason=case when p_approve then null else btrim(p_reason) end,updated_at=now()
+ where id=p_comparison_id;
+ insert into budget_v2.pricing_audit_log(actor,entity_type,entity_id,action,details)
+ values(v_user,'comparison',p_comparison_id,case when p_approve then 'approved' else 'returned' end,
+  jsonb_build_object('reason',nullif(btrim(coalesce(p_reason,'')),'')));
+ return jsonb_build_object('id',p_comparison_id,'status',case when p_approve then 'approved' else 'returned' end);
+end;
+$function$;
+
+create or replace function public.budget_v2_pricing_pending()
+returns jsonb language plpgsql stable security definer set search_path=''
+as $function$
+declare v_user uuid:=auth.uid(); v_rows jsonb;
+begin
+ if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active and role='pricing_admin') then raise exception 'Pricing administrator permission required'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object(
+  'id',c.id,'comparison_no',c.comparison_no,'title',c.title,'comparison_date',c.comparison_date,
+  'created_by',c.created_by,'created_by_name',coalesce(m.display_name,u.email),'notes',c.notes,
+  'items',(select coalesce(jsonb_agg(jsonb_build_object(
+    'description',i.description,'quantity',i.quantity,'unit',i.unit,'model_year',i.model_year,
+    'award_supplier',s.supplier_name_snapshot,'gross_unit_price_sar',o.gross_unit_price_sar,
+    'discount_percent',o.discount_percent,'net_unit_price_sar',o.net_unit_price_sar,
+    'line_total_sar',round(o.net_unit_price_sar*i.quantity,2),'payment_terms',s.payment_terms
+  ) order by i.line_no),'[]'::jsonb)
+  from budget_v2.pricing_items i
+  left join budget_v2.pricing_awards a on a.comparison_id=i.comparison_id and a.item_id=i.id
+  left join budget_v2.pricing_offers o on o.id=a.offer_id
+  left join budget_v2.pricing_comparison_suppliers s on s.id=o.comparison_supplier_id
+  where i.comparison_id=c.id)
+ ) order by c.submitted_at), '[]'::jsonb)
+ into v_rows
+ from budget_v2.pricing_comparisons c
+ join auth.users u on u.id=c.created_by left join budget_v2.members m on m.user_id=c.created_by
+ where c.status='submitted';
+ return v_rows;
+end;
+$function$;
+revoke all on function public.budget_v2_pricing_decide(bigint,boolean,text) from public,anon;
+revoke all on function public.budget_v2_pricing_pending() from public,anon;
+grant execute on function public.budget_v2_pricing_decide(bigint,boolean,text) to authenticated;
+grant execute on function public.budget_v2_pricing_pending() to authenticated;
