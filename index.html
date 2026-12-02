@@ -180,7 +180,7 @@ async function openSession(){
  byId('pricing-link').hidden=!pricing.can_enter;
  login.hidden=true;
  byId('logout').hidden=false;
- byId('refresh-workspace').hidden=false;
+ byId('refresh-workspace').hidden=!access.finance_admin;
  status.textContent='Signed in.';
  if(access.system_admin)await openMembers();
  if(access.finance_admin){
