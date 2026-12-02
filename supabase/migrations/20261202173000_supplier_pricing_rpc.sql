@@ -25,6 +25,7 @@ begin
  if jsonb_typeof(p_payload->'items') is distinct from 'array' or jsonb_array_length(p_payload->'items')=0 then raise exception 'At least one item is required'; end if;
  if jsonb_typeof(p_payload->'suppliers') is distinct from 'array' or jsonb_array_length(p_payload->'suppliers')=0 then raise exception 'At least one supplier is required'; end if;
  v_supplier_count := jsonb_array_length(p_payload->'suppliers');
+ if exists(select lower(btrim(value->>'name')) from jsonb_array_elements(p_payload->'suppliers') group by 1 having count(*)>1) then raise exception 'Supplier names must be unique within a comparison'; end if;
  v_date := coalesce(nullif(p_payload->>'date','')::date,current_date);
  v_requested_id := nullif(p_payload->>'comparison_id','')::bigint;
  if v_requested_id is null then
