@@ -1,4 +1,4 @@
--- Supplier pricing RPCs: staged for review; do not run against production yet.
+-- Supplier Pricing RPCs for the Budget Controlling project.
 
 create or replace function public.budget_v2_pricing_access()
 returns jsonb language sql stable security definer set search_path = ''
