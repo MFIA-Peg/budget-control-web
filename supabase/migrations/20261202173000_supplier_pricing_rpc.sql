@@ -5,8 +5,7 @@ returns jsonb language sql stable security definer set search_path = ''
 as $function$
  select jsonb_build_object(
   'can_enter', coalesce((select active from budget_v2.pricing_members where user_id=auth.uid()),false),
-  'pricing_admin', coalesce((select active and role='pricing_admin' from budget_v2.pricing_members where user_id=auth.uid()),false),
-  'budget_access', coalesce((select active and finance_admin from budget_v2.members where user_id=auth.uid()),false)
+  'pricing_admin', coalesce((select active and role='pricing_admin' from budget_v2.pricing_members where user_id=auth.uid()),false)
  );
 $function$;
 
@@ -205,98 +204,3 @@ revoke all on function public.budget_v2_pricing_pending() from public,anon;
 grant execute on function public.budget_v2_pricing_decide(bigint,boolean,text) to authenticated;
 grant execute on function public.budget_v2_pricing_pending() to authenticated;
 
-create or replace function public.budget_v2_pricing_approved()
-returns jsonb language plpgsql stable security definer set search_path=''
-as $function$
-declare v_user uuid:=auth.uid(); v_rows jsonb;
-begin
- if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active) then raise exception 'No active Supplier Pricing permission'; end if;
- select coalesce(jsonb_agg(jsonb_build_object(
-  'id',c.id,'comparison_no',c.comparison_no,'title',c.title,'comparison_date',c.comparison_date,
-  'items',(select coalesce(jsonb_agg(jsonb_build_object('id',i.id,'description',i.description,'quantity',i.quantity,'unit',i.unit,
-   'net_unit_price_sar',o.net_unit_price_sar,'line_total_sar',round(o.net_unit_price_sar*i.quantity,2),
-   'supplier_name',s.supplier_name_snapshot) order by i.line_no),'[]'::jsonb)
-   from budget_v2.pricing_items i join budget_v2.pricing_awards a on a.comparison_id=i.comparison_id and a.item_id=i.id
-   join budget_v2.pricing_offers o on o.id=a.offer_id join budget_v2.pricing_comparison_suppliers s on s.id=o.comparison_supplier_id
-   where i.comparison_id=c.id)
- ) order by c.approved_at desc),'[]'::jsonb)
- into v_rows from budget_v2.pricing_comparisons c where c.status='approved';
- return v_rows;
-end;
-$function$;
-
-create or replace function public.budget_v2_pricing_transfer_options()
-returns jsonb language plpgsql stable security definer set search_path=''
-as $function$
-declare v_user uuid:=auth.uid(); v_orders jsonb; v_departments jsonb; v_categories jsonb;
-begin
- perform budget_v2.require_finance_admin();
- select coalesce(jsonb_agg(jsonb_build_object(
-  'order_id',o.id,'order_code',o.code,'project_id',p.id,'project_name',p.name,'revision',draft.revision
- ) order by p.name,o.code),'[]'::jsonb)
- into v_orders
- from budget_v2.orders o join budget_v2.projects p on p.id=o.project_id
- join lateral (select coalesce(max(revision) filter(where approved_at is not null),-1)+1 as revision from budget_v2.budget_versions where project_id=p.id) nxt on true
- join budget_v2.budget_versions draft on draft.project_id=p.id and draft.revision=nxt.revision and draft.approved_at is null
- where o.closed_at is null;
- select coalesce(jsonb_agg(jsonb_build_object('id',id,'name',name) order by name),'[]'::jsonb) into v_departments from budget_v2.departments;
- select coalesce(jsonb_agg(jsonb_build_object('code',code,'name',name) order by name),'[]'::jsonb) into v_categories from budget_v2.categories;
- return jsonb_build_object('orders',v_orders,'departments',v_departments,'categories',v_categories);
-end;
-$function$;
-
-create or replace function public.budget_v2_pricing_transfer(p_comparison_id bigint,p_order_id bigint,p_revision integer,p_lines jsonb)
-returns jsonb language plpgsql security definer set search_path=''
-as $function$
-declare v_user uuid:=auth.uid(); v_project bigint; v_transfer bigint; v_item_count integer; v_line_count integer;
- r record; v_existing numeric; v_amount numeric; v_budget_date date;
-begin
- perform budget_v2.require_finance_admin();
- if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active) then raise exception 'Supplier Pricing permission required'; end if;
- if jsonb_typeof(p_lines) is distinct from 'array' then raise exception 'Budget mappings are required'; end if;
- select project_id into v_project from budget_v2.orders where id=p_order_id and closed_at is null;
- if v_project is null then raise exception 'Open target purchase order not found'; end if;
- if not exists(select 1 from budget_v2.pricing_comparisons where id=p_comparison_id and status='approved') then raise exception 'Only approved comparisons can be transferred'; end if;
- if not exists(select 1 from budget_v2.budget_versions where project_id=v_project and revision=p_revision and approved_at is null)
-    or p_revision<>coalesce((select max(revision)+1 from budget_v2.budget_versions where project_id=v_project and approved_at is not null),0) then
-  raise exception 'Target project must have its current unapproved Budget revision open';
- end if;
- select count(*) into v_item_count from budget_v2.pricing_items where comparison_id=p_comparison_id;
- select count(*) into v_line_count from jsonb_array_elements(p_lines);
- if v_line_count<>v_item_count then raise exception 'Provide one Budget mapping for every comparison item'; end if;
- if exists(select 1 from (select (x->>'item_id')::bigint id,count(*) n from jsonb_array_elements(p_lines) x group by 1 having count(*)>1) d) then raise exception 'Duplicate item mapping'; end if;
- if exists(
-  select 1 from jsonb_array_elements(p_lines) x
-  left join budget_v2.pricing_items i on i.id=(x->>'item_id')::bigint and i.comparison_id=p_comparison_id
-  left join budget_v2.order_departments od on od.order_id=p_order_id and od.project_id=v_project and od.department_id=(x->>'department_id')::bigint
-  left join budget_v2.categories cat on cat.code=x->>'category_code'
-  where i.id is null or od.order_id is null or cat.code is null or nullif(x->>'budget_date','') is null
- ) then raise exception 'Invalid item, department, cost category, or Budget date mapping'; end if;
- insert into budget_v2.pricing_budget_transfers(comparison_id,target_order_id,target_project_id,target_revision,transferred_by)
- values(p_comparison_id,p_order_id,v_project,p_revision,v_user) returning id into v_transfer;
- insert into budget_v2.pricing_budget_transfer_lines(transfer_id,comparison_id,item_id,award_offer_id,target_department_id,target_category_code,target_budget_date,amount_sar)
- select v_transfer,p_comparison_id,i.id,a.offer_id,(x->>'department_id')::bigint,x->>'category_code',(x->>'budget_date')::date,round(o.net_unit_price_sar*i.quantity,2)
- from jsonb_array_elements(p_lines) x
- join budget_v2.pricing_items i on i.id=(x->>'item_id')::bigint and i.comparison_id=p_comparison_id
- join budget_v2.pricing_awards a on a.comparison_id=i.comparison_id and a.item_id=i.id
- join budget_v2.pricing_offers o on o.id=a.offer_id;
- for r in select target_department_id,target_category_code,target_budget_date,sum(amount_sar) amount
-  from budget_v2.pricing_budget_transfer_lines where transfer_id=v_transfer
-  group by target_department_id,target_category_code,target_budget_date
- loop
-  select coalesce(change_amount,0) into v_existing from budget_v2.budget_changes
-   where project_id=v_project and revision=p_revision and order_id=p_order_id and department_id=r.target_department_id
-    and category_code=r.target_category_code and budget_date=r.target_budget_date;
-  perform public.budget_v2_save_budget_line(v_project,p_revision,p_order_id,r.target_department_id,r.target_category_code,r.target_budget_date,coalesce(v_existing,0)+r.amount);
- end loop;
- insert into budget_v2.pricing_audit_log(actor,entity_type,entity_id,action,details)
- values(v_user,'budget_transfer',v_transfer,'created',jsonb_build_object('comparison_id',p_comparison_id,'order_id',p_order_id,'project_id',v_project,'revision',p_revision));
- return jsonb_build_object('transfer_id',v_transfer,'project_id',v_project,'revision',p_revision,'status','draft_created');
-end;
-$function$;
-revoke all on function public.budget_v2_pricing_approved() from public,anon;
-revoke all on function public.budget_v2_pricing_transfer_options() from public,anon;
-revoke all on function public.budget_v2_pricing_transfer(bigint,bigint,integer,jsonb) from public,anon;
-grant execute on function public.budget_v2_pricing_approved() to authenticated;
-grant execute on function public.budget_v2_pricing_transfer_options() to authenticated;
-grant execute on function public.budget_v2_pricing_transfer(bigint,bigint,integer,jsonb) to authenticated;
