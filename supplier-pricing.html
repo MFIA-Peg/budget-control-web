@@ -4,15 +4,134 @@
 <title>Supplier Price Comparison</title>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
-:root{font-family:system-ui,"Segoe UI",sans-serif;color:#17324d;background:#f3f6fb}*{box-sizing:border-box}body{margin:0}header{background:#10273e;color:white;padding:20px max(20px,calc((100vw - 1200px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header h1{font-size:21px;margin:0}header a{color:white}main{max-width:1200px;margin:auto;padding:20px}section{background:white;border:1px solid #d9e3ef;border-radius:12px;padding:18px;margin-bottom:14px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}label{display:grid;gap:5px;font-size:14px}input,select,textarea,button{font:inherit;padding:9px;border:1px solid #afbdce;border-radius:7px}button{cursor:pointer;background:#17527c;color:white;border:0}button.secondary{background:#e9f0f7;color:#17324d;border:1px solid #cbd8e6}button.danger{background:#a33333}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.subtle{color:#60748a;font-size:13px}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:780px;margin-top:12px}th,td{padding:8px;border-bottom:1px solid #e0e7ef;text-align:left;vertical-align:middle}th{background:#eef4fb;white-space:nowrap}td input,td select{width:100%;min-width:85px}.offer-table{min-width:1050px}.pill{display:inline-block;border-radius:99px;padding:4px 10px;background:#fff3d9;color:#794f00;font-size:12px}.notice{padding:10px 12px;background:#edf5ff;border-radius:8px}.error{color:#a12626}.ok{color:#126b43}.winner{background:#e9f7ef}[hidden]{display:none!important}@media(max-width:600px){main{padding:12px}section{padding:13px}}
+:root{
+ --ink:#15243a;--muted:#718096;--line:#e1e8f0;--paper:#fff;--canvas:#f3f6fa;
+ --navy:#101d33;--navy-2:#17324f;--blue:#3966e8;--blue-2:#274fc4;
+ --teal:#12b7a1;--mint:#e7f7f3;--amber:#f2b64a;--red:#b44353;
+ --shadow:0 14px 38px rgba(20,39,65,.07);--radius:18px;
+ color-scheme:light;font-family:Inter,"Segoe UI",system-ui,sans-serif;color:var(--ink);background:var(--canvas)
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{margin:0;min-height:100vh;background:radial-gradient(ellipse at 85% 0%,rgba(77,112,236,.08),transparent 32%),var(--canvas)}
+button,input,select,textarea{font:inherit}
+[hidden]{display:none!important}
+.app-header{position:sticky;top:0;z-index:20;display:flex;justify-content:space-between;align-items:center;gap:22px;padding:13px clamp(18px,4vw,64px);background:rgba(14,29,51,.96);color:#fff;border-bottom:1px solid rgba(255,255,255,.08);backdrop-filter:blur(16px)}
+.brand-lockup{display:flex;align-items:center;gap:12px;min-width:0}
+.brand-mark{display:grid;place-items:center;width:42px;height:42px;border:1px solid rgba(88,231,208,.35);border-radius:13px;background:linear-gradient(145deg,#1ac5ac,#3474df);font-weight:850;letter-spacing:-.06em;color:white;box-shadow:0 8px 22px rgba(18,183,161,.2)}
+.brand-copy{display:grid;gap:3px}.brand-copy strong{font-size:13px;letter-spacing:.12em}.brand-copy small{font-size:10px;letter-spacing:.16em;color:#aabbd0;text-transform:uppercase}
+.header-right{display:flex;align-items:center;gap:16px;flex-wrap:wrap}.header-context{font-size:12px;color:#c0d0e2}
+.live-indicator{display:inline-flex;align-items:center;gap:7px;color:#bdeee5;font-size:11px;text-transform:uppercase;letter-spacing:.1em}
+.live-indicator:before{content:"";width:7px;height:7px;border-radius:50%;background:#36d2b3;box-shadow:0 0 12px #36d2b3}
+.back-link{display:inline-flex;align-items:center;gap:8px;padding:9px 13px;border:1px solid rgba(255,255,255,.22);border-radius:10px;color:#fff;text-decoration:none;font-size:12px;transition:.2s}
+.back-link:hover{background:rgba(255,255,255,.1);border-color:rgba(255,255,255,.4)}
+.workspace{max-width:1500px;margin:auto;padding:30px clamp(16px,3.4vw,52px) 54px}
+.workspace-hero{position:relative;display:flex;justify-content:space-between;align-items:center;gap:28px;overflow:hidden;margin-bottom:18px;padding:28px 32px;border:1px solid rgba(255,255,255,.1);border-radius:24px;background:linear-gradient(115deg,#0e1d32 0%,#17324e 62%,#1c4563 100%);color:white;box-shadow:0 18px 46px rgba(13,32,56,.17)}
+.workspace-hero:after{content:"";position:absolute;width:360px;height:360px;right:8%;top:-245px;border:1px solid rgba(67,221,196,.18);border-radius:50%;box-shadow:0 0 0 34px rgba(67,221,196,.035),0 0 0 75px rgba(67,221,196,.025);pointer-events:none}
+.hero-copy,.hero-side{position:relative;z-index:1}.eyebrow{display:flex;align-items:center;gap:8px;color:#8de6d6;font-size:10px;font-weight:750;letter-spacing:.19em;text-transform:uppercase}
+.eyebrow-dot{width:6px;height:6px;border-radius:50%;background:#52d8c0;box-shadow:0 0 10px #52d8c0}
+.workspace-hero h1{margin:12px 0 7px;font-size:clamp(24px,3vw,34px);letter-spacing:-.04em;font-weight:720}
+.workspace-hero p{max-width:670px;margin:0;color:#b9c8d9;font-size:14px;line-height:1.6}
+.hero-side{display:grid;justify-items:end;gap:8px}.currency-chip{padding:8px 11px;border:1px solid rgba(141,230,214,.28);border-radius:10px;background:rgba(20,183,161,.1);color:#c4f2ea;font-size:11px;font-weight:700;letter-spacing:.1em}
+.hero-side small{color:#9fb2c7;font-size:11px}
+.metrics-grid{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:13px;margin-bottom:20px}
+.metric-card{position:relative;min-height:120px;overflow:hidden;padding:17px 18px;border:1px solid var(--line);border-radius:16px;background:var(--paper);box-shadow:0 7px 20px rgba(21,36,58,.035)}
+.metric-card:after{content:"";position:absolute;right:-25px;bottom:-50px;width:105px;height:105px;border-radius:50%;background:rgba(57,102,232,.045)}
+.metric-label{display:block;color:var(--muted);font-size:10px;font-weight:760;letter-spacing:.11em;text-transform:uppercase}
+.metric-value{display:block;margin-top:13px;color:var(--ink);font-size:25px;font-weight:760;letter-spacing:-.045em}
+.metric-note{display:block;margin-top:5px;color:#8a98a9;font-size:11px}
+.panel{margin-bottom:17px;padding:22px 24px;border:1px solid var(--line);border-radius:var(--radius);background:var(--paper);box-shadow:var(--shadow)}
+.panel h2{margin:0;color:var(--ink);font-size:17px;font-weight:720;letter-spacing:-.025em}
+.panel h3{margin:21px 0 9px;color:#31445d;font-size:13px;font-weight:730}
+.panel-heading{display:flex;justify-content:space-between;align-items:center;gap:18px;margin-bottom:8px}
+.panel-copy{margin:6px 0 17px;color:var(--muted);font-size:12px;line-height:1.55}
+.panel-kicker{display:block;margin-bottom:6px;color:#7185a0;font-size:9px;font-weight:780;letter-spacing:.15em;text-transform:uppercase}
+.panel-meta{color:#8592a3;font-size:11px}
+.actions{display:flex;gap:9px;flex-wrap:wrap;align-items:center}
+.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:13px}
+label{display:grid;gap:7px;color:#57697f;font-size:11px;font-weight:700;letter-spacing:.025em}
+input,select,textarea{width:100%;min-height:42px;padding:10px 12px;border:1px solid #d7e0ea;border-radius:10px;background:#fbfcfe;color:var(--ink);outline:0;transition:border-color .18s,box-shadow .18s,background .18s}
+input:hover,select:hover,textarea:hover{border-color:#bdcadd}
+input:focus,select:focus,textarea:focus{border-color:#6081ec;background:white;box-shadow:0 0 0 3px rgba(57,102,232,.12)}
+input::placeholder,textarea::placeholder{color:#a6b0bd}
+button{min-height:40px;padding:9px 14px;border:1px solid transparent;border-radius:10px;background:linear-gradient(135deg,var(--blue),var(--blue-2));color:white;font-size:12px;font-weight:700;letter-spacing:.01em;cursor:pointer;box-shadow:0 6px 14px rgba(57,102,232,.17);transition:transform .15s,box-shadow .15s,filter .15s}
+button:hover{filter:brightness(1.04);transform:translateY(-1px);box-shadow:0 9px 18px rgba(57,102,232,.22)}
+button:disabled{opacity:.55;cursor:not-allowed;transform:none;box-shadow:none}
+button.secondary{border-color:#d9e2ed;background:#fff;color:#31455f;box-shadow:none}
+button.secondary:hover{border-color:#9fb2cd;background:#f7f9fc;box-shadow:none}
+button.danger{border-color:#f0d7dc;background:#fff5f6;color:#a63748;box-shadow:none}
+.pill{display:inline-flex;align-items:center;gap:7px;padding:6px 10px;border:1px solid #f1d79e;border-radius:999px;background:#fff8e9;color:#9c6812;font-size:10px;font-weight:760;letter-spacing:.06em;text-transform:uppercase}
+.pill:before{content:"";width:6px;height:6px;border-radius:50%;background:#e8ac35}
+.subtle,.panel-copy{color:var(--muted)}
+.table-wrap{overflow:auto;border:1px solid var(--line);border-radius:14px;background:#fff}
+table{width:100%;border-collapse:separate;border-spacing:0;min-width:780px;margin:0}
+th,td{padding:11px 12px;border-bottom:1px solid #e9eef4;text-align:left;vertical-align:middle}
+th{position:sticky;top:0;background:#f5f8fc;color:#52657d;font-size:10px;font-weight:760;letter-spacing:.04em;white-space:nowrap}
+td{color:#394d64;font-size:12px}
+tr:last-child td{border-bottom:0}
+td input,td select{min-width:82px;min-height:36px;padding:7px 8px;border-radius:8px;font-size:11px}
+.offer-table{min-width:1180px}
+.offer-table thead th{background:#eef3f9}
+.offer-table thead small{display:inline-block;margin-top:5px;color:#8291a5;font-size:9px;font-weight:650}
+.offer-table tbody tr:hover{background:#f8fafe}
+.winner{background:#f0faf7}
+.winner td:first-child{box-shadow:inset 3px 0 #16ad94}
+.num{font-variant-numeric:tabular-nums;font-weight:680;color:#253b55;white-space:nowrap}
+.notice{margin:0 0 15px;padding:12px 14px;border:1px solid #dbe7fa;border-radius:12px;background:linear-gradient(90deg,#f3f7ff,#f8fbff);color:#526b8b;font-size:11px;line-height:1.6}
+.history-panel table{min-width:700px}
+.history-panel td:first-child{font-weight:680;color:#263b55}
+.admin-panel{border-color:#d6e2f3;background:linear-gradient(135deg,#f9fbff,#fff)}
+.admin-panel h2{color:#233c5b}
+#supplier-terms{margin-top:14px}
+#supplier-terms>div{display:grid;grid-template-columns:1fr;gap:10px;padding:14px;border:1px solid #e1e8f0;border-radius:13px;background:#fafbfd}
+.advisor-panel{border-color:#d7e5ef;background:linear-gradient(125deg,#fff 58%,#f5fbfa)}
+.advisor-topline{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}
+.advisor-caption{color:#168c80;font-size:10px;font-weight:760;letter-spacing:.1em;text-transform:uppercase}
+.advisor-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:15px 0}
+.advisor-card{padding:14px 15px;border:1px solid #dfe9ef;border-radius:13px;background:rgba(255,255,255,.85)}
+.advisor-card span{display:block;color:#76879a;font-size:9px;font-weight:760;letter-spacing:.1em;text-transform:uppercase}
+.advisor-card strong{display:block;margin:8px 0 4px;color:#17324f;font-size:15px;line-height:1.35}
+.advisor-card small{display:block;color:#8492a3;font-size:10px;line-height:1.5}
+.advisor-summary{margin:12px 0 0;padding:13px 15px;border-left:3px solid var(--teal);border-radius:0 10px 10px 0;background:#edf9f6;color:#375c5a;font-size:12px;line-height:1.65}
+.advisor-disclaimer{color:#8593a2;font-size:10px}
+.scorecard-status{display:inline-flex;padding:4px 8px;border-radius:99px;background:#f1f4f8;color:#67778a;font-size:9px;font-weight:700;white-space:nowrap}
+.scorecard-status.best{background:#e6f7f2;color:#138170}
+#status{font-size:11px;font-weight:700}
+.error{color:var(--red)}.ok{color:#168170}
+#mapping{margin-top:12px;padding:14px;border:1px dashed #bed0e3;border-radius:13px;background:#f9fbfd}
+[aria-live="polite"]{min-height:1em}
+@media(max-width:900px){.metrics-grid{grid-template-columns:repeat(2,minmax(0,1fr))}.workspace{padding:20px 16px 40px}.panel{padding:19px}.app-header{padding:12px 18px}}
+@media(max-width:620px){.app-header{align-items:flex-start}.header-right{gap:9px}.header-context{display:none}.workspace-hero{align-items:flex-start;padding:22px 20px}.hero-side{justify-items:start}.metrics-grid{gap:9px}.metric-card{min-height:105px;padding:14px}.metric-value{font-size:21px}.advisor-grid{grid-template-columns:1fr}.panel{padding:17px 14px}.panel-heading{align-items:flex-start}}
 </style>
-<header><h1>Supplier Price Comparison</h1><div class="actions"><span id="user-label">Shared sign-in session</span><a href="./">Back to Budget</a></div></header>
-<main>
-<section id="admin" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Role<select name="role"><option value="purchasing_rep">Purchasing Representative</option><option value="pricing_admin">Pricing Administrator</option></select></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><button type="submit">Save Permission</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
-<section><div class="actions"><h2 style="margin:0 auto 0 0">My Comparisons</h2><button id="refresh-comparisons" class="secondary" type="button">Refresh</button></div><div id="my-comparisons"></div></section>
-<section><div class="actions"><h2 style="margin:0 auto 0 0">New Comparison</h2><span class="pill">Draft</span></div><p class="subtle">Import request items from Excel, then add any number of suppliers. Excel is used for items only; supplier offers are entered in this application.</p><div class="grid"><label>Comparison Name<input id="title" required placeholder="Example: Project equipment pricing"></label><label>Comparison Date<input id="date" type="date"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><p class="subtle">Required columns: item description, quantity and unit. Model year is optional. You can map columns after reading the workbook.</p><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div></section>
-<section><h2>Items and Offers</h2><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
-<section><h2>Payment Terms and Approval</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button><span id="status" role="status" aria-live="polite"></span></div></section>
+<header class="app-header"><div class="brand-lockup"><span class="brand-mark">PE</span><div class="brand-copy"><strong>POWER ENERGY GULF</strong><small>Procurement Intelligence</small></div></div><div class="header-right"><span class="live-indicator">Pricing Workspace</span><span class="header-context" id="user-label">Shared sign-in session</span><a class="back-link" href="./">Back to Budget <span aria-hidden="true">↗</span></a></div></header>
+<main class="workspace">
+<section class="workspace-hero">
+ <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> PROCUREMENT INTELLIGENCE</div><h1>Supplier Price Intelligence</h1><p>Compare supplier offers, commercial terms and award decisions in one controlled workspace.</p></div>
+ <div class="hero-side"><span class="currency-chip">SAR · BASE CURRENCY</span><small>Transparent comparison · Human-approved award</small></div>
+</section>
+<section class="metrics-grid" aria-label="Comparison overview">
+ <article class="metric-card"><span class="metric-label">Request lines</span><strong class="metric-value" id="metric-items">0</strong><small class="metric-note">Items in this comparison</small></article>
+ <article class="metric-card"><span class="metric-label">Suppliers</span><strong class="metric-value" id="metric-suppliers">0</strong><small class="metric-note">Invited to quote</small></article>
+ <article class="metric-card"><span class="metric-label">Offer coverage</span><strong class="metric-value" id="metric-coverage">0 / 0</strong><small class="metric-note" id="metric-coverage-note">Quotes received</small></article>
+ <article class="metric-card"><span class="metric-label">Lowest complete total</span><strong class="metric-value" id="metric-lowest-total">—</strong><small class="metric-note" id="metric-lowest-note">Waiting for complete offers</small></article>
+</section>
+<section id="admin" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Role<select name="role"><option value="purchasing_rep">Purchasing Representative</option><option value="pricing_admin">Pricing Administrator</option></select></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><button type="submit">Save Permission</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
+<section class="panel history-panel"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>My Comparisons</h2><button id="refresh-comparisons" class="secondary" type="button">Refresh</button></div><div id="my-comparisons"></div></section>
+<section class="panel intake-panel"><span class="panel-kicker">01 · Request setup</span><div class="panel-heading"><h2>New Comparison</h2><span class="pill">Draft</span></div><p class="subtle">Import request items from Excel, then add any number of suppliers. Excel is used for items only; supplier offers are entered in this application.</p><div class="grid"><label>Comparison Name<input id="title" required placeholder="Example: Project equipment pricing"></label><label>Comparison Date<input id="date" type="date"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><p class="subtle">Required columns: item description, quantity and unit. Model year is optional. You can map columns after reading the workbook.</p><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div></section>
+<section class="panel comparison-panel"><span class="panel-kicker">02 · Commercial evaluation</span><h2>Items and Offers</h2><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
+<section class="panel advisor-panel" id="decision-advisor">
+ <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
+ <p class="panel-copy">Price rankings compare suppliers only when they quote every request line. Payment terms are shown separately as a cash-flow consideration.</p>
+ <div class="advisor-grid">
+  <article class="advisor-card"><span>Lowest complete quote</span><strong id="advisor-lowest">—</strong><small id="advisor-lowest-note">Add items and offers to begin.</small></article>
+  <article class="advisor-card"><span>Best payment terms</span><strong id="advisor-terms">—</strong><small id="advisor-terms-note">Terms are parsed when a day period is provided.</small></article>
+  <article class="advisor-card"><span>Quote completeness</span><strong id="advisor-coverage">0%</strong><small id="advisor-coverage-note">Offers received across all supplier-item pairs.</small></article>
+ </div>
+ <p class="advisor-summary" id="advisor-summary" role="status" aria-live="polite">Add request lines and supplier offers to generate guidance.</p>
+ <p class="advisor-disclaimer">Guidance is advisory. It does not automatically select or approve a supplier.</p>
+ <h3>Supplier Scorecard</h3><div class="table-wrap" id="supplier-scorecard"></div>
+</section>
+<section class="panel approval-panel"><span class="panel-kicker">03 · Terms and governance</span><h2>Payment Terms and Approval</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button><span id="status" role="status" aria-live="polite"></span></div></section>
 </main>
 <script>
 'use strict';
@@ -24,7 +143,83 @@ async function rpc(name,body={}){if(!session)throw Error('Session expired. Sign 
 function message(t,cls=''){status.className=cls;status.textContent=t}function escape(v){return String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function addItem(item={description:'',model_year:'',quantity:'1',unit:'PCS'}){state.items.push({...item,id:crypto.randomUUID()});render()}function addSupplier(s={name:'',payment_terms:''}){state.suppliers.push({...s,id:crypto.randomUUID()});render()}
 function render(){q('#head').innerHTML='<tr><th>#</th><th>Item Description</th><th>Year/Model</th><th>Quantity</th><th>Unit</th>'+state.suppliers.map((s,i)=>'<th colspan="4">'+escape(s.name||'Supplier '+(i+1))+'<br><small>Unit Price | Discount % | Net Unit | Line Total</small></th>').join('')+'<th>Lowest Recommendation</th><th>Selected Winner</th><th></th></tr>';q('#supplier-terms').innerHTML=state.suppliers.map((s,i)=>'<div><label>Supplier Name<input data-supplier-name="'+i+'" value="'+escape(s.name)+'" placeholder="Supplier name" required></label><label>Payment Terms<input data-term="'+i+'" value="'+escape(s.payment_terms)+'" placeholder="Example: 30 days from invoice"></label></div>').join('');const rows=q('#rows');rows.replaceChildren();state.items.forEach((item,i)=>{const tr=document.createElement('tr');tr.dataset.id=item.id;tr.innerHTML='<td>'+(i+1)+'</td><td><input data-field="description" value="'+escape(item.description)+'"></td><td><input data-field="model_year" type="number" value="'+escape(item.model_year)+'"></td><td><input data-field="quantity" type="number" min="0.001" step="0.001" value="'+escape(item.quantity)+'"></td><td><input data-field="unit" value="'+escape(item.unit)+'"></td>'+state.suppliers.map((s,j)=>{const o=(item.offers||[]).find(x=>Number(x.supplier_index)===j)||{};return '<td><input aria-label="Price '+escape(s.name)+'" data-price="'+j+'" type="number" min="0" step="0.01" value="'+escape(o.gross_unit_price_sar??'')+'" placeholder="Gross price"></td><td><input aria-label="Discount '+escape(s.name)+' %" data-discount="'+j+'" type="number" min="0" max="100" step="0.01" value="'+escape(o.discount_percent??0)+'"></td><td class="num" data-net="'+j+'">N/A</td><td class="num" data-total="'+j+'">N/A</td>'}).join('')+'<td class="num" data-lowest>No offers</td><td><select data-award><option value="">Select Supplier</option>'+state.suppliers.map((s,j)=>'<option value="'+j+'" '+(item.award_supplier_index!==null&&item.award_supplier_index!==undefined&&Number(item.award_supplier_index)===j?'selected':'')+'>'+escape(s.name||'Supplier '+(j+1))+'</option>').join('')+'</select></td><td><button class="danger" data-remove type="button">Remove</button></td>';rows.append(tr)});calculate()}
-function calculate(){for(const tr of q('#rows').rows){const qty=Number(tr.querySelector('[data-field=quantity]')?.value||0),offers=[];state.suppliers.forEach((s,j)=>{const p=tr.querySelector('[data-price="'+j+'"]'),d=tr.querySelector('[data-discount="'+j+'"]'),netCell=tr.querySelector('[data-net="'+j+'"]'),totalCell=tr.querySelector('[data-total="'+j+'"]');if(p?.value!==''){const net=Math.round((Number(p.value)*(1-Number(d.value||0)/100)+Number.EPSILON)*100)/100,line=Math.round((net*qty+Number.EPSILON)*100)/100;netCell.textContent=net.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});totalCell.textContent=line.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' SAR';offers.push({j,total:line})}else{netCell.textContent='N/A';totalCell.textContent='N/A'}});const low=offers.length?offers.reduce((a,b)=>a.total<b.total?a:b):null;tr.querySelector('[data-lowest]').textContent=low?state.suppliers[low.j].name+' - '+low.total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' SAR':'No offers';tr.classList.toggle('winner',!!low&&tr.querySelector('[data-award]').value===String(low.j))}}
+function updateInsights(){
+ const itemCount=state.items.length,supplierCount=state.suppliers.length,totalSlots=itemCount*supplierCount;
+ let received=0,selectedTotal=0,selectedRows=0;
+ const rows=[...q('#rows').rows];
+ const suppliers=state.suppliers.map((supplier,index)=>({name:supplier.name||'Supplier '+(index+1),index,total:0,offers:0,terms:supplier.payment_terms||'',days:paymentDays(supplier.payment_terms||'')}));
+ rows.forEach(tr=>{
+  const qty=Number(tr.querySelector('[data-field=quantity]')?.value||0);
+  suppliers.forEach(supplier=>{
+   const priceInput=tr.querySelector('[data-price="'+supplier.index+'"]'),discountInput=tr.querySelector('[data-discount="'+supplier.index+'"]');
+   if(priceInput&&priceInput.value!==''){
+    const gross=Number(priceInput.value),discount=Number(discountInput?.value||0),net=Math.round((gross*(1-discount/100)+Number.EPSILON)*100)/100;
+    supplier.total+=Math.round((net*qty+Number.EPSILON)*100)/100;supplier.offers++;received++;
+   }
+  });
+  const choice=tr.querySelector('[data-award]')?.value;
+  if(choice!==undefined&&choice!==''){
+   const priceInput=tr.querySelector('[data-price="'+choice+'"]'),discountInput=tr.querySelector('[data-discount="'+choice+'"]');
+   if(priceInput&&priceInput.value!==''){
+    const gross=Number(priceInput.value),discount=Number(discountInput?.value||0),net=Math.round((gross*(1-discount/100)+Number.EPSILON)*100)/100;
+    selectedTotal+=Math.round((net*qty+Number.EPSILON)*100)/100;selectedRows++;
+   }
+  }
+ });
+ const complete=suppliers.filter(s=>itemCount>0&&s.offers===itemCount).sort((a,b)=>a.total-b.total);
+ const best=complete[0]||null,second=complete[1]||null;
+ const terms=suppliers.filter(s=>s.days!==null).sort((a,b)=>b.days-a.days);
+ const topTerms=terms[0]||null,termsTie=topTerms?terms.filter(s=>s.days===topTerms.days):[];
+ const coverage=totalSlots?Math.round(received/totalSlots*100):0;
+ q('#metric-items').textContent=String(itemCount);
+ q('#metric-suppliers').textContent=String(supplierCount);
+ q('#metric-coverage').textContent=received+' / '+totalSlots;
+ q('#metric-coverage-note').textContent=totalSlots?coverage+'% of requested quotes received':'Add suppliers and request lines';
+ q('#metric-lowest-total').textContent=best?money(best.total):'—';
+ q('#metric-lowest-note').textContent=best?'Complete quote · '+best.offers+'/'+itemCount+' lines':'Waiting for complete offers';
+ q('#advisor-lowest').textContent=best?best.name+(second&&Math.abs(second.total-best.total)<0.01?' · tied':''):'No complete quote yet';
+ q('#advisor-lowest-note').textContent=best?money(best.total)+' across '+itemCount+' request lines':'Every supplier must quote all lines for a like-for-like total';
+ q('#advisor-terms').textContent=topTerms?(termsTie.length>1?termsTie.map(s=>s.name).join(' / '):topTerms.name):'Not comparable yet';
+ q('#advisor-terms-note').textContent=topTerms?topTerms.days+' days · '+(topTerms.terms||'Terms entered'):'Enter terms such as “30 days from invoice”';
+ q('#advisor-coverage').textContent=coverage+'%';
+ q('#advisor-coverage-note').textContent=received+' of '+totalSlots+' possible offers received';
+ let summary;
+ if(!itemCount||!supplierCount)summary='Add request lines and supplier participants to generate decision guidance.';
+ else if(best)summary='Price view: '+best.name+' has the lowest complete net total at '+money(best.total)+'. '+(topTerms?'Cash-flow view: '+(termsTie.length>1?'Several suppliers tie':topTerms.name+' offers the longest stated terms at '+topTerms.days+' days')+'. ':'')+(coverage<100?'Some supplier-item offers are still missing; review coverage before approval.':'All supplier-item offers are present.');
+ else summary='No supplier has quoted every line. Collect the missing offers before relying on a total-price ranking.'+(topTerms?' '+topTerms.name+' currently offers the longest stated payment period ('+topTerms.days+' days).':'');
+ q('#advisor-summary').textContent=summary;
+ const scorecard=q('#supplier-scorecard');
+ if(!suppliers.length){scorecard.innerHTML='<p class="panel-copy" style="padding:12px">Add suppliers to see quote coverage and comparable totals.</p>';return}
+ const lowestId=best?best.index:null;
+ scorecard.innerHTML='<table><thead><tr><th>Supplier</th><th>Coverage</th><th>Quoted total</th><th>Payment terms</th><th>Assessment</th></tr></thead><tbody>'+suppliers.map(s=>{
+  const completeQuote=itemCount>0&&s.offers===itemCount;
+  const status=completeQuote?(s.index===lowestId?'Lowest complete total':'Complete quote'):(s.offers?'Partial quote':'No offers');
+  const klass=completeQuote&&s.index===lowestId?'scorecard-status best':'scorecard-status';
+  return '<tr><td><strong>'+escape(s.name)+'</strong></td><td>'+s.offers+' / '+itemCount+' lines</td><td>'+(completeQuote?money(s.total):s.offers?money(s.total)+' · partial':'—')+'</td><td>'+escape(s.terms||'Not entered')+'</td><td><span class="'+klass+'">'+status+'</span></td></tr>';
+ }).join('')+'</tbody></table>';
+}
+function paymentDays(value){
+ const text=String(value||'');
+ const match=text.match(/\b(?:net\s*)?(\d+(?:\.\d+)?)\s*(?:days?|d)\b/i)||text.match(/\bnet\s+(\d+(?:\.\d+)?)\b/i);
+ return match?Number(match[1]):null;
+}
+function money(value){return Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' SAR'}
+function calculate(){
+ for(const tr of q('#rows').rows){
+  const qty=Number(tr.querySelector('[data-field=quantity]')?.value||0),offers=[];
+  state.suppliers.forEach((supplier,j)=>{
+   const price=tr.querySelector('[data-price="'+j+'"]'),discount=tr.querySelector('[data-discount="'+j+'"]'),netCell=tr.querySelector('[data-net="'+j+'"]'),totalCell=tr.querySelector('[data-total="'+j+'"]');
+   if(price?.value!==''){
+    const net=Math.round((Number(price.value)*(1-Number(discount.value||0)/100)+Number.EPSILON)*100)/100,line=Math.round((net*qty+Number.EPSILON)*100)/100;
+    netCell.textContent=net.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2});totalCell.textContent=line.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' SAR';offers.push({j,total:line});
+   }else{netCell.textContent='N/A';totalCell.textContent='N/A'}
+  });
+  const low=offers.length?offers.reduce((a,b)=>a.total<b.total?a:b):null;
+  tr.querySelector('[data-lowest]').textContent=low?state.suppliers[low.j].name+' - '+low.total.toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' SAR':'No offers';
+  tr.classList.toggle('winner',!!low&&tr.querySelector('[data-award]').value===String(low.j));
+ }
+ updateInsights();
+}
 q('#add-item').onclick=()=>addItem();q('#add-supplier').onclick=()=>addSupplier();q('#rows').addEventListener('input',e=>{const tr=e.target.closest('tr');if(!tr)return;const item=state.items.find(x=>x.id===tr.dataset.id);if(e.target.dataset.field)item[e.target.dataset.field]=e.target.value;calculate()});q('#rows').addEventListener('change',e=>{if(e.target.matches('[data-award]'))calculate()});q('#rows').addEventListener('click',e=>{const tr=e.target.closest('tr');if(e.target.matches('[data-remove]')){state.items=state.items.filter(x=>x.id!==tr.dataset.id);render()}});q('#supplier-terms').addEventListener('input',e=>{const i=e.target.dataset.term??e.target.dataset.supplierName;if(i===undefined)return;if(e.target.dataset.term!==undefined)state.suppliers[i].payment_terms=e.target.value;else{state.suppliers[i].name=e.target.value;q('#head').querySelectorAll('th[colspan="4"]')[i].innerHTML=escape(e.target.value||'Supplier '+(Number(i)+1))+'<br><small>Unit Price | Discount % | Net Unit | Line Total</small>';q('#rows').querySelectorAll('[data-award] option[value="'+i+'"]').forEach(o=>o.textContent=e.target.value||'Supplier '+(Number(i)+1));calculate()}});
 q('#import-btn').onclick=async()=>{try{const file=q('#xlsx').files[0];if(!file)throw Error('Choose an Excel file first.');const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());const ws=wb.worksheets[0];if(!ws)throw Error('The workbook contains no worksheet.');state.fileRows=[];ws.eachRow((r,n)=>{if(n>1)state.fileRows.push(r.values.slice(1).map(c=>c?.text??c?.result??c??''))});if(!state.fileRows.length)throw Error('No item rows found below the header row.');const headers=ws.getRow(1).values.slice(1).map(v=>String(v??'').trim()),box=q('#mapping');box.replaceChildren();[['description','Item Description',['description','item','description of item','item description']],['quantity','Quantity',['quantity','qty']],['unit','Unit',['unit','uom']],['model_year','Year/Model',['year','model','model year']]].forEach(([k,label,aliases])=>{const l=document.createElement('label');l.textContent=label;const sel=document.createElement('select');sel.dataset.map=k;sel.innerHTML='<option value="">Not mapped</option>'+headers.map((h,i)=>'<option value="'+i+'">'+escape(h||'Column '+(i+1))+'</option>').join('');const found=headers.findIndex(h=>aliases.includes(h.toLowerCase()));if(found>=0)sel.value=String(found);l.append(sel);box.append(l)});box.hidden=false;const apply=document.createElement('button');apply.textContent='Apply Item Import';apply.type='button';apply.onclick=()=>{const m=Object.fromEntries([...box.querySelectorAll('[data-map]')].map(x=>[x.dataset.map,x.value]));if(m.description===''||m.quantity===''||m.unit==='')return message('Map description, quantity and unit columns.','error');state.items=state.fileRows.map(row=>({id:crypto.randomUUID(),description:row[+m.description]??'',quantity:row[+m.quantity]??'',unit:row[+m.unit]??'',model_year:m.model_year?row[+m.model_year]??'':''}));render();message(state.items.length+' items prepared. Review them before saving.','ok')};box.append(apply)}catch(e){message(e.message,'error')}};
 async function save(submit=false){try{if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Add suppliers and enter their names.');const payload={comparison_id:savedId,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null})),items:state.items.map(item=>{const tr=q('[data-id="'+item.id+'"]');return{description:item.description,model_year:item.model_year?Number(item.model_year):null,quantity:Number(item.quantity),unit:item.unit,offers:state.suppliers.map((s,j)=>{const price=tr.querySelector('[data-price="'+j+'"]').value;if(price==='')return null;return{supplier_name:s.name.trim(),gross_unit_price_sar:Number(price),discount_percent:Number(tr.querySelector('[data-discount="'+j+'"]').value||0)}}).filter(Boolean),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const result=await rpc(submit?'pricing_submit_comparison':'pricing_save_comparison',{p_payload:payload});savedId=result.id;await loadMyComparisons();if(submit){message('Comparison '+result.comparison_no+' submitted for approval.','ok');q('#submit').disabled=true;document.querySelectorAll('#title,#date,#xlsx,#import-btn,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#notes,#save').forEach(el=>el.disabled=true)}else{message('Draft '+result.comparison_no+' saved. You can keep editing it before submission.','ok');q('#submit').disabled=false}}catch(e){message(e.message,'error')}}q('#save').onclick=()=>save(false);q('#submit').onclick=()=>save(true);q('#date').value=new Date().toISOString().slice(0,10);
