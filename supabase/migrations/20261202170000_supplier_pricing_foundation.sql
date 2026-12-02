@@ -10,6 +10,12 @@ create table if not exists budget_v2.pricing_members (
   updated_at timestamptz not null default now()
 );
 
+-- The currently designated joint Finance/System administrator receives the initial Pricing admin grant.
+insert into budget_v2.pricing_members(user_id,role,active)
+select user_id,'pricing_admin',true from budget_v2.members
+where active and finance_admin and system_admin
+on conflict (user_id) do update set role='pricing_admin',active=true,updated_at=now();
+
 create table if not exists budget_v2.pricing_suppliers (
   id bigint generated always as identity primary key,
   name text not null check (length(btrim(name)) between 1 and 200),
