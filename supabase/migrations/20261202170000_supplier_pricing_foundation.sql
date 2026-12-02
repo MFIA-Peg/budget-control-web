@@ -26,6 +26,7 @@ create unique index if not exists pricing_suppliers_name_uq
 create table if not exists budget_v2.pricing_comparisons (
   id bigint generated always as identity primary key,
   comparison_no text not null unique,
+  title text not null check (length(btrim(title)) between 1 and 300),
   comparison_date date not null default current_date,
   status text not null default 'draft'
     check (status in ('draft', 'submitted', 'approved', 'returned', 'cancelled')),
