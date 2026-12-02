@@ -71,6 +71,7 @@ create table if not exists budget_v2.pricing_comparison_suppliers (
   id bigint generated always as identity primary key,
   comparison_id bigint not null references budget_v2.pricing_comparisons(id) on delete cascade,
   supplier_id bigint not null references budget_v2.pricing_suppliers(id),
+  sort_order integer not null check (sort_order > 0),
   supplier_name_snapshot text not null,
   supplier_phone_snapshot text,
   payment_terms text,
@@ -79,6 +80,7 @@ create table if not exists budget_v2.pricing_comparison_suppliers (
   quote_file_path text,
   created_at timestamptz not null default now(),
   unique (comparison_id, supplier_id),
+  unique (comparison_id, sort_order),
   unique (comparison_id, id)
 );
 
