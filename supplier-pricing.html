@@ -290,7 +290,6 @@ async function loadMembers(){const users=await rpc('pricing_list_members');q('#m
 q('#member-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.currentTarget);await rpc('pricing_save_member',{p_email:f.get('email'),p_role:f.get('role'),p_active:f.get('active')==='true'});e.currentTarget.reset();await loadMembers();message('Permission saved.','ok')}catch(err){message(err.message,'error')}};
 rpc('pricing_access').then(async x=>{if(!x?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');await loadMyComparisons();if(x.can_approve){q('#admin').hidden=false;await loadMembers()}}).catch(e=>{message(e.message,'error');setTimeout(()=>location.href='./',2500)});
 
-<script>
 /* Extended workflow: Budget master data, controlled permissions, quote files and historical exports. */
 const pricingMaster={projects:[],customers:[],departments:[],orders:[],categories:[]};
 let pricingAccess={};
@@ -344,5 +343,5 @@ q('#supplier-terms').addEventListener('input',()=>{state.suppliers.forEach((sp,i
 const baseLoadComparisons=loadMyComparisons;loadMyComparisons=async function(){await baseLoadComparisons();if(!pricingAccess.permissions?.can_delete)return;for(const row of q('#my-comparisons').querySelectorAll('tbody tr')){const status=row.children[2]?.textContent;if(status==='draft'||status==='returned'){const idButton=row.querySelector('button');const reportButton=row.querySelector('button');const title=row.children[0]?.textContent||'';const idMatch=title.match(/PR-[0-9]{8}-[0-9]+/);if(!idMatch)continue;const comps=await rpc('pricing_my_comparisons'),rec=comps.find(x=>x.comparison_no===idMatch[0]);if(!rec)continue;const del=document.createElement('button');del.textContent='Delete Draft';del.className='danger';del.style.marginLeft='6px';del.onclick=async()=>{if(!confirm('Delete this draft comparison permanently?'))return;try{await rpc('pricing_delete_comparison',{p_comparison_id:rec.id});await loadMyComparisons();message('Draft deleted.','ok')}catch(e){message(e.message,'error')}};row.lastElementChild.append(del)}}};
 q('#member-form').insertAdjacentHTML('beforebegin','<p class="subtle">Maximum 10 pricing accounts. Select existing sign-in accounts, then assign only the required rights. The Finance Manager keeps system-wide pricing administration.</p>');
 rpc('pricing_access').then(async x=>{pricingAccess=x||{};if(x?.can_enter){try{await loadPricingMaster();await loadMyComparisons()}catch(e){message(e.message,'error')}if(x.can_approve){await loadMembers().catch(e=>message(e.message,'error'))}const canEdit=!!x.permissions?.can_add||!!x.permissions?.can_edit;document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save').forEach(el=>{if(el)el.disabled=!canEdit});if(!x.permissions?.can_review)q('#submit').hidden=true;}});
-</script></script></html>
+</script></html>
 
