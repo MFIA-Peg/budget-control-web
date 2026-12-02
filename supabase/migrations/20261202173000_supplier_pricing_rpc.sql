@@ -1,0 +1,85 @@
+-- Supplier pricing RPCs: staged for review; do not run against production yet.
+
+create or replace function public.budget_v2_pricing_access()
+returns jsonb language sql stable security definer set search_path = ''
+as $function$
+ select jsonb_build_object(
+  'can_enter', coalesce((select active from budget_v2.pricing_members where user_id=auth.uid()),false),
+  'pricing_admin', coalesce((select active and role='pricing_admin' from budget_v2.pricing_members where user_id=auth.uid()),false),
+  'budget_access', coalesce((select active and (finance_admin or system_admin) from budget_v2.members where user_id=auth.uid()),false)
+ );
+$function$;
+
+create or replace function budget_v2.pricing_write_comparison(p_payload jsonb,p_submit boolean)
+returns jsonb language plpgsql security definer set search_path = ''
+as $function$
+declare
+ v_user uuid := auth.uid(); v_role text; v_id bigint; v_no text; v_date date;
+ v_supplier jsonb; v_item jsonb; v_offer jsonb; v_sid bigint; v_csid bigint;
+ v_item_id bigint; v_offer_id bigint; v_item_no integer; v_supplier_no integer;
+ v_award_no integer; v_offer_count integer; v_supplier_count integer;
+begin
+ if v_user is null then raise exception 'Authentication required'; end if;
+ select role into v_role from budget_v2.pricing_members where user_id=v_user and active;
+ if v_role is null then raise exception 'No active Supplier Pricing permission'; end if;
+ if jsonb_typeof(p_payload->'items') is distinct from 'array' or jsonb_array_length(p_payload->'items')=0 then raise exception 'At least one item is required'; end if;
+ if jsonb_typeof(p_payload->'suppliers') is distinct from 'array' or jsonb_array_length(p_payload->'suppliers')=0 then raise exception 'At least one supplier is required'; end if;
+ v_supplier_count := jsonb_array_length(p_payload->'suppliers');
+ v_date := coalesce(nullif(p_payload->>'date','')::date,current_date);
+ v_no := 'PR-'||to_char(v_date,'YYYYMMDD')||'-'||upper(substr(gen_random_uuid()::text,1,8));
+ insert into budget_v2.pricing_comparisons(comparison_no,comparison_date,status,created_by)
+ values(v_no,v_date,case when p_submit then 'submitted' else 'draft' end,v_user) returning id into v_id;
+ for v_supplier,v_supplier_no in select value,(ordinality-1)::integer from jsonb_array_elements(p_payload->'suppliers') with ordinality loop
+  if length(btrim(coalesce(v_supplier->>'name','')))=0 then raise exception 'Supplier name is required'; end if;
+  insert into budget_v2.pricing_suppliers(name,created_by) values(btrim(v_supplier->>'name'),v_user)
+  on conflict (lower(btrim(name))) do update set updated_at=now() returning id into v_sid;
+  insert into budget_v2.pricing_comparison_suppliers(comparison_id,supplier_id,supplier_name_snapshot,payment_terms)
+  values(v_id,v_sid,btrim(v_supplier->>'name'),nullif(btrim(v_supplier->>'payment_terms'),'')) returning id into v_csid;
+ end loop;
+ for v_item,v_item_no in select value,ordinality::integer from jsonb_array_elements(p_payload->'items') with ordinality loop
+  if length(btrim(coalesce(v_item->>'description','')))=0 or coalesce((v_item->>'quantity')::numeric,0)<=0 or length(btrim(coalesce(v_item->>'unit','')))=0 then
+   raise exception 'Every item needs a description, positive quantity, and unit';
+  end if;
+  insert into budget_v2.pricing_items(comparison_id,line_no,description,model_year,quantity,unit)
+  values(v_id,v_item_no,btrim(v_item->>'description'),nullif(v_item->>'model_year','')::integer,(v_item->>'quantity')::numeric,btrim(v_item->>'unit')) returning id into v_item_id;
+  v_award_no := nullif(v_item->>'award_supplier_index','')::integer; v_offer_count := 0;
+  for v_offer in select value from jsonb_array_elements(coalesce(v_item->'offers','[]'::jsonb)) loop
+   select (ordinality-1)::integer into v_supplier_no from jsonb_array_elements(p_payload->'suppliers') with ordinality
+    where lower(btrim(value->>'name'))=lower(btrim(v_offer->>'supplier_name'));
+   if v_supplier_no is null then raise exception 'Offer supplier does not match a participant'; end if;
+   select cs.id,s.id into v_csid,v_sid from budget_v2.pricing_comparison_suppliers cs
+    join budget_v2.pricing_suppliers s on s.id=cs.supplier_id
+    where cs.comparison_id=v_id and lower(btrim(s.name))=lower(btrim(v_offer->>'supplier_name'));
+   insert into budget_v2.pricing_offers(comparison_id,item_id,comparison_supplier_id,gross_unit_price_sar,discount_percent,created_by)
+   values(v_id,v_item_id,v_csid,(v_offer->>'gross_unit_price_sar')::numeric,coalesce(nullif(v_offer->>'discount_percent','')::numeric,0),v_user)
+   returning id into v_offer_id;
+   v_offer_count := v_offer_count+1;
+   if v_award_no=v_supplier_no then
+    insert into budget_v2.pricing_awards(comparison_id,item_id,offer_id,selected_by) values(v_id,v_item_id,v_offer_id,v_user);
+   end if;
+  end loop;
+  if p_submit and (v_offer_count=0 or v_award_no is null or not exists(select 1 from budget_v2.pricing_awards a where a.comparison_id=v_id and a.item_id=v_item_id)) then
+   raise exception 'Every item needs offers and a selected winning supplier before submission';
+  end if;
+ end loop;
+ insert into budget_v2.pricing_audit_log(actor,entity_type,entity_id,action,details)
+ values(v_user,'comparison',v_id,case when p_submit then 'submitted' else 'created' end,
+  jsonb_build_object('comparison_no',v_no,'item_count',v_item_no,'supplier_count',v_supplier_count));
+ return jsonb_build_object('id',v_id,'comparison_no',v_no,'status',case when p_submit then 'submitted' else 'draft' end);
+end;
+$function$;
+
+create or replace function public.budget_v2_pricing_save_comparison(p_payload jsonb)
+returns jsonb language sql security definer set search_path=''
+as $function$ select budget_v2.pricing_write_comparison(p_payload,false); $function$;
+create or replace function public.budget_v2_pricing_submit_comparison(p_payload jsonb)
+returns jsonb language sql security definer set search_path=''
+as $function$ select budget_v2.pricing_write_comparison(p_payload,true); $function$;
+
+revoke all on function budget_v2.pricing_write_comparison(jsonb,boolean) from public,anon,authenticated;
+revoke all on function public.budget_v2_pricing_access() from public,anon;
+revoke all on function public.budget_v2_pricing_save_comparison(jsonb) from public,anon;
+revoke all on function public.budget_v2_pricing_submit_comparison(jsonb) from public,anon;
+grant execute on function public.budget_v2_pricing_access() to authenticated;
+grant execute on function public.budget_v2_pricing_save_comparison(jsonb) to authenticated;
+grant execute on function public.budget_v2_pricing_submit_comparison(jsonb) to authenticated;
