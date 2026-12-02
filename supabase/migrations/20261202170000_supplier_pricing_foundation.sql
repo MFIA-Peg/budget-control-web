@@ -34,6 +34,7 @@ create table if not exists budget_v2.pricing_comparisons (
   comparison_no text not null unique,
   title text not null check (length(btrim(title)) between 1 and 300),
   comparison_date date not null default current_date,
+  notes text,
   status text not null default 'draft'
     check (status in ('draft', 'submitted', 'approved', 'returned', 'cancelled')),
   target_order_id bigint references budget_v2.orders(id),
