@@ -153,12 +153,13 @@ grant execute on function public.budget_v2_pricing_save_member(text,text,boolean
 create or replace function public.budget_v2_pricing_decide(p_comparison_id bigint,p_approve boolean,p_reason text default null)
 returns jsonb language plpgsql security definer set search_path=''
 as $function$
-declare v_user uuid:=auth.uid(); v_status text;
+declare v_user uuid:=auth.uid(); v_status text; v_creator uuid;
 begin
  if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active and role='pricing_admin') then raise exception 'Pricing administrator permission required'; end if;
  if not p_approve and length(btrim(coalesce(p_reason,'')))=0 then raise exception 'A return reason is required'; end if;
- select status into v_status from budget_v2.pricing_comparisons where id=p_comparison_id for update;
+ select status,created_by into v_status,v_creator from budget_v2.pricing_comparisons where id=p_comparison_id for update;
  if v_status is distinct from 'submitted' then raise exception 'Only submitted comparisons can be decided'; end if;
+ if v_creator=v_user then raise exception 'A different Pricing administrator must decide this comparison'; end if;
  update budget_v2.pricing_comparisons set status=case when p_approve then 'approved' else 'returned' end,
   approved_by=case when p_approve then v_user else null end,approved_at=case when p_approve then now() else null end,
   returned_by=case when p_approve then null else v_user end,returned_at=case when p_approve then null else now() end,
