@@ -26,6 +26,6 @@ Direct client access to Pricing tables is revoked. The browser calls the public 
 
 ## Current rollout state
 
-These changes are on `feature/supplier-pricing-portal`. They have not been deployed, and the migrations have not been applied to Supabase. The connected Supabase project is on a plan that does not support database branches, so the migrations must first be reviewed and run against a separate development project before production rollout. Do not apply them to production as a test.
+These changes are on `feature/supplier-pricing-portal`. The Supplier Pricing migrations have been applied to the existing `Budget Controlling` Supabase project in the `budget_v2` schema. They add isolated Pricing tables and RPCs; they do not change existing Budget records. The current app changes remain in this pull request and have not been merged.
 
 Transfer of approved comparisons into Budget is intentionally deferred.
