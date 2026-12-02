@@ -12,6 +12,7 @@ The portal interface is English. It supports:
 - Calculating net unit prices and line totals in SAR. A missing offer is stored as no offer; a no-discount offer is stored as 0%.
 - Saving a draft, retrieving the user's comparison history, and submitting a comparison for approval.
 - Pricing administrators manage Pricing roles, approve or return submitted comparisons, and cannot approve their own submissions.
+- A dynamic decision brief compares quote coverage and like-for-like complete totals, highlights payment-term advantages separately, and explains missing quotes without applying an opaque weighted score or auto-selecting an award.
 
 The Excel workbook is used as an item source only; the fixed supplier columns are not part of the application design.
 
