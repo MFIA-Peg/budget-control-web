@@ -6,7 +6,7 @@ as $function$
  select jsonb_build_object(
   'can_enter', coalesce((select active from budget_v2.pricing_members where user_id=auth.uid()),false),
   'pricing_admin', coalesce((select active and role='pricing_admin' from budget_v2.pricing_members where user_id=auth.uid()),false),
-  'budget_access', coalesce((select active and (finance_admin or system_admin) from budget_v2.members where user_id=auth.uid()),false)
+  'budget_access', coalesce((select active and finance_admin from budget_v2.members where user_id=auth.uid()),false)
  );
 $function$;
 
