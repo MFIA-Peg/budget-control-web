@@ -27,8 +27,8 @@ begin
  v_supplier_count := jsonb_array_length(p_payload->'suppliers');
  v_date := coalesce(nullif(p_payload->>'date','')::date,current_date);
  v_no := 'PR-'||to_char(v_date,'YYYYMMDD')||'-'||upper(substr(gen_random_uuid()::text,1,8));
- insert into budget_v2.pricing_comparisons(comparison_no,title,comparison_date,notes,status,created_by)
- values(v_no,left(btrim(p_payload->>'title'),300),v_date,nullif(p_payload->>'notes',''),case when p_submit then 'submitted' else 'draft' end,v_user) returning id into v_id;
+ insert into budget_v2.pricing_comparisons(comparison_no,title,comparison_date,notes,status,created_by,submitted_at)
+ values(v_no,left(btrim(p_payload->>'title'),300),v_date,nullif(p_payload->>'notes',''),case when p_submit then 'submitted' else 'draft' end,v_user,case when p_submit then now() else null end) returning id into v_id;
  for v_supplier,v_supplier_no in select value,(ordinality-1)::integer from jsonb_array_elements(p_payload->'suppliers') with ordinality loop
   if length(btrim(coalesce(v_supplier->>'name','')))=0 then raise exception 'Supplier name is required'; end if;
   insert into budget_v2.pricing_suppliers(name,created_by) values(btrim(v_supplier->>'name'),v_user)
