@@ -159,6 +159,7 @@ main.workspace .offer-table :is(input,select){padding-block:4px;min-height:28px}
 <section class="panel approval-panel" id="pricing-approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Payment Terms and Approval</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button><span id="status" role="status" aria-live="polite"></span></div></section>
 </main>
 <script>
+'use strict';
 const pricingNavigation=document.querySelector('.workflow-nav');
 for(const menu of pricingNavigation.querySelectorAll('details')){
  menu.addEventListener('toggle',()=>{
@@ -180,7 +181,6 @@ pricingNavigation.addEventListener('click',event=>{
 const pricingReport=document.getElementById('report-panel');
 const reportShortcut=pricingNavigation.querySelector('a[href="#report-panel"]');
 new MutationObserver(()=>{reportShortcut.hidden=pricingReport.hidden;}).observe(pricingReport,{attributes:true,attributeFilter:['hidden']});
-'use strict';
 const q=s=>document.querySelector(s),state={items:[],suppliers:[],fileRows:[]};let savedId=null,session=null;
 const status=q('#status'),sessionKey='budget-v2-session',api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
 try{const x=JSON.parse(sessionStorage.getItem(sessionKey)||'null');if(x?.token)session={token:x.token,refresh:x.refresh,expires:x.expires}}catch{}
