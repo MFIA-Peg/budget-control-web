@@ -17,7 +17,7 @@ The Excel workbook is used as an item source only; the fixed supplier columns ar
 
 ## Database
 
-The two staged migrations are in `supabase/migrations/`:
+The two Supplier Pricing migrations are in `supabase/migrations/` and have been applied to the `Budget Controlling` Supabase project:
 
 1. `20261202170000_supplier_pricing_foundation.sql` creates the new Pricing tables, enables RLS, and grants the initial Pricing Administrator role to active accounts that already hold both Finance Administrator and System Administrator roles.
 2. `20261202173000_supplier_pricing_rpc.sql` defines guarded RPCs for access, saving, history, role management, submission, and approval.
@@ -26,6 +26,6 @@ Direct client access to Pricing tables is revoked. The browser calls the public 
 
 ## Current rollout state
 
-These changes are on `feature/supplier-pricing-portal`. The Supplier Pricing migrations have been applied to the existing `Budget Controlling` Supabase project in the `budget_v2` schema. They add isolated Pricing tables and RPCs; they do not change existing Budget records. The current app changes remain in this pull request and have not been merged.
+The Supplier Pricing workspace is merged into `main`. Its migrations are applied to the existing `Budget Controlling` project in the `budget_v2` schema. They add isolated Pricing tables and RPCs without changing existing Budget records. Confirm the Cloudflare Pages deployment before using the workspace.
 
 Transfer of approved comparisons into Budget is intentionally deferred.
