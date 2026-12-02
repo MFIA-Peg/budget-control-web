@@ -22,13 +22,14 @@ begin
  if v_user is null then raise exception 'Authentication required'; end if;
  select role into v_role from budget_v2.pricing_members where user_id=v_user and active;
  if v_role is null then raise exception 'No active Supplier Pricing permission'; end if;
+ if length(btrim(coalesce(p_payload->>'title','')))=0 then raise exception 'Comparison title is required'; end if;
  if jsonb_typeof(p_payload->'items') is distinct from 'array' or jsonb_array_length(p_payload->'items')=0 then raise exception 'At least one item is required'; end if;
  if jsonb_typeof(p_payload->'suppliers') is distinct from 'array' or jsonb_array_length(p_payload->'suppliers')=0 then raise exception 'At least one supplier is required'; end if;
  v_supplier_count := jsonb_array_length(p_payload->'suppliers');
  v_date := coalesce(nullif(p_payload->>'date','')::date,current_date);
  v_no := 'PR-'||to_char(v_date,'YYYYMMDD')||'-'||upper(substr(gen_random_uuid()::text,1,8));
- insert into budget_v2.pricing_comparisons(comparison_no,comparison_date,status,created_by)
- values(v_no,v_date,case when p_submit then 'submitted' else 'draft' end,v_user) returning id into v_id;
+ insert into budget_v2.pricing_comparisons(comparison_no,title,comparison_date,status,created_by)
+ values(v_no,left(btrim(p_payload->>'title'),300),v_date,case when p_submit then 'submitted' else 'draft' end,v_user) returning id into v_id;
  for v_supplier,v_supplier_no in select value,(ordinality-1)::integer from jsonb_array_elements(p_payload->'suppliers') with ordinality loop
   if length(btrim(coalesce(v_supplier->>'name','')))=0 then raise exception 'Supplier name is required'; end if;
   insert into budget_v2.pricing_suppliers(name,created_by) values(btrim(v_supplier->>'name'),v_user)
@@ -83,3 +84,22 @@ revoke all on function public.budget_v2_pricing_submit_comparison(jsonb) from pu
 grant execute on function public.budget_v2_pricing_access() to authenticated;
 grant execute on function public.budget_v2_pricing_save_comparison(jsonb) to authenticated;
 grant execute on function public.budget_v2_pricing_submit_comparison(jsonb) to authenticated;
+
+create or replace function public.budget_v2_pricing_submit_saved(p_comparison_id bigint)
+returns jsonb language plpgsql security definer set search_path=''
+as $function$
+declare v_user uuid:=auth.uid(); v_status text;
+begin
+ if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active) then raise exception 'No active Supplier Pricing permission'; end if;
+ select status into v_status from budget_v2.pricing_comparisons where id=p_comparison_id and created_by=v_user;
+ if v_status is distinct from 'draft' then raise exception 'Only your saved draft comparisons can be submitted'; end if;
+ if exists(select 1 from budget_v2.pricing_items i where i.comparison_id=p_comparison_id and not exists(
+   select 1 from budget_v2.pricing_awards a where a.comparison_id=i.comparison_id and a.item_id=i.id
+ )) then raise exception 'Select a winning supplier for every item before submission'; end if;
+ update budget_v2.pricing_comparisons set status='submitted',submitted_at=now(),updated_at=now() where id=p_comparison_id;
+ insert into budget_v2.pricing_audit_log(actor,entity_type,entity_id,action) values(v_user,'comparison',p_comparison_id,'submitted');
+ return jsonb_build_object('id',p_comparison_id,'status','submitted');
+end;
+$function$;
+revoke all on function public.budget_v2_pricing_submit_saved(bigint) from public,anon;
+grant execute on function public.budget_v2_pricing_submit_saved(bigint) to authenticated;
