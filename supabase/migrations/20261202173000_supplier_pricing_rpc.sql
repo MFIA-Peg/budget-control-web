@@ -204,3 +204,20 @@ revoke all on function public.budget_v2_pricing_pending() from public,anon;
 grant execute on function public.budget_v2_pricing_decide(bigint,boolean,text) to authenticated;
 grant execute on function public.budget_v2_pricing_pending() to authenticated;
 
+
+create or replace function public.budget_v2_pricing_my_comparisons()
+returns jsonb language plpgsql stable security definer set search_path=''
+as $function$
+declare v_user uuid:=auth.uid(); v_rows jsonb;
+begin
+ if not exists(select 1 from budget_v2.pricing_members where user_id=v_user and active) then raise exception 'No active Supplier Pricing permission'; end if;
+ select coalesce(jsonb_agg(jsonb_build_object(
+  'id',id,'comparison_no',comparison_no,'title',title,'comparison_date',comparison_date,
+  'status',status,'return_reason',return_reason,'submitted_at',submitted_at,'approved_at',approved_at
+ ) order by created_at desc),'[]'::jsonb)
+ into v_rows from budget_v2.pricing_comparisons where created_by=v_user;
+ return v_rows;
+end;
+$function$;
+revoke all on function public.budget_v2_pricing_my_comparisons() from public,anon;
+grant execute on function public.budget_v2_pricing_my_comparisons() to authenticated;
