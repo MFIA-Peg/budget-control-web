@@ -339,10 +339,44 @@ function calculate(){
  updateInsights();
 }
 q('#add-item').onclick=()=>addItem();q('#add-supplier').onclick=()=>addSupplier();q('#select-lowest').onclick=()=>{let filled=0;for(const tr of q('#rows').rows){if(tr.querySelector('[data-award]').value!=='')continue;let best=null;state.suppliers.forEach((_,j)=>{const p=tr.querySelector('[data-price="'+j+'"]')?.value;if(p==='')return;const d=Number(tr.querySelector('[data-discount="'+j+'"]').value||0),net=Number(p)*(1-d/100);if(!best||net<best.net)best={j,net}});if(best){tr.querySelector('[data-award]').value=String(best.j);filled++}}calculate();message(filled+' lowest-price recommendations filled. Review payment terms and confirm each choice before submission.','ok')};q('#rows').addEventListener('input',e=>{const tr=e.target.closest('tr');if(!tr)return;const item=state.items.find(x=>x.id===tr.dataset.id);if(e.target.dataset.field)item[e.target.dataset.field]=e.target.value;calculate()});q('#rows').addEventListener('change',e=>{if(e.target.matches('[data-award]'))calculate()});q('#rows').addEventListener('click',e=>{const tr=e.target.closest('tr');if(e.target.matches('[data-remove]')){captureTenderOffers();state.items=state.items.filter(x=>x.id!==tr.dataset.id);render()}});q('#supplier-terms').addEventListener('input',e=>{const i=e.target.dataset.term??e.target.dataset.supplierName;if(i===undefined)return;if(e.target.dataset.term!==undefined)state.suppliers[i].payment_terms=e.target.value;else{state.suppliers[i].name=e.target.value;q('#head').querySelectorAll('th[colspan="4"]')[i].innerHTML=escape(e.target.value||'Supplier '+(Number(i)+1))+'<br><small>Unit Price | Discount % | Net Unit | Line Total</small>';q('#rows').querySelectorAll('[data-award] option[value="'+i+'"]').forEach(o=>o.textContent=e.target.value||'Supplier '+(Number(i)+1));calculate()}});
+function readMaterialRequisition(workbook){
+ const cellText=(row,column)=>String(row.getCell(column).text??'').trim();
+ const header=(row,column,label)=>cellText(row,column).split(/\r?\n/).some(line=>line.trim().toLowerCase()===label);
+ for(const sheet of workbook.worksheets){
+  for(let index=1;index<=Math.min(40,sheet.rowCount);index++){
+   const row=sheet.getRow(index);
+   if(!header(row,10,'description')||!header(row,19,'qty')||!header(row,21,'unit')||!header(row,24,'item code'))continue;
+   const items=[];
+   sheet.eachRow((line,lineNumber)=>{
+    if(lineNumber<=index||!/^\d+$/.test(cellText(line,1)))return;
+    const description=cellText(line,11)||cellText(line,10);
+    const itemCode=cellText(line,24);
+    const unit=cellText(line,21);
+    const quantity=Number(cellText(line,19).replace(/,/g,''));
+    if(!description||!itemCode||!unit||!Number.isFinite(quantity)||quantity<=0){
+     throw Error('Check item code, description, unit and quantity on material requisition row '+lineNumber+'.');
+    }
+    items.push({item_code:itemCode,description,unit,quantity:String(quantity)});
+   });
+   if(!items.length)throw Error('No numbered material requisition items were found.');
+   return items;
+  }
+ }
+ return null;
+}
 q('#import-btn').onclick=async()=>{
  try{
   const file=q('#xlsx').files[0];if(!file)throw Error('Choose an Excel file first.');
   const wb=new ExcelJS.Workbook();await wb.xlsx.load(await file.arrayBuffer());
+  const requisition=readMaterialRequisition(wb);
+  if(requisition){
+   if(state.items.length&&!confirm('Replace the items and offers currently in this form?'))return;
+   q('#mapping').replaceChildren();q('#mapping').hidden=true;
+   state.items=requisition.map(item=>({...item,id:crypto.randomUUID()}));
+   render();
+   q('#tender-feedback').textContent=requisition.length+' material requisition items imported. Review the quantities before saving.';
+   return;
+  }
   const box=q('#mapping');box.replaceChildren();box.hidden=false;
   const sheetLabel=document.createElement('label');sheetLabel.textContent='Worksheet';
   const sheetSelect=document.createElement('select');
@@ -361,7 +395,7 @@ q('#import-btn').onclick=async()=>{
   headerSelect.onchange=()=>{const row=headerRows.find(r=>r.number===Number(headerSelect.value));if(row)mapForHeaders(row.cells)};
   loadSheet(wb.worksheets[0]);
   apply.onclick=()=>{const rowNumber=Number(headerSelect.value),mapping=Object.fromEntries([...mapHost.querySelectorAll('[data-map]')].map(x=>[x.dataset.map,x.value]));if(mapping.description===''||mapping.quantity===''||mapping.unit==='')return message('Map item description, quantity and unit. Item code is optional.','error');const records=[];activeSheet.eachRow((r,n)=>{if(n<=rowNumber)return;const values=r.values.slice(1).map(cellValue),description=values[+mapping.description],quantity=values[+mapping.quantity],unit=values[+mapping.unit];if(String(description??'').trim()===''||String(quantity??'').trim()===''||String(unit??'').trim()===''||!(Number(quantity)>0))return;records.push({item_code:mapping.item_code===''?'':values[+mapping.item_code]??'',description:String(description).trim(),quantity:String(quantity),unit:String(unit).trim()})});if(!records.length)return message('No item rows matched the selected columns. Choose the header row and check the mapping.','error');state.items=records.map(item=>({id:crypto.randomUUID(),...item}));render();const coded=records.filter(x=>String(x.item_code).trim()).length;message(records.length+' item rows imported, including '+coded+' item codes. Review before saving.','ok')};
- }catch(e){message(e.message,'error')}
+ }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error')}
 };async function save(submit=false){try{if(!q('#order-id').value||!q('#date').value)throw Error('Select a purchase order and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null})),items:state.items.map(item=>{const tr=q('[data-id="'+item.id+'"]');return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,offers:state.suppliers.map((s,j)=>{const price=tr.querySelector('[data-price="'+j+'"]').value;if(price==='')return null;return{supplier_name:s.name.trim(),gross_unit_price_sar:Number(price),discount_percent:Number(tr.querySelector('[data-discount="'+j+'"]').value||0)}}).filter(Boolean),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const result=await rpc('pricing_save_tender',{p_payload:payload});savedId=result.id;q('#tender-number').value=result.comparison_no;await loadMyComparisons();if(submit){message('Comparison '+result.comparison_no+' submitted for approval.','ok');q('#submit').disabled=true;document.querySelectorAll('#title,#date,#xlsx,#import-btn,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#notes,#save').forEach(el=>el.disabled=true)}else{message('Draft '+result.comparison_no+' saved. You can keep editing it before submission.','ok');q('#submit').disabled=false}return result;}catch(e){message(e.message,'error');return null;}}q('#save').onclick=()=>save(false);q('#submit').onclick=()=>save(true);q('#date').value=new Date().toISOString().slice(0,10);
 
 function fmtReportMoney(value){return value===null||value===undefined||!Number.isFinite(Number(value))?'—':money(Number(value))}
