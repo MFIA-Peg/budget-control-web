@@ -825,7 +825,13 @@ document.getElementById('add-new-comparison').addEventListener('click',()=>{
  showPricingView('intake',true,'order-id');
 });
 
-let tenderHistory=new Map();
+const tenderHistory=new Map(),tenderHistoryRequested=new Set();
+let tenderHistoryInFlight=false,tenderHistoryFailed=false;
+function tenderHistoryCode(value){return String(value??'').trim().toLowerCase();}
+function tenderHistoryUnit(value){
+ const unit=String(value??'').trim().toLowerCase().replace(/\s+/g,' ');
+ return ['pc','pcs','piece','pieces','piece (pc)'].includes(unit)?'piece':unit;
+}
 const tenderDialog=q('#tender-dialog');
 const tenderOrder=()=>pricingMaster.orders.find(order=>String(order.id)===q('#order-id').value);
 function setTenderOrder(preferred=''){
@@ -857,11 +863,17 @@ calculate=function(){
  const totals=state.suppliers.map(()=>({gross:0,net:0,count:0}));
  for(const row of q('#rows').rows){
   const item=state.items.find(entry=>entry.id===row.dataset.id);
-  const itemCode=String(item?.item_code||'').trim().toLowerCase();
-  const history=tenderHistory.get(itemCode+'|'+String(item?.unit||'').trim().toLowerCase());
+  const itemCode=tenderHistoryCode(item?.item_code);
+  const history=tenderHistory.get(itemCode+'|'+tenderHistoryUnit(item?.unit));
   const average=history?.average_unit_price==null?NaN:Number(history.average_unit_price);
   const averageCell=row.querySelector('[data-tender-average]');
-  if(averageCell)averageCell.textContent=Number.isFinite(average)?fmtReportMoney(average):'—';
+  if(averageCell){
+   const pending=itemCode&&tenderHistoryInFlight&&!tenderHistoryRequested.has(itemCode);
+   averageCell.textContent=Number.isFinite(average)?fmtReportMoney(average):pending?'…':'—';
+   averageCell.title=Number.isFinite(average)
+    ? history.purchase_count+' historical purchase lines in SAR for this unit'
+    : itemCode&&tenderHistoryFailed?'Historical prices could not be loaded':itemCode?'No matching SAR purchase history available for this unit':'Select or enter an item code';
+  }
   const qty=Number(row.querySelector('[data-field=quantity]').value);
   const prices=state.suppliers.map((_,i)=>{
    const gross=row.querySelector('[data-price="'+i+'"]').value;
@@ -888,6 +900,7 @@ calculate=function(){
    if(field)field.textContent=total.count?money(value):'—';
   }
  });
+ if(tenderDialog.open)void loadTenderHistory();
 };
 function addTenderTotal(parent,label,attribute,index){
  const row=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
@@ -1042,14 +1055,24 @@ function updateTenderNumberPreview(){
 q('#department-id').addEventListener('change',updateTenderNumberPreview);
 const tenderCodes=document.createElement('datalist');tenderCodes.id='tender-item-codes';tenderDialog.append(tenderCodes);
 async function loadTenderHistory(){
+ if(tenderHistoryInFlight||tenderHistoryFailed||!tenderDialog.open)return;
+ const codes=[...new Set(state.items.map(item=>tenderHistoryCode(item.item_code)).filter(Boolean))].filter(code=>!tenderHistoryRequested.has(code));
+ if(!codes.length)return;
+ tenderHistoryInFlight=true;
  try{
-  const report=await rpc('pricing_historical_reports',{p_filters:{}});
-  const entries=(report.items||[]).filter(item=>item.item_code&&item.currency==='SAR');
-  tenderHistory=new Map(entries.map(item=>[String(item.item_code).trim().toLowerCase()+'|'+String(item.unit||'').trim().toLowerCase(),item]));
-
- }catch{
-  tenderHistory=new Map();
-  q('#tender-feedback').textContent='Historical prices could not be loaded.';
+  for(let i=0;i<codes.length;i+=200){
+   const batch=codes.slice(i,i+200);
+   const history=await rpc('tender_item_price_history',{p_item_codes:batch});
+   if(!Array.isArray(history))throw Error('Unexpected historical price response.');
+   for(const row of history)tenderHistory.set(row.item_code+'|'+row.unit_key,row);
+   for(const code of batch)tenderHistoryRequested.add(code);
+  }
+ }catch(error){
+  tenderHistoryFailed=true;
+  q('#tender-feedback').textContent='Historical prices could not be loaded. Reopen Supplier Offers to retry.';
+ }finally{
+  tenderHistoryInFlight=false;
+  if(tenderDialog.open)calculate();
  }
 }
 function resizeTenderSuppliers(count){
@@ -1082,8 +1105,9 @@ q('#pricing-intake').addEventListener('click',event=>{if(event.target.id!=='tend
  tenderCodes.replaceChildren(...(pricingMaster.items||[]).map(item=>new Option([item.description,item.main_group,item.sub_group].filter(Boolean).join(' / '),item.item_code)));
  tenderCount.value=state.suppliers.length||1;
  resizeTenderSuppliers(Number(tenderCount.value));
+ tenderHistoryFailed=false;
  tenderDialog.showModal();
- loadTenderHistory().then(()=>{captureTenderOffers();render();});
+ calculate();
 });
 const tenderSave=q('#save'),tenderSubmit=q('#submit');
 tenderSave.textContent='Save & Close';
