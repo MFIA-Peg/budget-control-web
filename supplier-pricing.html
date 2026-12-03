@@ -24,6 +24,38 @@
 #tender-number-preview{font-size:11px;color:#536981}
 </style>
 <style>
+#tender-dialog.entry-tender-dialog{width:calc(100vw - 24px);max-width:none;max-height:calc(100dvh - 24px)}
+#tender-dialog.entry-tender-dialog .portal-dialog__content{padding-inline:clamp(10px,1.4vw,20px)}
+#tender-dialog.entry-tender-dialog #pricing-offers{padding:clamp(8px,1vw,14px)}
+#tender-dialog.entry-tender-dialog #pricing-offers .table-wrap{max-width:100%;overscroll-behavior-inline:contain}
+#tender-dialog.entry-tender-dialog .offer-table{
+ --line-width:34px;--code-width:clamp(92px,8.6vw,150px);--description-min:clamp(132px,13vw,232px);
+ --unit-width:clamp(55px,5.2vw,88px);--quantity-width:clamp(52px,4.4vw,76px);
+ --history-width:clamp(68px,5.6vw,104px);--price-width:clamp(62px,5.4vw,95px);
+ --total-width:clamp(64px,5.6vw,105px);--variance-width:clamp(72px,6vw,116px);
+ --actions-width:clamp(56px,5vw,78px);
+ width:100%;table-layout:fixed;
+ min-width:calc(var(--line-width) + var(--code-width) + var(--description-min) + var(--unit-width) + var(--quantity-width) + var(--history-width) + var(--actions-width) + var(--supplier-count,1) * (var(--price-width) + var(--total-width) + var(--variance-width)));
+}
+#tender-dialog .entry-col-line{width:var(--line-width)}
+#tender-dialog .entry-col-code{width:var(--code-width)}
+#tender-dialog .entry-col-unit{width:var(--unit-width)}
+#tender-dialog .entry-col-quantity{width:var(--quantity-width)}
+#tender-dialog .entry-col-history{width:var(--history-width)}
+#tender-dialog .entry-col-price{width:var(--price-width)}
+#tender-dialog .entry-col-total{width:var(--total-width)}
+#tender-dialog .entry-col-variance{width:var(--variance-width)}
+#tender-dialog .entry-col-actions{width:var(--actions-width)}
+#tender-dialog.entry-tender-dialog .offer-table :is(th,td){min-width:0;padding:5px 6px;white-space:normal;overflow-wrap:anywhere}
+#tender-dialog.entry-tender-dialog .offer-table :is(input,select,.portal-dropdown__button){box-sizing:border-box;width:100%;min-width:0;max-width:100%;font-size:12px}
+#tender-dialog.entry-tender-dialog .offer-table input{padding-inline:4px}
+#tender-dialog.entry-tender-dialog .offer-table td:has([data-field=description]) input{min-width:0}
+#tender-dialog.entry-tender-dialog .offer-table td:last-child button{max-width:100%;white-space:normal;padding:4px 5px;font-size:11px}
+#tender-dialog.entry-tender-dialog .offer-table td[data-tender-delta]{font-variant-numeric:tabular-nums}
+@media(max-width:680px){#tender-dialog.entry-tender-dialog{width:calc(100vw - 8px);max-height:calc(100dvh - 8px);border-radius:10px}}
+</style>
+
+<style>
 #tender-dialog{width:min(96vw,1500px);max-height:92vh;border:1px solid #d9e3ee;border-radius:14px;padding:18px;color:var(--ink);background:#fff}
 #tender-dialog::backdrop{background:#10243a88}
 #tender-dialog [data-pricing-view]{display:block}
@@ -796,7 +828,18 @@ function makeTenderSelect(values,value,label){
 const renderBeforeTender=render;
 render=function(){
  renderBeforeTender();
- const header=q('#head').rows[0];
+ const header=q('#head').rows[0],table=header.closest('table');
+ let columns=table.querySelector('colgroup.entry-offer-columns');
+ if(!columns){
+  columns=document.createElement('colgroup');
+  columns.className='entry-offer-columns';
+  table.prepend(columns);
+ }
+ const columnClasses=['line','code','description','unit','quantity','history',...state.suppliers.flatMap(()=>['price','total','variance']),'actions'];
+ columns.replaceChildren(...columnClasses.map(name=>{
+  const column=document.createElement('col');column.className='entry-col-'+name;return column;
+ }));
+ table.style.setProperty('--supplier-count',state.suppliers.length);
  const supplierHeaders=[...header.querySelectorAll('[colspan="4"]')];
  header.insertBefore(header.cells[4],header.cells[3]);
  const historyHeader=document.createElement('th');historyHeader.textContent='Historical average';
