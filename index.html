@@ -98,13 +98,13 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 .member-departments{flex:1 1 100%;border:1px solid #cbd5e1;border-radius:8px;padding:12px}.member-departments p{margin:4px 0 10px;color:#52657a}.member-department-row{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,220px);align-items:center;gap:10px;padding:5px 0}
 </style>
 <header><h1>Budget Controlling</h1><div class="finance-header"><span id="sign-in-label">Finance sign-in</span><button id="workspace-home" type="button" hidden>Workspace Home</button><button id="refresh-workspace" type="button" hidden>Refresh</button><button id="logout" type="button" hidden>Sign out</button></div></header>
-<nav id="work-nav" class="workflow-nav" aria-label="Workspaces" hidden><button type="button" data-view="dashboard" hidden>Dashboard</button><button type="button" data-view="customers" hidden>Customers</button><button type="button" data-view="departments" hidden>Departments</button><button type="button" data-view="projects" hidden>Projects</button><button type="button" data-view="orders" hidden>Open customer purchase orders</button><button type="button" data-view="closed-orders" hidden>Closed purchase order report</button><button type="button" data-view="project-plans" hidden>Budget &amp; Planned Billing</button><button type="button" data-view="project-actuals" hidden>Actual Costs, Billing &amp; Collections</button><button type="button" data-view="planned-receipts" hidden>Expected collections</button><button type="button" data-view="cash" hidden>Cash flow</button><button type="button" data-view="members" hidden>System administration</button></nav><details class="workflow-guide" id="budget-entry-guide" hidden lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من Customers وDepartments ثم أنشئ المشروع في Projects وسجّل أمر شراء العميل واربطه بالمشروع الصحيح.</li><li>افتح Budget &amp; Planned Billing وحدد المشروع وأمر الشراء. أدخل الفترة وبند التكلفة والمبلغ المخطط، ثم سجّل الفوترة والتحصيل المتوقعين في الخيارات المخصصة.</li><li>من Actual Costs, Billing &amp; Collections، استورد التكاليف الفعلية أو سجّل الفاتورة والتحصيل. راجع الأعمدة قبل اعتماد دفعة الاستيراد، واربط التحصيل بالفاتورة الصحيحة.</li><li>طابق التواريخ والمبالغ ثم راجع الفعلي والمخطط والانحراف في Dashboard أو في تفاصيل أمر الشراء.</li></ol></details>
+<nav id="work-nav" class="workflow-nav" aria-label="Workspaces" hidden><button type="button" data-view="dashboard" hidden>Dashboard</button><button type="button" data-view="customers" hidden>Customers</button><button type="button" data-view="departments" hidden>Departments</button><button type="button" data-view="projects" hidden>Projects</button><button type="button" data-view="orders" hidden>Open customer purchase orders</button><button type="button" data-view="closed-orders" hidden>Closed purchase order report</button><button type="button" data-view="project-plans" hidden>Budget &amp; Planned Billing</button><button type="button" data-view="project-actuals" hidden>Actual Costs, Billing &amp; Collections</button><button type="button" data-view="planned-receipts" hidden>Expected collections</button><button type="button" data-view="cash" hidden>Cash flow</button></nav><details class="workflow-guide" id="budget-entry-guide" hidden lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من Customers وDepartments ثم أنشئ المشروع في Projects وسجّل أمر شراء العميل واربطه بالمشروع الصحيح.</li><li>افتح Budget &amp; Planned Billing وحدد المشروع وأمر الشراء. أدخل الفترة وبند التكلفة والمبلغ المخطط، ثم سجّل الفوترة والتحصيل المتوقعين في الخيارات المخصصة.</li><li>من Actual Costs, Billing &amp; Collections، استورد التكاليف الفعلية أو سجّل الفاتورة والتحصيل. راجع الأعمدة قبل اعتماد دفعة الاستيراد، واربط التحصيل بالفاتورة الصحيحة.</li><li>طابق التواريخ والمبالغ ثم راجع الفعلي والمخطط والانحراف في Dashboard أو في تفاصيل أمر الشراء.</li></ol></details>
 <main id="workspace">
 <section><form id="login" aria-label="Finance sign-in">
 <label>Email<input name="email" type="email" required></label>
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Item &amp; Supplier History</strong><small>Read shared item and supplier records without viewing department prices.</small><span class="module-access">Read only · no prices</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Item &amp; Supplier History</strong><small>Read shared item and supplier records without viewing department prices.</small><span class="module-access">Read only · no prices</span></button><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and access to the Budget and Supplier Pricing portals.</small><span class="module-access">Finance Manager only</span></button></div></section>
 <section id="members" data-workspace="members" hidden><h2>User administration</h2><p id="pricing-admin-link" hidden><a href="./supplier-pricing.html?view=system-administration">Supplier Pricing Permissions</a></p>
 <form id="member-form">
 <label>Email of a verified Supabase account<input name="email" type="email" required></label>
@@ -226,6 +226,7 @@ async function openSession(){
  byId('budget-module').hidden=!(access.can_view||access.system_admin);
  byId('pricing-module').hidden=!pricing.can_enter;
  byId('shared-history-module').hidden=!sharedHistory;
+ byId('admin-module').hidden=!(access.finance_admin||access.system_admin);
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';
  nav.hidden=true;login.hidden=true;byId('sign-in-label').hidden=true;
@@ -238,7 +239,7 @@ async function enterBudget(){
  byId('module-hub').hidden=true;byId('workspace-home').hidden=false;
  configureNavigation(currentAccess);
  byId('refresh-workspace').hidden=!currentAccess.finance_admin;
- if(currentAccess.system_admin)await openMembers();
+
  if(currentAccess.can_view){
   byId('cost-import').hidden=!currentAccess.can_input;byId('batch-review').hidden=!currentAccess.can_review;
   byId('file').disabled=!currentAccess.can_input;byId('upload').disabled=!currentAccess.can_input;
@@ -300,6 +301,7 @@ const rpc=async(name,body)=>{
  if(['set_order_closed','catalog_attachment'].includes(name)&&!currentAccess?.finance_admin)throw new Error('Only a Finance Administrator can perform this action.');
  return request(session,'/rest/v1/rpc/budget_v2_'+name,body);
 };
+byId('admin-module').onclick=()=>{location.href='./user-admin.html'};
 const memberForm=byId('member-form');
 function renderDepartmentAssignments(rows){
  const host=byId('member-department-options');host.replaceChildren();
@@ -405,7 +407,7 @@ for(const button of workspaceButtons){
 }
 function allowedBudgetView(view){
  const reportViews=new Set(['dashboard','cash','closed-orders','order-analysis']);
- if(view==='members')return Boolean(currentAccess?.system_admin);
+ if(view==='members')return false;
  if(!currentAccess?.can_view||!Object.values(workspaceOptions).some(options=>options.some(([target])=>target===view)))return false;
  return currentAccess.role_code!=='report_viewer'||reportViews.has(view);
 }
@@ -424,14 +426,14 @@ window.addEventListener('popstate',()=>{
 function configureNavigation(access){
  for(const button of workspaceButtons){
   const reportViews=new Set(['dashboard','cash','closed-orders','order-analysis']);
-  const visible=button.dataset.view==='members'?access.system_admin:access.can_view&&(access.role_code!=='report_viewer'||reportViews.has(button.dataset.view));
+  const visible=button.dataset.view==='members'?false:access.can_view&&(access.role_code!=='report_viewer'||reportViews.has(button.dataset.view));
   button.closest('.workflow-group').hidden=!visible;
   button.hidden=false;
   button.onclick=()=>{button.closest('.workflow-group').querySelector('details').open=false;actualCostOrder=null;navigateBudget(button.dataset.view);};
  }
  const requested=new URL(location.href).searchParams.get('view');
  selectWorkspace(allowedBudgetView(requested)?requested:access.can_view?'dashboard':'members');
- byId('pricing-admin-link').hidden=!(access.system_admin&&currentPricingAccess?.can_enter&&currentPricingAccess?.can_approve);
+
  nav.hidden=false;
  byId('budget-entry-guide').hidden=!access.can_input;
 }
