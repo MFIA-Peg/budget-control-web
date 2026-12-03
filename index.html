@@ -238,7 +238,7 @@ async function enterBudget(){
  if(!currentAccess)return;
  byId('module-hub').hidden=true;byId('workspace-home').hidden=false;
  configureNavigation(currentAccess);
- byId('refresh-workspace').hidden=!currentAccess.finance_admin;
+ byId('refresh-workspace').hidden=!(currentAccess.finance_admin||currentAccess.system_admin);
 
  if(currentAccess.can_view){
   byId('cost-import').hidden=!currentAccess.can_input;byId('batch-review').hidden=!currentAccess.can_review;
@@ -297,8 +297,8 @@ const rpc=async(name,body)=>{
  if(!session)throw new Error('Sign in first.');
  const inputOps=new Set(['add_invoice','add_payment','add_receipt','manage_planned_invoice','save_budget_line','save_catalog','save_order_plan','stage_costs','upload_budget']);
  if(inputOps.has(name)&&!currentAccess?.can_input)throw new Error('This account has no budget data-entry permission.');
- if(name==='manage_planned_invoice'&&body?.p_action==='delete'&&!currentAccess?.finance_admin)throw new Error('Only a Finance Administrator can delete planned invoices.');
- if(['set_order_closed','catalog_attachment'].includes(name)&&!currentAccess?.finance_admin)throw new Error('Only a Finance Administrator can perform this action.');
+ if(name==='manage_planned_invoice'&&body?.p_action==='delete'&&!(currentAccess?.finance_admin||currentAccess?.system_admin))throw new Error('Only a Finance Administrator can delete planned invoices.');
+ if(['set_order_closed','catalog_attachment'].includes(name)&&!(currentAccess?.finance_admin||currentAccess?.system_admin))throw new Error('Only a Finance Administrator can perform this action.');
  return request(session,'/rest/v1/rpc/budget_v2_'+name,body);
 };
 byId('admin-module').onclick=()=>{location.href='./user-admin.html'};
