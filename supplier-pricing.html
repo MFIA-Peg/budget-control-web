@@ -480,8 +480,7 @@ q('#member-form').onsubmit=async e=>{
  e.preventDefault();
  try{
   const f=new FormData(e.currentTarget),v=name=>f.get(name)==='on';
-  await rpc('pricing_manage_permissions',{p_email:f.get('email'),p_active:f.get('active')==='true',p_can_enter:v('can_enter'),p_can_read:v('can_read'),p_can_review:v('can_review'),p_can_add:v('can_add'),p_can_edit:v('can_edit'),p_can_delete:v('can_delete'),p_can_approve:v('can_approve')});
-  await rpc('save_member_departments',{p_email:f.get('email'),p_assignments:collectDepartmentAssignments()});
+  await rpc('save_pricing_user_permissions',{p_email:f.get('email'),p_active:f.get('active')==='true',p_can_enter:v('can_enter'),p_can_read:v('can_read'),p_can_review:v('can_review'),p_can_add:v('can_add'),p_can_edit:v('can_edit'),p_can_delete:v('can_delete'),p_can_approve:v('can_approve'),p_assignments:collectDepartmentAssignments()});
   await loadMembers();message('User and department permissions saved.','ok');
  }catch(err){message(err.message,'error')}
 };
@@ -564,6 +563,16 @@ exportReportXlsx=async function(){
   ws.columns.forEach(c=>c.width=22);
   const b=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download=(r.comparison_no||'comparison')+'.xlsx';a.click();URL.revokeObjectURL(a.href);
  }catch(e){message(e.message,'error')}
+};
+
+
+/* The legacy global approval box is superseded by the role separated final queue. */
+q('#pending-reviews').hidden=true;
+if(q('#pending-reviews').previousElementSibling)q('#pending-reviews').previousElementSibling.hidden=true;
+loadMembers=async function(){
+ const users=await rpc('pricing_list_members'),host=q('#member-list');
+ host.innerHTML='<div class="table-wrap"><table><thead><tr><th>User</th><th>Email</th><th>Pricing access</th><th>Read</th><th>Review</th><th>Add</th><th>Edit</th><th>Delete</th><th>Final approve</th></tr></thead><tbody>'+
+ users.map(u=>'<tr><td>'+escape(u.display_name)+'</td><td>'+escape(u.email)+'</td><td>'+(u.active?'Active':'Suspended')+'</td>'+['can_read','can_review','can_add','can_edit','can_delete','can_approve'].map(k=>'<td>'+(u.permissions?.[k]?'✓':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 };
 
 </script></html>
