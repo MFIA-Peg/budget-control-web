@@ -1,6 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Budget Controlling</title>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 #shared-register-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px}
 #shared-register-nav button[aria-pressed="true"]{background:#0e3459}
@@ -260,11 +261,14 @@ const sharedTableFields={
  projects:['name','customer','status'],orders:['order_number','code','project','customer'],customers:['name']
 };
 function showSharedEditor(key,directory,record){
- const dialog=document.createElement('dialog');dialog.style.cssText='width:min(660px,calc(100vw - 32px));max-height:90vh;border:1px solid #dce5f0;border-radius:12px;padding:20px';
+ const dialog=document.createElement('dialog');dialog.className='portal-dialog portal-dialog--record';
  const form=show('form','',dialog);
  const label=sharedRegisters[key].label;
- show('h3',(record?'Edit record · ':'Add record · ')+label,form);
- const fields=show('div','',form);fields.className='grid';
+ const head=show('header','',form);head.className='portal-dialog__head';
+ const heading=show('h3',(record?'Edit record · ':'Add record · ')+label,head);
+ heading.id='shared-editor-title';dialog.setAttribute('aria-labelledby',heading.id);
+ const content=show('div','',form);content.className='portal-dialog__content';
+ const fields=show('div','',content);fields.className='portal-dialog__fields';
  const opts={
   customers:directory.customers,departments:directory.departments,projects:directory.projects,
   mainGroups:directory.groups.filter(group=>group.parent_group_id==null),subGroups:[],
@@ -298,9 +302,10 @@ function showSharedEditor(key,directory,record){
   populate(record?.sub_group_id);
   main.onchange=()=>populate('');
  }
- const feedback=show('p','',form);feedback.setAttribute('role','status');
- const actions=show('div','',form);actions.className='actions';
- const save=show('button','Save',actions),cancel=show('button','Cancel',actions);save.type='submit';cancel.type='button';
+
+ const feedback=show('p','',content);feedback.className='portal-dialog__feedback';feedback.setAttribute('role','status');
+ const actions=show('footer','',form);actions.className='portal-dialog__foot';
+ const cancel=show('button','Cancel',actions),save=show('button','Save & Close',actions);save.type='submit';save.className='portal-dialog__primary';cancel.type='button';cancel.className='secondary';
  cancel.onclick=()=>dialog.close();
  form.onsubmit=async event=>{
   event.preventDefault();save.disabled=cancel.disabled=true;feedback.textContent='Saving…';
@@ -314,7 +319,7 @@ function showSharedEditor(key,directory,record){
   finally{save.disabled=cancel.disabled=false;}
  };
  dialog.addEventListener('close',()=>dialog.remove(),{once:true});
- document.body.append(dialog);dialog.showModal();
+ document.body.append(dialog);window.enhancePortalDropdowns?.(dialog);dialog.showModal();
 }
 let sharedRegisterRequest=0;
 function setSharedView(active,section){
@@ -2515,7 +2520,7 @@ async function restoreSession(){
 }
 function addSelectSearch(){
  for(const select of document.querySelectorAll('select:not([multiple])')){
-  if(select.dataset.searchable)continue;
+  if(select.dataset.searchable||select.closest('.portal-dialog'))continue;
   select.dataset.searchable='true';
   const wrapper=document.createElement('div');wrapper.className='searchable-picker';
   select.after(wrapper);
