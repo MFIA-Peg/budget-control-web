@@ -288,7 +288,7 @@ async function openMembers(){
  const list=byId('member-list');
  list.replaceChildren();
  for(const user of users){
-  const roleLabels={restricted:'No business access',finance_admin:'Finance administrator',data_entry:'Data entry',reviewer:'Reviewer',approver:'Approver',report_viewer:'Reports only'};const roles=[roleLabels[user.finance_admin?'finance_admin':user.role_code]||'No business access',user.finance_admin?'Finance administrator':'',user.system_admin?'System administrator':''].filter(Boolean);
+  const roleLabels={restricted:'No business access',finance_admin:'Finance administrator',data_entry:'Data entry',reviewer:'Reviewer',approver:'Approver',report_viewer:'Reports only'};const roles=[roleLabels[user.finance_admin?'finance_admin':user.role_code]||'No business access',user.system_admin?'System administrator':''].filter(Boolean);
   const item=show('li',[user.display_name,user.email,user.active?'Active':'Suspended',...roles].join(' · ')+' ',list);
   const edit=show('button','Edit',item);
   edit.onclick=()=>{
