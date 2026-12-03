@@ -103,6 +103,11 @@
       else options[Math.max(0,Math.min(options.length-1,index+(event.key==='ArrowDown'?1:-1)))].focus();
     });
     search.oninput=renderOptions;
+    search.addEventListener('keydown',event=>{
+      if(event.key!=='Enter')return;
+      event.preventDefault();
+      list.querySelector('button')?.click();
+    });
     select.addEventListener('change',sync);
     select.addEventListener('invalid',event=>{event.preventDefault();button.focus();open();});
     select.addEventListener('focus',()=>button.focus());
