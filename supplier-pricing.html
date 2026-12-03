@@ -636,27 +636,31 @@ q('#project-id').onchange=()=>{const p=pricingMaster.projects.find(x=>String(x.i
 async function renderHistoricalPriceMovement(items){
  const heading='<h3 class="report-section-title">Historical price movement</h3>';
  const codes=[...new Set(items.map(item=>tenderHistoryCode(item.item_code)).filter(Boolean))];
- const averages=new Map();
+ const historyByItem=new Map();
  try{
   for(let i=0;i<codes.length;i+=200){
    const rows=await rpc('tender_item_price_history',{p_item_codes:codes.slice(i,i+200)});
    if(!Array.isArray(rows))throw Error('Unexpected historical price response.');
-   for(const row of rows)averages.set(row.item_code+'|'+row.unit_key,row);
+   for(const row of rows)historyByItem.set(row.item_code+'|'+row.unit_key,row);
   }
  }catch{
   return heading+'<p class="panel-copy">Historical purchase prices could not be loaded. Close and reopen the report to retry.</p>';
  }
  const body=items.map(item=>{
-  const history=averages.get(tenderHistoryCode(item.item_code)+'|'+tenderHistoryUnit(item.unit));
-  const average=history?.average_unit_price==null?null:Number(history.average_unit_price);
+  const history=historyByItem.get(tenderHistoryCode(item.item_code)+'|'+tenderHistoryUnit(item.unit));
+  const previous=history?.lowest_unit_price==null?null:Number(history.lowest_unit_price);
   const offers=(item.offers||[]).map(offer=>offer.net_unit_price_sar).filter(value=>value!=null&&value!=='').map(Number).filter(value=>Number.isFinite(value)&&value>=0);
-  const lowest=offers.length?Math.min(...offers):null;
-  const deviation=average>0&&lowest!==null?(lowest-average)/average*100:null;
+  const current=offers.length?Math.min(...offers):null;
+  const available=[previous,current].filter(value=>Number.isFinite(value));
+  const baseline=available.length?Math.min(...available):null;
+  const source=baseline===null?'':previous===current?'Same price':previous===baseline?'Historical':'Current';
+  const deviation=value=>available.length===2&&baseline>0?(((value-baseline)/baseline)*100).toFixed(2)+'%':'—';
+  const reference=baseline===null?'—':fmtReportMoney(baseline)+' · '+source;
   return '<tr><td>'+escape(item.description||item.item_code||'—')+'</td><td>'+
-   escape(history?.purchase_count??'—')+'</td><td>'+fmtReportMoney(average)+'</td><td>'+
-   fmtReportMoney(lowest)+'</td><td>'+(deviation===null?'—':deviation.toFixed(2)+'%')+'</td></tr>';
+   fmtReportMoney(previous)+'</td><td>'+fmtReportMoney(current)+'</td><td>'+
+   reference+'</td><td>'+deviation(previous)+'</td><td>'+deviation(current)+'</td></tr>';
  }).join('');
- return heading+'<p class="panel-copy">Historical unit price is weighted by purchased quantity for the same item and unit in SAR.</p><div class="table-wrap"><table><thead><tr><th>Item</th><th>Purchase lines</th><th>Historical average unit price</th><th>Current lowest net unit price</th><th>Deviation from history</th></tr></thead><tbody>'+body+'</tbody></table></div>';
+ return heading+'<p class="panel-copy">The lowest historical purchase price or current net offer is the reference. Deviation is the percentage above that price. A zero or missing reference cannot be used for a percentage.</p><div class="table-wrap"><table><thead><tr><th>Item</th><th>Lowest historical unit price</th><th>Lowest current net unit price</th><th>Lowest price reference</th><th>Historical deviation</th><th>Current deviation</th></tr></thead><tbody>'+body+'</tbody></table></div>';
 }
 const baseOpenReport=openReport;
 openReport=async function(id){await baseOpenReport(id);const r=await rpc('pricing_get_report',{p_comparison_id:id});q('#report-content').dataset.reportId=id;const detail=await rpc('pricing_report_details',{p_comparison_id:id});const project=pricingMaster.projects.find(x=>Number(x.id)===Number(detail.project_id));const meta=q('#report-content .report-head .report-meta');if(meta){if(project)meta.insertAdjacentHTML('beforeend','<br>Project · '+escape(project.name));const customer=pricingMaster.customers.find(x=>Number(x.id)===Number(detail.customer_id)),dept=pricingMaster.departments.find(x=>Number(x.id)===Number(detail.department_id)),order=pricingMaster.orders.find(x=>Number(x.id)===Number(detail.order_id));if(customer)meta.insertAdjacentHTML('beforeend','<br>Customer · '+escape(customer.name));if(dept)meta.insertAdjacentHTML('beforeend','<br>Department · '+escape(dept.name));if(order)meta.insertAdjacentHTML('beforeend','<br>Customer purchase order · '+escape(order.code));meta.insertAdjacentHTML('beforeend','<br>Budget treatment · '+escape(detail.budget_mapping_mode||'Awaiting Finance Manager decision'));}const historicalMovement=await renderHistoricalPriceMovement(r.items||[]);const attachmentRows=await Promise.all((detail.suppliers||[]).map(async supplier=>{let link='—';if(supplier.quote_attachment_path){try{const sr=await fetch(api+'/storage/v1/object/sign/supplier-pricing-quotes/'+supplier.quote_attachment_path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})});if(sr.ok){const signed=await sr.json();link='<a target="_blank" rel="noopener" href="'+escape(signed.signedURL.startsWith('http')?signed.signedURL:api+'/storage/v1'+signed.signedURL)+'">Open file</a>'}}catch{}}return'<tr><td>'+escape(supplier.name)+'</td><td>'+escape(supplier.supply_terms||'—')+'</td><td>'+escape(supplier.payment_terms||'—')+'</td><td>'+escape(supplier.delivery_notes||'—')+'</td><td>'+link+'</td></tr>'}));q('#report-content').insertAdjacentHTML('beforeend',historicalMovement+'<h3 class="report-section-title">Supplier quote attachments and terms</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Supply Terms</th><th>Payment Terms</th><th>Delivery Notes</th><th>Quote File</th></tr></thead><tbody>'+attachmentRows.join('')+'</tbody></table></div>')};
