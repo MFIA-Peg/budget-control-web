@@ -28,9 +28,16 @@
 .report-pivot .pivot-group-start{border-left:1px solid var(--line)}
 .report-pivot .pivot-metric{min-width:82px;white-space:normal}
 .report-pivot .pivot-best{color:#146b57;background:#edf8f4;font-weight:650}
+.report-pivot .pivot-lowest-suppliers{min-width:135px;max-width:230px;border-left:1px solid var(--line);text-align:left;white-space:normal;overflow-wrap:anywhere}
+.report-pivot thead .pivot-lowest-suppliers{background:#eaf2fb}
+.report-pivot tbody .pivot-lowest-suppliers{background:#f6fbf9;color:#146b57;font-weight:650}
+@media screen and (min-width:720px){
+ .report-pivot .pivot-lowest-suppliers{position:sticky;right:0;z-index:1}
+ .report-pivot thead .pivot-lowest-suppliers{z-index:2}
+}
 @media print{
  .report-pivot .pivot-item{position:static;min-width:0}
- .report-pivot .pivot-supplier,.report-pivot .pivot-metric{min-width:0}
+ .report-pivot .pivot-supplier,.report-pivot .pivot-metric,.report-pivot .pivot-lowest-suppliers{min-width:0}
  .report-pivot th,.report-pivot td{padding:4px;font-size:9px}
 }
 .entry-tender-dialog #supplier-terms input[type=file]{width:100%;min-width:0}
@@ -606,8 +613,12 @@ function renderReportOfferMatrix(suppliers,recs){
  const heading=suppliers.map(supplier=>'<th scope="colgroup" colspan="3" class="pivot-supplier pivot-group-start">'+escape(supplier.name)+'</th>').join('');
  const metrics=suppliers.map(()=>'<th scope="col" class="pivot-metric pivot-group-start">Net unit price</th>'+
   '<th scope="col" class="pivot-metric">Net total</th><th scope="col" class="pivot-metric">Increase vs. lowest</th>').join('');
+ const supplierNames=new Map(suppliers.map(supplier=>[String(supplier.id),supplier.name]));
  const rows=recs.map(({item,offers,best})=>{
   const lowest=best?Number(best.net_unit_price_sar):null;
+  const lowestNames=best?offers.filter(offer=>Number(offer.net_unit_price_sar)===lowest)
+   .map(offer=>supplierNames.get(String(offer.supplier_id))||offer.supplier_name).filter(Boolean):[];
+  const lowestCell='<td class="pivot-lowest-suppliers">'+(lowestNames.length?lowestNames.map(escape).join('<br>'):'—')+'</td>';
   const bySupplier=new Map(offers.map(offer=>[String(offer.supplier_id),offer]));
   const awarded=offers.find(offer=>String(offer.supplier_id)===String(item.selected_supplier_id));
   const details=[item.item_code,[item.quantity,item.unit].filter(value=>value!=null&&value!=='').join(' ')].filter(Boolean);
@@ -622,11 +633,12 @@ function renderReportOfferMatrix(suppliers,recs){
   }).join('');
   return '<tr><th scope="row" class="pivot-item"><strong>'+escape(item.description||item.item_code||'—')+'</strong>'+
    (details.length?'<small>'+escape(details.join(' · '))+'</small>':'')+
-   (awarded?'<small>Selected award: '+escape(awarded.supplier_name)+'</small>':'')+'</th>'+cells+'</tr>';
+   (awarded?'<small>Selected award: '+escape(awarded.supplier_name)+'</small>':'')+'</th>'+cells+lowestCell+'</tr>';
  }).join('');
  return title+'<div class="table-wrap" role="region" aria-labelledby="report-pivot-title" tabindex="0">'+
   '<table class="report-pivot"><colgroup span="1"></colgroup>'+suppliers.map(()=>'<colgroup span="3"></colgroup>').join('')+
-  '<thead><tr><th scope="col" rowspan="2" class="pivot-item">Item</th>'+heading+'</tr><tr>'+metrics+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
+  '<colgroup span="1"></colgroup><thead><tr><th scope="col" rowspan="2" class="pivot-item">Item</th>'+heading+
+  '<th scope="col" rowspan="2" class="pivot-lowest-suppliers">Lowest-priced supplier</th></tr><tr>'+metrics+'</tr></thead><tbody>'+rows+'</tbody></table></div>';
 }
 function showReport(report){
  const suppliers=report.suppliers||[],items=report.items||[];q('#report-title').textContent=report.title||'Comparison Report';
