@@ -243,6 +243,75 @@ function renderSharedHistory(data){
  makeTable('Supplier history · no commercial values',['Supplier','Quotes','Wins','Win rate'],suppliers.map(x=>[x.name,x.quote_count,x.win_count,x.quote_count?(100*x.win_count/x.quote_count).toFixed(1)+'%':'0%']));
 }
 const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Purchase Orders","headers":["Purchase order","Code","Project","Customer"]},"customers":{"label":"Customers","headers":["Customer"]}};
+const sharedRecordFields={
+ suppliers:[['name','Supplier','text',true],['phone','Phone','tel'],['email','Email','email']],
+ items:[['item_code','Item code','text',true],['description','Description','text',true],['unit','Unit'],['main_group_id','Main group','mainGroups'],['sub_group_id','Sub-group','subGroups']],
+ departments:[['name','Department','text',true],['code','Code']],
+ customers:[['name','Customer','text',true],['phone','Phone','tel'],['approved_email','Approved email','email'],['relationship_started_on','Relationship start date','date']],
+ projects:[['name','Project','text',true],['customer_id','Customer','customers',true],['department_id','Department','departments',true],['status','Status','statuses',true],['start_date','Start date','date'],['end_date','End date','date']],
+ orders:[['order_number','Purchase order number','text',true],['code','Code','text',true],['project_id','Project','projects',true],['department_id','Primary department','departments',true],['billing_type','Billing type','billingTypes',true],['start_date','Start date','date'],['end_date','End date','date'],['contract_value','Contract value','number']]
+};
+const sharedTableFields={
+ suppliers:['name'],items:['item_code','description','unit','main_group','sub_group'],departments:['name','code'],
+ projects:['name','customer','status'],orders:['order_number','code','project','customer'],customers:['name']
+};
+function showSharedEditor(key,directory,record){
+ const dialog=document.createElement('dialog');dialog.style.cssText='width:min(660px,calc(100vw - 32px));max-height:90vh;border:1px solid #dce5f0;border-radius:12px;padding:20px';
+ const form=show('form','',dialog);
+ const label=sharedRegisters[key].label;
+ show('h3',(record?'Edit record · ':'Add record · ')+label,form);
+ const fields=show('div','',form);fields.className='grid';
+ const opts={
+  customers:directory.customers,departments:directory.departments,projects:directory.projects,
+  mainGroups:directory.groups.filter(group=>group.parent_group_id==null),subGroups:[],
+  statuses:[{id:'planned',name:'Planned'},{id:'active',name:'Active'},{id:'on_hold',name:'On hold'},{id:'completed',name:'Completed'},{id:'cancelled',name:'Cancelled'}],
+  billingTypes:[{id:'milestones',name:'Milestones'},{id:'monthly_rental',name:'Monthly rental'}]
+ };
+ for(const [name,text,type='text',required] of sharedRecordFields[key]){
+  if(record&&key==='projects'&&['department_id','customer_id'].includes(name))continue;
+  const wrapper=show('label',text,fields);
+  const control=show(type in opts?'select':'input','',wrapper);
+  control.name=name;control.required=!!required;
+  const value=(name==='department_id'&&key==='orders'?record?.primary_department_id:record?.[name])??(name==='status'?'planned':name==='billing_type'?'milestones':'');
+  if(type in opts){
+   control.add(new Option('Select',''));
+   opts[type].forEach(option=>control.add(new Option(option.name,option.id)));
+   if(value&&![...control.options].some(option=>option.value===String(value))&&type!=='subGroups')control.add(new Option(String(value),String(value)));
+  }else{
+   control.type=type;
+   if(type==='number'){control.min='0';control.step='0.01';}
+  }
+  control.value=value;
+  if(record&&key==='orders'&&name==='project_id')control.disabled=true;
+ }
+ if(key==='items'){
+  const main=form.elements.main_group_id,sub=form.elements.sub_group_id;
+  const populate=selected=>{
+   sub.replaceChildren(new Option('Select',''));
+   directory.groups.filter(group=>String(group.parent_group_id)===main.value).forEach(group=>sub.add(new Option(group.name,group.id)));
+   sub.value=selected||'';
+  };
+  populate(record?.sub_group_id);
+  main.onchange=()=>populate('');
+ }
+ const feedback=show('p','',form);feedback.setAttribute('role','status');
+ const actions=show('div','',form);actions.className='actions';
+ const save=show('button','Save',actions),cancel=show('button','Cancel',actions);save.type='submit';cancel.type='button';
+ cancel.onclick=()=>dialog.close();
+ form.onsubmit=async event=>{
+  event.preventDefault();save.disabled=cancel.disabled=true;feedback.textContent='Saving…';
+  try{
+   const data=Object.fromEntries(new FormData(form));
+   if(key==='orders'&&record)data.project_id=record.project_id;
+   await rpc('shared_save_record',{p_register:key,p_id:record?.id??null,p_data:data});
+   dialog.close();
+   await openSharedRegister(key);
+  }catch(error){feedback.textContent=error.message;}
+  finally{save.disabled=cancel.disabled=false;}
+ };
+ dialog.addEventListener('close',()=>dialog.remove(),{once:true});
+ document.body.append(dialog);dialog.showModal();
+}
 let sharedRegisterRequest=0;
 function setSharedView(active,section){
  for(const button of byId('shared-register-nav').querySelectorAll('button')){
@@ -267,9 +336,17 @@ async function openSharedRegister(key){
  show('h3',selected.label,host);
  const body=show('div','Loading…',host);
  try{
-  const rows=await rpc('shared_register',{p_register:key});
+  const canManage=currentAccess?.system_admin===true;
+  const result=await rpc(canManage?'shared_admin_records':'shared_register',{p_register:key});
   if(request!==sharedRegisterRequest)return;
   body.replaceChildren();
+  const records=canManage?result.records:result;
+  const fields=sharedTableFields[key];
+  const rows=records.map(record=>({record,values:canManage?fields.map(field=>record[field]):record}));
+  if(canManage){
+   const add=show('button','Add',body);add.type='button';
+   add.onclick=()=>showSharedEditor(key,result,null);
+  }
   if(!rows.length){show('p','No records available.',body);return;}
   const search=document.createElement('input');search.type='search';search.placeholder='Search '+selected.label.toLowerCase();search.setAttribute('aria-label',search.placeholder);
   body.append(search);
@@ -279,10 +356,18 @@ async function openSharedRegister(key){
   let page=0;
   function renderPage(){
    const query=search.value.trim().toLowerCase();
-   const matches=rows.filter(row=>row.some(value=>String(value??'').toLowerCase().includes(query)));
+   const matches=rows.filter(row=>row.values.some(value=>String(value??'').toLowerCase().includes(query)));
    const offset=page*50;
    tableHost.replaceChildren();
-   if(matches.length)reportTable(tableHost,selected.headers,matches.slice(offset,offset+50).map(row=>row.map(value=>value??'—')));
+   if(matches.length)reportTable(tableHost,canManage?[...selected.headers,'Actions']:selected.headers,matches.slice(offset,offset+50).map(row=>{
+    const values=row.values.map(value=>value??'—');
+    if(canManage){
+     const edit=document.createElement('button');edit.textContent='Edit';edit.type='button';
+     edit.onclick=()=>showSharedEditor(key,result,row.record);
+     values.push(edit);
+    }
+    return values;
+   }));
    else show('p','No matching records.',tableHost);
    previous.disabled=page===0;next.disabled=offset+50>=matches.length;
    count.textContent=matches.length?(offset+1)+'–'+Math.min(offset+50,matches.length)+' of '+matches.length:'0 records';
