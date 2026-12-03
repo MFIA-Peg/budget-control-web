@@ -272,7 +272,11 @@ async function openSharedRegister(key){
   previous.onclick=()=>{page--;renderPage();};
   next.onclick=()=>{page++;renderPage();};
   renderPage();
- }catch(error){if(request===sharedRegisterRequest)body.textContent=error.message||'Could not load the register.';}
+ }catch(error){
+  if(request!==sharedRegisterRequest)return;
+  body.textContent='Could not load '+selected.label+': '+(error.message||'Request failed.');
+  const retry=show('button','Retry',body);retry.type='button';retry.onclick=()=>openSharedRegister(key);
+ }
 }
 byId('shared-register-nav').addEventListener('click',event=>{
  const button=event.target.closest('[data-shared-register]');
@@ -287,7 +291,12 @@ byId('shared-approval-history').addEventListener('toggle',async event=>{
  catch(error){host.textContent=error.message||'Could not load shared history.';}
 });
 async function openSharedHistory(){
+ const workspace=byId('workspace'),url=new URL(location.href);
+ workspace.dataset.view='shared-data';
+ url.searchParams.set('view','shared-data');
+ history.replaceState(null,'',url);
  byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('work-nav').hidden=true;byId('workspace-home').hidden=false;byId('refresh-workspace').hidden=true;
+ byId('budget-entry-guide').hidden=true;
  status.textContent='';
  await openSharedRegister('suppliers');
 }
@@ -307,7 +316,9 @@ async function openSession(){
  nav.hidden=true;login.hidden=true;byId('sign-in-label').hidden=true;
  byId('logout').hidden=false;byId('workspace-home').hidden=false;byId('refresh-workspace').hidden=true;
  status.textContent='Signed in. Choose a workspace.';
- if(allowedBudgetView(new URL(location.href).searchParams.get('view')))await enterBudget();
+ const requestedView=new URL(location.href).searchParams.get('view');
+ if(requestedView==='shared-data'&&sharedHistory)await openSharedHistory();
+ else if(allowedBudgetView(requestedView))await enterBudget();
 }
 async function enterBudget(){
  if(!currentAccess)return;
