@@ -575,5 +575,29 @@ loadMembers=async function(){
  users.map(u=>'<tr><td>'+escape(u.display_name)+'</td><td>'+escape(u.email)+'</td><td>'+(u.active?'Active':'Suspended')+'</td>'+['can_read','can_review','can_add','can_edit','can_delete','can_approve'].map(k=>'<td>'+(u.permissions?.[k]?'✓':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 };
 
+
+/* Preserve supplier award selection and optional Budget Control posting in the final stage. */
+loadFinalQueue=async function(){
+ const host=q('#final-queue-list'),rows=await rpc('pricing_pending');host.replaceChildren();
+ if(!rows.length){host.textContent='No comparisons await final approval.';return}
+ for(const c of rows){
+  const detail=await rpc('pricing_pending_detail',{p_comparison_no:c.comparison_no});
+  const card=document.createElement('article');card.className='review-card';
+  card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · Submitted by '+escape(c.created_by_name||'')+'<br>Reviewer recommendation: '+escape(c.review_recommendation||'—')+'</p>';
+  const selections=detail.items.map(it=>'<label>'+escape(it.description)+' · supplier<select data-finance-item="'+it.item_id+'"><option value="">Choose supplier</option>'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');
+  const mapping=document.createElement('div');mapping.className='finance-award-editor';
+  mapping.innerHTML='<h4>Final award and Budget Control link</h4><div class="grid">'+selections+'</div><label>Budget treatment<select data-budget-mode><option value="none">Approve without Budget Control posting</option><option value="estimated">Estimated cost · add to project budget</option><option value="actual">Actual cost · post to actual costs</option></select></label>';
+  const actions=document.createElement('div');actions.className='actions';
+  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id);
+  const approve=document.createElement('button');approve.textContent='Approve finally';
+  approve.onclick=async()=>{const awards=collectAwards(card);if(awards.some(a=>!Number.isInteger(a.supplier_index)))return message('Select one offered supplier for every item.','error');try{await rpc('pricing_finance_decide',{p_comparison_id:c.id,p_approve:true,p_reason:null,p_mapping_mode:card.querySelector('[data-budget-mode]').value,p_awards:awards});await loadFinalQueue();await loadMyComparisons();message('Final approval and supplier awards recorded.','ok')}catch(err){message(err.message,'error')}};
+  const reject=document.createElement('button');reject.className='secondary';reject.textContent='Reject';
+  reject.onclick=async()=>{const reason=prompt('Enter the rejection reason:');if(!reason?.trim())return;try{await rpc('pricing_final_decide',{p_comparison_id:c.id,p_decision:'rejected',p_reason:reason.trim()});await loadFinalQueue();await loadMyComparisons();message('Final rejection recorded.','ok')}catch(err){message(err.message,'error')}};
+  const back=document.createElement('button');back.className='secondary';back.textContent='Return for changes';
+  back.onclick=async()=>{const reason=prompt('Enter the required changes:');if(!reason?.trim())return;try{await rpc('pricing_final_decide',{p_comparison_id:c.id,p_decision:'returned',p_reason:reason.trim()});await loadFinalQueue();await loadMyComparisons();message('Returned to data entry.','ok')}catch(err){message(err.message,'error')}};
+  actions.append(view,approve,reject,back);card.append(mapping,actions);host.append(card);
+ }
+};
+
 </script></html>
 
