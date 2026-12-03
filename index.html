@@ -1500,6 +1500,11 @@ function renderCatalogOverview(panel,view){
      selectWorkspace('costs');
      byId('cost-import').scrollIntoView({block:'start'});
     };
+    if(canManageBudget){
+     const deleteBudget=show('button','Delete cost budget',controls);
+     deleteBudget.type='button';
+     deleteBudget.onclick=()=>confirmCostBudgetDeletion(deleteBudget,record,note,()=>refresh());
+    }
     title.append(controls);
     const alert=d.orderAlerts?.[record.id];
     const flags=[alert?.late?'Delayed':'',alert?.over_budget?'Over budget':''].filter(Boolean);
@@ -1892,6 +1897,19 @@ function renderOrderPlan(panel,order,data,budget){
   });
  };
 }
+function confirmCostBudgetDeletion(button,order,feedback,refreshView){
+ if(!confirm('Delete all cost budget lines for '+order.code+'? Planned invoices and actual costs are kept.'))return;
+ run(button,async()=>{
+  try{
+   await rpc('manage_order_budget',{p_order:order.id,p_action:'delete_budget'});
+  }catch(error){
+   feedback.textContent=error.message;
+   return;
+  }
+  await refreshView();
+  status.textContent='Cost budget deleted for '+order.code+'.';
+ });
+}
 function renderBudgetAdmin(result,order,data,budget){
  const lines=budget.lines.filter(line=>String(line.order_id)===String(order.id));
  if(!lines.length)return;
@@ -1907,7 +1925,7 @@ function renderBudgetAdmin(result,order,data,budget){
   });
  }
  const remove=show('button','Delete cost budget',actions);remove.type='button';
- remove.onclick=()=>{if(confirm('Delete all cost budget lines for '+order.code+'? Planned invoices are kept.'))change(remove,{p_action:'delete_budget'});};
+ remove.onclick=()=>confirmCostBudgetDeletion(remove,order,feedback,()=>openOrderAnalysis(order,'budget'));
  reportTable(actions,['Revision','Date','Department','Cost item','Amount','Actions'],lines.map(line=>{
   const amount=document.createElement('input');amount.type='number';amount.step='0.01';amount.value=line.change_amount;
   amount.setAttribute('aria-label','Budget amount');amount.readOnly=true;
