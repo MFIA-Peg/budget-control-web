@@ -135,6 +135,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form><ul id="member-list"></ul></section>\n<section id="shared-history" hidden>
  <h2>Shared Data</h2>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
+  <button type="button" id="shared-approved-tab" aria-pressed="false">Approved History</button>
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
   <button type="button" data-shared-register="departments" aria-pressed="false">Departments</button>
@@ -145,7 +146,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
  </div>
  <div id="shared-register-results" aria-live="polite" style="margin-top:14px"></div>
  <div id="shared-history-view" hidden><iframe id="shared-history-frame" title="Historical Purchases" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
- <details id="shared-approval-history"><summary>Approved item and supplier history</summary><div id="shared-history-content"></div></details>
+ <section id="shared-approval-history" aria-labelledby="shared-approval-title"><h3 id="shared-approval-title">Approved item and supplier history</h3><div id="shared-history-content"></div></section>
 </section>
 <section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2><section class="portal-summary"><h2>Budget overview</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Departments</span><strong id="overview-departments">—</strong></div><div class="portal-summary-value"><span>Customers</span><strong id="overview-customers">—</strong></div><div class="portal-summary-value"><span>Projects</span><strong id="overview-projects">—</strong></div><div class="portal-summary-value"><span>Purchase orders</span><strong id="overview-orders">—</strong></div></div><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" data-demo-slot="1">Demo Button 1</button><button type="button" data-demo-slot="2">Demo Button 2</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></section>
 <form id="dashboard-form" class="actions"><label>Customer<select name="customer"></select></label><label>Department<select name="department"></select></label><label>Project<select name="project"></select></label><label>Purchase order<select name="order"></select></label><label>From<input name="from" type="date" required></label><label>To<input name="to" type="date" required></label><button type="submit">Apply filters</button></form>
@@ -243,25 +244,25 @@ function renderSharedHistory(data){
 }
 const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Purchase Orders","headers":["Purchase order","Code","Project","Customer"]},"customers":{"label":"Customers","headers":["Customer"]}};
 let sharedRegisterRequest=0;
-function setSharedHistoryVisible(visible){
- byId('shared-register-results').hidden=visible;
- byId('shared-history-view').hidden=!visible;
- byId('shared-purchase-history').setAttribute('aria-pressed',String(visible));
- byId('shared-approval-history').hidden=visible;
+function setSharedView(active,section){
+ for(const button of byId('shared-register-nav').querySelectorAll('button')){
+  button.setAttribute('aria-pressed',String(button===active));
+ }
+ for(const id of ['shared-register-results','shared-history-view','shared-approval-history']){
+  byId(id).hidden=id!==section;
+ }
 }
 function openSharedPurchaseHistory(){
  if(!currentPricingAccess?.can_enter)return;
  ++sharedRegisterRequest;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.setAttribute('aria-pressed','false');
- setSharedHistoryVisible(true);
+ setSharedView(byId('shared-purchase-history'),'shared-history-view');
  const frame=byId('shared-history-frame');
  if(!frame.hasAttribute('src'))frame.src='./supplier-pricing-history.html?embedded=1';
 }
 byId('shared-purchase-history').onclick=openSharedPurchaseHistory;
 async function openSharedRegister(key){
- setSharedHistoryVisible(false);
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
- for(const button of byId('shared-register-nav').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.sharedRegister===key));
+ setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results');
  host.replaceChildren();
  show('h3',selected.label,host);
  const body=show('div','Loading…',host);
@@ -300,14 +301,16 @@ byId('shared-register-nav').addEventListener('click',event=>{
  const button=event.target.closest('[data-shared-register]');
  if(button)openSharedRegister(button.dataset.sharedRegister);
 });
-byId('shared-approval-history').addEventListener('toggle',async event=>{
- const details=event.currentTarget;
- if(!details.open||details.dataset.loaded)return;
- const host=byId('shared-history-content');
+async function openSharedApprovedHistory(){
+ const request=++sharedRegisterRequest,host=byId('shared-history-content');
+ setSharedView(byId('shared-approved-tab'),'shared-approval-history');
  host.textContent='Loading…';
- try{renderSharedHistory(await rpc('shared_item_supplier_history',{}));details.dataset.loaded='true';}
- catch(error){host.textContent=error.message||'Could not load shared history.';}
-});
+ try{
+  const data=await rpc('shared_item_supplier_history',{});
+  if(request===sharedRegisterRequest)renderSharedHistory(data);
+ }catch(error){if(request===sharedRegisterRequest)host.textContent=error.message||'Could not load approved history.';}
+}
+byId('shared-approved-tab').onclick=openSharedApprovedHistory;
 async function openSharedHistory(){
  const workspace=byId('workspace'),url=new URL(location.href);
  workspace.dataset.view='shared-data';
@@ -317,7 +320,7 @@ async function openSharedHistory(){
  byId('budget-entry-guide').hidden=true;
  status.textContent='';
  byId('shared-purchase-history').hidden=!currentPricingAccess?.can_enter;
- await openSharedRegister('suppliers');
+ await openSharedApprovedHistory();
 }
 byId('shared-history-module').onclick=()=>run(byId('shared-history-module'),openSharedHistory);
 async function openSession(){
