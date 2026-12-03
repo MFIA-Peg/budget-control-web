@@ -104,7 +104,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label>Email<input name="email" type="email" required></label>
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Item &amp; Supplier History</strong><small>Read shared item and supplier records without viewing department prices.</small><span class="module-access">Read only · no prices</span></button></div></section>
 <section id="members" data-workspace="members" hidden><h2>User administration</h2><p id="pricing-admin-link" hidden><a href="./supplier-pricing.html?view=system-administration">Supplier Pricing Permissions</a></p>
 <form id="member-form">
 <label>Email of a verified Supabase account<input name="email" type="email" required></label>
@@ -115,7 +115,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label>Budget role<select name="role_code"><option value="restricted">No business access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Approver</option><option value="report_viewer">Reports only</option></select></label>
 <fieldset id="member-department-access" class="member-departments"><legend>Supplier Pricing · department access</legend><p>Choose a role for each department. Department assignments apply only to Supplier Pricing; historical item and supplier information is shared without prices. Grant the separate Supplier Pricing permissions as well; both settings are required.</p><div id="member-department-options"></div></fieldset>
 <button>Save</button><button id="member-reset" type="button">New</button>
-</form><ul id="member-list"></ul></section>
+</form><ul id="member-list"></ul></section>\n<section id="shared-history" hidden><h2>Shared Item &amp; Supplier History</h2><p class="muted">Shared information across departments. Supplier prices, quotations, and awarded amounts are not shown.</p><div id="shared-history-content"></div></section>
 <section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2>
 <form id="dashboard-form" class="actions"><label>Customer<select name="customer"></select></label><label>Department<select name="department"></select></label><label>Project<select name="project"></select></label><label>Purchase order<select name="order"></select></label><label>From<input name="from" type="date" required></label><label>To<input name="to" type="date" required></label><button type="submit">Apply filters</button></form>
 <p id="dashboard-empty" hidden>No open projects for the portfolio view.</p><div id="dashboard-results"></div></section>
@@ -196,13 +196,36 @@ async function refreshSession(){
  }
  return refreshPending;
 }
+function renderSharedHistory(data){
+ const host=byId('shared-history-content');host.replaceChildren();
+ const makeTable=(title,headers,rows)=>{
+  const section=document.createElement('section'),heading=document.createElement('h3'),wrap=document.createElement('div'),table=document.createElement('table'),thead=document.createElement('thead'),headRow=document.createElement('tr'),tbody=document.createElement('tbody');
+  heading.textContent=title;wrap.className='report-table';
+  for(const text of headers){const th=document.createElement('th');th.textContent=text;headRow.append(th)}
+  thead.append(headRow);table.append(thead,tbody);
+  for(const row of rows){const tr=document.createElement('tr');for(const value of row){const td=document.createElement('td');td.textContent=value==null?'—':String(value);tr.append(td)}tbody.append(tr)}
+  wrap.append(table);section.append(heading,wrap);host.append(section);
+ };
+ const items=data.item_history||[],suppliers=data.supplier_history||[];
+ makeTable('Approved item history · prices hidden',['Item code','Item','Comparison','Date','Supplier'],items.map(x=>[x.item_code,x.description,x.comparison_no,x.comparison_date,x.supplier_name]));
+ makeTable('Supplier history · no commercial values',['Supplier','Quotes','Wins','Win rate'],suppliers.map(x=>[x.name,x.quote_count,x.win_count,x.quote_count?(100*x.win_count/x.quote_count).toFixed(1)+'%':'0%']));
+}
+async function openSharedHistory(){
+ byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('work-nav').hidden=true;byId('workspace-home').hidden=false;byId('refresh-workspace').hidden=true;
+ status.textContent='Loading shared history…';
+ try{renderSharedHistory(await rpc('shared_item_supplier_history',{}));status.textContent='Shared history loaded. Supplier prices are hidden.'}
+ catch(e){status.textContent=e.message||'Could not load shared history.'}
+}
+byId('shared-history-module').onclick=()=>run(byId('shared-history-module'),openSharedHistory);
 async function openSession(){
  const access=await rpc('access',{});
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
- if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter)throw new Error('This account has no active workspace permission.');
+ const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
+ if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory)throw new Error('This account has no active workspace permission.');
  currentAccess=access;currentPricingAccess=pricing;canManageBudget=access.system_admin;
  byId('budget-module').hidden=!(access.can_view||access.system_admin);
  byId('pricing-module').hidden=!pricing.can_enter;
+ byId('shared-history-module').hidden=!sharedHistory;
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';
  nav.hidden=true;login.hidden=true;byId('sign-in-label').hidden=true;
@@ -227,7 +250,7 @@ function showWorkspaceHub(){
  const url=new URL(location.href);url.searchParams.delete('view');history.replaceState(null,'',url);
  byId('work-nav').hidden=true;byId('budget-entry-guide').hidden=true;byId('refresh-workspace').hidden=true;
  for(const button of nav.querySelectorAll('button'))button.removeAttribute('aria-current');
- byId('module-hub').hidden=false;byId('workspace').dataset.view='module-hub';
+ byId('module-hub').hidden=false;byId('shared-history').hidden=true;byId('workspace').dataset.view='module-hub';
  status.textContent='Choose a workspace.';
 }
 byId('budget-module').onclick=()=>run(byId('budget-module'),enterBudget);
