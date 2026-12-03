@@ -141,8 +141,10 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
   <button type="button" data-shared-register="projects" aria-pressed="false">Projects</button>
   <button type="button" data-shared-register="orders" aria-pressed="false">Purchase Orders</button>
   <button type="button" data-shared-register="customers" aria-pressed="false">Customers</button>
+  <button type="button" id="shared-purchase-history" aria-pressed="false" hidden>History</button>
  </div>
  <div id="shared-register-results" aria-live="polite" style="margin-top:14px"></div>
+ <div id="shared-history-view" hidden><iframe id="shared-history-frame" title="Historical Purchases" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
  <details id="shared-approval-history"><summary>Approved item and supplier history</summary><div id="shared-history-content"></div></details>
 </section>
 <section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2><section class="portal-summary"><h2>Budget overview</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Departments</span><strong id="overview-departments">—</strong></div><div class="portal-summary-value"><span>Customers</span><strong id="overview-customers">—</strong></div><div class="portal-summary-value"><span>Projects</span><strong id="overview-projects">—</strong></div><div class="portal-summary-value"><span>Purchase orders</span><strong id="overview-orders">—</strong></div></div><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" data-demo-slot="1">Demo Button 1</button><button type="button" data-demo-slot="2">Demo Button 2</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></section>
@@ -241,7 +243,23 @@ function renderSharedHistory(data){
 }
 const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Purchase Orders","headers":["Purchase order","Code","Project","Customer"]},"customers":{"label":"Customers","headers":["Customer"]}};
 let sharedRegisterRequest=0;
+function setSharedHistoryVisible(visible){
+ byId('shared-register-results').hidden=visible;
+ byId('shared-history-view').hidden=!visible;
+ byId('shared-purchase-history').setAttribute('aria-pressed',String(visible));
+ byId('shared-approval-history').hidden=visible;
+}
+function openSharedPurchaseHistory(){
+ if(!currentPricingAccess?.can_enter)return;
+ ++sharedRegisterRequest;
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.setAttribute('aria-pressed','false');
+ setSharedHistoryVisible(true);
+ const frame=byId('shared-history-frame');
+ if(!frame.hasAttribute('src'))frame.src='./supplier-pricing-history.html?embedded=1';
+}
+byId('shared-purchase-history').onclick=openSharedPurchaseHistory;
 async function openSharedRegister(key){
+ setSharedHistoryVisible(false);
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
  for(const button of byId('shared-register-nav').querySelectorAll('button'))button.setAttribute('aria-pressed',String(button.dataset.sharedRegister===key));
  host.replaceChildren();
@@ -298,6 +316,7 @@ async function openSharedHistory(){
  byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('work-nav').hidden=true;byId('workspace-home').hidden=false;byId('refresh-workspace').hidden=true;
  byId('budget-entry-guide').hidden=true;
  status.textContent='';
+ byId('shared-purchase-history').hidden=!currentPricingAccess?.can_enter;
  await openSharedRegister('suppliers');
 }
 byId('shared-history-module').onclick=()=>run(byId('shared-history-module'),openSharedHistory);
