@@ -183,7 +183,7 @@ function showPricingView(view,record=true,target=''){
  const url=new URL(location.href);
  if(!Object.values(pricingViews).includes(view)||
     (view==='report'&&document.getElementById('report-panel').hidden)||
-    (view==='system-administration'&&document.getElementById('pricing-admin-tab').hidden))view='comparisons';
+    (view==='system-administration'&&document.getElementById('pricing-admin-tab').hidden)||(view==='review-queue'&&document.getElementById('review-tab')?.hidden)||(view==='final-queue'&&document.getElementById('final-tab')?.hidden))view='comparisons';
  if(record){
   url.searchParams.set('view',view);
   url.hash=target;
