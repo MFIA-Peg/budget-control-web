@@ -280,7 +280,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> PROCUREMENT INTELLIGENCE</div><h1>Supplier Price Intelligence</h1><p>Compare supplier offers, commercial terms and award decisions in one controlled workspace.</p></div>
  <div class="hero-side"><span class="currency-chip">SAR · BASE CURRENCY</span><small>Transparent comparison · Human-approved award</small></div>
 </section>
-<div class="pricing-demo-navigation"><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" id="add-new-comparison">Add New Comparison</button><button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></div><nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
+<div class="pricing-demo-navigation"><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" id="add-new-comparison">Add New Comparison</button><button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval <span id="review-queue-count" hidden></span></button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></div><nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
 <p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><section class="metrics-grid" data-pricing-view="offers" aria-label="Comparison overview">
  <article class="metric-card"><span class="metric-label">Request lines</span><strong class="metric-value" id="metric-items">0</strong><small class="metric-note">Items in this comparison</small></article>
  <article class="metric-card"><span class="metric-label">Suppliers</span><strong class="metric-value" id="metric-suppliers">0</strong><small class="metric-note">Invited to quote</small></article>
@@ -373,9 +373,10 @@ pricingNavigation.addEventListener('click',event=>{
  const url=new URL(link.href);
  showPricingView(url.searchParams.get('view'),true,url.hash.slice(1));
 });
+let pricingDefaultView='comparisons';
 function restorePricingView(){
  const url=new URL(location.href);
- showPricingView(url.searchParams.get('view'),false,url.hash.slice(1));
+ showPricingView(url.searchParams.get('view')||pricingDefaultView,false,url.hash.slice(1));
 }
 window.addEventListener('popstate',restorePricingView);
 restorePricingView();
@@ -665,7 +666,7 @@ async function loadMyComparisons(){const list=await rpc('pricing_my_comparisons'
 q('#refresh-comparisons').onclick=()=>loadMyComparisons().catch(e=>message(e.message,'error'));
 async function loadMembers(){const users=await rpc('pricing_list_members');q('#member-list').innerHTML='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escape(u.display_name)+'</td><td>'+escape(u.email)+'</td><td>'+(u.role==='pricing_admin'?'Pricing Administrator':'Purchasing Representative')+'</td><td>'+(u.active?'Active':'Suspended')+'</td></tr>').join('')+'</tbody></table></div>';await loadPending()}
 q('#member-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.currentTarget);await rpc('pricing_save_member',{p_email:f.get('email'),p_role:f.get('role'),p_active:f.get('active')==='true'});e.currentTarget.reset();await loadMembers();message('Permission saved.','ok')}catch(err){message(err.message,'error')}};
-rpc('pricing_access').then(async x=>{if(!x?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');if(x.permissions?.can_read)await loadMyComparisons();if(x.can_manage||x.can_approve){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false;restorePricingView();if(x.can_manage)await loadMembers()}}).catch(e=>{message(e.message,'error');setTimeout(()=>location.href='./',2500)});
+
 
 /* Extended workflow: Budget master data, controlled permissions, quote files and historical exports. */
 const pricingMaster={projects:[],customers:[],departments:[],orders:[],categories:[]};
@@ -820,7 +821,36 @@ async function openReport(id,returnView='comparisons'){
 q('#supplier-terms').addEventListener('input',()=>{state.suppliers.forEach((sp,i)=>{sp.name=q('[data-supplier-name="'+i+'"]')?.value||sp.name;sp.payment_terms=q('[data-term="'+i+'"]')?.value||'';sp.supply_terms=q('[data-supply="'+i+'"]')?.value||'';sp.delivery_notes=q('[data-delivery="'+i+'"]')?.value||''})});
 const baseLoadComparisons=loadMyComparisons;loadMyComparisons=async function(){await baseLoadComparisons();if(!pricingAccess.permissions?.can_delete)return;for(const row of q('#my-comparisons').querySelectorAll('tbody tr')){const status=row.children[2]?.textContent;if(status==='draft'||status==='returned'){const idButton=row.querySelector('button');const reportButton=row.querySelector('button');const title=row.children[0]?.textContent||'';const idMatch=title.match(/PR-[0-9]{8}-[0-9]+/);if(!idMatch)continue;const comps=await rpc('pricing_my_comparisons'),rec=comps.find(x=>x.comparison_no===idMatch[0]);if(!rec)continue;const del=document.createElement('button');del.textContent='Delete Draft';del.className='danger';del.style.marginLeft='6px';del.onclick=async()=>{if(!confirm('Delete this draft comparison permanently?'))return;try{await rpc('pricing_delete_comparison',{p_comparison_id:rec.id});await loadMyComparisons();message('Draft deleted.','ok')}catch(e){message(e.message,'error')}};row.lastElementChild.append(del)}}};
 q('#member-form').insertAdjacentHTML('beforebegin','<p class="subtle">Maximum 10 pricing accounts. Select existing sign-in accounts, then assign only the required rights. The Finance Manager keeps system-wide pricing administration.</p>');
-rpc('pricing_access').then(async x=>{pricingAccess=x||{};if(x?.can_enter){try{if(x.permissions?.can_read){await loadPricingMaster();await loadMyComparisons()}if(x.can_manage)await loadMembers();if(x.permissions?.can_review){q('#review-tab').hidden=false;q('#purchasing-review-shortcut').disabled=false;await loadReviewQueue()}if(x.permissions?.can_approve){q('#final-tab').hidden=false;await loadFinalQueue()}restorePricingView()}catch(e){message(e.message,'error')}const canEdit=!!x.permissions?.can_add||!!x.permissions?.can_edit;document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save').forEach(el=>{if(el)el.disabled=!canEdit});if(!x.permissions?.can_add&&!x.permissions?.can_edit)q('#tender-continue').disabled=true;}});
+async function initializePricing(){
+ const access=await rpc('pricing_access');
+ if(!access?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');
+ pricingAccess=access;
+ const permissions=access.permissions||{};
+ const canEdit=!!(permissions.can_add||permissions.can_edit);
+ const canReview=!!permissions.can_review;
+ const canApprove=!!(permissions.can_approve||access.can_approve);
+ q('#pricing-admin-tab').hidden=!(access.can_manage||access.can_approve);
+ q('#admin').hidden=q('#pricing-admin-tab').hidden;
+ q('#review-tab').hidden=!canReview;
+ q('#purchasing-review-shortcut').disabled=!canReview;
+ q('#final-tab').hidden=!canApprove;
+ if(canReview&&!canEdit&&!canApprove&&!access.can_manage)pricingDefaultView='review-queue';
+ document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
+ restorePricingView();
+ if(canReview){
+  await refreshReviewQueue();
+  window.addEventListener('focus',refreshVisibleReviewQueue);
+  document.addEventListener('visibilitychange',refreshVisibleReviewQueue);
+  window.setInterval(refreshVisibleReviewQueue,30000);
+ }
+ if(permissions.can_read){
+  await loadPricingMaster().catch(error=>message(error.message,'error'));
+  await loadMyComparisons().catch(error=>message(error.message,'error'));
+ }
+ if(access.can_manage)await loadMembers().catch(error=>message(error.message,'error'));
+ if(canApprove)await loadFinalQueue().catch(error=>message(error.message,'error'));
+}
+initializePricing().catch(error=>message(error.message,'error'));
 
 /* Department scoped three-stage workflow UI */
 pricingViews['review-queue']='review-queue';
@@ -829,7 +859,7 @@ pricingNavigation.insertAdjacentHTML('beforeend',
  '<div class="workflow-group" id="review-tab" hidden><a class="workflow-button" href="?view=review-queue">Head of Purchasing Approval</a></div>'+
  '<div class="workflow-group" id="final-tab" hidden><a class="workflow-button" href="?view=final-queue">Final Decisions</a></div>');
 document.querySelector('.workspace').insertAdjacentHTML('beforeend',
- '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Review each submission, add a recommendation, then accept it for final approval or return it to the data entry user.</p><div id="review-queue-list"></div></section>'+
+ '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Review each submission, add a recommendation, then accept it for final approval or return it to the data entry user.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
  '<section class="panel" id="final-queue-panel" data-pricing-view="final-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 3 · Final decision</span><h2>Final Approval Queue</h2></div><button id="refresh-final-queue" class="secondary">Refresh</button></div><p class="subtle">Only reviewer accepted submissions appear here. Approval, rejection, or return requires a recorded reason where applicable.</p><div id="final-queue-list"></div></section>');
 q('#review-tab').hidden=true;q('#final-tab').hidden=true;
 const deptEditor=document.createElement('fieldset');
@@ -871,15 +901,25 @@ q('#member-form').onsubmit=async e=>{
   await loadMembers();message('User and department permissions saved.','ok');
  }catch(err){message(err.message,'error')}
 };
+let lastReviewQueue=null;
 async function loadReviewQueue(){
- const host=q('#review-queue-list'),rows=await rpc('pricing_review_queue');host.replaceChildren();
+ const host=q('#review-queue-list');
+ const rows=await rpc('pricing_review_queue');
+ const count=q('#review-queue-count');
+ count.hidden=rows.length===0;
+ count.textContent='('+rows.length+')';
+ const snapshot=JSON.stringify(rows);
+ if(snapshot===lastReviewQueue)return;
+ const notes=new Map([...host.querySelectorAll('[data-comparison-id]')].map(card=>[card.dataset.comparisonId,card.querySelector('textarea').value]));
+ host.replaceChildren();
+ lastReviewQueue=snapshot;
  if(!rows.length){host.textContent='No comparisons are awaiting review.';return}
  for(const c of rows){
-  const card=document.createElement('article');card.className='review-card';
+  const card=document.createElement('article');card.className='review-card';card.dataset.comparisonId=c.id;
   card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · '+escape(c.created_by_name||'')+(c.notes?'<br>'+escape(c.notes):'')+'</p>';
   const actions=document.createElement('div');actions.className='actions';
   const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id,'review-queue');
-  const note=document.createElement('textarea');note.placeholder='Review recommendation or return reason (required)';note.rows=2;note.style.minWidth='min(100%,420px)';
+  const note=document.createElement('textarea');note.placeholder='Review recommendation or return reason (required)';note.value=notes.get(String(c.id))||'';note.rows=2;note.style.minWidth='min(100%,420px)';
   const accept=document.createElement('button');accept.textContent='Accept for final approval';
   accept.onclick=async()=>{if(!note.value.trim())return message('Enter the review recommendation first.','error');try{await rpc('pricing_review_decide',{p_comparison_id:c.id,p_decision:'accepted',p_recommendation:note.value.trim()});await loadReviewQueue();await loadMyComparisons();message('Sent to final approval.','ok')}catch(err){message(err.message,'error')}};
   const back=document.createElement('button');back.className='secondary';back.textContent='Return to data entry';
@@ -904,10 +944,25 @@ async function loadFinalQueue(){
   actions.append(view,approve,reject,back);card.append(actions);host.append(card);
  }
 }
-q('#refresh-review-queue').onclick=()=>loadReviewQueue().catch(e=>message(e.message,'error'));
+let reviewRefresh=null;
+function refreshReviewQueue(){
+ if(reviewRefresh)return reviewRefresh;
+ const feedback=q('#review-queue-status');
+ reviewRefresh=loadReviewQueue().then(()=>{
+  feedback.hidden=true;
+ }).catch(error=>{
+  feedback.textContent='Unable to refresh the review queue. '+error.message;
+  feedback.hidden=false;
+ }).finally(()=>{reviewRefresh=null;});
+ return reviewRefresh;
+}
+function refreshVisibleReviewQueue(){
+ if(!document.hidden&&!q('#review-queue-panel').hasAttribute('data-inactive'))refreshReviewQueue();
+}
+q('#refresh-review-queue').onclick=refreshReviewQueue;
 q('#purchasing-review-shortcut').onclick=()=>{
  showPricingView('review-queue',true,'review-queue-panel');
- loadReviewQueue().catch(error=>message(error.message,'error'));
+ refreshReviewQueue();
 };
 q('#refresh-final-queue').onclick=()=>loadFinalQueue().catch(e=>message(e.message,'error'));
 const originalLoadMyComparisons=loadMyComparisons;
@@ -925,8 +980,8 @@ if(pricingAccess?.can_manage){q('#pricing-admin-tab').hidden=false;q('#admin').h
 
 /* Show audit trail in on-screen reports, PDF and XLSX exports. */
 const previousOpenReport=openReport;
-openReport=async function(id){
- await previousOpenReport(id);
+openReport=async function(id,returnView){
+ await previousOpenReport(id,returnView);
  const r=await rpc('pricing_get_report',{p_comparison_id:id}),host=q('#report-content');
  let trail=q('#workflow-decision-trail');
  if(!trail){trail=document.createElement('section');trail.id='workflow-decision-trail';trail.className='report-note';host.append(trail)}
