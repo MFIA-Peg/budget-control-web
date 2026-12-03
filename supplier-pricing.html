@@ -382,7 +382,7 @@ async function loadMyComparisons(){const list=await rpc('pricing_my_comparisons'
 q('#refresh-comparisons').onclick=()=>loadMyComparisons().catch(e=>message(e.message,'error'));
 async function loadMembers(){const users=await rpc('pricing_list_members');q('#member-list').innerHTML='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escape(u.display_name)+'</td><td>'+escape(u.email)+'</td><td>'+(u.role==='pricing_admin'?'Pricing Administrator':'Purchasing Representative')+'</td><td>'+(u.active?'Active':'Suspended')+'</td></tr>').join('')+'</tbody></table></div>';await loadPending()}
 q('#member-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData(e.currentTarget);await rpc('pricing_save_member',{p_email:f.get('email'),p_role:f.get('role'),p_active:f.get('active')==='true'});e.currentTarget.reset();await loadMembers();message('Permission saved.','ok')}catch(err){message(err.message,'error')}};
-rpc('pricing_access').then(async x=>{if(!x?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');await loadMyComparisons();if(x.can_approve){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false;restorePricingView();await loadMembers()}}).catch(e=>{message(e.message,'error');setTimeout(()=>location.href='./',2500)});
+rpc('pricing_access').then(async x=>{if(!x?.can_enter)throw Error('You do not have permission to enter Supplier Pricing.');if(x.permissions?.can_read)await loadMyComparisons();if(x.can_manage||x.can_approve){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false;restorePricingView();if(x.can_manage)await loadMembers()}}).catch(e=>{message(e.message,'error');setTimeout(()=>location.href='./',2500)});
 
 /* Extended workflow: Budget master data, controlled permissions, quote files and historical exports. */
 const pricingMaster={projects:[],customers:[],departments:[],orders:[],categories:[]};
@@ -433,6 +433,104 @@ openReport=async function(id){await baseOpenReport(id);const r=await rpc('pricin
 q('#supplier-terms').addEventListener('input',()=>{state.suppliers.forEach((sp,i)=>{sp.name=q('[data-supplier-name="'+i+'"]')?.value||sp.name;sp.payment_terms=q('[data-term="'+i+'"]')?.value||'';sp.supply_terms=q('[data-supply="'+i+'"]')?.value||'';sp.delivery_notes=q('[data-delivery="'+i+'"]')?.value||''})});
 const baseLoadComparisons=loadMyComparisons;loadMyComparisons=async function(){await baseLoadComparisons();if(!pricingAccess.permissions?.can_delete)return;for(const row of q('#my-comparisons').querySelectorAll('tbody tr')){const status=row.children[2]?.textContent;if(status==='draft'||status==='returned'){const idButton=row.querySelector('button');const reportButton=row.querySelector('button');const title=row.children[0]?.textContent||'';const idMatch=title.match(/PR-[0-9]{8}-[0-9]+/);if(!idMatch)continue;const comps=await rpc('pricing_my_comparisons'),rec=comps.find(x=>x.comparison_no===idMatch[0]);if(!rec)continue;const del=document.createElement('button');del.textContent='Delete Draft';del.className='danger';del.style.marginLeft='6px';del.onclick=async()=>{if(!confirm('Delete this draft comparison permanently?'))return;try{await rpc('pricing_delete_comparison',{p_comparison_id:rec.id});await loadMyComparisons();message('Draft deleted.','ok')}catch(e){message(e.message,'error')}};row.lastElementChild.append(del)}}};
 q('#member-form').insertAdjacentHTML('beforebegin','<p class="subtle">Maximum 10 pricing accounts. Select existing sign-in accounts, then assign only the required rights. The Finance Manager keeps system-wide pricing administration.</p>');
-rpc('pricing_access').then(async x=>{pricingAccess=x||{};if(x?.can_enter){try{await loadPricingMaster();await loadMyComparisons()}catch(e){message(e.message,'error')}if(x.can_approve){await loadMembers().catch(e=>message(e.message,'error'))}const canEdit=!!x.permissions?.can_add||!!x.permissions?.can_edit;document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save').forEach(el=>{if(el)el.disabled=!canEdit});if(!x.permissions?.can_review)q('#submit').hidden=true;}});
+rpc('pricing_access').then(async x=>{pricingAccess=x||{};if(x?.can_enter){try{if(x.permissions?.can_read){await loadPricingMaster();await loadMyComparisons()}if(x.can_manage)await loadMembers();if(x.permissions?.can_review)await loadReviewQueue();if(x.permissions?.can_approve)await loadFinalQueue()}catch(e){message(e.message,'error')}const canEdit=!!x.permissions?.can_add||!!x.permissions?.can_edit;document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save').forEach(el=>{if(el)el.disabled=!canEdit});if(!x.permissions?.can_review)q('#submit').hidden=true;}});
+
+/* Department scoped three-stage workflow UI */
+pricingViews['review-queue']='review-queue';
+pricingViews['final-queue']='final-queue';
+pricingNavigation.insertAdjacentHTML('beforeend',
+ '<div class="workflow-group" id="review-tab" hidden><a class="workflow-button" href="?view=review-queue">Review Queue</a></div>'+
+ '<div class="workflow-group" id="final-tab" hidden><a class="workflow-button" href="?view=final-queue">Final Decisions</a></div>');
+document.querySelector('.workspace').insertAdjacentHTML('beforeend',
+ '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Review Queue</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Review each submission, add a recommendation, then accept it for final approval or return it to the data entry user.</p><div id="review-queue-list"></div></section>'+
+ '<section class="panel" id="final-queue-panel" data-pricing-view="final-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 3 · Final decision</span><h2>Final Approval Queue</h2></div><button id="refresh-final-queue" class="secondary">Refresh</button></div><p class="subtle">Only reviewer accepted submissions appear here. Approval, rejection, or return requires a recorded reason where applicable.</p><div id="final-queue-list"></div></section>');
+q('#review-tab').hidden=true;q('#final-tab').hidden=true;
+const deptEditor=document.createElement('fieldset');
+deptEditor.id='department-access-editor';
+deptEditor.style.cssText='grid-column:1/-1;border:1px solid #dbe4ef;border-radius:12px;padding:14px';
+deptEditor.innerHTML='<legend>Department access and permissions</legend><p class="subtle">Choose a role for each department, then adjust the permitted actions. Price access is limited to selected departments.</p><div id="department-access-rows">Enter the user email and load assignments.</div>';
+q('#member-form').querySelector('.permission-checks').insertAdjacentElement('beforebegin',deptEditor);
+function deptDefaults(role){return {can_view:role!=='restricted',can_add:role==='data_entry',can_edit:role==='data_entry',can_delete:role==='data_entry',can_review:role==='reviewer',can_final_approve:role==='final_approver',can_export:role!=='restricted'}}
+function renderDepartmentAssignments(rows){
+ const host=q('#department-access-rows');
+ host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Department</th><th>Role</th><th>View prices</th><th>Add</th><th>Edit</th><th>Delete</th><th>Review</th><th>Final approve</th><th>Export</th></tr></thead><tbody>'+
+ rows.map((d,i)=>'<tr data-dept-row="'+i+'"><td>'+escape(d.department_name)+'</td><td><select data-role><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="final_approver">Final approver</option><option value="report_viewer">Report viewer</option></select></td>'+
+ ['can_view','can_add','can_edit','can_delete','can_review','can_final_approve','can_export'].map(k=>'<td><input type="checkbox" data-cap="'+k+'"></td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+ rows.forEach((d,i)=>{const tr=host.querySelector('[data-dept-row="'+i+'"]'),role=tr.querySelector('[data-role]');role.value=d.role_code||'restricted';
+  for(const k of ['can_view','can_add','can_edit','can_delete','can_review','can_final_approve','can_export'])tr.querySelector('[data-cap="'+k+'"]').checked=!!d[k];
+  role.addEventListener('change',()=>{const defaults=deptDefaults(role.value);for(const k in defaults)tr.querySelector('[data-cap="'+k+'"]').checked=defaults[k]});
+ });
+}
+q('#member-form [name=email]').addEventListener('change',async e=>{
+ if(!e.target.value)return;
+ try{const rows=await rpc('member_department_access',{p_email:e.target.value});renderDepartmentAssignments(rows||[])}
+ catch(err){q('#department-access-rows').textContent=err.message}
+});
+function collectDepartmentAssignments(){
+ return [...q('#department-access-rows').querySelectorAll('tbody tr')].map(tr=>{
+  const cells=tr.querySelectorAll('td'),role=tr.querySelector('[data-role]').value,department_id=Number(cells[0].closest('tr').getAttribute('data-dept-row')>=0?pricingDepartmentRows[Number(tr.getAttribute('data-dept-row'))].department_id:0);
+  const result={department_id,role_code:role};for(const k of ['can_view','can_add','can_edit','can_delete','can_review','can_final_approve','can_export'])result[k]=tr.querySelector('[data-cap="'+k+'"]').checked;return result;
+ });
+}
+let pricingDepartmentRows=[];
+function renderDeptRows(rows){pricingDepartmentRows=rows||[];renderDepartmentAssignments(pricingDepartmentRows)}
+const originalRenderDepartmentAssignments=renderDepartmentAssignments;
+renderDepartmentAssignments=(rows)=>{pricingDepartmentRows=rows||[];originalRenderDepartmentAssignments(pricingDepartmentRows)};
+q('#member-form').onsubmit=async e=>{
+ e.preventDefault();
+ try{
+  const f=new FormData(e.currentTarget),v=name=>f.get(name)==='on';
+  await rpc('pricing_manage_permissions',{p_email:f.get('email'),p_active:f.get('active')==='true',p_can_enter:v('can_enter'),p_can_read:v('can_read'),p_can_review:v('can_review'),p_can_add:v('can_add'),p_can_edit:v('can_edit'),p_can_delete:v('can_delete'),p_can_approve:v('can_approve')});
+  await rpc('save_member_departments',{p_email:f.get('email'),p_assignments:collectDepartmentAssignments()});
+  await loadMembers();message('User and department permissions saved.','ok');
+ }catch(err){message(err.message,'error')}
+};
+async function loadReviewQueue(){
+ const host=q('#review-queue-list'),rows=await rpc('pricing_review_queue');host.replaceChildren();
+ if(!rows.length){host.textContent='No comparisons are awaiting review.';return}
+ for(const c of rows){
+  const card=document.createElement('article');card.className='review-card';
+  card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · '+escape(c.created_by_name||'')+(c.notes?'<br>'+escape(c.notes):'')+'</p>';
+  const actions=document.createElement('div');actions.className='actions';
+  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id);
+  const note=document.createElement('textarea');note.placeholder='Review recommendation or return reason (required)';note.rows=2;note.style.minWidth='min(100%,420px)';
+  const accept=document.createElement('button');accept.textContent='Accept for final approval';
+  accept.onclick=async()=>{if(!note.value.trim())return message('Enter the review recommendation first.','error');try{await rpc('pricing_review_decide',{p_comparison_id:c.id,p_decision:'accepted',p_recommendation:note.value.trim()});await loadReviewQueue();await loadMyComparisons();message('Sent to final approval.','ok')}catch(err){message(err.message,'error')}};
+  const back=document.createElement('button');back.className='secondary';back.textContent='Return to data entry';
+  back.onclick=async()=>{if(!note.value.trim())return message('Enter the reason for return.','error');try{await rpc('pricing_review_decide',{p_comparison_id:c.id,p_decision:'returned',p_recommendation:note.value.trim()});await loadReviewQueue();await loadMyComparisons();message('Returned to data entry.','ok')}catch(err){message(err.message,'error')}};
+  actions.append(view,note,accept,back);card.append(actions);host.append(card);
+ }
+}
+async function loadFinalQueue(){
+ const host=q('#final-queue-list'),rows=await rpc('pricing_pending');host.replaceChildren();
+ if(!rows.length){host.textContent='No comparisons await final approval.';return}
+ for(const c of rows){
+  const card=document.createElement('article');card.className='review-card';
+  card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · Submitted by '+escape(c.created_by_name||'')+'<br>Reviewer recommendation: '+escape(c.review_recommendation||'—')+'</p>';
+  const actions=document.createElement('div');actions.className='actions';
+  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id);
+  const approve=document.createElement('button');approve.textContent='Approve finally';
+  approve.onclick=async()=>{try{await rpc('pricing_final_decide',{p_comparison_id:c.id,p_decision:'approved',p_reason:null});await loadFinalQueue();await loadMyComparisons();message('Final approval recorded.','ok')}catch(err){message(err.message,'error')}};
+  const reject=document.createElement('button');reject.className='secondary';reject.textContent='Reject';
+  reject.onclick=async()=>{const reason=prompt('Enter the rejection reason:');if(!reason?.trim())return;try{await rpc('pricing_final_decide',{p_comparison_id:c.id,p_decision:'rejected',p_reason:reason.trim()});await loadFinalQueue();await loadMyComparisons();message('Final rejection recorded.','ok')}catch(err){message(err.message,'error')}};
+  const back=document.createElement('button');back.className='secondary';back.textContent='Return for changes';
+  back.onclick=async()=>{const reason=prompt('Enter the required changes:');if(!reason?.trim())return;try{await rpc('pricing_final_decide',{p_comparison_id:c.id,p_decision:'returned',p_reason:reason.trim()});await loadFinalQueue();await loadMyComparisons();message('Returned to data entry.','ok')}catch(err){message(err.message,'error')}};
+  actions.append(view,approve,reject,back);card.append(actions);host.append(card);
+ }
+}
+q('#refresh-review-queue').onclick=()=>loadReviewQueue().catch(e=>message(e.message,'error'));
+q('#refresh-final-queue').onclick=()=>loadFinalQueue().catch(e=>message(e.message,'error'));
+const originalLoadMyComparisons=loadMyComparisons;
+loadMyComparisons=async function(){
+ await originalLoadMyComparisons();
+ const body=q('#my-comparisons tbody');if(!body)return;
+ const rows=await rpc('pricing_my_comparisons');
+ for(let i=0;i<rows.length&&i<body.rows.length;i++){
+  const c=rows[i],tr=body.rows[i],details=[c.return_reason,c.review_recommendation,c.final_decision_reason].filter(Boolean).join(' · ');
+  if(tr.cells[3])tr.cells[3].textContent=details||c.review_decision||c.final_decision||'';
+ }
+};
+if(pricingAccess?.can_manage){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false}
+
 </script></html>
 
