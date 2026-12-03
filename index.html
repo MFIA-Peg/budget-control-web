@@ -2,6 +2,17 @@
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Budget Controlling</title>
 <style>
+.portal-summary{padding:15px 18px;margin:0 0 16px;background:white;border:1px solid #dce5f0;border-radius:12px;color:#233753}
+.portal-summary h2{margin:0 0 10px;font-size:17px}
+.portal-summary-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,140px),1fr));gap:10px}
+.portal-summary-value{display:flex;justify-content:space-between;gap:8px;padding:9px 11px;background:#f8fafc;border:1px solid #dce5f0;border-radius:9px;font-size:13px}
+.portal-summary .portal-shortcuts{margin-top:12px}
+.portal-shortcuts button{background:#1769aa;color:#fff;border:1px solid #1769aa;border-radius:7px;padding:8px 10px}
+.portal-shortcuts button:hover{background:#125487}
+.portal-demo-status{font-size:13px;color:#475569}
+.portal-demo-status:empty{display:none}
+</style>
+<style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#16283f;font:16px system-ui}header{background:#10273e;color:white;padding:24px max(24px,calc((100vw - 1100px)/2))}main{max-width:1150px;margin:auto;padding:24px}section,article{background:white;border:1px solid #dae3ee;border-radius:14px;padding:20px;margin-bottom:16px}h1,h2,h3{margin-top:0}form,.actions{display:flex;gap:12px;align-items:end;flex-wrap:wrap}label{display:grid;gap:5px}input,button{font:inherit;padding:9px;border:1px solid #a7b7cb;border-radius:7px}button{background:#114e78;color:white;cursor:pointer}button:disabled{opacity:.55}.comparison{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,270px),1fr));gap:12px}.record{background:#f4f7fc;padding:12px;border-radius:8px}dl{display:grid;grid-template-columns:1fr 1fr;gap:5px}dd{margin:0;overflow-wrap:anywhere}.warning{color:#894405}[hidden]{display:none!important}
 table{border-collapse:collapse;width:100%;margin:12px 0}th,td{padding:8px;text-align:left;border-bottom:1px solid #dae3ee}#budget-content{overflow-x:auto}select{font:inherit;padding:8px;border:1px solid #a7b7cb;border-radius:7px}
 .dashboard-scroll{overflow-x:auto}.dashboard-scroll canvas{display:block}.dashboard-legend{display:flex;flex-wrap:wrap;gap:8px 18px;padding:0;list-style:none}.dashboard-legend li{border-inline-start:5px solid;padding-inline-start:8px}.dashboard-comparisons{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,240px),1fr));gap:12px}.dashboard-donut{width:132px;aspect-ratio:1;border-radius:50%;margin:12px auto;position:relative}.dashboard-donut::after{content:'';position:absolute;inset:26%;background:white;border-radius:50%}#dashboard article{margin-block:12px}#dashboard details{overflow-x:auto}
@@ -116,7 +127,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <fieldset id="member-department-access" class="member-departments"><legend>Supplier Pricing · department access</legend><p>Choose a role for each department. This grants access to shared read-only item and supplier history without prices. To view or enter actual prices for a department, also grant the separate Supplier Pricing permissions; both settings are required.</p><div id="member-department-options"></div></fieldset>
 <button>Save</button><button id="member-reset" type="button">New</button>
 </form><ul id="member-list"></ul></section>\n<section id="shared-history" hidden><h2>Shared Item &amp; Supplier History</h2><p class="muted">Shared information across departments. Supplier prices, quotations, and awarded amounts are not shown.</p><div id="shared-history-content"></div></section>
-<section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2>
+<section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2><section class="portal-summary"><h2>Budget overview</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Departments</span><strong id="overview-departments">—</strong></div><div class="portal-summary-value"><span>Customers</span><strong id="overview-customers">—</strong></div><div class="portal-summary-value"><span>Projects</span><strong id="overview-projects">—</strong></div><div class="portal-summary-value"><span>Purchase orders</span><strong id="overview-orders">—</strong></div></div><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" data-demo-slot="1">Demo Button 1</button><button type="button" data-demo-slot="2">Demo Button 2</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></section>
 <form id="dashboard-form" class="actions"><label>Customer<select name="customer"></select></label><label>Department<select name="department"></select></label><label>Project<select name="project"></select></label><label>Purchase order<select name="order"></select></label><label>From<input name="from" type="date" required></label><label>To<input name="to" type="date" required></label><button type="submit">Apply filters</button></form>
 <p id="dashboard-empty" hidden>No open projects for the portfolio view.</p><div id="dashboard-results"></div></section>
 <section id="catalog" data-workspace="customers departments projects orders" hidden><div id="catalog-fields"></div></section>
@@ -1146,6 +1157,9 @@ const dashboard=byId('dashboard'), dashboardForm=byId('dashboard-form');
 const dashboardColors=['#2563eb','#0f766e','#c2410c','#7c3aed','#a21caf'];
 const amountFormat=new Intl.NumberFormat('en',{maximumFractionDigits:2});
 async function configureDashboard(data){
+ for(const key of ['departments','customers','projects','orders']){
+  byId('overview-'+key).textContent=(data[key]?.length??0).toLocaleString('en');
+ }
  const {customer,department,project,order,from,to}=dashboardForm.elements;
  function fill(select,items,label){
   const previous=select.value;
@@ -2369,4 +2383,11 @@ refreshButton.onclick=()=>run(refreshButton,async()=>{
  status.textContent='Data refreshed.';
 });
 run(login.querySelector('button'),restoreSession);
+
+for(const button of document.querySelectorAll('.portal-shortcuts [data-demo-slot]')){
+ button.addEventListener('click',()=>{
+  const feedback=button.closest('.portal-summary').querySelector('.portal-demo-status');
+  feedback.textContent='Demo Button '+button.dataset.demoSlot+' is awaiting configuration.';
+ });
+}
 </script></html>
