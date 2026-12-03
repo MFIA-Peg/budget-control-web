@@ -433,7 +433,7 @@ openReport=async function(id){await baseOpenReport(id);const r=await rpc('pricin
 q('#supplier-terms').addEventListener('input',()=>{state.suppliers.forEach((sp,i)=>{sp.name=q('[data-supplier-name="'+i+'"]')?.value||sp.name;sp.payment_terms=q('[data-term="'+i+'"]')?.value||'';sp.supply_terms=q('[data-supply="'+i+'"]')?.value||'';sp.delivery_notes=q('[data-delivery="'+i+'"]')?.value||''})});
 const baseLoadComparisons=loadMyComparisons;loadMyComparisons=async function(){await baseLoadComparisons();if(!pricingAccess.permissions?.can_delete)return;for(const row of q('#my-comparisons').querySelectorAll('tbody tr')){const status=row.children[2]?.textContent;if(status==='draft'||status==='returned'){const idButton=row.querySelector('button');const reportButton=row.querySelector('button');const title=row.children[0]?.textContent||'';const idMatch=title.match(/PR-[0-9]{8}-[0-9]+/);if(!idMatch)continue;const comps=await rpc('pricing_my_comparisons'),rec=comps.find(x=>x.comparison_no===idMatch[0]);if(!rec)continue;const del=document.createElement('button');del.textContent='Delete Draft';del.className='danger';del.style.marginLeft='6px';del.onclick=async()=>{if(!confirm('Delete this draft comparison permanently?'))return;try{await rpc('pricing_delete_comparison',{p_comparison_id:rec.id});await loadMyComparisons();message('Draft deleted.','ok')}catch(e){message(e.message,'error')}};row.lastElementChild.append(del)}}};
 q('#member-form').insertAdjacentHTML('beforebegin','<p class="subtle">Maximum 10 pricing accounts. Select existing sign-in accounts, then assign only the required rights. The Finance Manager keeps system-wide pricing administration.</p>');
-rpc('pricing_access').then(async x=>{pricingAccess=x||{};if(x?.can_enter){try{if(x.permissions?.can_read){await loadPricingMaster();await loadMyComparisons()}if(x.can_manage)await loadMembers();if(x.permissions?.can_review)await loadReviewQueue();if(x.permissions?.can_approve)await loadFinalQueue()}catch(e){message(e.message,'error')}const canEdit=!!x.permissions?.can_add||!!x.permissions?.can_edit;document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save').forEach(el=>{if(el)el.disabled=!canEdit});if(!x.permissions?.can_review)q('#submit').hidden=true;}});
+rpc('pricing_access').then(async x=>{pricingAccess=x||{};if(x?.can_enter){try{if(x.permissions?.can_read){await loadPricingMaster();await loadMyComparisons()}if(x.can_manage)await loadMembers();if(x.permissions?.can_review){q('#review-tab').hidden=false;await loadReviewQueue()}if(x.permissions?.can_approve){q('#final-tab').hidden=false;await loadFinalQueue()}restorePricingView()}catch(e){message(e.message,'error')}const canEdit=!!x.permissions?.can_add||!!x.permissions?.can_edit;document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save').forEach(el=>{if(el)el.disabled=!canEdit});if(!x.permissions?.can_review)q('#submit').hidden=true;}});
 
 /* Department scoped three-stage workflow UI */
 pricingViews['review-queue']='review-queue';
@@ -531,6 +531,40 @@ loadMyComparisons=async function(){
  }
 };
 if(pricingAccess?.can_manage){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false}
+
+
+/* Show audit trail in on-screen reports, PDF and XLSX exports. */
+const previousOpenReport=openReport;
+openReport=async function(id){
+ await previousOpenReport(id);
+ const r=await rpc('pricing_get_report',{p_comparison_id:id}),host=q('#report-content');
+ let trail=q('#workflow-decision-trail');
+ if(!trail){trail=document.createElement('section');trail.id='workflow-decision-trail';trail.className='report-note';host.append(trail)}
+ trail.innerHTML='<h3>Review and approval history</h3><p>Review: '+escape(r.review_decision||'Pending')+' · '+escape(r.reviewed_by_name||'—')+' · '+escape(r.reviewed_at||'—')+'</p><p>Recommendation: '+escape(r.review_recommendation||'—')+'</p><p>Final decision: '+escape(r.final_decision||'Pending')+' · '+escape(r.final_decided_by_name||'—')+' · '+escape(r.final_decided_at||'—')+'</p><p>Decision reason: '+escape(r.final_decision_reason||'—')+'</p>';
+};
+const priorExportReportXlsx=exportReportXlsx;
+exportReportXlsx=async function(){
+ const id=Number(q('#report-content').dataset.reportId)||savedId;
+ if(!id)return priorExportReportXlsx();
+ try{
+  const r=await rpc('pricing_get_report',{p_comparison_id:id});
+  const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Comparison');
+  ws.addRow(['Comparison No',r.comparison_no,'Project',r.project_name||'']);
+  ws.addRow(['Pricing Date',r.comparison_date,'Status',r.status]);
+  ws.addRow(['Reviewer',r.reviewed_by_name||'','Review decision',r.review_decision||'']);
+  ws.addRow(['Review recommendation',r.review_recommendation||'']);
+  ws.addRow(['Final approver',r.final_decided_by_name||'','Final decision',r.final_decision||'']);
+  ws.addRow(['Final decision reason',r.final_decision_reason||'']);
+  ws.addRow(['Item Code','Item','Qty','Unit',...r.suppliers.flatMap(s=>[s.name+' Price',s.name+' Discount %',s.name+' Net Price']),'Recommended Supplier','Selected Supplier']);
+  for(const i of r.items){
+   const offers=r.suppliers.flatMap(s=>{const o=i.offers.find(x=>Number(x.supplier_id)===Number(s.id));return[o?.gross_unit_price_sar??'',o?.discount_percent??'',o?.net_unit_price_sar??'']});
+   const best=i.offers.filter(o=>o.net_unit_price_sar!=null).sort((a,b)=>a.net_unit_price_sar-b.net_unit_price_sar)[0];
+   ws.addRow([i.item_code||'',i.description,i.quantity,i.unit,...offers,best?.supplier_name||'',i.offers.find(o=>Number(o.supplier_id)===Number(i.selected_supplier_id))?.supplier_name||'']);
+  }
+  ws.columns.forEach(c=>c.width=22);
+  const b=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download=(r.comparison_no||'comparison')+'.xlsx';a.click();URL.revokeObjectURL(a.href);
+ }catch(e){message(e.message,'error')}
+};
 
 </script></html>
 
