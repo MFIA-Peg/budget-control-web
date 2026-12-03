@@ -3,6 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 #tender-dialog{width:min(96vw,1500px);max-height:92vh;border:1px solid #d9e3ee;border-radius:14px;padding:18px;color:var(--ink);background:#fff}
 #tender-dialog::backdrop{background:#10243a88}
@@ -178,8 +179,9 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <label>Pricing Number<input id="tender-number" readonly placeholder="Assigned when saved"></label>
 <input id="title" type="hidden"><select id="category-code" hidden><option value="">Materials</option></select><input id="budget-date" type="hidden">
 </div><button id="tender-continue" type="button">Continue to Supplier Offers</button></section>
-<dialog id="tender-dialog" aria-labelledby="tender-dialog-title"><div class="panel-heading"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Comparison Details</button></div><p id="tender-feedback" role="status"></p>
-<div class="grid"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></dialog>
+<dialog id="tender-dialog" class="portal-dialog portal-dialog--tender" aria-labelledby="tender-dialog-title">
+<header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button></header>
+<div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
 <section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2>Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
 <section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
@@ -476,13 +478,14 @@ async function save(submit=false){
 
   const saved=await baseSave(false);
   if(!saved){q('#tender-feedback').textContent=q('#status')?.textContent||'Could not save the comparison.';return;}
-  q('#tender-feedback').textContent='Saved '+saved.comparison_no+'.';
+  q('#tender-feedback').textContent='Saving supplier terms…';
 
   const terms=[];
   for(let i=0;i<state.suppliers.length;i++){const sp=state.suppliers[i];if(sp.quote_file){sp.quote_attachment_path=await uploadQuote(sp.quote_file,savedId,i);sp.quote_file=null}terms.push({supplier_index:i,payment_terms:sp.payment_terms,supply_terms:sp.supply_terms,delivery_notes:sp.delivery_notes,quote_attachment_path:sp.quote_attachment_path||null})}
   await rpc('pricing_save_supplier_terms',{p_comparison_id:savedId,p_terms:terms});
   if(submit){await rpc('pricing_submit_saved',{p_comparison_id:savedId});await loadMyComparisons();const rowsNow=await rpc('pricing_my_comparisons'),assigned=rowsNow.find(x=>Number(x.id)===Number(savedId));message('Comparison '+(assigned?.comparison_no||savedId)+' submitted for approval.','ok');document.querySelectorAll('#title,#date,#xlsx,#import-btn,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#supplier-terms textarea,#notes,#save,#submit').forEach(el=>el.disabled=true)}else{const rowsNow=await rpc('pricing_my_comparisons'),assigned=rowsNow.find(x=>Number(x.id)===Number(savedId));message('Draft '+(assigned?.comparison_no||savedId)+' and supplier terms saved.','ok')}
- }catch(e){message(e.message,'error')}
+  return true;
+ }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error');return false;}
 }
 async function loadPricingMaster(){const [m,c,t]=await Promise.all([rpc('pricing_master_data'),rpc('pricing_categories'),rpc('pricing_tender_catalog')]);Object.assign(pricingMaster,m||{},t||{});pricingMaster.categories=c||[];fillSelect('project-id',pricingMaster.projects,x=>x.name);fillSelect('customer-id',pricingMaster.customers,x=>x.name);fillSelect('department-id',pricingMaster.departments,x=>x.name);fillSelect('order-id',pricingMaster.orders,x=>x.order_number||x.code,'id','Select purchase order');fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)')}
 function collectAwards(card){return [...card.querySelectorAll('[data-finance-item]')].map(x=>({item_id:Number(x.dataset.financeItem),supplier_index:Number(x.value)}))}
@@ -833,6 +836,7 @@ render=function(){
   }
   if(supplier.tenderDiscount!==undefined)for(const input of q('#rows').querySelectorAll('[data-discount="'+index+'"]'))input.value=supplier.tenderDiscount;
  });
+ window.enhancePortalDropdowns?.(tenderDialog);
  calculate();
 };
 const tenderCodes=document.createElement('datalist');tenderCodes.id='tender-item-codes';tenderDialog.append(tenderCodes);
@@ -871,6 +875,7 @@ q('#pricing-intake').addEventListener('click',event=>{if(event.target.id!=='tend
  q('#title').value=q('#title').value||'Purchase order '+(order.order_number||order.code);
  const body=q('#tender-dialog-body');
  body.append(q('#pricing-offers'),q('#pricing-approval'));
+ q('#tender-footer').append(q('#submit'),q('#save'));
  q('#tender-feedback').textContent='';
  tenderCodes.replaceChildren(...(pricingMaster.items||[]).map(item=>new Option([item.description,item.main_group,item.sub_group].filter(Boolean).join(' / '),item.item_code)));
  tenderCount.value=state.suppliers.length||1;
@@ -878,7 +883,29 @@ q('#pricing-intake').addEventListener('click',event=>{if(event.target.id!=='tend
  tenderDialog.showModal();
  loadTenderHistory().then(()=>{captureTenderOffers();render();});
 });
-q('#tender-close').onclick=()=>tenderDialog.close();
+const tenderSave=q('#save'),tenderSubmit=q('#submit');
+tenderSave.textContent='Save & Close';
+tenderSave.classList.add('portal-dialog__primary');
+tenderSave.onclick=async()=>{
+ if(tenderSave.dataset.saving)return;
+ tenderSave.dataset.saving='true';
+ tenderSave.disabled=true;
+ tenderSubmit.disabled=true;
+ q('#tender-feedback').textContent='Saving…';
+ try{
+  if(await save(false)){
+   tenderDialog.close();
+   showPricingView('comparisons',true,'comparison-records');
+  }
+ }finally{
+  delete tenderSave.dataset.saving;
+  tenderSave.disabled=false;
+  tenderSubmit.disabled=false;
+ }
+};
+q('#tender-close').onclick=()=>{if(!tenderSave.dataset.saving)tenderDialog.close();};
+tenderDialog.addEventListener('cancel',event=>{if(tenderSave.dataset.saving)event.preventDefault();});
+window.enhancePortalDropdowns?.(q('#pricing-intake'));
 q('#add-item').onclick=()=>{captureTenderOffers();addItem();};
 const openTenderDraft=editComparison;
 editComparison=async function(id){
