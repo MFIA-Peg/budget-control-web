@@ -5,6 +5,25 @@
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
+.entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
+.entry-tender-dialog #select-lowest,.entry-tender-dialog #pricing-offers>.notice,
+.entry-tender-dialog #pricing-offers>.subtle,.entry-tender-dialog #pricing-approval>.subtle,
+.entry-tender-dialog #pricing-approval>label,.entry-tender-dialog #pricing-approval>.actions,
+.entry-tender-dialog #supplier-terms label:has([data-delivery]),.entry-tender-dialog #supplier-terms label:has([data-quote]),
+.entry-tender-dialog #supplier-terms label:has([data-supplier-name]),.entry-tender-dialog #supplier-terms>div>small{display:none!important}
+.entry-tender-dialog .entry-catalog-field{flex:1 1 260px;min-width:0}
+.entry-tender-dialog .entry-catalog-field .portal-dropdown{max-width:430px}
+.entry-tender-dialog .entry-supplier-subheader th{font-size:11px;vertical-align:middle;top:48px!important}
+.entry-tender-dialog .entry-alternative td{background:#fff8e3}
+.entry-alternative-tag,.entry-item-group{display:block;font-size:11px;margin:4px 0;color:#5d6e82}
+.entry-alternative-tag{color:#855600;font-weight:700}
+.entry-supplier-totals{display:grid;gap:7px;margin:10px 0}
+.entry-supplier-totals>div:not(.entry-discount-field){display:flex;justify-content:space-between;gap:8px;font-size:13px}
+.entry-supplier-totals dd{margin:0;font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
+.entry-supplier-totals>div:last-child{border-top:1px solid #d7e3ef;padding-top:7px;color:#123e66}
+#tender-number-preview{font-size:11px;color:#536981}
+</style>
+<style>
 #tender-dialog{width:min(96vw,1500px);max-height:92vh;border:1px solid #d9e3ee;border-radius:14px;padding:18px;color:var(--ink);background:#fff}
 #tender-dialog::backdrop{background:#10243a88}
 #tender-dialog [data-pricing-view]{display:block}
@@ -162,7 +181,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <div class="hero-side"><span class="currency-chip">SAR · BASE CURRENCY</span><small>Transparent comparison · Human-approved award</small></div>
 </section>
 <div class="pricing-demo-navigation"><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" id="add-new-comparison">Add New Comparison</button><button type="button" data-demo-slot="2">Demo Button 2</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></div><nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a><a href="#submit">Submit for approval</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
-<p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><section class="metrics-grid" data-pricing-view="intake offers" aria-label="Comparison overview">
+<p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><section class="metrics-grid" data-pricing-view="offers" aria-label="Comparison overview">
  <article class="metric-card"><span class="metric-label">Request lines</span><strong class="metric-value" id="metric-items">0</strong><small class="metric-note">Items in this comparison</small></article>
  <article class="metric-card"><span class="metric-label">Suppliers</span><strong class="metric-value" id="metric-suppliers">0</strong><small class="metric-note">Invited to quote</small></article>
  <article class="metric-card"><span class="metric-label">Offer coverage</span><strong class="metric-value" id="metric-coverage">0 / 0</strong><small class="metric-note" id="metric-coverage-note">Quotes received</small></article>
@@ -171,17 +190,17 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <section id="admin" data-pricing-view="system-administration" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><div class="permission-checks"><label><input type="checkbox" name="can_enter"> Enter pricing</label><label><input type="checkbox" name="can_read"> Monitor / read</label><label><input type="checkbox" name="can_review"> Review</label><label><input type="checkbox" name="can_add"> Add</label><label><input type="checkbox" name="can_edit"> Edit</label><label><input type="checkbox" name="can_delete"> Delete</label><label><input type="checkbox" name="can_approve"> Approve</label></div><button type="submit">Save User Permissions</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
 <section class="panel" id="pricing-history" data-pricing-view="history"><span class="panel-kicker">Historical intelligence</span><div class="panel-heading"><h2>Item and Supplier History</h2><div class="actions"><button id="load-history" class="secondary" type="button">Load Historical Reports</button><button id="export-history" class="secondary" type="button">Export History XLSX</button><button id="print-history" class="secondary" type="button">Print History / PDF</button></div></div><div id="history-reports"></div></section><section class="portal-summary" data-pricing-view="comparisons"><h2>Supplier Pricing dashboard</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Saved comparisons</span><strong id="overview-comparisons">—</strong></div><div class="portal-summary-value"><span>Draft comparisons</span><strong id="overview-drafts">—</strong></div><div class="portal-summary-value"><span>Approved comparisons</span><strong id="overview-approved">—</strong></div></div></section><section class="panel history-panel" id="comparison-records" data-pricing-view="comparisons"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>Supplier Comparisons</h2><button id="refresh-comparisons" class="secondary" type="button">Refresh</button></div><div id="my-comparisons"></div></section>
 <section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="print-report" class="secondary" type="button">Print / Save PDF</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
-<section class="panel intake-panel" id="pricing-intake" data-pricing-view="intake"><span class="panel-kicker">01 · Request setup</span><div class="panel-heading"><h2>New Comparison</h2><span class="pill">Draft</span></div><p class="subtle">Import request items from Excel, then add any number of suppliers. Excel is used for items only; supplier offers are entered in this application.</p><div class="grid"><label>Customer Purchase Order<select id="order-id" required><option value="">Select purchase order</option></select></label>
+<section class="panel intake-panel" id="pricing-intake" data-pricing-view="intake"><div class="panel-heading"><h2>Comparison Details</h2><button id="entry-back" class="secondary" type="button">Back to Comparisons</button></div><div class="grid"><label>Customer Purchase Order<select id="order-id" required><option value="">Select purchase order</option></select></label>
 <label>Customer<select id="customer-id" disabled></select></label>
 <label>Project<select id="project-id" disabled></select></label>
 <label>Department<select id="department-id" required><option value="">Select department</option></select></label>
 <label>Pricing Date<input id="date" type="date" required></label>
-<label>Pricing Number<input id="tender-number" readonly placeholder="Assigned when saved"></label>
+<label>Pricing Number<input id="tender-number" readonly placeholder="Assigned when saved"><small id="tender-number-preview"></small></label>
 <input id="title" type="hidden"><select id="category-code" hidden><option value="">Materials</option></select><input id="budget-date" type="hidden">
 </div><button id="tender-continue" type="button">Continue to Supplier Offers</button></section>
-<dialog id="tender-dialog" class="portal-dialog portal-dialog--tender" aria-labelledby="tender-dialog-title">
+<dialog id="tender-dialog" class="portal-dialog portal-dialog--tender entry-tender-dialog" aria-labelledby="tender-dialog-title">
 <header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button></header>
-<div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
+<div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,.xls"></label></div><div id="mapping" class="grid" hidden></div><div class="actions" style="margin-top:12px"><button id="import-btn" class="secondary" type="button">Read Excel Items</button><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
 <section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2>Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
 <section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
@@ -195,7 +214,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <p class="advisor-disclaimer">Guidance is advisory. It does not automatically select or approve a supplier.</p>
  <h3>Supplier Scorecard</h3><div class="table-wrap" id="supplier-scorecard"></div>
 </section>
-<section class="panel approval-panel" id="pricing-approval" data-pricing-view="approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Payment Terms and Approval</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button></div></section>
+<section class="panel approval-panel" id="pricing-approval" data-pricing-view="approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Supplier Totals and Terms</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button><button id="submit" class="secondary" type="button">Submit for Approval</button></div></section>
 </main>
 <script>
 'use strict';
@@ -484,6 +503,7 @@ async function save(submit=false){
   const terms=[];
   for(let i=0;i<state.suppliers.length;i++){const sp=state.suppliers[i];if(sp.quote_file){sp.quote_attachment_path=await uploadQuote(sp.quote_file,savedId,i);sp.quote_file=null}terms.push({supplier_index:i,payment_terms:sp.payment_terms,supply_terms:sp.supply_terms,delivery_notes:sp.delivery_notes,quote_attachment_path:sp.quote_attachment_path||null})}
   await rpc('pricing_save_supplier_terms',{p_comparison_id:savedId,p_terms:terms});
+  q('#tender-number-preview').textContent='';
   if(submit){await rpc('pricing_submit_saved',{p_comparison_id:savedId});await loadMyComparisons();const rowsNow=await rpc('pricing_my_comparisons'),assigned=rowsNow.find(x=>Number(x.id)===Number(savedId));message('Comparison '+(assigned?.comparison_no||savedId)+' submitted for approval.','ok');document.querySelectorAll('#title,#date,#xlsx,#import-btn,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#supplier-terms textarea,#notes,#save,#submit').forEach(el=>el.disabled=true)}else{const rowsNow=await rpc('pricing_my_comparisons'),assigned=rowsNow.find(x=>Number(x.id)===Number(savedId));message('Draft '+(assigned?.comparison_no||savedId)+' and supplier terms saved.','ok')}
   return true;
  }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error');return false;}
@@ -706,6 +726,7 @@ function setTenderOrder(preferred=''){
  q('#project-id').disabled=q('#customer-id').disabled=true;
  fillSelect('department-id',pricingMaster.departments.filter(dept=>(order?.department_ids||[]).some(id=>String(id)===String(dept.id))),dept=>dept.name,'id','Select department');
  q('#department-id').value=preferred;
+ q('#department-id').dispatchEvent(new Event('change'));
 }
 function captureTenderOffers(){
  for(const row of q('#rows').rows){
@@ -729,7 +750,7 @@ calculate=function(){
   const item=state.items.find(entry=>entry.id===row.dataset.id);
   const itemCode=String(item?.item_code||'').trim().toLowerCase();
   const history=tenderHistory.get(itemCode+'|'+String(item?.unit||'').trim().toLowerCase());
-  const average=Number(history?.average_unit_price);
+  const average=history?.average_unit_price==null?NaN:Number(history.average_unit_price);
   const averageCell=row.querySelector('[data-tender-average]');
   if(averageCell)averageCell.textContent=Number.isFinite(average)?fmtReportMoney(average):'—';
   const qty=Number(row.querySelector('[data-field=quantity]').value);
@@ -738,7 +759,9 @@ calculate=function(){
    if(gross==='')return null;
    const discount=Number(row.querySelector('[data-discount="'+i+'"]').value);
    const net=Math.round((Number(gross)*(1-discount/100)+Number.EPSILON)*100)/100;
-   totals[i].gross+=Math.round(Number(gross)*qty*100)/100;
+   const grossLine=Math.round((Number(gross)*qty+Number.EPSILON)*100)/100;
+   totals[i].gross+=grossLine;
+   row.querySelector('[data-total="'+i+'"]').textContent=money(grossLine);
    totals[i].net+=Math.round(net*qty*100)/100;
    totals[i].count++;
    return net;
@@ -751,10 +774,17 @@ calculate=function(){
   });
  }
  totals.forEach((total,i)=>{
-  const summary=q('[data-tender-total="'+i+'"]');
-  if(summary)summary.textContent=total.count?'Gross total '+money(total.gross)+' · Discount '+money(total.gross-total.net)+' · Net offer '+money(total.net):'No prices entered';
+  for(const [key,value] of [['total',total.gross],['discount',total.gross-total.net],['net',total.net]]){
+   const field=q('[data-tender-'+key+'="'+i+'"]');
+   if(field)field.textContent=total.count?money(value):'—';
+  }
  });
 };
+function addTenderTotal(parent,label,attribute,index){
+ const row=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
+ term.textContent=label;value.textContent='—';value.setAttribute(attribute,index);
+ row.append(term,value);parent.append(row);return value;
+}
 function makeTenderSelect(values,value,label){
  const select=document.createElement('select');
  select.setAttribute('aria-label',label);
@@ -771,12 +801,18 @@ render=function(){
  header.insertBefore(header.cells[4],header.cells[3]);
  const historyHeader=document.createElement('th');historyHeader.textContent='Historical average';
  header.insertBefore(historyHeader,header.cells[5]);
+ const subheader=q('#head').insertRow();subheader.className='entry-supplier-subheader';
+ for(const cell of header.cells)if(!supplierHeaders.includes(cell))cell.rowSpan=2;
+ for(const cell of Array.from(header.cells).slice(-3,-1))cell.classList.add('tender-hidden-column');
  supplierHeaders.forEach((cell,index)=>{
   cell.colSpan=3;
+  for(const label of ['Unit price','Line total','Net % vs lowest / history']){
+   const th=document.createElement('th');th.textContent=label;th.scope='col';subheader.append(th);
+  }
   const supplier=state.suppliers[index];
   const picker=makeTenderSelect(pricingMaster.suppliers||[],supplier.name,'Supplier '+(index+1));
   cell.replaceChildren(picker);
-  const labels=document.createElement('small');labels.textContent='Unit price / Total price / % vs lowest and history';cell.append(labels);
+
   picker.onchange=()=>{
    if(picker.value&&state.suppliers.some((other,i)=>i!==index&&other.name===picker.value)){picker.value=supplier.name||'';q('#tender-feedback').textContent='Select a different supplier for each column.';return;}
    captureTenderOffers();
@@ -791,7 +827,7 @@ render=function(){
   const codeInput=row.querySelector('[data-field=item_code]');
   codeInput.setAttribute('list','tender-item-codes');
   codeInput.addEventListener('change',()=>{
-   const match=(pricingMaster.items||[]).find(entry=>String(entry.item_code).toLowerCase()===codeInput.value.trim().toLowerCase());
+   const match=tenderCatalogByCode.get(codeInput.value.trim().toLowerCase());
    if(!match)return;
    captureTenderOffers();item.item_code=match.item_code;item.description=match.description;item.unit=match.unit||item.unit;render();
   });
@@ -809,19 +845,40 @@ render=function(){
    render();
   };
   row.lastElementChild.append(alt);
+  row.querySelector('[data-lowest]').classList.add('tender-hidden-column');
+  row.querySelector('[data-award]').closest('td').classList.add('tender-hidden-column');
+  const nameCell=row.querySelector('[data-field=description]').closest('td');
+  if(/^Alternative — Verify Specifications:/i.test(item.description||'')){
+   row.classList.add('entry-alternative');
+   const badge=document.createElement('small');badge.className='entry-alternative-tag';badge.textContent='Alternative — Check specifications';
+   nameCell.prepend(badge);
+  }
+  const catalogItem=tenderCatalogByCode.get(String(item.item_code||'').trim().toLowerCase());
+  if(catalogItem&&!row.classList.contains('entry-alternative')){
+   const group=[catalogItem.main_group,catalogItem.sub_group].filter(Boolean).join(' / ');
+   if(group){const detail=document.createElement('small');detail.className='entry-item-group';detail.textContent=group;nameCell.append(detail);}
+  }
  }
  [...q('#supplier-terms').children].forEach((card,index)=>{
   const supplier=state.suppliers[index];
   const name=card.querySelector('[data-supplier-name]');
   name.readOnly=true;name.tabIndex=-1;
   name.closest('label').hidden=true;
-  const total=document.createElement('p');total.dataset.tenderTotal=index;
+  const totals=document.createElement('dl');totals.className='entry-supplier-totals';
+  addTenderTotal(totals,'Gross total','data-tender-total',index);
   const heading=document.createElement('strong');heading.textContent=supplier.name||'Supplier '+(index+1);
   const discountLabel=document.createElement('label');discountLabel.textContent='Supplier discount (%)';
   const discount=document.createElement('input');discount.type='number';discount.min='0';discount.max='100';discount.step='0.01';
   const firstOffer=state.items.flatMap(item=>item.offers||[]).find(offer=>Number(offer.supplier_index)===index);
   discount.value=supplier.tenderDiscount??firstOffer?.discount_percent??0;
-  discountLabel.append(discount);card.prepend(heading,total,discountLabel);
+  discountLabel.append(discount);
+  const discountRow=document.createElement('div');discountRow.className='entry-discount-field';
+  const discountTerm=document.createElement('dt'),discountValue=document.createElement('dd');
+  discountRow.append(discountTerm,discountValue);discountTerm.append(discountLabel);
+  totals.append(discountRow);
+  addTenderTotal(totals,'Discount amount','data-tender-discount',index);
+  addTenderTotal(totals,'Net offer','data-tender-net',index);
+  card.prepend(heading,totals);
   discount.oninput=()=>{
    if(!discount.checkValidity())return;
    supplier.tenderDiscount=Number(discount.value||0);
@@ -840,6 +897,29 @@ render=function(){
  window.enhancePortalDropdowns?.(tenderDialog);
  calculate();
 };
+let tenderCatalogByCode=new Map();
+function loadTenderCatalogPicker(){
+ const select=q('#tender-catalog-item'),catalog=pricingMaster.items||[];
+ tenderCatalogByCode=new Map(catalog.map(item=>[String(item.item_code).trim().toLowerCase(),item]));
+ if(select.options.length===catalog.length+1&&select.dataset.loaded==='true')return;
+ select.replaceChildren(new Option('Select shared item',''),...catalog.map(item=>new Option(item.item_code+' · '+item.description,item.item_code)));
+ select.dataset.loaded='true';
+}
+q('#tender-add-catalog').onclick=()=>{
+ const select=q('#tender-catalog-item'),item=tenderCatalogByCode.get(select.value.trim().toLowerCase());
+ if(!item){q('#tender-feedback').textContent='Select an item from the shared catalog.';return;}
+ captureTenderOffers();
+ addItem({item_code:item.item_code,description:item.description,unit:item.unit||'PCS',quantity:'1'});
+ q('#tender-feedback').textContent='';
+};
+q('#entry-back').onclick=()=>showPricingView('comparisons',true,'comparison-records');
+function updateTenderNumberPreview(){
+ const order=tenderOrder(),dept=pricingMaster.departments.find(entry=>String(entry.id)===q('#department-id').value);
+ q('#tender-number-preview').textContent=!savedId&&order&&dept
+  ? dept.name.slice(0,3).toUpperCase()+'-'+String(order.order_number||order.code).slice(-6)+'-… · sequence assigned when saved'
+  : '';
+}
+q('#department-id').addEventListener('change',updateTenderNumberPreview);
 const tenderCodes=document.createElement('datalist');tenderCodes.id='tender-item-codes';tenderDialog.append(tenderCodes);
 async function loadTenderHistory(){
  try{
@@ -876,7 +956,8 @@ q('#pricing-intake').addEventListener('click',event=>{if(event.target.id!=='tend
  q('#title').value=q('#title').value||'Purchase order '+(order.order_number||order.code);
  const body=q('#tender-dialog-body');
  body.append(q('#pricing-offers'),q('#pricing-approval'));
- q('#tender-footer').append(q('#submit'),q('#save'));
+ q('#tender-footer').append(q('#save'));
+ loadTenderCatalogPicker();
  q('#tender-feedback').textContent='';
  tenderCodes.replaceChildren(...(pricingMaster.items||[]).map(item=>new Option([item.description,item.main_group,item.sub_group].filter(Boolean).join(' / '),item.item_code)));
  tenderCount.value=state.suppliers.length||1;
