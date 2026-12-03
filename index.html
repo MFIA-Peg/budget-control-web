@@ -269,6 +269,10 @@ const rpc=async(name,body)=>{
  if (!session) throw new Error('Sign in first.');
  if(session.expires<=Date.now()+30000)await refreshSession();
  if(!session)throw new Error('Sign in first.');
+ const inputOps=new Set(['add_invoice','add_payment','add_receipt','manage_planned_invoice','save_budget_line','save_catalog','save_order_plan','stage_costs','upload_budget']);
+ if(inputOps.has(name)&&!currentAccess?.can_input)throw new Error('This account has no budget data-entry permission.');
+ if(name==='manage_planned_invoice'&&body?.p_action==='delete'&&!currentAccess?.finance_admin)throw new Error('Only a Finance Administrator can delete planned invoices.');
+ if(['set_order_closed','catalog_attachment'].includes(name)&&!currentAccess?.finance_admin)throw new Error('Only a Finance Administrator can perform this action.');
  return request(session,'/rest/v1/rpc/budget_v2_'+name,body);
 };
 const memberForm=byId('member-form');
@@ -284,7 +288,7 @@ async function openMembers(){
  const list=byId('member-list');
  list.replaceChildren();
  for(const user of users){
-  const roleLabels={restricted:'No business access',data_entry:'Data entry',reviewer:'Reviewer',approver:'Approver',report_viewer:'Reports only'};const roles=[roleLabels[user.role_code]||'No business access',user.finance_admin?'Finance administrator':'',user.system_admin?'System administrator':''].filter(Boolean);
+  const roleLabels={restricted:'No business access',finance_admin:'Finance administrator',data_entry:'Data entry',reviewer:'Reviewer',approver:'Approver',report_viewer:'Reports only'};const roles=[roleLabels[user.finance_admin?'finance_admin':user.role_code]||'No business access',user.finance_admin?'Finance administrator':'',user.system_admin?'System administrator':''].filter(Boolean);
   const item=show('li',[user.display_name,user.email,user.active?'Active':'Suspended',...roles].join(' · ')+' ',list);
   const edit=show('button','Edit',item);
   edit.onclick=()=>{
@@ -359,8 +363,10 @@ for(const button of workspaceButtons){
  });
 }
 function allowedBudgetView(view){
- return view==='members'?Boolean(currentAccess?.system_admin):
-  Boolean(currentAccess?.can_view&&Object.values(workspaceOptions).some(options=>options.some(([target])=>target===view)));
+ const reportViews=new Set(['dashboard','cash','closed-orders','order-analysis']);
+ if(view==='members')return Boolean(currentAccess?.system_admin);
+ if(!currentAccess?.can_view||!Object.values(workspaceOptions).some(options=>options.some(([target])=>target===view)))return false;
+ return currentAccess.role_code!=='report_viewer'||reportViews.has(view);
 }
 function navigateBudget(view){
  const url=new URL(location.href);
@@ -376,7 +382,9 @@ window.addEventListener('popstate',()=>{
 });
 function configureNavigation(access){
  for(const button of workspaceButtons){
-  button.closest('.workflow-group').hidden=button.dataset.view==='members'?!access.system_admin:!access.can_view;
+  const reportViews=new Set(['dashboard','cash','closed-orders','order-analysis']);
+  const visible=button.dataset.view==='members'?access.system_admin:access.can_view&&(access.role_code!=='report_viewer'||reportViews.has(button.dataset.view));
+  button.closest('.workflow-group').hidden=!visible;
   button.hidden=false;
   button.onclick=()=>{button.closest('.workflow-group').querySelector('details').open=false;actualCostOrder=null;navigateBudget(button.dataset.view);};
  }
