@@ -111,6 +111,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label><input name="active" type="checkbox" checked> Active</label>
 <label><input name="finance" type="checkbox"> Finance administrator</label>
 <label><input name="system" type="checkbox"> System administrator</label>
+<label>Budget role<select name="role_code"><option value="restricted">No business access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Approver</option><option value="report_viewer">Reports only</option></select></label>
 <button>Save</button><button id="member-reset" type="button">New</button>
 </form><ul id="member-list"></ul></section>
 <section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2>
@@ -196,9 +197,9 @@ async function refreshSession(){
 async function openSession(){
  const access=await rpc('access',{});
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
- if(!access.finance_admin&&!access.system_admin&&!pricing.can_enter)throw new Error('This account has no active workspace permission.');
+ if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter)throw new Error('This account has no active workspace permission.');
  currentAccess=access;currentPricingAccess=pricing;canManageBudget=access.system_admin;
- byId('budget-module').hidden=!(access.finance_admin||access.system_admin);
+ byId('budget-module').hidden=!(access.can_view||access.system_admin);
  byId('pricing-module').hidden=!pricing.can_enter;
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';
@@ -213,9 +214,9 @@ async function enterBudget(){
  configureNavigation(currentAccess);
  byId('refresh-workspace').hidden=!currentAccess.finance_admin;
  if(currentAccess.system_admin)await openMembers();
- if(currentAccess.finance_admin){
-  byId('cost-import').hidden=false;byId('batch-review').hidden=false;
-  byId('file').disabled=false;byId('upload').disabled=false;
+ if(currentAccess.can_view){
+  byId('cost-import').hidden=!currentAccess.can_input;byId('batch-review').hidden=!currentAccess.can_review;
+  byId('file').disabled=!currentAccess.can_input;byId('upload').disabled=!currentAccess.can_input;
   await openCatalog();
  }
 }
@@ -283,7 +284,7 @@ async function openMembers(){
  const list=byId('member-list');
  list.replaceChildren();
  for(const user of users){
-  const roles=[user.finance_admin?'Finance administrator':'',user.system_admin?'System administrator':''].filter(Boolean);
+  const roleLabels={restricted:'No business access',data_entry:'Data entry',reviewer:'Reviewer',approver:'Approver',report_viewer:'Reports only'};const roles=[roleLabels[user.role_code]||'No business access',user.finance_admin?'Finance administrator':'',user.system_admin?'System administrator':''].filter(Boolean);
   const item=show('li',[user.display_name,user.email,user.active?'Active':'Suspended',...roles].join(' · ')+' ',list);
   const edit=show('button','Edit',item);
   edit.onclick=()=>{
@@ -295,6 +296,7 @@ async function openMembers(){
    f.active.checked=user.active;
    f.finance.checked=user.finance_admin;
    f.system.checked=user.system_admin;
+   f.role_code.value=user.role_code||'restricted';
    f.active.disabled=user.self;
    f.system.disabled=user.self;
   };
@@ -305,7 +307,7 @@ memberForm.onsubmit=event=>{
  event.preventDefault();
  run(event.submitter,async()=>{
   const f=memberForm.elements;
-  await rpc('save_member',{p_email:f.email.value,p_name:f.display_name.value,p_active:f.active.checked,p_finance:f.finance.checked,p_system:f.system.checked});
+  await rpc('set_member_access',{p_email:f.email.value,p_name:f.display_name.value,p_active:f.active.checked,p_finance:f.finance.checked,p_system:f.system.checked,p_role:f.role_code.value});
   resetMemberForm();
   await openMembers();
   status.textContent='User saved.';
@@ -358,7 +360,7 @@ for(const button of workspaceButtons){
 }
 function allowedBudgetView(view){
  return view==='members'?Boolean(currentAccess?.system_admin):
-  Boolean(currentAccess?.finance_admin&&Object.values(workspaceOptions).some(options=>options.some(([target])=>target===view)));
+  Boolean(currentAccess?.can_view&&Object.values(workspaceOptions).some(options=>options.some(([target])=>target===view)));
 }
 function navigateBudget(view){
  const url=new URL(location.href);
@@ -370,19 +372,19 @@ function navigateBudget(view){
 window.addEventListener('popstate',()=>{
  if(nav.hidden)return;
  const view=new URL(location.href).searchParams.get('view');
- selectWorkspace(allowedBudgetView(view)?view:currentAccess.finance_admin?'dashboard':'members');
+ selectWorkspace(allowedBudgetView(view)?view:currentAccess.can_view?'dashboard':'members');
 });
 function configureNavigation(access){
  for(const button of workspaceButtons){
-  button.closest('.workflow-group').hidden=button.dataset.view==='members'?!access.system_admin:!access.finance_admin;
+  button.closest('.workflow-group').hidden=button.dataset.view==='members'?!access.system_admin:!access.can_view;
   button.hidden=false;
   button.onclick=()=>{button.closest('.workflow-group').querySelector('details').open=false;actualCostOrder=null;navigateBudget(button.dataset.view);};
  }
  const requested=new URL(location.href).searchParams.get('view');
- selectWorkspace(allowedBudgetView(requested)?requested:access.finance_admin?'dashboard':'members');
+ selectWorkspace(allowedBudgetView(requested)?requested:access.can_view?'dashboard':'members');
  byId('pricing-admin-link').hidden=!(access.system_admin&&currentPricingAccess?.can_enter&&currentPricingAccess?.can_approve);
  nav.hidden=false;
- byId('budget-entry-guide').hidden=!access.finance_admin;
+ byId('budget-entry-guide').hidden=!access.can_input;
 }
 function orderStatusButton(parent,order,closed){
  const button=show('button',closed?'Close order':'Reopen order',parent);
