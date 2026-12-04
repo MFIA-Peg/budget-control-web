@@ -273,6 +273,11 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 @media print{main.workspace > [data-pricing-view][data-inactive]{display:none!important}}
 
 #pricing-admin-tab,#admin{display:none!important}
+.pricing-line-review fieldset{min-width:0;border:0;padding:0;margin:0}
+.pricing-line-review textarea,.pricing-line-review select{min-width:9rem}
+.pricing-line-review button,#po-issuance-list form button{margin-block:0.5rem}
+.pricing-line-review [hidden],.portal-shortcuts [hidden]{display:none!important}
+@media print{.pricing-line-review fieldset{display:none!important}}
 </style>
 <header class="app-header"><div class="brand-lockup"><span class="brand-mark">PE</span><div class="brand-copy"><strong>POWER ENERGY GULF</strong><small>Procurement Intelligence</small></div></div><div class="header-right"><span class="live-indicator">Pricing Workspace</span><span class="header-context" id="user-label">Shared sign-in session</span><a class="back-link" href="./?v=20261202-2050">Workspace Home <span aria-hidden="true">↗</span></a></div></header>
 <main class="workspace">
@@ -280,7 +285,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <div class="hero-copy"><div class="eyebrow"><span class="eyebrow-dot"></span> PROCUREMENT INTELLIGENCE</div><h1>Supplier Price Intelligence</h1><p>Compare supplier offers, commercial terms and award decisions in one controlled workspace.</p></div>
  <div class="hero-side"><span class="currency-chip">SAR · BASE CURRENCY</span><small>Transparent comparison · Human-approved award</small></div>
 </section>
-<div class="pricing-demo-navigation"><div class="portal-summary-grid portal-shortcuts" aria-label="Supplier Pricing shortcuts"><button type="button" id="add-new-comparison">Add New Comparison</button><button type="button" id="sent-comparisons-shortcut" hidden>Sent Comparisons</button><button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval <span id="review-queue-count" hidden></span></button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></div><nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
+<div class="pricing-demo-navigation"><div class="portal-summary-grid portal-shortcuts" aria-label="Supplier Pricing shortcuts"><button type="button" id="add-new-comparison">Add New Comparison</button><button type="button" id="sent-comparisons-shortcut" hidden>Sent Comparisons</button><button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval <span id="review-queue-count" hidden></span></button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" id="finance-approval-shortcut" hidden>Finance Approval</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" id="po-issuance-shortcut" hidden>PO Issuance</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></div><nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
 <p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><section class="metrics-grid" data-pricing-view="offers" aria-label="Comparison overview">
  <article class="metric-card"><span class="metric-label">Request lines</span><strong class="metric-value" id="metric-items">0</strong><small class="metric-note">Items in this comparison</small></article>
  <article class="metric-card"><span class="metric-label">Suppliers</span><strong class="metric-value" id="metric-suppliers">0</strong><small class="metric-note">Invited to quote</small></article>
@@ -345,6 +350,7 @@ for(const link of pricingNavigation.querySelectorAll('a[href^="#"]')){
 function showPricingView(view,record=true,target=''){
  const url=new URL(location.href);
  if(!Object.values(pricingViews).includes(view)||
+    (view==='po-issuance'&&document.getElementById('po-issuance-shortcut').hidden)||
     (view==='sent-comparisons'&&(document.getElementById('sent-comparisons-shortcut').hidden||!document.getElementById('sent-comparisons-panel')))||
     (view==='report'&&document.getElementById('report-panel').hidden)||
     (view==='system-administration'&&document.getElementById('pricing-admin-tab').hidden)||(view==='review-queue'&&document.getElementById('review-tab')?.hidden)||(view==='final-queue'&&document.getElementById('final-tab')?.hidden))view='comparisons';
@@ -365,6 +371,7 @@ function showPricingView(view,record=true,target=''){
  if(field?.getClientRects().length&&field.matches('input,button,select,textarea'))field.focus();
  else window.scrollTo(0,0);
  if(view==='sent-comparisons')refreshSentComparisons();
+ if(view==='po-issuance')refreshPricingPoQueue();
 }
 pricingNavigation.addEventListener('click',event=>{
  const link=event.target.closest('a');
@@ -840,6 +847,10 @@ async function initializePricing(){
  q('#purchasing-review-shortcut').disabled=!canReview;
  q('[data-demo-slot="3"]').hidden=canTrackSent&&canReview;
  q('#final-tab').hidden=!canApprove;
+ q('#finance-approval-shortcut').hidden=!canApprove;
+ q('[data-demo-slot="4"]').hidden=canApprove;
+ q('#po-issuance-shortcut').hidden=!canReview;
+ q('[data-demo-slot="5"]').hidden=canReview;
  if(canReview&&!canEdit&&!canApprove&&!access.can_manage)pricingDefaultView='review-queue';
  document.querySelectorAll('#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
  restorePricingView();
@@ -862,6 +873,7 @@ initializePricing().catch(error=>message(error.message,'error'));
 pricingViews['sent-comparisons']='sent-comparisons';
 pricingViews['review-queue']='review-queue';
 pricingViews['final-queue']='final-queue';
+pricingViews['po-issuance']='po-issuance';
 pricingNavigation.insertAdjacentHTML('beforeend',
  '<div class="workflow-group" id="review-tab" hidden><a class="workflow-button" href="?view=review-queue">Head of Purchasing Approval</a></div>'+
  '<div class="workflow-group" id="final-tab" hidden><a class="workflow-button" href="?view=final-queue">Final Decisions</a></div>');
@@ -871,7 +883,8 @@ document.querySelector('.workspace').insertAdjacentHTML('beforeend',
  '<button id="refresh-sent-comparisons" class="secondary" type="button">Refresh</button></div>'+
  '<p class="subtle">Track comparisons you sent. Dates show the most recent submission in Saudi Arabia time (AST).</p>'+
  '<p id="sent-comparisons-status" role="status" aria-live="polite"></p><div id="sent-comparisons-list" class="table-wrap"></div></section>'+
- '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Review each submission, add a recommendation, then accept it for final approval or return it to the data entry user.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
+ '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Open each comparison and review it by item. Give preliminary PO approval for eligible items, or return the comparison to the creator.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
+ '<section class="panel" id="po-issuance-panel" data-pricing-view="po-issuance" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 4 · Purchasing</span><h2>PO Issuance</h2></div><button id="refresh-po-issuance" type="button" class="secondary">Refresh</button></div><p class="subtle">Issue purchase orders only for the approved lines, then record the issued reference. This page does not send a purchase order to suppliers.</p><p id="po-issuance-status" role="status"></p><div id="po-issuance-list"></div></section>'+
  '<section class="panel" id="final-queue-panel" data-pricing-view="final-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 3 · Final decision</span><h2>Final Approval Queue</h2></div><button id="refresh-final-queue" class="secondary">Refresh</button></div><p class="subtle">Only reviewer accepted submissions appear here. Approval, rejection, or return requires a recorded reason where applicable.</p><div id="final-queue-list"></div></section>');
 const sentComparisonDate=new Intl.DateTimeFormat('en-GB',{
  day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Riyadh'
@@ -891,7 +904,7 @@ function renderSentComparisons(rows){
  host.replaceChildren();
  if(!rows.length)return;
  const table=document.createElement('table');
- table.innerHTML='<thead><tr><th scope="col">Comparison</th><th scope="col">Date Sent (AST)</th><th scope="col">Status</th><th scope="col">Purchasing Review</th><th scope="col">Actions</th></tr></thead>';
+ table.innerHTML='<thead><tr><th scope="col">Comparison</th><th scope="col">Date Sent (AST)</th><th scope="col">Status</th><th scope="col">Purchasing Review</th><th scope="col">Summary</th><th scope="col">Actions</th></tr></thead>';
  const body=table.createTBody();
  for(const c of rows){
   const row=body.insertRow(),submitted=new Date(c.submitted_at);
@@ -903,8 +916,9 @@ function renderSentComparisons(rows){
    time.textContent=sentComparisonDate.format(submitted);
    date.append(time);
   }else date.textContent='—';
-  row.insertCell().textContent=sentComparisonStatus(c);
+  row.insertCell().textContent=pricingReportStatus(c);
   row.insertCell().textContent=c.status==='submitted'?'—':c.review_decision==='accepted'?'Accepted':c.review_decision==='returned'?'Returned':'—';
+  row.insertCell().textContent=c.line_workflow_summary||c.decision_note||'—';
   const action=row.insertCell(),report=document.createElement('button');
   report.type='button';report.className='secondary';report.textContent='View Report';
   report.onclick=()=>openReport(c.id,'sent-comparisons');
@@ -984,21 +998,14 @@ async function loadReviewQueue(){
  count.textContent='('+rows.length+')';
  const snapshot=JSON.stringify(rows);
  if(snapshot===lastReviewQueue)return;
- const notes=new Map([...host.querySelectorAll('[data-comparison-id]')].map(card=>[card.dataset.comparisonId,card.querySelector('textarea').value]));
  host.replaceChildren();
  lastReviewQueue=snapshot;
  if(!rows.length){host.textContent='No comparisons are awaiting review.';return}
  for(const c of rows){
   const card=document.createElement('article');card.className='review-card';card.dataset.comparisonId=c.id;
   card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · '+escape(c.created_by_name||'')+(c.notes?'<br>'+escape(c.notes):'')+'</p>';
-  const actions=document.createElement('div');actions.className='actions';
   const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id,'review-queue');
-  const note=document.createElement('textarea');note.placeholder='Review recommendation or return reason (required)';note.value=notes.get(String(c.id))||'';note.rows=2;note.style.minWidth='min(100%,420px)';
-  const accept=document.createElement('button');accept.textContent='Accept for final approval';
-  accept.onclick=async()=>{if(!note.value.trim())return message('Enter the review recommendation first.','error');try{await rpc('pricing_review_decide',{p_comparison_id:c.id,p_decision:'accepted',p_recommendation:note.value.trim()});await loadReviewQueue();await loadMyComparisons();message('Sent to final approval.','ok')}catch(err){message(err.message,'error')}};
-  const back=document.createElement('button');back.className='secondary';back.textContent='Return to data entry';
-  back.onclick=async()=>{if(!note.value.trim())return message('Enter the reason for return.','error');try{await rpc('pricing_review_decide',{p_comparison_id:c.id,p_decision:'returned',p_recommendation:note.value.trim()});await loadReviewQueue();await loadMyComparisons();message('Returned to data entry.','ok')}catch(err){message(err.message,'error')}};
-  actions.append(view,note,accept,back);card.append(actions);host.append(card);
+  card.append(view);host.append(card);
  }
 }
 async function loadFinalQueue(){
@@ -1101,14 +1108,20 @@ loadFinalQueue=async function(){
  const host=q('#final-queue-list'),rows=await rpc('pricing_pending');host.replaceChildren();
  if(!rows.length){host.textContent='No comparisons await final approval.';return}
  for(const c of rows){
-  const detail=await rpc('pricing_pending_detail',{p_comparison_no:c.comparison_no});
+  const flow=await rpc('pricing_line_workflow',{p_comparison_id:c.id});
   const card=document.createElement('article');card.className='review-card';
   card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · Submitted by '+escape(c.created_by_name||'')+'<br>Reviewer recommendation: '+escape(c.review_recommendation||'—')+'</p>';
+  if(flow.has_line_review){
+   if(!flow.can_finance)continue;
+   const open=pricingNode('button','Open comparison','secondary');open.type='button';open.onclick=()=>openReport(c.id,'final-queue');
+   card.append(pricingNode('p','Preliminary PO approval recorded. Open the comparison to review the purchasing decisions and make the final decision.','subtle'),open);host.append(card);continue;
+  }
+  const detail=await rpc('pricing_pending_detail',{p_comparison_no:c.comparison_no});
   const selections=detail.items.map(it=>'<label>'+escape(it.description)+' · supplier<select data-finance-item="'+it.item_id+'"><option value="">Choose supplier</option>'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');
   const mapping=document.createElement('div');mapping.className='finance-award-editor';
   mapping.innerHTML='<h4>Final award and Budget Control link</h4><div class="grid">'+selections+'</div><label>Budget treatment<select data-budget-mode><option value="none">Approve without Budget Control posting</option><option value="estimated">Estimated cost · add to project budget</option><option value="actual">Actual cost · post to actual costs</option></select></label>';
   const actions=document.createElement('div');actions.className='actions';
-  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id);
+  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id,'final-queue');
   const approve=document.createElement('button');approve.textContent='Approve finally';
   approve.onclick=async()=>{const awards=collectAwards(card);if(awards.some(a=>!Number.isInteger(a.supplier_index)))return message('Select one offered supplier for every item.','error');try{await rpc('pricing_finance_decide',{p_comparison_id:c.id,p_approve:true,p_reason:null,p_mapping_mode:card.querySelector('[data-budget-mode]').value,p_awards:awards});await loadFinalQueue();await loadMyComparisons();message('Final approval and supplier awards recorded.','ok')}catch(err){message(err.message,'error')}};
   const reject=document.createElement('button');reject.className='secondary';reject.textContent='Reject';
@@ -1457,5 +1470,205 @@ editComparison=async function(id){
   q('#tender-number').value=active.comparison_no||'';
  }catch(error){message(error.message,'error');}
 };
+/* Per-item purchasing and finance approvals, and the internal PO issuance queue. */
+const lineDecisionName={accepted:'Accepted',rejected:'Rejected',returned:'Returned for Revision'};
+function pricingNode(tag,text,cls){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;}
+function pricingDecisionTable(lines){
+ const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
+ for(const h of ['Line','Item','Decision','Comment']){const th=pricingNode('th',h);th.scope='col';head.append(th);}
+ const body=table.createTBody();
+ for(const line of lines){
+  const row=body.insertRow();
+  for(const value of [line.line_no,[line.item_code,line.description].filter(Boolean).join(' · '),lineDecisionName[line.decision]||'—',line.comment||'—'])row.insertCell().textContent=value;
+ }
+ wrap.append(table);return wrap;
+}
+function pricingLineEditor(items,onUpdate){
+ const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
+ for(const h of ['Line','Item','Quantity','Decision','Comment']){const th=pricingNode('th',h);th.scope='col';head.append(th);}
+ const body=table.createTBody();
+ const controls=items.map((item,i)=>{
+  const row=body.insertRow(),line=item.line_no??i+1;
+  row.insertCell().textContent=line;
+  row.insertCell().textContent=[item.item_code,item.description].filter(Boolean).join(' · ');
+  row.insertCell().textContent=[item.quantity,item.unit].filter(x=>x!=null).join(' ');
+  const select=pricingNode('select');select.setAttribute('aria-label','Decision for line '+line);
+  for(const [v,t] of [['','Choose a decision'],['accepted','Accept'],['rejected','Reject'],['returned','Return for Revision']])select.add(new Option(t,v));
+  row.insertCell().append(select);
+  const note=pricingNode('textarea');note.setAttribute('aria-label','Comment for line '+line);note.rows=2;note.maxLength=1000;
+  row.insertCell().append(note);
+  select.onchange=()=>{note.required=select.value==='rejected'||select.value==='returned';onUpdate();};
+  note.oninput=onUpdate;
+  return {id:String(item.id),select,note};
+ });
+ wrap.append(table);
+ function read(){
+  const decisions=controls.map(({id,select,note})=>({item_id:id,decision:select.value,comment:note.value.trim()}));
+  const counts={accepted:0,rejected:0,returned:0,unanswered:0};
+  for(const d of decisions)counts[d.decision||'unanswered']++;
+  const missing=decisions.filter(d=>['returned','rejected'].includes(d.decision)&&!d.comment).length;
+  return {decisions,counts,missing,complete:decisions.length>0&&!counts.unanswered&&!missing};
+ }
+ return {wrap,read};
+}
+function pricingReviewNote(){
+ const label=pricingNode('label','Overall comment (optional)'),input=pricingNode('textarea');
+ input.rows=2;input.maxLength=1000;label.append(input);
+ return {label,input};
+}
+function pricingReturnTo(queue){
+ q('#report-panel').hidden=true;delete q('#report-content').dataset.reportId;
+ showPricingView(queue,true,queue+'-panel');
+}
+function pricingReportStatus(c){
+ if(c.po_reference)return 'PO Issued · '+c.po_reference;
+ if(c.finance_outcome==='approved')return 'Approved by Finance · Sent to Purchasing';
+ if(c.status==='returned'&&c.finance_outcome==='rejected')return 'Rejected by Finance · Returned to Creator';
+ if(c.status==='returned'&&c.finance_outcome==='returned')return 'Returned by Finance for Revision';
+ if(c.status==='pending_approval'&&c.preliminary_at)return 'Sent to Finance Manager for Approval';
+ return sentComparisonStatus(c);
+}
+function appendPricingPurchasingEditor(section,id,wf,items){
+ section.append(pricingNode('h3','Purchasing Review by Item'),
+  pricingNode('p','Choose a decision for each item. A reason is required for each rejection or return.','subtle'));
+ const button=pricingNode('button');button.type='button';
+ const feedback=pricingNode('p');feedback.setAttribute('role','status');
+ const terms=pricingNode('label','Can the accepted items be bought separately at the quoted prices and terms?');
+ const linked=pricingNode('select');linked.add(new Option('Confirm quote terms',''));linked.add(new Option('Yes — the same prices and terms apply','no'));linked.add(new Option('No — terms depend on the full purchase','yes'));terms.append(linked);
+ const editor=pricingLineEditor(items,update),note=pricingReviewNote();
+ const controls=pricingNode('fieldset');controls.append(editor.wrap,terms,note.label,button);
+ section.append(controls,feedback);
+ function update(){
+  const data=editor.read(),c=data.counts,needsTerms=c.accepted>0&&c.rejected>0&&!c.returned;
+  terms.hidden=!needsTerms;
+  const forward=c.accepted>0&&!c.returned&&(!needsTerms||linked.value==='no');
+  button.textContent=forward?'Preliminarily Approve PO & Send to Finance Manager':'Return Comparison to Creator';
+  button.disabled=!data.complete||(needsTerms&&!linked.value);
+  feedback.textContent=c.accepted+' accepted · '+c.rejected+' rejected · '+c.returned+' returned · '+c.unanswered+' undecided'
+   +(data.missing?' · Add '+data.missing+' required comment(s).':'');
+ }
+ linked.onchange=update;
+ button.onclick=async()=>{
+  const data=editor.read();
+  if(button.disabled||!data.complete)return;
+  controls.disabled=true;
+  try{
+   const result=await rpc('pricing_line_review_submit',{p_comparison_id:id,p_submitted_at:wf.submitted_at,p_decisions:data.decisions,
+    p_award_terms_linked:linked.value===''?null:linked.value==='yes',p_note:note.input.value});
+   pricingReturnTo('review-queue');
+   message(result.summary,'ok');
+   await Promise.allSettled([refreshReviewQueue(),loadMyComparisons()]);
+  }catch(err){feedback.textContent=err.message;controls.disabled=false;}
+ };
+ update();
+}
+async function appendPricingFinanceEditor(section,id,wf,comparison){
+ const eligible=new Set(wf.purchasing_decisions.filter(x=>x.decision==='accepted').map(x=>String(x.item_id)));
+ const detail=await rpc('pricing_pending_detail',{p_comparison_no:comparison.comparison_no});
+ const lines=(detail.items||[]).filter(it=>eligible.has(String(it.item_id))).map(it=>{
+  const review=wf.purchasing_decisions.find(x=>String(x.item_id)===String(it.item_id));
+  return {...it,id:it.item_id,line_no:review.line_no};
+ });
+ if(!section.isConnected)return;
+ section.append(pricingNode('h3','Finance Manager Review and Final PO Approval'),
+  pricingNode('p','Review the purchasing decision for each eligible item. Rejecting or returning any item sends the comparison directly back to its creator. Excluded items are never awarded.','subtle'));
+ const button=pricingNode('button');button.type='button';
+ const feedback=pricingNode('p');feedback.setAttribute('role','status');
+ const editor=pricingLineEditor(lines,update),note=pricingReviewNote(),controls=pricingNode('fieldset');
+ const awards=pricingNode('div',null,'finance-award-editor'),grid=pricingNode('div',null,'grid');
+ const suppliers=lines.map(it=>{
+  const label=pricingNode('label',it.description+' · supplier'),select=pricingNode('select');
+  select.add(new Option('Choose supplier',''));
+  for(const o of it.offers.filter(offer=>offer.offer_id))select.add(new Option(o.supplier_name+' · '+fmtReportMoney(Number(o.net_unit_price_sar)),String(o.supplier_index),false,o.selected));
+  label.append(select);grid.append(label);select.onchange=update;
+  return {id:String(it.item_id),select};
+ });
+ const mode=pricingNode('select'),modeLabel=pricingNode('label','Budget treatment');
+ for(const [v,t] of [['none','Approve without Budget Control posting'],['estimated','Estimated cost · add to project budget'],['actual','Actual cost · post to actual costs']])mode.add(new Option(t,v));
+ modeLabel.append(mode);awards.append(pricingNode('h4','Approved Items and Budget Control'),grid,modeLabel);
+ controls.append(editor.wrap,awards,note.label,button);section.append(controls,feedback);
+ function update(){
+  const data=editor.read(),returns=data.counts.rejected+data.counts.returned>0;
+  awards.hidden=returns;
+  button.disabled=!data.complete||(!returns&&suppliers.some(x=>x.select.value===''));
+  button.textContent=returns?'Return Comparison Directly to Creator':'Give Final PO Approval & Send to Purchasing';
+  feedback.textContent=data.counts.accepted+' accepted · '+data.counts.rejected+' rejected · '+data.counts.returned+' returned · '+data.counts.unanswered+' undecided'
+   +(data.missing?' · Add '+data.missing+' required comment(s).':'');
+ }
+ button.onclick=async()=>{
+  const data=editor.read(),returns=data.counts.rejected+data.counts.returned>0;
+  if(button.disabled||!data.complete)return;
+  controls.disabled=true;
+  try{
+   const result=await rpc('pricing_line_finance_submit',{p_comparison_id:id,p_submitted_at:wf.submitted_at,p_decisions:data.decisions,
+    p_awards:returns?[]:suppliers.map(x=>({item_id:x.id,supplier_index:Number(x.select.value)})),p_mapping_mode:returns?'none':mode.value,p_note:note.input.value});
+   pricingReturnTo('final-queue');
+   message(result.summary,'ok');
+   await Promise.allSettled([loadFinalQueue(),loadMyComparisons()]);
+  }catch(err){feedback.textContent=err.message;controls.disabled=false;}
+ };
+ update();
+}
+const pricingOpenBeforeLines=openReport;
+openReport=async function(id,returnView){
+ const result=pricingOpenBeforeLines(id,returnView),request=reportRequest;
+ await result;
+ const report=q('#report-content');
+ if(request!==reportRequest||String(report.dataset.reportId)!==String(id))return;
+ const section=pricingNode('section',null,'report-note pricing-line-review');
+ section.id='line-workflow-panel';
+ try{
+  const [wf,data]=await Promise.all([rpc('pricing_line_workflow',{p_comparison_id:id}),rpc('pricing_get_report',{p_comparison_id:id})]);
+  if(request!==reportRequest||String(report.dataset.reportId)!==String(id))return;
+  if(!wf.can_review&&!wf.can_finance&&!wf.purchasing_decisions)return;
+  if(wf.purchasing_decisions){
+   section.append(pricingNode('h3','Purchasing Decisions'),pricingNode('p',wf.purchasing_note),pricingDecisionTable(wf.purchasing_decisions));
+   if(wf.finance_decisions)section.append(pricingNode('h3','Finance Decisions'),pricingNode('p',wf.finance_note),pricingDecisionTable(wf.finance_decisions));
+   if(wf.po_reference)section.append(pricingNode('p','Purchase order issuance recorded: '+wf.po_reference));
+  }
+  report.append(section);
+  if(returnView==='review-queue'&&wf.can_review)appendPricingPurchasingEditor(section,id,wf,data.items||[]);
+  if(returnView==='final-queue'&&wf.can_finance)await appendPricingFinanceEditor(section,id,wf,data);
+ }catch(err){if(request===reportRequest&&(returnView==='review-queue'||returnView==='final-queue'))message('Could not load item decisions. '+err.message,'error');}
+};
+let poQueueRequest=null;
+function refreshPricingPoQueue(){
+ if(poQueueRequest)return poQueueRequest;
+ const host=q('#po-issuance-list'),feedback=q('#po-issuance-status');
+ feedback.textContent='Loading approvals…';
+ poQueueRequest=rpc('pricing_po_issuance_queue').then(rows=>{
+  host.replaceChildren();feedback.textContent=rows.length?'':'No approved purchase orders are waiting for you to issue.';
+  for(const row of rows){
+   const card=pricingNode('article',null,'review-card');
+   card.append(pricingNode('h3',row.comparison_no+' · '+row.title),pricingNode('p','Final PO approval granted by Finance Manager. Issue only the lines listed below.','subtle'));
+   const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
+   for(const label of ['Line','Item','Supplier','Quantity','Unit Price','Line Total']){const th=pricingNode('th',label);th.scope='col';head.append(th);}
+   const body=table.createTBody();
+   for(const line of row.items){
+    const tr=body.insertRow();
+    for(const val of [line.line_no,[line.item_code,line.description].filter(Boolean).join(' · '),line.supplier,line.quantity+' '+line.unit,fmtReportMoney(Number(line.unit_price)),fmtReportMoney(Number(line.line_total))])tr.insertCell().textContent=val;
+   }
+   wrap.append(table);card.append(wrap,pricingNode('p','Approved total: '+fmtReportMoney(row.items.reduce((n,it)=>n+Math.round(Number(it.line_total)*100),0)/100)));
+   const form=pricingNode('form'),label=pricingNode('label','Issued PO Reference'),input=pricingNode('input');
+   input.required=true;input.maxLength=100;input.placeholder='Enter the PO number after issuing it';label.append(input);
+   const submit=pricingNode('button','Record PO Issued');submit.type='submit';
+   const note=pricingNode('p');note.setAttribute('role','status');
+   form.append(label,submit,note);card.append(form);host.append(card);
+   form.onsubmit=async e=>{
+    e.preventDefault();if(submit.disabled||!input.value.trim())return;
+    submit.disabled=true;input.disabled=true;
+    try{
+     const result=await rpc('pricing_record_issued_po',{p_comparison_id:row.id,p_submitted_at:row.submitted_at,p_reference:input.value.trim()});
+     message('Purchase order issuance recorded: '+result.po_reference,'ok');await refreshPricingPoQueue();
+    }catch(err){note.textContent=err.message;submit.disabled=false;input.disabled=false;}
+   };
+  }
+ }).catch(err=>{host.replaceChildren();feedback.textContent='Could not load PO issuance queue. '+err.message;}).finally(()=>{poQueueRequest=null;});
+ return poQueueRequest;
+}
+q('#po-issuance-shortcut').onclick=()=>showPricingView('po-issuance',true,'po-issuance-panel');
+q('#finance-approval-shortcut').onclick=()=>{showPricingView('final-queue',true,'final-queue-panel');loadFinalQueue().catch(err=>message(err.message,'error'));};
+q('#refresh-po-issuance').onclick=refreshPricingPoQueue;
+
 </script></html>
 
