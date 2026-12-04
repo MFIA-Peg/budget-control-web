@@ -904,7 +904,7 @@ function renderSentComparisons(rows){
    date.append(time);
   }else date.textContent='—';
   row.insertCell().textContent=sentComparisonStatus(c);
-  row.insertCell().textContent=c.review_decision==='accepted'?'Accepted':c.review_decision==='returned'?'Returned':'—';
+  row.insertCell().textContent=c.status==='submitted'?'—':c.review_decision==='accepted'?'Accepted':c.review_decision==='returned'?'Returned':'—';
   const action=row.insertCell(),report=document.createElement('button');
   report.type='button';report.className='secondary';report.textContent='View Report';
   report.onclick=()=>openReport(c.id,'sent-comparisons');
@@ -923,7 +923,8 @@ function refreshSentComparisons(){
  if(sentComparisonsRequest)return sentComparisonsRequest;
  const feedback=q('#sent-comparisons-status'),button=q('#refresh-sent-comparisons');
  button.disabled=true;feedback.textContent='Loading sent comparisons…';
- sentComparisonsRequest=rpc('pricing_sent_comparisons').then(rows=>{
+ sentComparisonsRequest=rpc('pricing_my_submissions').then(submissions=>{
+  const rows=submissions.filter(c=>c.status!=='draft');
   renderSentComparisons(rows);
   feedback.textContent=rows.length?'':'You have not sent any comparisons for review.';
  }).catch(error=>{
