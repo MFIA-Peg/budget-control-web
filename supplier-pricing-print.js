@@ -12,6 +12,12 @@
     const pct = 100 * (value - baseline) / baseline;
     return (signed && pct > 0 ? '+' : '') + pct.toFixed(2) + '%';
   };
+  function varianceBadge(price,past) {
+    if(price==null||past==null||price<0||past<=0||Math.abs(price-past)-past*0.2<=Math.max(price,past)*1e-12)return '';
+    const ratio=100*(price-past)/past,formatted=ratio.toFixed(2);
+    const delta=(ratio>0?'+':'')+(Math.abs(Number(formatted))===20?ratio.toFixed(4):formatted)+'%';
+    return '<small class="variance-alert">'+esc(delta+' vs history')+'</small>';
+  }
   const dateTime = new Intl.DateTimeFormat('en-GB', {day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Riyadh'});
   const stamp = v => {
     if (!v) return '—';
@@ -67,6 +73,7 @@
     .matrix small{display:block;color:#4c5d6e;font-size:7.8pt}
     .num{text-align:right;font-variant-numeric:tabular-nums}
     .best{font-weight:bold;background:#e9f4ef}
+    .variance-alert,.matrix small.variance-alert{display:block;color:#724408;font-weight:bold;font-size:8pt}
     .break{break-before:page}
     .memo{padding:2mm 3mm;border-left:2px solid #446783;white-space:pre-wrap;overflow-wrap:anywhere}
     .preview-only{display:none}
@@ -85,13 +92,15 @@
   function render({report,detail,workflow,history,lookup={},now=new Date()}){
     const suppliers=list(report.suppliers),items=list(report.items);
     const supplierNames=new Map(suppliers.map(s=>[String(s.id),s.name]));
+    const historyByItem=new Map(list(history).map(r=>[codeKey(r.item_code)+'|'+unitKey(r.unit_key),r]));
     const records=items.map(item=>{
       const ranked=list(item.offers).filter(o=>num(o.net_unit_price_sar)!=null&&num(o.net_unit_price_sar)>=0)
         .sort((a,b)=>num(a.net_unit_price_sar)-num(b.net_unit_price_sar));
       const best=ranked[0],lowest=num(best?.net_unit_price_sar);
       const applicable=ranked.filter(o=>num(o.net_unit_price_sar)===lowest);
       const bySupplier=new Map(ranked.map(o=>[String(o.supplier_id),o]));
-      return {item,ranked,bySupplier,best,lowest,lowestNames:[...new Set(applicable.map(o=>supplierNames.get(String(o.supplier_id))||o.supplier_name).filter(Boolean))]};
+      const prior=num(historyByItem.get(codeKey(item.item_code)+'|'+unitKey(item.unit))?.average_unit_price);
+      return {item,ranked,bySupplier,best,lowest,prior,lowestNames:[...new Set(applicable.map(o=>supplierNames.get(String(o.supplier_id))||o.supplier_name).filter(Boolean))]};
     });
     const quoted=records.filter(r=>r.best).length;
     const offerCount=records.reduce((n,r)=>n+r.ranked.length,0);
@@ -112,7 +121,8 @@
         const sub=[item.item_code,[item.quantity,item.unit].filter(v=>v!=null&&v!=='').join(' ')].filter(Boolean).join(' · ');
         const description='<th scope="row"><strong>'+text(item.description||item.item_code)+'</strong>'+
           (sub?'<small>'+esc(sub)+'</small>':'')+
-          (selected?'<small>'+esc((report.status==='approved'?'Awarded: ':'Selected: ')+(supplierNames.get(String(selected.supplier_id))||selected.supplier_name||'—'))+'</small>':'')+'</th>';
+          (selected?'<small>'+esc((report.status==='approved'?'Awarded: ':'Selected: ')+(supplierNames.get(String(selected.supplier_id))||selected.supplier_name||'—'))+'</small>':'')+
+          varianceBadge(lowest,r.prior)+'</th>';
         const offers=group.map(s=>{
           const o=bySupplier.get(String(s.id)),price=num(o?.net_unit_price_sar);
           const cls=price!=null&&price===lowest?'num best':'num';
@@ -126,11 +136,9 @@
         '<colgroup><col class="lowest-col"></colgroup><thead><tr><th rowspan="2" scope="col">Item / Quantity</th>'+header+
         '<th rowspan="2" scope="col">Lowest-Priced Supplier</th></tr><tr>'+metricsCells+'</tr></thead><tbody>'+rows+'</tbody></table>',offset?'break':''));
     }
-    const historyByItem=new Map(list(history).map(r=>[codeKey(r.item_code)+'|'+unitKey(r.unit_key),r]));
-    const historyRows=records.map(({item,lowest})=>{
-      const prior=num(historyByItem.get(codeKey(item.item_code)+'|'+unitKey(item.unit))?.average_unit_price);
-      return '<tr>'+cell(item.description||item.item_code)+cell(amount(prior),'num')+cell(amount(lowest),'num')+cell(percent(lowest,prior,true),'num')+'</tr>';
-    });
+    const historyRows=records.map(({item,lowest,prior})=>
+      '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(prior),'num')+
+      cell(amount(lowest),'num')+cell(percent(lowest,prior,true),'num')+'</tr>');
     const historical=section('Historical Price Movement',
       history==null?empty('Historical prices could not be loaded for this copy.'):
       historyRows.length?empty('SAR per unit. Historical price is the quantity-weighted average for the same item and unit.')+
@@ -163,7 +171,7 @@
       }
     }
     const heading='Supplier Comparison Report';
-    const status=workflow?.po_reference?'PO Issued':workflow?.finance_outcome==='rejected'&&report.status==='returned'?'Rejected by Finance · Returned to Creator':name(report.status);
+    const status=report.is_preliminary?'Preliminary · Not Authorized for Purchase':workflow?.po_reference?'PO Issued':workflow?.finance_outcome==='rejected'&&report.status==='returned'?'Rejected by Finance · Returned to Creator':name(report.status);
     const metadata='<dl class="metadata">'+div('Comparison No.',report.comparison_no)+div('Pricing Date',report.comparison_date)+div('Prepared By',report.created_by_name)+div('Status',status)+
       div('Project',lookup.project||report.project_name)+div('Customer',lookup.customer)+div('Department',lookup.department)+div('Customer PO',lookup.order)+
       (detail?.budget_mapping_mode?div('Budget Treatment',name(detail.budget_mapping_mode)):'')+
