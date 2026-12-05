@@ -895,11 +895,11 @@ async function initializePricing(){
  if(canReview&&!canEdit&&!canApprove&&!access.can_manage)pricingDefaultView='review-queue';
  document.querySelectorAll('#tender-request-type,#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#import-btn,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
  restorePricingView();
- if(canReview){
-  await refreshReviewQueue();
-  window.addEventListener('focus',refreshVisibleReviewQueue);
-  document.addEventListener('visibilitychange',refreshVisibleReviewQueue);
-  window.setInterval(refreshVisibleReviewQueue,30000);
+ if(canReview)await refreshReviewQueue();
+ if(canReview||canTrackSent){
+  window.addEventListener('focus',refreshVisiblePricingQueues);
+  document.addEventListener('visibilitychange',refreshVisiblePricingQueues);
+  window.setInterval(refreshVisiblePricingQueues,30000);
  }
  if(permissions.can_read){
   await loadPricingMaster().catch(error=>message(error.message,'error'));
@@ -939,6 +939,8 @@ function sentComparisonStatus(c){
   case 'approved': return 'Accepted (Final Approval)';
   case 'rejected': return 'Rejected';
   case 'returned': return 'Returned for Revision';
+  case 'draft': return 'Draft Revision';
+  case 'cancelled': return 'Cancelled';
   default: return 'Status Unavailable';
  }
 }
@@ -978,17 +980,20 @@ function renderSentComparisons(rows){
  }
  host.append(table);
 }
-let sentComparisonsRequest=null;
+let sentComparisonsRequest=null,lastSentComparisonsSnapshot=null;
 function refreshSentComparisons(){
  if(sentComparisonsRequest)return sentComparisonsRequest;
  const feedback=q('#sent-comparisons-status'),button=q('#refresh-sent-comparisons');
- button.disabled=true;feedback.textContent='Loading sent comparisons…';
- sentComparisonsRequest=rpc('pricing_workspace_list',{p_scope:'submitted'}).then(submissions=>{
-  const rows=submissions.filter(c=>c.status!=='draft');
-  renderSentComparisons(rows);
-  feedback.textContent=rows.length?'':'No active submissions. Check Completed Comparisons for archived records.';
+ button.disabled=true;
+ if(lastSentComparisonsSnapshot===null)feedback.textContent='Loading sent comparisons…';
+ sentComparisonsRequest=rpc('pricing_my_submissions').then(rows=>{
+  const snapshot=JSON.stringify(rows);
+  if(snapshot!==lastSentComparisonsSnapshot){
+   renderSentComparisons(rows);
+   lastSentComparisonsSnapshot=snapshot;
+  }
+  feedback.textContent=rows.length?'':'You have not sent any comparisons for review.';
  }).catch(error=>{
-  q('#sent-comparisons-list').replaceChildren();
   feedback.textContent='Could not load sent comparisons. '+error.message;
  }).finally(()=>{button.disabled=false;sentComparisonsRequest=null;});
  return sentComparisonsRequest;
@@ -1083,8 +1088,10 @@ function refreshReviewQueue(){
  }).finally(()=>{reviewRefresh=null;});
  return reviewRefresh;
 }
-function refreshVisibleReviewQueue(){
- if(!document.hidden&&!q('#review-queue-panel').hasAttribute('data-inactive'))refreshReviewQueue();
+function refreshVisiblePricingQueues(){
+ if(document.hidden)return;
+ if(!q('#review-queue-panel').hasAttribute('data-inactive'))refreshReviewQueue();
+ if(!q('#sent-comparisons-panel').hasAttribute('data-inactive'))refreshSentComparisons();
 }
 q('#refresh-review-queue').onclick=refreshReviewQueue;
 q('#purchasing-review-shortcut').onclick=()=>{
