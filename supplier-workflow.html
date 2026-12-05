@@ -5,11 +5,12 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=3"></script>
+<script src="./supplier-pricing-navigation.js?v=4"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
-header a{color:white}main{max-width:1120px;margin:2rem auto;padding-inline:1rem}
+header a{color:white}.stage-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+main{max-width:1120px;margin:2rem auto;padding-inline:1rem}
 article,section{background:white;border:1px solid #d3dfeb;border-radius:12px;padding:1rem;margin-block:1rem}
 h1,h2,h3{margin-block:.2rem .6rem}
 form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}
@@ -32,16 +33,16 @@ const panels=byId('content');
 const feedback=byId('status');
 const tabs=byId('pricing-workflow-navigation');
 const permissionsMode=new URLSearchParams(location.search).get('view')==='issuer-permissions';
-const stages={creator:'Returned to Creator',...Object.fromEntries(SupplierPricingNavigation.stages),completed:'Completed'};
+const stages={creator:'Returned to Creator',...Object.fromEntries(SupplierPricingNavigation.stages),completed:'Completed Workflow Movements'};
 const workflowNav=SupplierPricingNavigation.mount(tabs,stage=>{
- if(!SupplierPricingNavigation.stages.some(([key])=>key===stage))return false;
+ if(stage!=='completed'&&!SupplierPricingNavigation.stages.some(([key])=>key===stage))return false;
  selectInboxStage(stage,true);
  return true;
 });
 const actions={creator:[['resubmit','Resubmit']],project:[['accept','Accept'],['return','Reject and Return']],purchasing:[['accept','Accept'],['return','Reject and Return']],finance:[['accept','Approve'],['return','Reject and Return']],issue:[['issue','Confirm Vendor Purchase Order Issued'],['return','Return Supplier Difference']]};
 const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
-const stageOrder=['creator','project','purchasing','finance','issue'];
+const stageOrder=['creator','project','purchasing','finance','issue','completed'];
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
@@ -108,9 +109,15 @@ function renderLine(line){
   const history=node('details'),timeline=node('ol');history.append(node('summary','Movement History'));
   for(const event of line.history){
    const at=new Date(event.date);
-   timeline.append(node('li',[timestamp.format(at),event.action,stages[event.next_stage],event.comment].filter(Boolean).join(' · ')));
+   timeline.append(node('li',[timestamp.format(at),event.actor,stages[event.stage],event.action,stages[event.next_stage],event.comment,event.reference].filter(Boolean).join(' · ')));
   }
   history.append(timeline);card.append(history);
+ }
+ if(line.po_reference)card.append(node('p','Vendor Purchase Order reference: '+line.po_reference));
+ if(line.stage==='completed')return card;
+ if(line.can_act===false){
+  card.append(node('p','Another authorized user must perform this action to keep workflow responsibilities separate.'));
+  return card;
  }
  const form=node('form'),decision=select('Select a decision',actions[line.stage]);
  const comment=node('textarea'),description=node('textarea'),reference=node('input'),chosen=select('Select a supplier offer',line.offers.map(offer=>[offer.id,offer.supplier+' · '+money.format(offer.unit_price)]));
@@ -152,7 +159,7 @@ function renderLine(line){
  }),'Decision saved.');card.append(form);return card;
 }
 function selectInboxStage(requested,updateUrl){
- activeStage=Object.hasOwn(actions,requested)?requested:allowedStages[0]||null;
+ activeStage=stageOrder.includes(requested)?requested:allowedStages[0]||null;
  if(updateUrl){
   const url=new URL(location.href);
   url.searchParams.set('stage',activeStage);
@@ -162,7 +169,11 @@ function selectInboxStage(requested,updateUrl){
  panels.replaceChildren();
  if(!activeStage){panels.append(node('p','No workflow stages are assigned to this account.'));return;}
  const section=node('section');
- section.append(node('h2',stages[activeStage]));
+ const header=node('div');header.className='stage-heading';
+ const close=node('button','Close');close.type='button';
+ close.onclick=()=>{location.href=pricingPermissions.permissions?.can_read?'./supplier-pricing.html?view=comparisons':'./';};
+ header.append(node('h2',stages[activeStage]),close);
+ section.append(header);
  panels.append(section);
  if(!allowedStages.includes(activeStage)){
   const assignmentLinks={
@@ -192,7 +203,7 @@ function selectInboxStage(requested,updateUrl){
   }
   comparisons.get(line.comparison_id).append(renderLine(line));
  }
- if(!comparisons.size)section.append(node('p','No items are awaiting action in this stage.'));
+ if(!comparisons.size)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
 }
 function renderStageTabs(roles,lines){
  inboxLines=lines;
@@ -200,6 +211,7 @@ function renderStageTabs(roles,lines){
  workflowNav.update({
   canRead:!!pricingPermissions.permissions?.can_read,
   canManageStages:!!pricingPermissions.pricing_admin,
+  canOverseeWorkflow:!!pricingPermissions.workflow_supervisor,
   allowedStages
  });
  selectInboxStage(new URLSearchParams(location.search).get('stage'),false);
