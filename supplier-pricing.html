@@ -356,7 +356,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 </div><p id="tender-preliminary-help" class="subtle" hidden>For customer quotation or early budgeting only. Save supplier offers, then switch to Customer PO Pricing and select an order before approval.</p><div class="pricing-entry-actions"><button id="tender-continue" type="button">Continue to Supplier Offers</button></div></section>
 <dialog id="tender-dialog" class="portal-dialog portal-dialog--tender entry-tender-dialog" aria-labelledby="tender-dialog-title">
 <header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button></header>
-<div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><div><div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div><p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p></div></div><div class="actions pricing-entry-tools"><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
+<div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><div><div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="download-tender-template" class="secondary" type="button">Download Excel Template</button><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div><p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p></div></div><div class="actions pricing-entry-tools"><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
 <section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2>Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
 <section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
@@ -603,6 +603,16 @@ function readTenderExcelItems(workbook){
  if(generic)return readTenderExcelRows(generic.sheet,generic.index,generic.columns);
  throw Error('No item table was found. Include Description, Quantity and Unit columns in the .xlsx file.');
 }
+async function loadTenderExcelWorkbook(data){
+ const workbook=new ExcelJS.Workbook();
+ try{
+  return await workbook.xlsx.load(data);
+ }catch(error){
+  if(error?.message!=='Cannot merge already merged cells')throw error;
+  // Item import reads cell values. Overlapping print-layout merges can be ignored.
+  return new ExcelJS.Workbook().xlsx.load(data,{ignoreNodes:['mergeCells']});
+ }
+}
 function setTenderExcelStatus(value,error=false){
  tenderExcelStatus.textContent=value;
  tenderExcelStatus.classList.toggle('error',error);
@@ -615,6 +625,37 @@ function resetTenderExcelFile(){
  tenderImportedIds.clear();
  setTenderExcelStatus('Items are imported when you select an .xlsx file.');
 }
+q('#download-tender-template').addEventListener('click',async event=>{
+ const button=event.currentTarget;
+ button.disabled=true;
+ try{
+  if(typeof ExcelJS==='undefined')throw Error('The Excel library did not load. Refresh the page and try again.');
+  const workbook=new ExcelJS.Workbook();
+  const sheet=workbook.addWorksheet('Items');
+  sheet.columns=[
+   {header:'Item Code',width:22,style:{numFmt:'@'}},
+   {header:'Description',width:54},
+   {header:'Quantity',width:15},
+   {header:'Unit',width:15}
+  ];
+  sheet.getRow(1).font={bold:true};
+  const data=await workbook.xlsx.writeBuffer();
+  const url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+  const link=document.createElement('a');
+  link.href=url;
+  link.download='Supplier_Pricing_Items_Template.xlsx';
+  document.body.append(link);
+  try{link.click();}
+  finally{
+   link.remove();
+   setTimeout(()=>URL.revokeObjectURL(url),1000);
+  }
+ }catch(error){
+  q('#tender-feedback').textContent=error?.message||'Could not download the Excel template.';
+ }finally{
+  button.disabled=false;
+ }
+});
 tenderExcelInput.addEventListener('change',async()=>{
  const file=tenderExcelInput.files[0];
  if(!file)return;
@@ -625,8 +666,7 @@ tenderExcelInput.addEventListener('change',async()=>{
  try{
   if(!/\.xlsx$/i.test(file.name))throw Error('Choose an .xlsx file. Save older .xls files as .xlsx first.');
   if(typeof ExcelJS==='undefined')throw Error('The Excel reader did not load. Refresh the page and try again.');
-  const workbook=new ExcelJS.Workbook();
-  await workbook.xlsx.load(await file.arrayBuffer());
+  const workbook=await loadTenderExcelWorkbook(await file.arrayBuffer());
   if(request!==tenderImportVersion)return;
   const items=readTenderExcelItems(workbook).map(item=>({...item,id:crypto.randomUUID()}));
   captureTenderOffers();
