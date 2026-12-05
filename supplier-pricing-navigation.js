@@ -2,7 +2,7 @@
  const stages = [
   ['project', 'Project Manager Review'],
   ['purchasing', 'Purchasing Manager Review'],
-  ['finance', 'Finance Manager Approval'],
+  ['finance', 'Financial Manager'],
   ['issue', 'Supplier PO Issuance']
  ];
  const reports = [

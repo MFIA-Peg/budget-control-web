@@ -3,7 +3,7 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=1"></script>
+<script src="./supplier-pricing-navigation.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="./supplier-pricing-print.js?v=2" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
@@ -299,7 +299,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 </div>
 <div hidden>
  <button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval <span id="review-queue-count" hidden></span></button>
- <button type="button" id="finance-approval-shortcut" hidden>Finance Approval</button>
+ <button type="button" id="finance-approval-shortcut" hidden>Financial Manager</button>
  <button type="button" id="po-issuance-shortcut" hidden>PO Issuance</button>
  <button type="button" id="completed-comparisons-shortcut" hidden>Completed Comparisons</button>
  <button type="button" id="po-materials-shortcut" hidden>Materials by Customer PO</button>
@@ -949,7 +949,7 @@ const reportReviewList=q('#report-reviewer-list');
 const reportReviewFeedback=q('#report-review-feedback');
 const reportReviewConfirm=q('#report-review-confirm');
 const reportReviewCancel=q('#report-review-cancel');
-const reviewDestinations={purchasing:'Purchasing Manager · Reviewer',project:'Project Manager · Reviewer',finance:'Finance Manager · Final Approver'};
+const reviewDestinations={purchasing:'Purchasing Manager · Reviewer',project:'Project Manager · Reviewer',finance:'Financial Manager'};
 let reportReviewers=[],projectManagerNames=[],sendingReport=false;
 function reportDestinationLabel(role){
  const label=reviewDestinations[role];
@@ -1106,7 +1106,7 @@ document.querySelector('.workspace').insertAdjacentHTML('beforeend',
  '<p id="sent-comparisons-status" role="status" aria-live="polite"></p><div id="sent-comparisons-list" class="table-wrap"></div></section>'+
  '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Open each comparison and review it by item. Give preliminary PO approval for eligible items, or return the comparison to the creator.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
  '<section class="panel" id="po-issuance-panel" data-pricing-view="po-issuance" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 4 · Purchasing</span><h2>PO Issuance</h2></div><button id="refresh-po-issuance" type="button" class="secondary">Refresh</button></div><p class="subtle">Issue purchase orders only for the approved lines, then record the issued reference. This page does not send a purchase order to suppliers.</p><p id="po-issuance-status" role="status"></p><div id="po-issuance-list"></div></section>'+
- '<section class="panel" id="final-queue-panel" data-pricing-view="final-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 3 · Final decision</span><h2>Final Approval Queue</h2></div><button id="refresh-final-queue" class="secondary">Refresh</button></div><p class="subtle">Only reviewer accepted submissions appear here. Approval, rejection, or return requires a recorded reason where applicable.</p><div id="final-queue-list"></div></section>');
+ '<section class="panel" id="final-queue-panel" data-pricing-view="final-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 3 · Final decision</span><h2>Financial Manager Approval Queue</h2></div><button id="refresh-final-queue" class="secondary">Refresh</button></div><p class="subtle">Only reviewer accepted submissions appear here. Approval, rejection, or return requires a recorded reason where applicable.</p><div id="final-queue-list"></div></section>');
 const sentComparisonDate=new Intl.DateTimeFormat('en-GB',{
  day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Riyadh'
 });
@@ -1189,7 +1189,7 @@ function deptDefaults(role){return {can_view:role!=='restricted',can_add:role===
 function renderDepartmentAssignments(rows){
  const host=q('#department-access-rows');
  host.innerHTML='<div class="table-wrap"><table><thead><tr><th>Department</th><th>Role</th><th>View prices</th><th>Add</th><th>Edit</th><th>Delete</th><th>Review</th><th>Final approve</th><th>Export</th></tr></thead><tbody>'+
- rows.map((d,i)=>'<tr data-dept-row="'+i+'"><td>'+escape(d.department_name)+'</td><td><select data-role><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="final_approver">Final approver</option><option value="report_viewer">Report viewer</option></select></td>'+
+ rows.map((d,i)=>'<tr data-dept-row="'+i+'"><td>'+escape(d.department_name)+'</td><td><select data-role><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="final_approver">Financial Manager</option><option value="report_viewer">Report viewer</option></select></td>'+
  ['can_view','can_add','can_edit','can_delete','can_review','can_final_approve','can_export'].map(k=>'<td><input type="checkbox" data-cap="'+k+'"></td>').join('')+'</tr>').join('')+'</tbody></table></div>';
  rows.forEach((d,i)=>{const tr=host.querySelector('[data-dept-row="'+i+'"]'),role=tr.querySelector('[data-role]');role.value=d.role_code||'restricted';
   for(const k of ['can_view','can_add','can_edit','can_delete','can_review','can_final_approve','can_export'])tr.querySelector('[data-cap="'+k+'"]').checked=!!d[k];
