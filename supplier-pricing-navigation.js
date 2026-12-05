@@ -3,11 +3,11 @@
   ['project', 'Project Manager Review'],
   ['purchasing', 'Purchasing Manager Review'],
   ['finance', 'Financial Manager'],
-  ['issue', 'Supplier PO Issuance']
+  ['issue', 'Vendor Purchase Order Issuance']
  ];
  const reports = [
   ['completed-comparisons', 'Completed Comparisons'],
-  ['po-materials', 'Materials by Customer PO'],
+  ['po-materials', 'Materials by Client Purchase Request'],
   ['history', 'Item and Supplier History'],
   ['report', 'Current Comparison Report']
  ];

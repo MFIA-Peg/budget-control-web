@@ -122,15 +122,15 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 .member-departments{flex:1 1 100%;border:1px solid #cbd5e1;border-radius:8px;padding:12px}.member-departments p{margin:4px 0 10px;color:#52657a}.member-department-row{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,220px);align-items:center;gap:10px;padding:5px 0}
 </style>
 <header><h1>Budget Controlling</h1><div class="finance-header"><span id="sign-in-label" hidden>Finance sign-in</span><button id="workspace-home" type="button" hidden>Workspace Home</button><button id="refresh-workspace" type="button" hidden>Refresh</button><button id="logout" type="button" hidden>Sign out</button></div></header>
-<nav id="work-nav" class="workflow-nav" aria-label="Workspaces" hidden><button type="button" data-view="dashboard" hidden>Dashboard</button><button type="button" data-view="customers" hidden>Customers</button><button type="button" data-view="departments" hidden>Departments</button><button type="button" data-view="projects" hidden>Projects</button><button type="button" data-view="orders" hidden>Open customer purchase orders</button><button type="button" data-view="closed-orders" hidden>Closed purchase order report</button><button type="button" data-view="project-plans" hidden>Budget &amp; Planned Billing</button><button type="button" data-view="project-actuals" hidden>Actual Costs, Billing &amp; Collections</button><button type="button" data-view="planned-receipts" hidden>Expected collections</button><button type="button" data-view="cash" hidden>Cash flow</button></nav><details class="workflow-guide" id="budget-entry-guide" hidden lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من Customers وDepartments ثم أنشئ المشروع في Projects وسجّل أمر شراء العميل واربطه بالمشروع الصحيح.</li><li>افتح Budget &amp; Planned Billing وحدد المشروع وأمر الشراء. أدخل الفترة وبند التكلفة والمبلغ المخطط، ثم سجّل الفوترة والتحصيل المتوقعين في الخيارات المخصصة.</li><li>من Actual Costs, Billing &amp; Collections، استورد التكاليف الفعلية أو سجّل الفاتورة والتحصيل. راجع الأعمدة قبل اعتماد دفعة الاستيراد، واربط التحصيل بالفاتورة الصحيحة.</li><li>طابق التواريخ والمبالغ ثم راجع الفعلي والمخطط والانحراف في Dashboard أو في تفاصيل أمر الشراء.</li></ol></details>
+<nav id="work-nav" class="workflow-nav" aria-label="Workspaces" hidden><button type="button" data-view="dashboard" hidden>Dashboard</button><button type="button" data-view="customers" hidden>Customers</button><button type="button" data-view="departments" hidden>Departments</button><button type="button" data-view="projects" hidden>Projects</button><button type="button" data-view="orders" hidden>Open Client Purchase Requests</button><button type="button" data-view="closed-orders" hidden>Closed Client Purchase Request report</button><button type="button" data-view="project-plans" hidden>Budget &amp; Planned Billing</button><button type="button" data-view="project-actuals" hidden>Actual Costs, Billing &amp; Collections</button><button type="button" data-view="planned-receipts" hidden>Expected collections</button><button type="button" data-view="cash" hidden>Cash flow</button></nav><details class="workflow-guide" id="budget-entry-guide" hidden lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من Customers وDepartments ثم أنشئ المشروع في Projects وسجّل أمر شراء العميل واربطه بالمشروع الصحيح.</li><li>افتح Budget &amp; Planned Billing وحدد المشروع وأمر الشراء. أدخل الفترة وبند التكلفة والمبلغ المخطط، ثم سجّل الفوترة والتحصيل المتوقعين في الخيارات المخصصة.</li><li>من Actual Costs, Billing &amp; Collections، استورد التكاليف الفعلية أو سجّل الفاتورة والتحصيل. راجع الأعمدة قبل اعتماد دفعة الاستيراد، واربط التحصيل بالفاتورة الصحيحة.</li><li>طابق التواريخ والمبالغ ثم راجع الفعلي والمخطط والانحراف في Dashboard أو في تفاصيل أمر الشراء.</li></ol></details>
 <main id="workspace">
 <section id="sign-in-progress" aria-label="Session"><p id="session-message" role="status">Restoring your session…</p><button id="retry-session" type="button" hidden>Retry</button></section>
 <section><form id="login" aria-label="Finance sign-in" hidden>
 <label>Email<input name="email" type="email" required></label>
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Supplier PO Issuance</strong><small>Record supplier purchase orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Browse suppliers, items, departments, projects, purchase orders, and customers.</small><span class="module-access">Shared registers</span></button><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and access to the Budget and Supplier Pricing portals.</small><span class="module-access">Finance Manager only</span></button></div></section>
-<section id="members" data-workspace="members" hidden><h2>User administration</h2><p id="project-manager-admin-link" hidden><a href="./project-manager-review.html?view=permissions">Project Manager Permissions</a></p><p id="pricing-issuer-admin-link" hidden><a href="./supplier-workflow.html?view=issuer-permissions">Supplier PO Issuer Permissions</a></p><p id="pricing-admin-link" hidden><a href="./supplier-pricing.html?view=system-administration">Supplier Pricing Permissions</a></p>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Browse suppliers, items, departments, projects, Client Purchase Requests, and customers.</small><span class="module-access">Shared registers</span></button><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and access to the Budget and Supplier Pricing portals.</small><span class="module-access">Finance Manager only</span></button></div></section>
+<section id="members" data-workspace="members" hidden><h2>User administration</h2><p id="project-manager-admin-link" hidden><a href="./project-manager-review.html?view=permissions">Project Manager Permissions</a></p><p id="pricing-issuer-admin-link" hidden><a href="./supplier-workflow.html?view=issuer-permissions">Vendor Purchase Order Issuer Permissions</a></p><p id="pricing-admin-link" hidden><a href="./supplier-pricing.html?view=system-administration">Supplier Pricing Permissions</a></p>
 <form id="member-form">
 <label>Email of a verified Supabase account<input name="email" type="email" required></label>
 <label>Display name<input name="display_name" required></label>
@@ -147,7 +147,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
   <button type="button" data-shared-register="departments" aria-pressed="false">Departments</button>
   <button type="button" data-shared-register="projects" aria-pressed="false">Projects</button>
-  <button type="button" data-shared-register="orders" aria-pressed="false">Purchase Orders</button>
+  <button type="button" data-shared-register="orders" aria-pressed="false">Client Purchase Requests</button>
   <button type="button" data-shared-register="customers" aria-pressed="false">Customers</button>
   <button type="button" id="shared-purchase-history" aria-pressed="false" hidden>History</button>
  </div>
@@ -159,15 +159,15 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
  <div id="shared-history-view" hidden><iframe id="shared-history-frame" title="Historical Purchases" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
  <section id="shared-approval-history" aria-labelledby="shared-approval-title" hidden><h3 id="shared-approval-title">Approved item and supplier history</h3><div id="shared-history-content"></div></section>
 </section>
-<section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2><section class="portal-summary"><h2>Budget overview</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Departments</span><strong id="overview-departments">—</strong></div><div class="portal-summary-value"><span>Customers</span><strong id="overview-customers">—</strong></div><div class="portal-summary-value"><span>Projects</span><strong id="overview-projects">—</strong></div><div class="portal-summary-value"><span>Purchase orders</span><strong id="overview-orders">—</strong></div></div><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" data-demo-slot="1">Demo Button 1</button><button type="button" data-demo-slot="2">Demo Button 2</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></section>
-<form id="dashboard-form" class="actions"><label>Customer<select name="customer"></select></label><label>Department<select name="department"></select></label><label>Project<select name="project"></select></label><label>Purchase order<select name="order"></select></label><label>From<input name="from" type="date" required></label><label>To<input name="to" type="date" required></label><button type="submit">Apply filters</button></form>
+<section id="dashboard" data-workspace="dashboard" hidden><h2>Financial dashboard</h2><section class="portal-summary"><h2>Budget overview</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Departments</span><strong id="overview-departments">—</strong></div><div class="portal-summary-value"><span>Customers</span><strong id="overview-customers">—</strong></div><div class="portal-summary-value"><span>Projects</span><strong id="overview-projects">—</strong></div><div class="portal-summary-value"><span>Client Purchase Requests</span><strong id="overview-orders">—</strong></div></div><div class="portal-summary-grid portal-shortcuts" aria-label="Demo shortcuts"><button type="button" data-demo-slot="1">Demo Button 1</button><button type="button" data-demo-slot="2">Demo Button 2</button><button type="button" data-demo-slot="3">Demo Button 3</button><button type="button" data-demo-slot="4">Demo Button 4</button><button type="button" data-demo-slot="5">Demo Button 5</button></div><p class="portal-demo-status" role="status"></p></section>
+<form id="dashboard-form" class="actions"><label>Customer<select name="customer"></select></label><label>Department<select name="department"></select></label><label>Project<select name="project"></select></label><label>Client Purchase Request<select name="order"></select></label><label>From<input name="from" type="date" required></label><label>To<input name="to" type="date" required></label><button type="submit">Apply filters</button></form>
 <p id="dashboard-empty" hidden>No open projects for the portfolio view.</p><div id="dashboard-results"></div></section>
 <section id="catalog" data-workspace="customers departments projects orders" hidden><div id="catalog-fields"></div></section>
-<section id="closed-orders" data-workspace="closed-orders" hidden><h2>Closed customer purchase orders</h2><div id="closed-orders-content"></div></section>
+<section id="closed-orders" data-workspace="closed-orders" hidden><h2>Closed Client Purchase Requests</h2><div id="closed-orders-content"></div></section>
 <section id="tab-report" data-workspace="project-actuals project-plans budget costs planned-invoices actual-invoices planned-receipts actual-receipts customers departments projects orders closed-orders members" hidden></section>
 <section id="order-analysis" data-workspace="order-analysis" hidden></section>
 <section id="budget" data-workspace="budget" hidden><h2>Project budget</h2>
-<label>Purchase order<select id="budget-project"></select></label><div id="budget-content"></div></section>
+<label>Client Purchase Request<select id="budget-project"></select></label><div id="budget-content"></div></section>
 <section id="billing" data-workspace="actual-invoices planned-invoices actual-receipts" hidden><h2>Invoicing and receipts</h2><label>Customer<select id="billing-customer"></select></label><div id="billing-content"></div></section>
 <section id="cash" data-workspace="cash" hidden><h2>Payments and cash flow</h2><label>Project<select id="cash-project"></select></label><div id="cash-content"></div></section>
 <section id="cost-import" data-workspace="costs" hidden><h2>Import actual costs</h2><p id="cost-import-order" hidden></p><div id="statement-mapping"></div><div class="actions">
@@ -182,7 +182,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <script>
 'use strict';
 const columns = [
- ['order_code','Purchase Order Code'],['department_id','Execution Department ID'],
+ ['order_code','Client Purchase Request Code'],['department_id','Execution Department ID'],
  ['category_code','Cost Category Code'],['transaction_date','Transaction date'],
  ['subcategory','Subcategory'],['transaction_type','Transaction Type'],
  ['reference','Transaction reference'],['description','Description'],['amount','Amount']
@@ -258,20 +258,42 @@ function renderSharedHistory(data){
  makeTable('Approved item history · prices hidden',['Item code','Item','Comparison','Date','Supplier'],items.map(x=>[x.item_code,x.description,x.comparison_no,x.comparison_date,x.supplier_name]));
  makeTable('Supplier history · no commercial values',['Supplier','Quotes','Wins','Win rate'],suppliers.map(x=>[x.name,x.quote_count,x.win_count,x.quote_count?(100*x.win_count/x.quote_count).toFixed(1)+'%':'0%']));
 }
-const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Purchase Orders","headers":["Purchase order","Code","Project","Customer"]},"customers":{"label":"Customers","headers":["Customer"]}};
-const sharedAddLabels={suppliers:'Supplier',items:'Item',departments:'Department',projects:'Project',orders:'Purchase Order',customers:'Customer'};
+const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Client Purchase Requests","headers":["Client Purchase Request","Code","Project","Customer","Project Manager"]},"customers":{"label":"Customers","headers":["Customer"]}};
+const sharedAddLabels={suppliers:'Supplier',items:'Item',departments:'Department',projects:'Project',orders:'Client Purchase Request',customers:'Customer'};
 const sharedRecordFields={
  suppliers:[['name','Supplier','text',true],['phone','Phone','tel'],['email','Email','email']],
  items:[['item_code','Item code','text',true],['description','Description','text',true],['unit','Unit'],['main_group_id','Main group','mainGroups'],['sub_group_id','Sub-group','subGroups']],
  departments:[['name','Department','text',true],['code','Code']],
  customers:[['name','Customer','text',true],['phone','Phone','tel'],['approved_email','Approved email','email'],['relationship_started_on','Relationship start date','date']],
  projects:[['name','Project','text',true],['customer_id','Customer','customers',true],['department_id','Department','departments',true],['status','Status','statuses',true],['start_date','Start date','date'],['end_date','End date','date']],
- orders:[['order_number','Purchase order number','text',true],['code','Code','text',true],['project_id','Project','projects',true],['department_id','Primary department','departments',true],['billing_type','Billing type','billingTypes',true],['start_date','Start date','date'],['end_date','End date','date'],['contract_value','Contract value','number']]
+ orders:[['order_number','Client Purchase Request number','text',true],['code','Code','text',true],['project_id','Project','projects',true],['project_manager_id','Project Manager','projectManagers'],['department_id','Primary department','departments',true],['billing_type','Billing type','billingTypes',true],['start_date','Start date','date'],['end_date','End date','date'],['contract_value','Contract value','number']]
 };
 const sharedTableFields={
  suppliers:['name'],items:['item_code','description','unit','main_group','sub_group'],departments:['name','code','purchase_value','purchase_percent'],
- projects:['name','customer','status'],orders:['order_number','code','project','customer'],customers:['name']
+ projects:['name','customer','status'],orders:['order_number','code','project','customer','project_manager'],customers:['name']
 };
+const orderManagerRequests=new WeakMap();
+async function populateOrderProjectManagers(select,project,existing=null,feedback=null){
+ const request={};
+ orderManagerRequests.set(select,request);
+ const selected=existing?.project_manager_id||'';
+ const existingName=existing?.project_manager||'Assigned Project Manager';
+ select.replaceChildren(new Option('Unassigned',''));
+ if(selected){select.add(new Option(existingName,selected));select.value=selected;}
+ if(feedback)feedback.textContent='';
+ if(!project)return;
+ try{
+  const managers=await rpc('order_project_manager_options',{p_project_id:Number(project)});
+  if(orderManagerRequests.get(select)!==request)return;
+  for(const manager of managers){
+   if(String(manager.id)===String(selected))select.options[1].textContent=manager.name;
+   else select.add(new Option(manager.name,manager.id));
+  }
+  if(feedback&&!managers.length&&!selected)feedback.textContent='No Project Manager is assigned to this project.';
+ }catch{
+  if(orderManagerRequests.get(select)===request&&feedback)feedback.textContent='Project Managers could not be loaded. Reselect the project or reopen this request.';
+ }
+}
 function showSharedEditor(key,directory,record){
  const dialog=document.createElement('dialog');dialog.className='portal-dialog portal-dialog--record';
  const form=show('form','',dialog);
@@ -282,7 +304,7 @@ function showSharedEditor(key,directory,record){
  const content=show('div','',form);content.className='portal-dialog__content';
  const fields=show('div','',content);fields.className='portal-dialog__fields';
  const opts={
-  customers:directory.customers,departments:directory.departments,projects:directory.projects,
+  customers:directory.customers,departments:directory.departments,projects:directory.projects,projectManagers:[],
   mainGroups:directory.groups.filter(group=>group.parent_group_id==null),subGroups:[],
   statuses:[{id:'planned',name:'Planned'},{id:'active',name:'Active'},{id:'on_hold',name:'On hold'},{id:'completed',name:'Completed'},{id:'cancelled',name:'Cancelled'}],
   billingTypes:[{id:'milestones',name:'Milestones'},{id:'monthly_rental',name:'Monthly rental'}]
@@ -303,6 +325,12 @@ function showSharedEditor(key,directory,record){
   }
   control.value=value;
   if(record&&key==='orders'&&name==='project_id')control.disabled=true;
+ }
+ if(key==='orders'){
+  const project=form.elements.project_id,manager=form.elements.project_manager_id;
+  const managerStatus=show('small','',manager.parentElement);managerStatus.setAttribute('role','status');
+  void populateOrderProjectManagers(manager,project.value,record,managerStatus);
+  project.addEventListener('change',()=>populateOrderProjectManagers(manager,project.value,null,managerStatus));
  }
  if(key==='items'){
   const main=form.elements.main_group_id,sub=form.elements.sub_group_id;
@@ -381,7 +409,9 @@ async function openSharedRegister(key){
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
  const body=show('div','Loading…',host);
  try{
-  const result=await rpc(canManage?'shared_admin_records':'shared_register',{p_register:key});
+  const result=!canManage&&key==='orders'
+   ?await rpc('shared_orders_with_manager',{})
+   :await rpc(canManage?'shared_admin_records':'shared_register',{p_register:key});
   if(request!==sharedRegisterRequest)return;
   body.replaceChildren();
   const records=canManage?result.records:result;
@@ -645,7 +675,7 @@ function selectWorkspace(view){
  if(view==='costs'){
   const label=byId('cost-import-order');
   label.hidden=!actualCostOrder;
-  label.textContent=actualCostOrder?'Purchase order: '+actualCostOrder.code:'';
+  label.textContent=actualCostOrder?'Client Purchase Request: '+actualCostOrder.code:'';
  }
  if(view!=='order-analysis')currentOrderAnalysis=null;
  byId('workspace').dataset.view=view;
@@ -659,8 +689,8 @@ function selectWorkspace(view){
 const workspaceOptions={
  dashboard:[['dashboard','Financial dashboard']],
  customers:[['customers','Customer register']], departments:[['departments','Department register']],
- projects:[['projects','Project register']], orders:[['orders','Open purchase orders'],['closed-orders','Closed purchase orders']],
- 'closed-orders':[['closed-orders','Closed purchase order report'],['orders','Open purchase orders']],
+ projects:[['projects','Project register']], orders:[['orders','Open Client Purchase Requests'],['closed-orders','Closed Client Purchase Requests']],
+ 'closed-orders':[['closed-orders','Closed Client Purchase Request report'],['orders','Open Client Purchase Requests']],
  'project-plans':[['project-plans','Budget schedules'],['planned-invoices','Planned invoices'],['planned-receipts','Expected collections']],
  'project-actuals':[['project-actuals','Actuals overview'],['costs','Import actual costs'],['actual-invoices','Record actual invoice'],['actual-receipts','Record actual collection']],
  'planned-receipts':[['planned-receipts','Expected collections']], cash:[['cash','Payments and cash flow']],
@@ -722,7 +752,7 @@ function orderStatusButton(parent,order,closed){
   run(button,async()=>{
    await rpc('set_order_closed',{p_order:order.id,p_closed:closed});
    await openCatalog();
-   status.textContent=closed?'Moved to the closed purchase order report.':'Moved to open purchase orders.';
+   status.textContent=closed?'Moved to the closed Client Purchase Request report.':'Moved to open Client Purchase Requests.';
   });
  };
 }
@@ -731,16 +761,16 @@ function renderClosedOrders(data){
  container.replaceChildren();
  byId('closed-orders').hidden=false;
  const orders=data.orders.filter(order=>order.closed_at).sort((a,b)=>b.closed_at.localeCompare(a.closed_at));
- if(!orders.length){show('p','No closed customer purchase orders.',container);return;}
+ if(!orders.length){show('p','No closed Client Purchase Requests.',container);return;}
  const table=show('table','',container),header=table.createTHead().insertRow();
- for(const label of ['Purchase order','Project','Customer','Closed on','Action'])show('th',label,header);
+ for(const label of ['Client Purchase Request','Project','Customer','Project Manager','Closed on','Action'])show('th',label,header);
  const body=table.createTBody();
  for(const order of orders){
   const project=data.projects.find(project=>project.id===order.project_id);
   const customer=data.customers.find(customer=>customer.id===project?.customer_id);
   const closed=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Asia/Riyadh'}).format(new Date(order.closed_at));
   const row=body.insertRow();
-  for(const value of [order.code,project?.name??'',customer?.name??'',closed])show('td',value,row);
+  for(const value of [order.code,project?.name??'',customer?.name??'',order.project_manager??'—',closed])show('td',value,row);
   orderStatusButton(show('td','',row),order,false);
  }
 }
@@ -762,7 +792,7 @@ async function openCatalog() {
   ['department','Departments','departments',[['name','Name']]],
   ['customer','Customers','customers',[['name','Name'],['phone','Contact number'],['approved_email','Approved email'],['relationship_started_on','Relationship start date']]],
   ['project','Projects','projects',[['name','Name'],['status','Status']]],
-  ['order','Open customer purchase orders','orders',[['order_number','Purchase order number'],['code','Purchase order code'],['project_id','Project','projects'],['customer_id','Customer','customers'],['department_id','Primary execution department','departments'],['start_date','Start date'],['end_date','End date'],['contract_value','Value excluding VAT (SAR)']]],
+  ['order','Open Client Purchase Requests','orders',[['order_number','Client Purchase Request number'],['code','Client Purchase Request code'],['project_id','Project','projects'],['project_manager_id','Project Manager','project_manager_options'],['customer_id','Customer','customers'],['department_id','Primary execution department','departments'],['start_date','Start date'],['end_date','End date'],['contract_value','Value excluding VAT (SAR)']]],
  ];
  for(const [kind,title,collection,fields] of groups){
   const area=show('article','',target);
@@ -776,7 +806,7 @@ async function openCatalog() {
   const orderTypeOptions=[];
   if(orderType){
    orderType.className='order-type-picker';
-   show('legend','Purchase order type',orderType);
+   show('legend','Client Purchase Request type',orderType);
    for(const [value,label] of [['monthly_rental','Rental'],['milestones','Milestone']]){
     const option=show('label','',orderType);
     const radio=show('input','',option);
@@ -800,10 +830,10 @@ async function openCatalog() {
    if(key==='contract_value'){input.type='number';input.min='0';input.step='0.01';}
    if(key==='approved_email')input.type='email';
    if(key==='status')for(const [value,name] of Object.entries(projectStatuses))show('option',name,input).value=value;
-   input.required=(!dateField||kind==='order')&&!['phone','approved_email','relationship_started_on'].includes(key);inputs[key]=input;
+   input.required=(!dateField||kind==='order')&&!['phone','approved_email','relationship_started_on','project_manager_id'].includes(key);inputs[key]=input;
    if(source){
     const placeholder=show('option','Select '+label.toLowerCase(),input);placeholder.value='';
-    for(const row of data[source]){
+    for(const row of data[source]||[]){
      if(kind==='order_department'&&source==='orders'&&row.closed_at)continue;
      const option=show('option',row.name??row.code,input);option.value=row.id;
     }
@@ -815,7 +845,12 @@ async function openCatalog() {
    inputs.customer_id.value=customerId??'';
    inputs.customer_id.disabled=customerId!=null;
   }
-  if(kind==='order')inputs.project_id.addEventListener('change',selectOrderCustomer);
+  const orderManagerStatus=kind==='order'?show('small','',inputs.project_manager_id.parentElement):null;
+  if(orderManagerStatus)orderManagerStatus.setAttribute('role','status');
+  if(kind==='order')inputs.project_id.addEventListener('change',()=>{
+   selectOrderCustomer();
+   void populateOrderProjectManagers(inputs.project_manager_id,inputs.project_id.value,null,orderManagerStatus);
+  });
   const save=show('button','Save',form);
   const editOrder=kind==='order'?show('button','Edit',form):null;
   if(editOrder)editOrder.type='button';
@@ -859,6 +894,7 @@ async function openCatalog() {
     if(editOrder){
      for(const radio of orderTypeOptions)radio.checked=!!row&&radio.value===(row.billing_type??'milestones');
      selectOrderCustomer();
+     void populateOrderProjectManagers(inputs.project_manager_id,inputs.project_id.value,row,orderManagerStatus);
      const editable=[...Object.entries(inputs).filter(([key])=>!row||!['project_id','customer_id'].includes(key)).map(([,input])=>input),...form.querySelectorAll('details input,details button')];
      const setEditing=enabled=>{
       editable.forEach(input=>{input.disabled=!enabled;});
@@ -977,7 +1013,7 @@ async function openCash(data,id){
  const name=(rows,id,key)=>rows.find(row=>row.id===id)?.[key]??id;
  for(const [title,headers,rows] of [
   ['Monthly cash flow',['Month','Collected','Paid','Net cash'],result.months.map(m=>[m.month.slice(0,7),sar.format(m.collected),sar.format(m.paid),sar.format(m.net_cash)])],
-  ['Payments',['Date','Purchase order','Execution department','Reference','Amount'],result.payments.map(p=>[p.paid_on,name(data.orders,p.order_id,'code'),name(data.departments,p.department_id,'name'),p.reference,sar.format(p.amount)])]
+  ['Payments',['Date','Client Purchase Request','Execution department','Reference','Amount'],result.payments.map(p=>[p.paid_on,name(data.orders,p.order_id,'code'),name(data.departments,p.department_id,'name'),p.reference,sar.format(p.amount)])]
  ]){
   show('h3',title,panel);
   const table=show('table','',panel);
@@ -994,7 +1030,7 @@ async function openCash(data,id){
   if(type)element.type=type;
   element.required=true;return element;
  };
- const order=field('Purchase order','select'),department=field('Execution department','select');
+ const order=field('Client Purchase Request','select'),department=field('Execution department','select');
  const reference=field('Payment reference','input','text'),date=field('Paid on','input','date');
  const amount=field('Amount','input','number');amount.min='0.01';amount.step='0.01';
  for(const o of orders)show('option',o.code,order).value=o.id;
@@ -1034,7 +1070,7 @@ async function openBilling(data,id){
   if(type==='number'){el.min='0';el.step='0.01';}return el;
  }
  const invoice=show('form','',panel);
- const order=show('select','',show('label','Purchase order',invoice));order.required=true;
+ const order=show('select','',show('label','Client Purchase Request',invoice));order.required=true;
  for(const item of data.orders.filter(o=>data.projects.some(p=>p.id===o.project_id&&String(p.customer_id)===id)))show('option',item.code,order).value=item.id;
  const number=input(invoice,'Invoice number','text'), date=input(invoice,'Invoice date','date'),days=input(invoice,'Payment terms (days)','number'),amount=input(invoice,'Invoice amount','number');
  days.step='1';amount.min='0.01';
@@ -1065,7 +1101,7 @@ function configureBudget(data){
  const picker=byId('budget-project');
  const previous=picker.value;
  picker.replaceChildren();
- show('option','Select purchase order',picker).value='';
+ show('option','Select Client Purchase Request',picker).value='';
  for(const order of data.orders)show('option',order.code,picker).value=order.id;
  if(data.orders.some(order=>String(order.id)===previous))picker.value=previous;
  byId('budget').hidden=false;
@@ -1075,7 +1111,7 @@ function configureBudget(data){
  if(picker.value)openBudget(data,picker.value).catch(error=>{status.textContent=error.message;});
 }
 function renderBudgetOrderHeading(panel,order,data){
- const back=show('button','Back to purchase order',panel);back.type='button';
+ const back=show('button','Back to Client Purchase Request',panel);back.type='button';
  back.onclick=()=>{
   selectWorkspace(order.closed_at?'closed-orders':'orders');
   catalogDialogs.orders?.(order);
@@ -1085,7 +1121,7 @@ function renderBudgetOrderHeading(panel,order,data){
  const linked=data.order_departments.filter(link=>link.order_id===order.id).map(link=>link.department_id);
  const departmentIds=new Set([order.primary_department_id,...(order.secondary_department_ids??[]),...linked]);
  const departments=data.departments.filter(item=>departmentIds.has(item.id)).map(item=>item.name);
- show('h3','Purchase order '+(order.order_number||order.code),panel);
+ show('h3','Client Purchase Request '+(order.order_number||order.code),panel);
  const context=show('div','',panel);context.className='report-kpis budget-order-context';
  for(const [label,value] of [['Project',project?.name],['Customer',customer?.name],['Departments',departments.join(', ')]])
   show('p',label+' · '+(value||'—'),context);
@@ -1115,7 +1151,7 @@ async function openBudget(data,orderId){
  show('p','Approved cost for '+selectedOrder.code+' · '+fmt.format(total),panel);
  const table=show('table','',panel);
  const header=table.createTHead().insertRow();
- for(const label of ['Date','Purchase order','Department','Category','Original',...revisions.map(n=>'Revision '+n),'Final','Draft change']){
+ for(const label of ['Date','Client Purchase Request','Department','Category','Original',...revisions.map(n=>'Revision '+n),'Final','Draft change']){
   show('th',label,header).scope='col';
  }
  const body=table.createTBody();
@@ -1131,7 +1167,7 @@ async function openBudget(data,orderId){
  const field=(label,tag)=>{
   const node=show(tag,'',show('label',label,form));node.required=true;return node;
  };
- const order=field('Purchase order','select'),dept=field('Execution department','select'),category=field('Category','select');
+ const order=field('Client Purchase Request','select'),dept=field('Execution department','select'),category=field('Category','select');
  const date=field('Budget date','input'),amount=field(next?'Change amount':'Original amount','input');
  date.type='date';amount.type='number';amount.step='0.01';if(!next)amount.min='0';
  for(const o of [selectedOrder])show('option',o.code,order).value=o.id;
@@ -1150,7 +1186,7 @@ async function openBudget(data,orderId){
  });};
  const excel=show('div','',panel);
  excel.className='actions';
- const headers=['Purchase Order Code','Execution Department ID','Cost Category Code','Budget Date','Amount'];
+ const headers=['Client Purchase Request Code','Execution Department ID','Cost Category Code','Budget Date','Amount'];
  const download=show('button','Download budget template',excel);
  download.onclick=()=>run(download,async()=>{
   const book=new ExcelJS.Workbook();
@@ -1158,7 +1194,7 @@ async function openBudget(data,orderId){
   sheet.columns=headers.map((header,i)=>({header,width:26,style:{numFmt:i===4?'0.00':'@'}}));
   sheet.getRow(1).font={bold:true};
   const guide=book.addWorksheet('References');
-  guide.addRow(['Purchase Order Code','Execution Department ID','Department']);
+  guide.addRow(['Client Purchase Request Code','Execution Department ID','Department']);
   for(const order of [selectedOrder]){
    for(const link of data.order_departments.filter(item=>item.order_id===order.id)){
     guide.addRow([order.code,String(link.department_id),name(data.departments,link.department_id)]);
@@ -1195,7 +1231,10 @@ async function openBudget(data,orderId){
   if(!selected||selected.size>5*1024*1024)throw new Error('Select an Excel workbook up to 5 MB.');
   const book=new ExcelJS.Workbook();await book.xlsx.load(await selected.arrayBuffer());
   const sheet=book.getWorksheet('Budget');
-  if(!sheet||headers.some((label,i)=>sheet.getRow(1).getCell(i+1).text.trim()!==label))throw new Error('Use the Project Budget template.');
+  if(!sheet||headers.some((label,i)=>{
+   const actual=sheet.getRow(1).getCell(i+1).text.trim();
+   return actual!==label&&!(i===0&&actual==='Purchase Order Code');
+  }))throw new Error('Use the Project Budget template.');
   const rows=[];
   sheet.eachRow((row,n)=>{
    if(n===1)return;
@@ -1293,8 +1332,8 @@ function reviewProjectStatement(statement,file,order){
  show('h3','Map Project Statement to actual costs',panel);
  if(statement.title)show('p',statement.title,panel);
  const data=workspaceData;
- const orders=show('select','',show('label','Purchase order',panel));
- show('option','Select purchase order',orders).value='';
+ const orders=show('select','',show('label','Client Purchase Request',panel));
+ show('option','Select Client Purchase Request',orders).value='';
  for(const item of data.orders.filter(item=>!item.closed_at))show('option',item.code,orders).value=item.code;
  if(order){orders.value=order.code;orders.disabled=true;}
  show('p','Select the cost category and department for each group. Debit less credit is the net cost. Skip non-cost groups.',panel);
@@ -1316,7 +1355,7 @@ function reviewProjectStatement(statement,file,order){
  });
  const button=show('button','Send mapped rows for review',panel);button.type='button';
  button.onclick=()=>run(button,async()=>{
-  if(!orders.value)throw new Error('Select the purchase order for this statement.');
+  if(!orders.value)throw new Error('Select the Client Purchase Request for this statement.');
   const rows=[];
   for(const {entry,department,category} of mapping){
    if(category.value==='skip')continue;
@@ -1334,7 +1373,7 @@ async function parse(file) {
  if (!file || file.size>5*1024*1024) throw new Error('Select an Excel workbook up to 5 MB.');
  const book=new ExcelJS.Workbook();await book.xlsx.load(await file.arrayBuffer());
  const sheet=book.getWorksheet('Actual Costs');
- if (!sheet || columns.some(([key,label],i)=>{const actual=sheet.getRow(1).getCell(i+1).text.trim().toLowerCase();return actual!==label.toLowerCase()&&!(key==='reference'&&actual==='reference');})) throw new Error('Use the Actual Costs template.');
+ if (!sheet || columns.some(([key,label],i)=>{const actual=sheet.getRow(1).getCell(i+1).text.trim().toLowerCase();return actual!==label.toLowerCase()&&!(key==='reference'&&actual==='reference')&&!(key==='order_code'&&actual==='purchase order code');})) throw new Error('Use the Actual Costs template.');
  const rows=[];
  sheet.eachRow((row,number)=>{
   if (number===1) return;
@@ -1380,8 +1419,8 @@ async function openBatch(id) {
   for(const match of row.pending_batch_matches??[]) record(matches,match,'Pending batch '+match.batch_id+' · row '+match.source_row);
   if(row.decision!=='pending')continue;
   const needsLink=row.missing_project_department||row.missing_order_department;
-  if(row.unknown_order)show('p','Unknown purchase order. Correct the code and import again.',card).className='warning';
-  if(needsLink)show('p',row.missing_project_department?'Department is not linked to the project.':'Department is not linked to the purchase order.',card).className='warning';
+  if(row.unknown_order)show('p','Unknown Client Purchase Request. Correct the code and import again.',card).className='warning';
+  if(needsLink)show('p',row.missing_project_department?'Department is not linked to the project.':'Department is not linked to the Client Purchase Request.',card).className='warning';
   const link=needsLink?checkbox(card,'Link department and post'):null;
   const hasDuplicate=row.file_matches.length||row.posted_matches.length||row.pending_batch_matches?.length;
   if(hasDuplicate)show('p','Exact duplicate found. Reject it or explicitly accept it before posting.',card).className='warning';
@@ -1438,7 +1477,7 @@ async function configureDashboard(data){
   const eligibleOrders=data.orders.filter(item=>!department.value||data.order_departments.some(link=>link.order_id===item.id&&String(link.department_id)===department.value));
   const projects=data.projects.filter(item=>(!customer.value||String(item.customer_id)===customer.value)&&(!department.value||eligibleOrders.some(order=>order.project_id===item.id)));
   fill(project,projects,'All projects');
-  fill(order,eligibleOrders.filter(item=>projects.some(project=>project.id===item.project_id)&&(!project.value||String(item.project_id)===project.value)),'All purchase orders');
+  fill(order,eligibleOrders.filter(item=>projects.some(project=>project.id===item.project_id)&&(!project.value||String(item.project_id)===project.value)),'All Client Purchase Requests');
  }
  fill(customer,data.customers,'All customers');
  fill(department,data.departments,'All departments');
@@ -1681,14 +1720,14 @@ function renderCatalogOverview(panel,view){
   customers:()=>[d.customers,['Customer','Projects','Order value'],row=>{const orders=d.orders.filter(order=>order.customer_id===row.id);return [row.name,new Set(orders.map(order=>order.project_id)).size,orderSummary(orders)[2]];}],
   departments:()=>[d.departments,['Department','Other name','Code','Customers','Projects'],row=>{const orderIds=new Set(d.order_departments.filter(link=>link.department_id===row.id).map(link=>link.order_id));const orders=d.orders.filter(order=>orderIds.has(order.id));return [row.name,row.other_name??'',row.code??'',new Set(orders.map(order=>order.customer_id)).size,new Set(orders.map(order=>order.project_id)).size];}],
   projects:()=>[d.projects,['Project','Status','Orders','Start date','End date','Order value'],row=>{const orders=ordersFor([row.id]);return [row.name,row.status,orders.length,...orderSummary(orders)];}],
-  orders:()=>[d.orders.filter(order=>!order.closed_at),['Code','Order number','Project'],row=>[row.code,row.order_number??'—',d.projects.find(project=>project.id===row.project_id)?.name??'']],
-  'closed-orders':()=>[d.orders.filter(order=>order.closed_at),['Purchase order','Project'],row=>[row.code,d.projects.find(project=>project.id===row.project_id)?.name??'']],
+  orders:()=>[d.orders.filter(order=>!order.closed_at),['Code','Request number','Project','Project Manager'],row=>[row.code,row.order_number??'—',d.projects.find(project=>project.id===row.project_id)?.name??'',row.project_manager??'—']],
+  'closed-orders':()=>[d.orders.filter(order=>order.closed_at),['Client Purchase Request','Project','Project Manager'],row=>[row.code,d.projects.find(project=>project.id===row.project_id)?.name??'',row.project_manager??'—']],
   members:()=>[workspaceMembers,['Name','Email','Status','Finance administrator','System administrator'],row=>[row.display_name,row.email,row.active?'Active':'Suspended',row.finance_admin?'Yes':'No',row.system_admin?'Yes':'No']]
  };
  panel.hidden=!configs[view]||(!d&&view!=='members');
  if(panel.hidden)return;
  const [records,headers,format]=configs[view]();
- const pageNames={customers:['Customers','Add customer'],departments:['Departments','Add department'],projects:['Projects','Add project'],orders:['Open customer purchase orders','Add purchase order']};
+ const pageNames={customers:['Customers','Add customer'],departments:['Departments','Add department'],projects:['Projects','Add project'],orders:['Open Client Purchase Requests','Add Client Purchase Request']};
  const editor=catalogDialogs[view];
  if(pageNames[view]&&editor){
   const heading=show('div','',panel);heading.className='catalog-page-heading';
@@ -1699,7 +1738,7 @@ function renderCatalogOverview(panel,view){
  const filterRow=show('div','',panel);filterRow.className='report-filters';
  const search=show('input','',show('label','Search',filterRow));search.type='search';
  const orderFilters={};
- if(pageNames[view])for(const [key,label,options] of [['customer','Customer',d.customers],['project','Project',d.projects],['department','Department',d.departments],['order','Purchase order',d.orders]]){
+ if(pageNames[view])for(const [key,label,options] of [['customer','Customer',d.customers],['project','Project',d.projects],['department','Department',d.departments],['order','Client Purchase Request',d.orders]]){
   const field=show('select','',show('label',label,filterRow));
   show('option','All',field).value='';
   for(const option of options)show('option',option.name??option.code,field).value=option.id;
@@ -2226,7 +2265,7 @@ async function openOrderAnalysis(order,mode,from,to){
  currentOrderAnalysis={order,mode,from,to};
  selectWorkspace('order-analysis');
  const panel=byId('order-analysis');panel.hidden=false;panel.replaceChildren();
- const back=show('button','Back to purchase orders',panel);back.onclick=()=>selectWorkspace('orders');
+ const back=show('button','Back to Client Purchase Requests',panel);back.onclick=()=>selectWorkspace('orders');
  show('h2',({budget:'Order budget',comparison:'Budget vs actual',add:'Add Budget'}[mode])+' · '+order.code,panel);
  const result=show('div','Loading…',panel);
  try{
@@ -2280,7 +2319,7 @@ async function openOrderAnalysis(order,mode,from,to){
 }
 
 function renderPlannedInvoiceTable(result,planned,refresh,orderCode=false){
-    reportTable(result,[...(orderCode?['Purchase order']:[]),'Invoice','Invoice date','Expected collection','Amount','Actions'],planned.map(invoice=>{
+    reportTable(result,[...(orderCode?['Client Purchase Request']:[]),'Invoice','Invoice date','Expected collection','Amount','Actions'],planned.map(invoice=>{
      const actions=document.createElement('div');
      actions.className='actions';
      const edit=show('button','Edit',actions);edit.type='button';
@@ -2341,7 +2380,7 @@ function projectProfitValues(cost,sales){
 const projectProfitHeaders=['Approved costs','Planned billing','Expected profit / loss','Profit margin','Mark-up'];
 
 function addPurchaseOrderBack(panel){
- const back=show('button','Back to purchase orders',panel);
+ const back=show('button','Back to Client Purchase Requests',panel);
  back.type='button';
  back.onclick=()=>selectWorkspace('orders');
 }
@@ -2419,7 +2458,7 @@ function showProjectActualDetails(detail,project,movements,totals,data){
    if(!rows.length){show('p','No transactions in this period.',body);return;}
    const cost=key==='cost';
    const orders=new Map(data.orders.map(order=>[String(order.id),order.code]));
-   reportTable(body,['Date','Purchase order','Reference',...(cost?['Department','Cost category']:[]),'Details','Amount'],rows.map(row=>[
+   reportTable(body,['Date','Client Purchase Request','Reference',...(cost?['Department','Cost category']:[]),'Details','Amount'],rows.map(row=>[
     row.event_date,orders.get(String(row.order_id))??'—',row.reference,
     ...(cost?[data.departments.find(item=>String(item.id)===String(row.department_id))?.name??'—',data.categories.find(item=>item.code===row.category)?.name??row.category]:[]),
     row.detail||'—',reportMoney.format(row.amount)
@@ -2491,7 +2530,7 @@ function showProjectPlan(detail,plan,panel,active='budget'){
    reportTable(body,['Collection date','Expected amount'],[...byDate].sort(([a],[b])=>a.localeCompare(b)).map(([date,amount])=>[date,reportMoney.format(amount)]));
    return;
   }
-  if(plan.costs.length)reportTable(body,['Purchase order','Date','Department','Cost item','Version','Amount'],plan.costs.map(line=>[
+  if(plan.costs.length)reportTable(body,['Client Purchase Request','Date','Department','Cost item','Version','Amount'],plan.costs.map(line=>[
    plan.orders.find(order=>order.id===line.order_id)?.code??'—',line.budget_date,
    workspaceData.departments.find(dept=>dept.id===line.department_id)?.name??line.department_id,
    workspaceData.categories.find(category=>category.code===line.category_code)?.name??line.category_code,
@@ -2530,7 +2569,7 @@ function renderWorkspaceReport(){
  const values=reportFilters[view]??={from:year+'-01-01',to:year+'-12-31'};
  const filters=show('div','',panel);
  filters.className='report-filters';
- for(const [key,label,source] of [['department','Department','departments'],['customer','Customer','customers'],['project','Project','projects'],['order','Purchase order','orders'],['from','From'],['to','To']]){
+ for(const [key,label,source] of [['department','Department','departments'],['customer','Customer','customers'],['project','Project','projects'],['order','Client Purchase Request','orders'],['from','From'],['to','To']]){
   const control=show(source?'select':'input','',show('label',label,filters));
   if(source){
    show('option','All',control).value='';
