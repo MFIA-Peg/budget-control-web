@@ -603,6 +603,16 @@ function readTenderExcelItems(workbook){
  if(generic)return readTenderExcelRows(generic.sheet,generic.index,generic.columns);
  throw Error('No item table was found. Include Description, Quantity and Unit columns in the .xlsx file.');
 }
+async function loadTenderExcelWorkbook(data){
+ const workbook=new ExcelJS.Workbook();
+ try{
+  return await workbook.xlsx.load(data);
+ }catch(error){
+  if(error?.message!=='Cannot merge already merged cells')throw error;
+  // Item import reads cell values. Overlapping print-layout merges can be ignored.
+  return new ExcelJS.Workbook().xlsx.load(data,{ignoreNodes:['mergeCells']});
+ }
+}
 function setTenderExcelStatus(value,error=false){
  tenderExcelStatus.textContent=value;
  tenderExcelStatus.classList.toggle('error',error);
@@ -625,8 +635,7 @@ tenderExcelInput.addEventListener('change',async()=>{
  try{
   if(!/\.xlsx$/i.test(file.name))throw Error('Choose an .xlsx file. Save older .xls files as .xlsx first.');
   if(typeof ExcelJS==='undefined')throw Error('The Excel reader did not load. Refresh the page and try again.');
-  const workbook=new ExcelJS.Workbook();
-  await workbook.xlsx.load(await file.arrayBuffer());
+  const workbook=await loadTenderExcelWorkbook(await file.arrayBuffer());
   if(request!==tenderImportVersion)return;
   const items=readTenderExcelItems(workbook).map(item=>({...item,id:crypto.randomUUID()}));
   captureTenderOffers();
