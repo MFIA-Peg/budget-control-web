@@ -40,12 +40,14 @@
   <option value="custom">Custom portal permissions</option>
   <option value="project_manager">Project Manager</option>
   <option value="purchasing_manager">Purchasing Manager</option>
+  <option value="financial_manager">Financial Manager</option>
+  <option value="po_issuer">PO Issuer</option>
  </select></label>
  <p id="new-workflow-note" class="muted" hidden></p>
- <div id="new-project-permissions" hidden>
-  <label class="role-field">Project<select id="new-project" name="workflow_project" disabled></select></label>
-  <p id="new-project-status" class="muted" role="status"></p>
-  <button id="retry-new-projects" type="button" class="secondary" hidden>Reload Projects</button>
+ <div id="new-workflow-assignment" hidden>
+  <label class="role-field"><span id="new-workflow-assignment-label">Project</span><select id="new-workflow-scope" name="workflow_scope" disabled></select></label>
+  <p id="new-workflow-assignment-status" class="muted" role="status"></p>
+  <button id="retry-workflow-assignments" type="button" class="secondary" hidden>Reload Options</button>
  </div>
 </div>
 <p id="portal-permissions-note" class="muted" hidden>Select Budget Control or Supplier Pricing above to configure its department permissions.</p>
@@ -56,7 +58,7 @@
 </section>
 <section class="portal-card" id="pricing-panel" hidden><h3>Supplier Pricing</h3>
 <details class="permission-group"><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments whose pricing records this user may access.</p><div id="pricing-dept-choices" class="dept-choices"></div></div></details>
-<details class="permission-group" open><summary>Supplier Pricing Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="pricing_role" aria-describedby="pricing-reviewer-help"><option value="custom">Custom permissions</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer (Purchasing Manager)</option><option value="approver">Final approver</option><option value="report_viewer">View and reports</option></select></label><p id="pricing-reviewer-help" class="muted">Select Reviewer to allow purchasing review for the selected departments.</p><div id="pricing-dept-permissions" class="dept-permissions"></div></div></details>
+<details class="permission-group" open><summary>Supplier Pricing Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="pricing_role" aria-describedby="pricing-reviewer-help"><option value="custom">Custom permissions</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer (Purchasing Manager)</option><option value="approver">Financial Manager</option><option value="report_viewer">View and reports</option></select></label><p id="pricing-reviewer-help" class="muted">Select Reviewer to allow purchasing review for the selected departments.</p><div id="pricing-dept-permissions" class="dept-permissions"></div></div></details>
 </section>
 </div>
 <details id="project-manager-permissions" class="permission-group" hidden>
@@ -113,16 +115,17 @@ async function edge(body){const r=await fetch(API+'/functions/v1/user-admin',{me
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function roleName(r){return ({restricted:'No access',data_entry:'Data entry',reviewer:'Reviewer',approver:'Final approver',final_approver:'Final approver',report_viewer:'View and reports'})[r]||r||'—'}
 function portalRows(code){return $('#'+code+'-dept-choices').querySelectorAll('[data-select-dept]')}
-function portalPanelSync(){const b=$('#form [name=budget]').checked,p=$('#form [name=pricing]').checked;$('#budget-panel').hidden=!b;$('#pricing-panel').hidden=!p;$('#portal-permissions-note').hidden=b||p||(!editing&&newRole.value==='project_manager');$('#portal-panels').classList.toggle('two',b&&p);$('#portal-panels').classList.toggle('one',b!==p)}
+function portalPanelSync(){const b=$('#form [name=budget]').checked,p=$('#form [name=pricing]').checked;$('#budget-panel').hidden=!b;$('#pricing-panel').hidden=!p;$('#portal-permissions-note').hidden=b||p||(!editing&&scopedWorkflowRoles.has(newRole.value));$('#portal-panels').classList.toggle('two',b&&p);$('#portal-panels').classList.toggle('one',b!==p)}
 function renderPortal(code,rows=[]){const byId=new Map((rows||[]).map(x=>[Number(x.department_id),x]));const choice=$('#'+code+'-dept-choices'),perms=$('#'+code+'-dept-permissions');choice.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id));return '<label class="dept-choice"><input type="checkbox" data-select-dept="'+Number(d.department_id)+'" '+(x?.can_view?'checked':'')+'> '+esc(d.department_name)+'</label>'}).join('');
 perms.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id))||{};return '<div class="dept-permission" data-perm-dept="'+Number(d.department_id)+'" '+(x.can_view?'':'hidden')+'><h4>'+esc(d.department_name)+'</h4><div class="caps">'+[['can_add','Add'],['can_edit','Edit'],['can_delete','Delete'],['can_review',code==='pricing'?'Purchasing review':'Review'],['can_final_approve','Final approve'],['can_export','Export']].map(([k,t])=>'<label><input type="checkbox" data-cap="'+k+'" '+(x[k]?'checked':'')+'> '+t+'</label>').join('')+'</div></div>'}).join('');
 choice.querySelectorAll('[data-select-dept]').forEach(cb=>cb.addEventListener('change',()=>{const row=perms.querySelector('[data-perm-dept="'+cb.dataset.selectDept+'"]');row.hidden=!cb.checked;if(cb.checked&&code==='pricing')applyPricingRole($('#form [name=pricing_role]').value,row);if(cb.checked)$('#'+code+'-panel details')?.setAttribute('open','')}))}
 function applyPricingRole(role,row){if(!row||role==='custom')return;const grants={data_entry:['can_add','can_edit','can_delete'],reviewer:['can_review'],approver:['can_final_approve'],report_viewer:['can_export']}[role]||[];row.querySelectorAll('[data-cap]').forEach(c=>c.checked=grants.includes(c.dataset.cap))}
 function savedPricingRole(rows){
  const selected=rows.filter(row=>row.can_view);
- return selected.length&&selected.every(row=>row.can_review&&!row.can_add&&!row.can_edit&&!row.can_delete&&!row.can_final_approve)
-  ?'reviewer'
-  :'custom';
+ if(!selected.length||selected.some(row=>row.can_add||row.can_edit||row.can_delete))return 'custom';
+ if(selected.every(row=>row.can_review&&!row.can_final_approve))return 'reviewer';
+ if(selected.every(row=>row.can_final_approve&&!row.can_review))return 'approver';
+ return 'custom';
 }
 function collectPortal(code){return [...portalRows(code)].filter(cb=>cb.checked).map(cb=>{const id=Number(cb.dataset.selectDept),row=$('#'+code+'-dept-permissions [data-perm-dept="'+id+'"]'),o={department_id:id,can_view:true,role_code:'report_viewer'};row.querySelectorAll('[data-cap]').forEach(c=>o[c.dataset.cap]=c.checked);if(o.can_review&&(o.can_add||o.can_edit||o.can_delete||o.can_final_approve))throw Error('A department cannot combine data-entry permissions with review or final approval.');if(o.can_final_approve&&(o.can_add||o.can_edit||o.can_delete||o.can_review))throw Error('A final approver cannot also enter or review data in the same department.');if(o.can_review)o.role_code='reviewer';else if(o.can_final_approve)o.role_code='final_approver';else if(o.can_add||o.can_edit||o.can_delete)o.role_code='data_entry';return o})}
 function fullAccessRows(){return departments.map(d=>({department_id:d.department_id,department_name:d.department_name,role_code:'final_approver',can_view:true,can_add:true,can_edit:true,can_delete:true,can_review:true,can_final_approve:true,can_export:true}))}
@@ -319,79 +322,100 @@ async function deleteMember(user,button){
 }
 async function toggle(u){const active=!u.active;if(!confirm(active?'Reactivate this user’s access?':'Remove this user’s portal access?'))return;try{await rpc('set_member_access',{p_email:u.email,p_name:u.display_name,p_active:active,p_finance:!!u.finance_admin,p_system:!!u.system_admin,p_role:u.role_code||'restricted'});const pp=u.pricing_permissions||{};if(u.pricing_portal||u.system_admin||pp.can_enter||pp.can_read)await rpc('pricing_manage_permissions',{p_email:u.email,p_active:active,p_can_enter:!!pp.can_enter,p_can_read:!!pp.can_read,p_can_review:!!pp.can_review,p_can_add:!!pp.can_add,p_can_edit:!!pp.can_edit,p_can_delete:!!pp.can_delete,p_can_approve:!!pp.can_approve});await load();msg(active?'User access reactivated.':'Access suspended. Existing records are preserved.','ok')}catch(e){msg(e.message,'error')}}
 const newRole=$('#new-workflow-role');
-const newProject=$('#new-project');
-const newProjectStatus=$('#new-project-status');
-const reloadNewProjects=$('#retry-new-projects');
+const newScope=$('#new-workflow-scope');
+const newScopeStatus=$('#new-workflow-assignment-status');
+const reloadNewScopes=$('#retry-workflow-assignments');
 const formError=$('#user-form-error');
-let projectListRequest=0,pendingNewUser=null,savingUser=false;
+const scopedWorkflowRoles=new Map([
+ ['project_manager',{
+  label:'Project',optionsKey:'projects',rpc:'pricing_project_manager_permissions',
+  note:'Select the project for technical review. Budget Control access is optional.',
+  grant:(user,id)=>({p_user_id:user,p_project_id:id,p_grant:true})
+ }],
+ ['po_issuer',{
+  label:'Department',optionsKey:'departments',rpc:'pricing_issuer_permissions',
+  note:'Select the department where this user may issue supplier purchase orders. Budget Control access is optional.',
+  grant:(user,id)=>({p_user:user,p_department:id,p_grant:true})
+ }]
+]);
+const pricingWorkflowRoles=new Map([
+ ['purchasing_manager',{preset:'reviewer',role:'reviewer',note:'Select the Supplier Pricing departments this user can review.'}],
+ ['financial_manager',{preset:'approver',role:'final_approver',note:'Select the Supplier Pricing departments where this user can give final approval.'}]
+]);
+let scopeListRequest=0,pendingNewUser=null,savingUser=false;
 
 function resetNewWorkflowRole(){
- ++projectListRequest;
+ ++scopeListRequest;
  newRole.disabled=false;
- newRole.querySelector('[value=project_manager]').disabled=!isSystemAdministrator();
+ for(const key of scopedWorkflowRoles.keys())newRole.querySelector('[value='+key+']').disabled=!isSystemAdministrator();
  $('#new-workflow-note').hidden=true;
- $('#new-project-permissions').hidden=true;
- newProject.required=false;
- newProject.disabled=true;
- newProject.replaceChildren();
- newProjectStatus.textContent='';
- reloadNewProjects.hidden=true;
+ $('#new-workflow-assignment').hidden=true;
+ newScope.required=false;
+ newScope.disabled=true;
+ newScope.replaceChildren();
+ newScopeStatus.textContent='';
+ reloadNewScopes.hidden=true;
  formError.hidden=true;
  $('#form [name=username]').readOnly=false;
  $('#form [name=password]').disabled=false;
  $('#form [name=confirm]').disabled=false;
 }
-async function loadNewProjects(){
- const request=++projectListRequest;
- newProject.disabled=true;
- newProjectStatus.textContent='Loading projects…';
- reloadNewProjects.hidden=true;
+async function loadNewWorkflowScopes(){
+ const workflow=scopedWorkflowRoles.get(newRole.value);
+ if(!workflow)return;
+ const request=++scopeListRequest;
+ newScope.disabled=true;
+ newScope.replaceChildren();
+ newScopeStatus.textContent='Loading '+workflow.optionsKey+'…';
+ reloadNewScopes.hidden=true;
  try{
-  const {projects}=await rpc('pricing_project_manager_permissions');
-  if(request!==projectListRequest)return;
-  newProject.replaceChildren(new Option('Select a project',''),...projects.map(p=>new Option(p.name,p.id)));
-  newProject.disabled=!projects.length;
-  newProjectStatus.textContent=projects.length?'':'Add a project before creating a Project Manager account.';
+  const data=await rpc(workflow.rpc);
+  if(request!==scopeListRequest)return;
+  const options=data[workflow.optionsKey],label=workflow.label.toLowerCase();
+  newScope.replaceChildren(new Option('Select a '+label,''),...options.map(entry=>new Option(entry.name,entry.id)));
+  newScope.disabled=!options.length;
+  newScopeStatus.textContent=options.length?'':'Add a '+label+' before assigning this role.';
  }catch(error){
-  if(request!==projectListRequest)return;
-  newProjectStatus.textContent=error.message;
-  reloadNewProjects.hidden=false;
+  if(request!==scopeListRequest)return;
+  newScopeStatus.textContent=error.message;
+  reloadNewScopes.hidden=false;
  }
 }
-reloadNewProjects.onclick=loadNewProjects;
+reloadNewScopes.onclick=loadNewWorkflowScopes;
 newRole.onchange=()=>{
  const workflow=newRole.value;
- const projectManager=workflow==='project_manager',purchasingManager=workflow==='purchasing_manager';
+ const scope=scopedWorkflowRoles.get(workflow),pricingWorkflow=pricingWorkflowRoles.get(workflow);
  const pricingToggle=$('#form [name=pricing]'),pricingRole=$('#form [name=pricing_role]');
- pricingToggle.disabled=projectManager||purchasingManager;
- pricingRole.disabled=purchasingManager;
- if(projectManager)pricingToggle.checked=false;
- if(purchasingManager){
+ pricingToggle.disabled=!!(scope||pricingWorkflow);
+ pricingRole.disabled=!!pricingWorkflow;
+ if(scope)pricingToggle.checked=false;
+ if(pricingWorkflow){
   pricingToggle.checked=true;
-  pricingRole.value='reviewer';
+  pricingRole.value=pricingWorkflow.preset;
   pricingRole.onchange();
  }
- for(const input of $('#pricing-dept-permissions').querySelectorAll('[data-cap]'))input.disabled=purchasingManager;
+ for(const input of $('#pricing-dept-permissions').querySelectorAll('[data-cap]'))input.disabled=!!pricingWorkflow;
  const note=$('#new-workflow-note');
  note.hidden=workflow==='custom';
- note.textContent=projectManager?'Select the project for technical review. Budget Control access is optional.'
-  :purchasingManager?'Select the Supplier Pricing departments this user can review.':'';
- $('#new-project-permissions').hidden=!projectManager;
- newProject.required=projectManager;
- if(projectManager)void loadNewProjects();
- else{
-  ++projectListRequest;
-  newProject.disabled=true;
+ note.textContent=scope?.note||pricingWorkflow?.note||'';
+ $('#new-workflow-assignment').hidden=!scope;
+ newScope.required=!!scope;
+ if(scope){
+  $('#new-workflow-assignment-label').textContent=scope.label;
+  void loadNewWorkflowScopes();
+ }else{
+  ++scopeListRequest;
+  newScope.disabled=true;
  }
  portalPanelSync();
 };
 $('#editor').addEventListener('cancel',event=>{if(savingUser)event.preventDefault();});
 
-async function saveUserPermissions(account,budgetAssignments,pricingAssignments,pricing,projectId){
+async function saveUserPermissions(account,budgetAssignments,pricingAssignments,pricing,scope,scopeId){
  const {email,name,role,finance,system,userId}=account;
  if(!system){
   await rpc('save_portal_department_permissions',{p_email:email,p_portal:'budget',p_assignments:budgetAssignments});
-  if(!projectId){
+  if(!scope){
    await rpc('save_portal_department_permissions',{p_email:email,p_portal:'supplier_pricing',p_assignments:pricingAssignments});
    const permissions={p_email:email,p_active:pricing,p_can_enter:pricing,p_can_read:pricing,
     p_can_review:pricingAssignments.some(x=>x.can_review),p_can_add:pricingAssignments.some(x=>x.can_add),
@@ -402,32 +426,33 @@ async function saveUserPermissions(account,budgetAssignments,pricingAssignments,
   }
  }
  await rpc('set_member_access',{p_email:email,p_name:name,p_active:true,p_finance:finance,p_system:system,p_role:role});
- if(projectId)await rpc('pricing_project_manager_permissions',{p_user_id:userId,p_project_id:projectId,p_grant:true});
+ if(scope)await rpc(scope.rpc,scope.grant(userId,scopeId));
 }
 $('#form').onsubmit=async event=>{
  event.preventDefault();
  if(savingUser)return;
  const f=event.currentTarget.elements;
  const creating=!editing,workflow=creating?newRole.value:'custom';
- const projectManager=workflow==='project_manager',purchasingManager=workflow==='purchasing_manager';
+ const scope=scopedWorkflowRoles.get(workflow),pricingWorkflow=pricingWorkflowRoles.get(workflow);
  const email=f.email.value.trim().toLowerCase(),name=f.username.value.trim();
  const budget=f.budget.checked,pricing=f.pricing.checked;
  const role=budget?f.budget_role.value:'restricted';
- const projectId=projectManager?Number(newProject.value):null;
+ const scopeId=scope?Number(newScope.value):null;
  const account={email,name,role,finance:!!editing?.finance_admin,system:!!editing?.system_admin};
  const save=$('#save-user-form'),cancel=$('#cancel');
  formError.hidden=true;
  try{
-  if(projectManager&&(!isSystemAdministrator()||!projectId||newProject.disabled))throw Error('A System Administrator must select a project.');
-  if(projectManager&&pricing)throw Error('Project Managers use project assignments for technical review.');
-  if(!budget&&!pricing&&!projectManager&&!account.system)throw Error('Select at least one portal.');
+  if(scope&&(!isSystemAdministrator()||!Number.isSafeInteger(scopeId)||scopeId<=0||newScope.disabled))
+   throw Error('A System Administrator must select a '+scope.label.toLowerCase()+'.');
+  if(scope&&pricing)throw Error('This workflow role uses its own '+scope.label.toLowerCase()+' assignment.');
+  if(!budget&&!pricing&&!scope&&!account.system)throw Error('Select at least one portal.');
   if(budget&&role==='restricted'&&!account.system)throw Error('Select a Budget Control workflow role.');
   const budgetAssignments=budget?collectPortal('budget'):[];
   const pricingAssignments=pricing?collectPortal('pricing'):[];
   if(budget&&!account.system&&!budgetAssignments.length)throw Error('Select at least one Budget Control department.');
   if(pricing&&!account.system&&!pricingAssignments.length)throw Error('Select at least one Supplier Pricing department.');
-  if(purchasingManager&&(!pricing||!pricingAssignments.every(x=>x.role_code==='reviewer')))
-   throw Error('Select Supplier Pricing departments with the Reviewer role.');
+  if(pricingWorkflow&&(!pricing||!pricingAssignments.every(x=>x.role_code===pricingWorkflow.role)))
+   throw Error('Select the Supplier Pricing departments for this workflow role.');
   if(creating&&!pendingNewUser){
    if(f.password.value!==f.confirm.value)throw Error('The passwords do not match.');
    if(f.password.value.length<8)throw Error('Password must contain at least 8 characters.');
@@ -444,7 +469,7 @@ $('#form').onsubmit=async event=>{
    f.confirm.disabled=true;
    newRole.disabled=true;
   }
-  await saveUserPermissions({...account,userId:pendingNewUser?.id},budgetAssignments,pricingAssignments,pricing,projectId);
+  await saveUserPermissions({...account,userId:pendingNewUser?.id},budgetAssignments,pricingAssignments,pricing,scope,scopeId);
  }catch(error){
   formError.textContent=pendingNewUser?'Account created. Select Save & Close again to finish saving permissions. '+error.message:error.message;
   formError.hidden=false;
