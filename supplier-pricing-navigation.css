@@ -1,0 +1,13 @@
+.pricing-workflow-navigation{position:relative;z-index:5;margin-block:0 12px}
+.pricing-workflow-row,.my-comparison-actions{display:flex;align-items:center;gap:8px;flex-wrap:nowrap;overflow-x:auto;padding:3px 3px 6px}
+.pricing-workflow-navigation [hidden],.my-comparison-actions [hidden]{display:none!important}
+.pricing-workflow-tab,.my-comparison-actions>button,.my-comparison-actions>a{flex:none;white-space:nowrap}
+.pricing-workflow-tab,.my-comparison-actions>a{display:block;padding:8px 11px;border:1px solid #bacbde;border-radius:7px;background:#fff;color:#183653;text-decoration:none;font:inherit;font-weight:650;line-height:1.35;cursor:pointer}
+.pricing-workflow-tab:hover,.my-comparison-actions>a:hover{background:#e8f1fb}
+.pricing-workflow-tab[aria-current=page],.pricing-workflow-tab.is-current,.my-comparison-actions>button[aria-current=page]{background:#1769aa;border-color:#1769aa;color:#fff}
+.pricing-workflow-tab[aria-expanded]::after{content:" ▾"}
+.pricing-report-options{position:absolute;right:3px;top:100%;min-width:200px;max-width:calc(100% - 6px);padding:5px;background:#fff;border:1px solid #bacbde;border-radius:7px;box-shadow:0 6px 18px #142f4924}
+.pricing-report-options a{display:block;padding:8px 10px;color:#183653;text-decoration:none;border-radius:4px}
+.pricing-report-options a:hover,.pricing-report-options a:focus-visible{background:#e8f1fb}
+.pricing-workflow-navigation :focus-visible,.my-comparison-actions :focus-visible{outline:2px solid #1769aa;outline-offset:2px}
+@media print{.pricing-workflow-navigation,.my-comparison-actions{display:none!important}}
