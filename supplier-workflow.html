@@ -1,0 +1,205 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Supplier Pricing Workflow</title>
+<style>
+body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
+header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header a{color:white}main{max-width:1120px;margin:2rem auto;padding-inline:1rem}
+article,section{background:white;border:1px solid #d3dfeb;border-radius:12px;padding:1rem;margin-block:1rem}
+h1,h2,h3{margin-block:.2rem .6rem}
+form{display:flex;flex-wrap:wrap;gap:.75rem;align-items:end}
+label{display:grid;gap:.3rem}textarea{min-width:min(18rem,70vw)}
+button,select,input,textarea{font:inherit;padding:.5rem .7rem;border-radius:6px;border:1px solid #a9bed1;background:#fff;color:inherit}
+button{cursor:pointer;font-weight:650}button[type=submit]{background:#1769aa;color:white;border-color:#1769aa}
+button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-block:.4rem}summary{cursor:pointer}
+[hidden]{display:none!important}
+.workflow-tabs{display:flex;gap:.6rem;flex-wrap:wrap;margin-block:1rem}
+.workflow-tabs button[aria-current=page]{background:#1769aa;border-color:#1769aa;color:white}
+.workflow-tabs button:focus-visible{outline:2px solid #1769aa;outline-offset:3px}
+</style>
+</head>
+<body>
+<header><h1 id="title">Workflow Inbox</h1><div><a id="pricing-home" href="./supplier-pricing.html?view=comparisons" hidden>Supplier Pricing</a> <a href="./">Workspace Home</a></div></header>
+<main><nav id="workflow-tabs" class="workflow-tabs" aria-label="Workflow stages" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
+<script>
+const api='https://intacxurcibujhozrxoq.supabase.co';
+const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
+const sessionKey='budget-v2-session';
+const byId=id=>document.getElementById(id);
+const panels=byId('content');
+const feedback=byId('status');
+const tabs=byId('workflow-tabs');
+const permissionsMode=new URLSearchParams(location.search).get('view')==='issuer-permissions';
+const stages={creator:'Returned to Creator',project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Supplier PO Issuance',completed:'Completed'};
+const actions={creator:[['resubmit','Resubmit']],project:[['accept','Accept'],['return','Reject and Return']],purchasing:[['accept','Accept'],['return','Reject and Return']],finance:[['accept','Approve'],['return','Reject and Return']],issue:[['issue','Confirm PO Issued'],['return','Return Supplier Difference']]};
+const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
+const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
+const stageOrder=['creator','project','purchasing','finance','issue'];
+const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
+let session,inboxLines=[],allowedStages=[],activeStage=null;
+try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
+async function rpc(operation,args={}){
+ if(!session?.token)throw Error('Sign in from Workspace Home.');
+ if(session.expires<Date.now()+30000){
+  const response=await fetch(api+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh})});
+  if(!response.ok)throw Error('Session expired. Sign in from Workspace Home.');
+  const token=await response.json();
+  session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
+  sessionStorage.setItem(sessionKey,JSON.stringify(session));
+ }
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+operation,{
+  method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)
+ });
+ if(!response.ok){const error=await response.json();throw Error(error.message||'Request failed.');}
+ const body=await response.text();
+ return body?JSON.parse(body):null;
+}
+function node(tag,text){
+ const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;
+}
+function field(label,control){const el=node('label',label);el.append(control);return el;}
+function select(placeholder,options){
+ const el=node('select');el.required=true;el.add(new Option(placeholder,''));
+ for(const [value,label] of options)el.add(new Option(label,value));
+ return el;
+}
+function bindSubmit(form,button,fn,success){
+ form.onsubmit=async event=>{
+  event.preventDefault();if(button.disabled)return;button.disabled=true;
+  try{await fn();await refresh();feedback.textContent=success;}
+  catch(error){feedback.textContent=error.message;}
+  finally{button.disabled=false;}
+ };
+}
+function renderPermissions(data){
+ const section=node('section'),form=node('form'),button=node('button','Assign PO Issuer');
+ button.type='submit';
+ const member=select('Select an account',data.members.map(entry=>[entry.id,entry.name]));
+ const department=select('Select a department',data.departments.map(entry=>[entry.id,entry.name]));
+ form.append(field('Account',member),field('Department',department),button);
+ section.append(form);
+ bindSubmit(form,button,()=>rpc('issuer_permissions',{p_user:member.value,p_department:department.value,p_grant:true}),'PO issuer assigned.');
+ const list=node('ul');
+ for(const assignment of data.assignments){
+  const item=node('li',assignment.member+' · '+assignment.department+' ');
+  const remove=node('button','Remove Access');remove.type='button';
+  remove.onclick=async()=>{
+   remove.disabled=true;
+   try{await rpc('issuer_permissions',{p_user:assignment.user_id,p_department:assignment.department_id,p_grant:false});await refresh();}
+   catch(error){feedback.textContent=error.message;}
+   finally{remove.disabled=false;}
+  };
+  item.append(remove);list.append(item);
+ }
+ if(!data.assignments.length)section.append(node('p','No supplier PO issuers have been assigned.'));
+ section.append(list);panels.replaceChildren(section);
+}
+function renderLine(line){
+ const card=node('article');
+ card.append(node('h3',line.comparison+' · Line '+line.line),node('p',[line.code,line.description,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
+ if(line.history.length){
+  const history=node('details'),timeline=node('ol');history.append(node('summary','Movement History'));
+  for(const event of line.history){
+   const at=new Date(event.date);
+   timeline.append(node('li',[timestamp.format(at),event.action,stages[event.next_stage],event.comment].filter(Boolean).join(' · ')));
+  }
+  history.append(timeline);card.append(history);
+ }
+ const form=node('form'),decision=select('Select a decision',actions[line.stage]);
+ const comment=node('textarea'),description=node('textarea'),reference=node('input'),chosen=select('Select a supplier offer',line.offers.map(offer=>[offer.id,offer.supplier+' · '+money.format(offer.unit_price)]));
+ comment.required=true;comment.maxLength=2000;comment.rows=2;
+ description.rows=2;description.value=line.description;
+ reference.maxLength=100;
+ const offerField=field('Supplier Offer',chosen),poField=field('Issued Supplier PO Reference',reference);
+ const descriptionField=field('Revised Specifications',description);
+ const prices=node('fieldset');
+ prices.append(node('legend','Revised Gross Unit Prices'));
+ const revisedPrices=line.stage==='creator'?line.offers.map(offer=>{
+  const input=node('input');input.type='number';input.min='0';input.step='0.01';input.value=offer.gross_unit_price;
+  prices.append(field(offer.supplier,input));
+  return {id:offer.id,input};
+ }):[];
+ prices.hidden=!revisedPrices.length;
+ function setFields(){
+  chosen.required=line.stage==='finance'&&decision.value==='accept';offerField.hidden=!chosen.required;
+  reference.required=decision.value==='issue';poField.hidden=!reference.required;
+  description.required=decision.value==='resubmit';descriptionField.hidden=!description.required;
+ }
+ decision.onchange=setFields;setFields();
+ if(line.stage==='issue'&&line.offers.length){
+  const offer=line.offers[0];
+  card.append(node('p',offer.supplier+' · '+money.format(offer.unit_price)+' per '+line.unit));
+ }
+ if(line.stage==='project'&&line.offers.length){
+  const quotes=node('ul');
+  for(const offer of line.offers)quotes.append(node('li',offer.supplier+' · '+money.format(offer.unit_price)+' per '+line.unit));
+  card.append(quotes);
+ }
+ const button=node('button','Save Decision');button.type='submit';
+ form.append(field('Decision',decision),offerField,poField,descriptionField,prices,field('Comment',comment),button);
+ bindSubmit(form,button,()=>rpc('line_advance',{
+  p_item_id:line.item_id,p_version:line.version,p_action:decision.value,p_comment:comment.value,
+  p_offer_id:chosen.required?chosen.value:null,p_po_reference:reference.required?reference.value:null,
+  p_description:description.required?description.value:null,
+  p_revised_prices:decision.value==='resubmit'?revisedPrices.filter(price=>price.input.value!=='').map(price=>({id:price.id,price:price.input.value})):[]
+ }),'Decision saved.');card.append(form);return card;
+}
+function selectInboxStage(requested,updateUrl){
+ activeStage=allowedStages.includes(requested)?requested:allowedStages[0]||null;
+ if(updateUrl&&activeStage){
+  const url=new URL(location.href);
+  url.searchParams.set('stage',activeStage);
+  if(url.href!==location.href)history.pushState({},'',url);
+ }
+ for(const button of tabs.children){
+  if(button.dataset.stage===activeStage)button.setAttribute('aria-current','page');
+  else button.removeAttribute('aria-current');
+ }
+ panels.replaceChildren();
+ if(!activeStage){panels.append(node('p','No workflow stages are assigned to this account.'));return;}
+ const section=node('section');
+ section.append(node('h2',stages[activeStage]));
+ const earlier=previousQueues[activeStage];
+ if(earlier&&(activeStage!=='issue'||allowedStages.includes('purchasing'))){
+  const link=node('a','Previously submitted comparisons');link.href='./supplier-pricing.html?view='+earlier;
+  const paragraph=node('p');paragraph.append(link);section.append(paragraph);
+ }
+ const lines=inboxLines.filter(line=>line.stage===activeStage);
+ for(const line of lines)section.append(renderLine(line));
+ if(!lines.length)section.append(node('p','No items are awaiting action in this stage.'));
+ panels.append(section);
+}
+function renderStageTabs(roles,lines){
+ inboxLines=lines;
+ allowedStages=stageOrder.filter(stage=>roles.includes(stage)||lines.some(line=>line.stage===stage));
+ byId('pricing-home').hidden=!allowedStages.some(stage=>['creator','purchasing','finance'].includes(stage));
+ tabs.replaceChildren();
+ tabs.hidden=!allowedStages.length;
+ for(const stage of allowedStages){
+  const count=lines.filter(line=>line.stage===stage).length;
+  const button=node('button',stages[stage]+(count?' ('+count+')':''));
+  button.type='button';button.dataset.stage=stage;
+  button.onclick=()=>selectInboxStage(stage,true);tabs.append(button);
+ }
+ selectInboxStage(new URLSearchParams(location.search).get('stage'),false);
+}
+window.addEventListener('popstate',()=>{
+ if(!permissionsMode)selectInboxStage(new URLSearchParams(location.search).get('stage'),false);
+});
+async function refresh(){
+ if(permissionsMode){
+  byId('title').textContent='Supplier PO Issuer Permissions';
+  renderPermissions(await rpc('issuer_permissions'));
+ }else{
+  const roles=await rpc('line_inbox_stages');
+  renderStageTabs(roles,await rpc('line_inbox'));
+ }
+ feedback.textContent='';
+}
+refresh().catch(error=>{feedback.textContent=error.message;});
+</script>
+</body>
+</html>

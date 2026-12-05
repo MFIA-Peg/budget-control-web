@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Project Manager Review</title>
+<style>
+:root{font:15px system-ui,sans-serif;color:#182a3e;background:#f0f4f8}
+body{margin:0}
+header{background:#142f49;color:white;padding:1rem max(1rem,calc((100vw - 1200px)/2));display:flex;align-items:center;justify-content:space-between;gap:1rem}
+header a{color:white;white-space:nowrap}
+main{max-width:1200px;margin:2rem auto;padding-inline:1rem}
+section{background:white;border:1px solid #d3dfeb;border-radius:12px;padding:1.25rem;margin-block:1rem}
+h1,h2{margin:0}p{line-height:1.5}
+button,select{font:inherit;border:1px solid #aec2d6;border-radius:7px;padding:.55rem .8rem;background:white;color:inherit}
+button{cursor:pointer;font-weight:600}button:disabled{cursor:wait;opacity:.65}
+button[type=submit]{background:#1769aa;color:white;border-color:#1769aa}
+form{display:flex;align-items:end;gap:.75rem;flex-wrap:wrap;margin-block:1rem}label{display:grid;gap:.35rem}
+.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%}
+th,td{text-align:left;padding:.7rem;border-bottom:1px solid #dce5ee;white-space:nowrap}
+th{color:#324b65;background:#edf3f9}
+td:nth-child(2){white-space:normal;min-width:12rem}
+.price{text-align:right;font-variant-numeric:tabular-nums}
+[hidden]{display:none!important}
+</style>
+</head>
+<body>
+<header><h1 id="page-title">Project Manager Review</h1><a href="./">Workspace Home</a></header>
+<main>
+<p id="feedback" role="status">Loading…</p>
+<section id="assignments" hidden>
+ <h2>Project Manager Permissions</h2>
+ <form id="assignment-form">
+  <label>Account <select name="member" required></select></label>
+  <label>Project <select name="project" required></select></label>
+  <button type="submit">Assign Project</button>
+ </form>
+ <div id="assignment-list" class="table-wrap"></div>
+</section>
+<section id="comparisons" hidden>
+ <h2>Comparisons Awaiting Review</h2>
+ <p><a href="./supplier-workflow.html?stage=project">Project Manager Review</a></p>
+ <div id="comparison-list" class="table-wrap"></div>
+</section>
+<section id="report" hidden>
+ <button id="report-back" type="button">Back to Comparisons</button>
+ <h2 id="report-heading"></h2>
+ <div id="report-content" class="table-wrap" tabindex="0"></div>
+</section>
+</main>
+<script>
+const api='https://intacxurcibujhozrxoq.supabase.co';
+const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
+const sessionKey='budget-v2-session';
+const adminMode=new URLSearchParams(location.search).get('view')==='permissions';
+const id=value=>document.getElementById(value);
+const form=id('assignment-form');
+let session;
+try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
+
+function element(tag,value){
+ const node=document.createElement(tag);
+ if(value!=null)node.textContent=value;
+ return node;
+}
+function showMessage(value){id('feedback').textContent=value;}
+async function rpc(name,parameters={}){
+ if(!session?.token)throw Error('Sign in from Workspace Home.');
+ if(session.expires<Date.now()+30000){
+  const response=await fetch(api+'/auth/v1/token?grant_type=refresh_token',{
+   method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh})
+  });
+  if(!response.ok)throw Error('Session expired. Sign in from Workspace Home.');
+  const token=await response.json();
+  session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
+  sessionStorage.setItem(sessionKey,JSON.stringify(session));
+ }
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_project_manager_'+name,{
+  method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
+  body:JSON.stringify(parameters)
+ });
+ const payload=await response.json();
+ if(!response.ok)throw Error(payload.message||'Request failed.');
+ return payload;
+}
+function makeTable(container,labels){
+ const table=element('table'),header=table.createTHead().insertRow();
+ for(const label of labels){
+  const cell=element('th',label);cell.scope='col';header.append(cell);
+ }
+ container.replaceChildren(table);
+ return table.createTBody();
+}
+function action(label,handler){
+ const button=element('button',label);button.type='button';
+ button.onclick=async()=>{
+  button.disabled=true;
+  try{await handler();}catch(error){showMessage(error.message);}
+  finally{button.disabled=false;}
+ };
+ return button;
+}
+function selectOptions(select,placeholder,rows){
+ select.replaceChildren(new Option(placeholder,''),...rows.map(row=>new Option(row.name,row.id)));
+}
+function renderPermissions(data){
+ selectOptions(form.elements.member,'Select an account',data.members);
+ selectOptions(form.elements.project,'Select a project',data.projects);
+ const container=id('assignment-list');
+ container.textContent='No project manager assignments.';
+ if(!data.assignments.length)return;
+ const body=makeTable(container,['Account','Project','Status','']);
+ for(const assignment of data.assignments){
+  const row=body.insertRow();
+  row.insertCell().textContent=assignment.member;
+  row.insertCell().textContent=assignment.project;
+  row.insertCell().textContent=assignment.eligible?'Active':'Access unavailable';
+  row.insertCell().append(action('Remove Access',async()=>{
+   renderPermissions(await rpc('permissions',{p_user_id:assignment.user_id,p_project_id:assignment.project_id,p_grant:false}));
+   showMessage('Project Manager access removed.');
+  }));
+ }
+}
+form.onsubmit=async event=>{
+ event.preventDefault();
+ const button=event.submitter;button.disabled=true;
+ try{
+  const data=await rpc('permissions',{p_user_id:form.elements.member.value,p_project_id:form.elements.project.value,p_grant:true});
+  renderPermissions(data);showMessage('Project Manager access assigned.');
+ }catch(error){showMessage(error.message);}
+ finally{button.disabled=false;}
+};
+const moneyFormat=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR',maximumFractionDigits:2});
+function renderReport(report){
+ id('report-heading').textContent=report.number+' · '+report.date;
+ const container=id('report-content'),table=element('table');
+ const header=table.createTHead(),groups=header.insertRow(),metrics=header.insertRow();
+ for(const label of ['Line','Item','Quantity']){
+  const cell=element('th',label);cell.rowSpan=2;cell.scope='col';groups.append(cell);
+ }
+ for(const name of report.suppliers){
+  const group=element('th',name);group.colSpan=2;groups.append(group);
+  metrics.append(element('th','Net Unit Price'),element('th','Net Total'));
+ }
+ const body=table.createTBody();
+ for(const item of report.items){
+  const row=body.insertRow(),offers=new Map(item.offers.map(offer=>[offer.supplier,offer]));
+  row.insertCell().textContent=item.line;
+  row.insertCell().textContent=[item.item_code,item.description].filter(Boolean).join(' · ');
+  row.insertCell().textContent=item.quantity+' '+item.unit;
+  for(let index=1;index<=report.suppliers.length;index++){
+   const offer=offers.get(index);
+   for(const price of [offer?.unit_price,offer?.line_total]){
+    const cell=row.insertCell();cell.className='price';
+    cell.textContent=price==null?'—':moneyFormat.format(price);
+   }
+  }
+ }
+ container.replaceChildren(table);
+ id('comparisons').hidden=true;id('report').hidden=false;
+ id('report-back').focus();
+}
+id('report-back').onclick=()=>{
+ id('report').hidden=true;id('report-content').replaceChildren();id('comparisons').hidden=false;
+ id('comparison-list').querySelector('button')?.focus();
+};
+async function start(){
+ if(adminMode){
+  renderPermissions(await rpc('permissions'));
+  id('page-title').textContent='Project Manager Permissions';
+  id('assignments').hidden=false;
+ }else{
+  if(!await rpc('access'))throw Error('No Project Manager access has been assigned to this account.');
+  const rows=await rpc('comparisons'),container=id('comparison-list');
+  if(!rows.length)container.textContent='No comparisons are awaiting review for your projects.';
+  else{
+   const body=makeTable(container,['Comparison','Project','Date','']);
+   for(const comparison of rows){
+    const row=body.insertRow();
+    row.insertCell().textContent=comparison.number;
+    row.insertCell().textContent=comparison.project;
+    row.insertCell().textContent=comparison.date;
+    row.insertCell().append(action('View Comparison',async()=>{
+     renderReport(await rpc('report',{p_comparison_id:comparison.id}));showMessage('');
+    }));
+   }
+  }
+  id('comparisons').hidden=false;
+ }
+ showMessage('');
+}
+start().catch(error=>showMessage(error.message));
+</script>
+</body>
+</html>
