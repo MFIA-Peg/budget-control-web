@@ -4,6 +4,8 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
+<link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
+<script src="./supplier-pricing-navigation.js?v=1"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -16,14 +18,11 @@ button,select,input,textarea{font:inherit;padding:.5rem .7rem;border-radius:6px;
 button{cursor:pointer;font-weight:650}button[type=submit]{background:#1769aa;color:white;border-color:#1769aa}
 button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-block:.4rem}summary{cursor:pointer}
 [hidden]{display:none!important}
-.workflow-tabs{display:flex;gap:.6rem;flex-wrap:wrap;margin-block:1rem}
-.workflow-tabs button[aria-current=page]{background:#1769aa;border-color:#1769aa;color:white}
-.workflow-tabs button:focus-visible{outline:2px solid #1769aa;outline-offset:3px}
 </style>
 </head>
 <body>
-<header><h1 id="title">Workflow Inbox</h1><div><a id="pricing-home" href="./supplier-pricing.html?view=comparisons" hidden>Supplier Pricing</a> <a href="./">Workspace Home</a></div></header>
-<main><nav id="workflow-tabs" class="workflow-tabs" aria-label="Workflow stages" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
+<header><h1 id="title">Workflow Inbox</h1><div><a href="./">Workspace Home</a></div></header>
+<main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co';
 const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
@@ -31,15 +30,20 @@ const sessionKey='budget-v2-session';
 const byId=id=>document.getElementById(id);
 const panels=byId('content');
 const feedback=byId('status');
-const tabs=byId('workflow-tabs');
+const tabs=byId('pricing-workflow-navigation');
 const permissionsMode=new URLSearchParams(location.search).get('view')==='issuer-permissions';
-const stages={creator:'Returned to Creator',project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Supplier PO Issuance',completed:'Completed'};
+const stages={creator:'Returned to Creator',...Object.fromEntries(SupplierPricingNavigation.stages),completed:'Completed'};
+const workflowNav=SupplierPricingNavigation.mount(tabs,stage=>{
+ if(!SupplierPricingNavigation.stages.some(([key])=>key===stage))return false;
+ selectInboxStage(stage,true);
+ return true;
+});
 const actions={creator:[['resubmit','Resubmit']],project:[['accept','Accept'],['return','Reject and Return']],purchasing:[['accept','Accept'],['return','Reject and Return']],finance:[['accept','Approve'],['return','Reject and Return']],issue:[['issue','Confirm PO Issued'],['return','Return Supplier Difference']]};
 const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['creator','project','purchasing','finance','issue'];
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
-let session,inboxLines=[],allowedStages=[],activeStage=null;
+let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
 async function rpc(operation,args={}){
  if(!session?.token)throw Error('Sign in from Workspace Home.');
@@ -99,7 +103,7 @@ function renderPermissions(data){
 }
 function renderLine(line){
  const card=node('article');
- card.append(node('h3',line.comparison+' · Line '+line.line),node('p',[line.code,line.description,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
+ card.append(node('h3','Line '+line.line),node('p',[line.code,line.description,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
  if(line.history.length){
   const history=node('details'),timeline=node('ol');history.append(node('summary','Movement History'));
   for(const event of line.history){
@@ -148,42 +152,56 @@ function renderLine(line){
  }),'Decision saved.');card.append(form);return card;
 }
 function selectInboxStage(requested,updateUrl){
- activeStage=allowedStages.includes(requested)?requested:allowedStages[0]||null;
- if(updateUrl&&activeStage){
+ activeStage=Object.hasOwn(actions,requested)?requested:allowedStages[0]||null;
+ if(updateUrl){
   const url=new URL(location.href);
   url.searchParams.set('stage',activeStage);
   if(url.href!==location.href)history.pushState({},'',url);
  }
- for(const button of tabs.children){
-  if(button.dataset.stage===activeStage)button.setAttribute('aria-current','page');
-  else button.removeAttribute('aria-current');
- }
+ workflowNav.setCurrent(activeStage==='creator'?'comparisons':activeStage);
  panels.replaceChildren();
  if(!activeStage){panels.append(node('p','No workflow stages are assigned to this account.'));return;}
  const section=node('section');
  section.append(node('h2',stages[activeStage]));
+ panels.append(section);
+ if(!allowedStages.includes(activeStage)){
+  const assignmentLinks={
+   issue:['Assign Supplier PO Issuers','./supplier-workflow.html?view=issuer-permissions'],
+   project:['Assign Project Managers','./project-manager-review.html?view=permissions']
+  };
+  section.append(node('p','This stage requires an authorized workflow account.'));
+  const assignment=assignmentLinks[activeStage];
+  if(pricingPermissions.pricing_admin&&assignment){
+   const link=node('a',assignment[0]);link.href=assignment[1];section.append(link);
+  }
+  return;
+ }
  const earlier=previousQueues[activeStage];
- if(earlier&&(activeStage!=='issue'||allowedStages.includes('purchasing'))){
+ const canRead=pricingPermissions.permissions?.can_read;
+ const canReview=pricingPermissions.permissions?.can_review;
+ if(earlier&&canRead&&(activeStage!=='issue'||canReview)){
   const link=node('a','Previously submitted comparisons');link.href='./supplier-pricing.html?view='+earlier;
   const paragraph=node('p');paragraph.append(link);section.append(paragraph);
  }
- const lines=inboxLines.filter(line=>line.stage===activeStage);
- for(const line of lines)section.append(renderLine(line));
- if(!lines.length)section.append(node('p','No items are awaiting action in this stage.'));
- panels.append(section);
+ const comparisons=new Map();
+ for(const line of inboxLines){
+  if(line.stage!==activeStage)continue;
+  if(!comparisons.has(line.comparison_id)){
+   const group=node('div');group.append(node('h3',line.comparison));section.append(group);
+   comparisons.set(line.comparison_id,group);
+  }
+  comparisons.get(line.comparison_id).append(renderLine(line));
+ }
+ if(!comparisons.size)section.append(node('p','No items are awaiting action in this stage.'));
 }
 function renderStageTabs(roles,lines){
  inboxLines=lines;
  allowedStages=stageOrder.filter(stage=>roles.includes(stage)||lines.some(line=>line.stage===stage));
- byId('pricing-home').hidden=!allowedStages.some(stage=>['creator','purchasing','finance'].includes(stage));
- tabs.replaceChildren();
- tabs.hidden=!allowedStages.length;
- for(const stage of allowedStages){
-  const count=lines.filter(line=>line.stage===stage).length;
-  const button=node('button',stages[stage]+(count?' ('+count+')':''));
-  button.type='button';button.dataset.stage=stage;
-  button.onclick=()=>selectInboxStage(stage,true);tabs.append(button);
- }
+ workflowNav.update({
+  canRead:!!pricingPermissions.permissions?.can_read,
+  canManageStages:!!pricingPermissions.pricing_admin,
+  allowedStages
+ });
  selectInboxStage(new URLSearchParams(location.search).get('stage'),false);
 }
 window.addEventListener('popstate',()=>{
@@ -195,7 +213,9 @@ async function refresh(){
   renderPermissions(await rpc('issuer_permissions'));
  }else{
   const roles=await rpc('line_inbox_stages');
-  renderStageTabs(roles,await rpc('line_inbox'));
+  const [access,lines]=await Promise.all([rpc('access'),rpc('line_inbox')]);
+  pricingPermissions=access;
+  renderStageTabs(roles,lines);
  }
  feedback.textContent='';
 }
