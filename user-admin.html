@@ -7,6 +7,11 @@
 .portal-panels{display:grid;grid-template-columns:1fr;gap:14px}.portal-panels.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
+.user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;width:max-content}
+.user-row-actions button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0}
+.user-row-actions svg{display:block;width:17px;height:17px}
+.user-row-actions button:focus-visible{outline:2px solid #1769aa;outline-offset:2px}
+.user-row-actions button:hover:not(:disabled){filter:brightness(.92)}
 .email-field{display:grid;gap:6px;align-content:start}.email-field input{width:100%;direction:ltr;text-align:left}.email-field button{justify-self:start}.email-field p{margin:0}
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 </style>
@@ -98,18 +103,36 @@ function collectPortal(code){return [...portalRows(code)].filter(cb=>cb.checked)
 function fullAccessRows(){return departments.map(d=>({department_id:d.department_id,department_name:d.department_name,role_code:'final_approver',can_view:true,can_add:true,can_edit:true,can_delete:true,can_review:true,can_final_approve:true,can_export:true}))}
 function lockAdminForm(){for(const x of $('#form').querySelectorAll('[name=budget],[name=pricing],.dept-choice input,.dept-permission input,[name=budget_role]'))x.disabled=true;$('#system-admin-notice').hidden=false}
 async function init(){if(!sess?.token){location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPricingRole($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
-async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—')].join(' · '),roles=[u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',!u.finance_admin&&!u.system_admin?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Budget Control':'',u.system_admin||u.pricing_portal?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="actions"></div></td>';const actions=tr.querySelector('.actions');const edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>openEdit(u,cfg);actions.append(edit);const reset=document.createElement('button');reset.textContent='Password';reset.className='secondary';reset.onclick=()=>resetPass(u);actions.append(reset);const remove=document.createElement('button');remove.textContent=u.active?'Remove access':'Reactivate';remove.className='danger';remove.onclick=()=>toggle(u);actions.append(remove);
- if(canChangeLoginEmail()){
-  const emailButton=document.createElement('button');
-  emailButton.textContent='Change Email';emailButton.className='secondary';emailButton.type='button';
-  emailButton.setAttribute('aria-label','Change email for '+(u.username||u.display_name));
-  emailButton.onclick=()=>openEmailEditor(u);actions.append(emailButton);
- }
- if(users.some(member=>member.self&&member.system_admin)&&!u.self){
-  const deleteUser=document.createElement('button');
-  deleteUser.textContent='Delete User';deleteUser.className='danger';deleteUser.type='button';
-  deleteUser.setAttribute('aria-label','Delete user '+(u.username||u.display_name));
-  deleteUser.onclick=()=>deleteMember(u,deleteUser);actions.append(deleteUser);
+const userActionIcons={
+ edit:'M13.5 6.5l4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20z',
+ password:'M15.5 13a4.5 4.5 0 1 0-4.3-5.8L4 14.5V20h5v-3h3l2.1-2.1M16 8h.01',
+ email:'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 7l9 6 9-6',
+ suspend:'M8 5h8l3 3v8l-3 3H8l-3-3V8zM9 12h6',
+ reactivate:'M20 11a8 8 0 1 0-2.2 6M20 5v6h-6M9 12l2 2 4-4',
+ delete:'M4 7h16M9 7V4h6v3M6 7l1 13h10l1-13M10 10v7M14 10v7'
+};
+function userRowAction(label,icon,style,name,handler){
+ const button=document.createElement('button');
+ button.type='button';
+ button.className=style;
+ button.title=label;
+ button.setAttribute('aria-label',label+' for '+name);
+ button.innerHTML='<svg viewBox="0 0 24 24" aria-hidden="true" focusable="false" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="'+userActionIcons[icon]+'"></path></svg>';
+ button.onclick=()=>handler(button);
+ return button;
+}
+async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—')].join(' · '),roles=[u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',!u.finance_admin&&!u.system_admin?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Budget Control':'',u.system_admin||u.pricing_portal?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
+ const name=u.username||u.display_name||u.email;
+ actions.append(
+  userRowAction('Edit user','edit','secondary',name,()=>openEdit(u,cfg)),
+  userRowAction('Change password','password','secondary',name,()=>resetPass(u))
+ );
+ if(canChangeLoginEmail())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
+ actions.append(u.active
+  ? userRowAction('Remove access','suspend','danger',name,()=>toggle(u))
+  : userRowAction('Reactivate access','reactivate','secondary',name,()=>toggle(u)));
+ if(canChangeLoginEmail()&&!u.self){
+  actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
  }
  body.append(tr)}}
 function openNew(){editing=null;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');portalPanelSync();$('#editor').showModal()}
