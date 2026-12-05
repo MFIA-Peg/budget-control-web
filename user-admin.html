@@ -351,7 +351,7 @@ const scopedWorkflowRoles=new Map([
  }],
  ['po_issuer',{
   label:'Department',optionsKey:'departments',rpc:'pricing_issuer_permissions',
-  note:'Select the department where this user may issue supplier purchase orders. Budget Control access is optional.',
+  note:'Select the department where this user may issue Vendor Purchase Orders. Budget Control access is optional.',
   grant:(user,id)=>({p_user:user,p_department:id,p_grant:true})
  }]
 ]);

@@ -37,6 +37,10 @@ td:nth-child(2){white-space:normal;min-width:12rem}
  </form>
  <div id="assignment-list" class="table-wrap"></div>
 </section>
+<section id="purchase-requests" hidden>
+ <h2>My Client Purchase Requests</h2>
+ <div id="purchase-request-list" class="table-wrap" aria-live="polite"></div>
+</section>
 <section id="comparisons" hidden>
  <h2>Comparisons Awaiting Review</h2>
  <p><a href="./supplier-workflow.html?stage=project">Project Manager Review</a></p>
@@ -164,6 +168,16 @@ id('report-back').onclick=()=>{
  id('report').hidden=true;id('report-content').replaceChildren();id('comparisons').hidden=false;
  id('comparison-list').querySelector('button')?.focus();
 };
+function renderPurchaseRequests(rows){
+ const container=id('purchase-request-list');
+ if(!rows.length){container.textContent='No Client Purchase Requests are assigned to you.';return;}
+ const body=makeTable(container,['Request number','Code','Project','Customer','Start date','End date','Status']);
+ for(const request of rows){
+  const row=body.insertRow();
+  for(const value of [request.order_number,request.code,request.project,request.customer,request.start_date,request.end_date,request.closed?'Closed':'Open'])
+   row.insertCell().textContent=value||'—';
+ }
+}
 async function start(){
  if(adminMode){
   renderPermissions(await rpc('permissions'));
@@ -171,7 +185,12 @@ async function start(){
   id('assignments').hidden=false;
  }else{
   if(!await rpc('access'))throw Error('No Project Manager access has been assigned to this account.');
-  const rows=await rpc('comparisons'),container=id('comparison-list');
+  const [orders,comparisons]=await Promise.allSettled([rpc('purchase_orders'),rpc('comparisons')]);
+  id('purchase-requests').hidden=false;
+  if(orders.status==='fulfilled')renderPurchaseRequests(orders.value);
+  else id('purchase-request-list').textContent=orders.reason.message;
+  if(comparisons.status==='rejected')throw comparisons.reason;
+  const rows=comparisons.value,container=id('comparison-list');
   if(!rows.length)container.textContent='No comparisons are awaiting review for your projects.';
   else{
    const body=makeTable(container,['Comparison','Project','Date','']);

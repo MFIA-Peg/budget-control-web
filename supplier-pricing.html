@@ -3,9 +3,9 @@
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=2"></script>
+<script src="./supplier-pricing-navigation.js?v=3"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="./supplier-pricing-print.js?v=2" defer></script>
+<script src="./supplier-pricing-print.js?v=3" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
@@ -300,9 +300,9 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <div hidden>
  <button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval <span id="review-queue-count" hidden></span></button>
  <button type="button" id="finance-approval-shortcut" hidden>Financial Manager</button>
- <button type="button" id="po-issuance-shortcut" hidden>PO Issuance</button>
+ <button type="button" id="po-issuance-shortcut" hidden>Vendor Purchase Order Issuance</button>
  <button type="button" id="completed-comparisons-shortcut" hidden>Completed Comparisons</button>
- <button type="button" id="po-materials-shortcut" hidden>Materials by Customer PO</button>
+ <button type="button" id="po-materials-shortcut" hidden>Materials by Client Purchase Request</button>
 </div>
 <nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
 <p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><section class="metrics-grid" data-pricing-view="offers" aria-label="Comparison overview">
@@ -313,7 +313,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 </section>
 <section id="admin" data-pricing-view="system-administration" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><div class="permission-checks"><label><input type="checkbox" name="can_enter"> Enter pricing</label><label><input type="checkbox" name="can_read"> Monitor / read</label><label><input type="checkbox" name="can_review"> Review</label><label><input type="checkbox" name="can_add"> Add</label><label><input type="checkbox" name="can_edit"> Edit</label><label><input type="checkbox" name="can_delete"> Delete</label><label><input type="checkbox" name="can_approve"> Approve</label></div><button type="submit">Save User Permissions</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
 <section class="panel" id="pricing-history" data-pricing-view="history"><span class="panel-kicker">Historical intelligence</span><div class="panel-heading"><h2>Item and Supplier History</h2><div class="actions"><button id="load-history" class="secondary" type="button">Load Historical Reports</button><button id="export-history" class="secondary" type="button">Export History XLSX</button><button id="print-history" class="secondary" type="button">Print History / PDF</button></div></div><div id="history-reports"></div></section><section class="portal-summary" data-pricing-view="comparisons"><h2>Supplier Pricing dashboard</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Active comparisons</span><strong id="overview-comparisons">—</strong></div><div class="portal-summary-value"><span>Draft comparisons</span><strong id="overview-drafts">—</strong></div><div class="portal-summary-value"><span>Awaiting decisions</span><strong id="overview-approved">—</strong></div></div></section><section class="panel history-panel" id="comparison-records" data-pricing-view="comparisons"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>My Comparisons</h2><button id="refresh-comparisons" class="secondary" type="button">Refresh</button></div><div id="my-comparisons"></div></section>
-<section class="panel" id="completed-comparisons-panel" data-pricing-view="completed-comparisons" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Archive</span><h2>Completed Comparisons</h2></div><button id="refresh-completed-comparisons" type="button" class="secondary">Refresh</button></div><p class="subtle">Finally approved and closed rejected comparisons. Approved purchase orders still to issue are handled in PO Issuance.</p><label>Outcome <select id="completed-status-filter"><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label><p id="completed-comparisons-status" role="status"></p><div id="completed-comparisons-list" class="table-wrap"></div></section><section class="panel" id="po-materials-panel" data-pricing-view="po-materials" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Customer purchase order report</span><h2>Materials by Customer PO</h2></div><button id="refresh-po-materials" type="button" class="secondary">Refresh</button></div><label>Customer Purchase Order <select id="po-materials-order"><option value="">Select a customer purchase order</option></select></label><p id="po-materials-status" role="status"></p><h3>In Pricing</h3><p class="subtle">Best net quote per material and comparison. Rejected items are excluded once purchasing has forwarded the submission for approval.</p><div id="po-materials-in-pricing" class="table-wrap"></div><h3>Approved Only</h3><p class="subtle">Approved supplier awards only. Issuing the purchase order is a separate action.</p><div id="po-materials-approved" class="table-wrap"></div></section>
+<section class="panel" id="completed-comparisons-panel" data-pricing-view="completed-comparisons" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Archive</span><h2>Completed Comparisons</h2></div><button id="refresh-completed-comparisons" type="button" class="secondary">Refresh</button></div><p class="subtle">Finally approved and closed rejected comparisons. Approved Vendor Purchase Orders still to issue are handled in Vendor Purchase Order Issuance.</p><label>Outcome <select id="completed-status-filter"><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label><p id="completed-comparisons-status" role="status"></p><div id="completed-comparisons-list" class="table-wrap"></div></section><section class="panel" id="po-materials-panel" data-pricing-view="po-materials" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Client Purchase Request report</span><h2>Materials by Client Purchase Request</h2></div><button id="refresh-po-materials" type="button" class="secondary">Refresh</button></div><label>Client Purchase Request <select id="po-materials-order"><option value="">Select a Client Purchase Request</option></select></label><p id="po-materials-status" role="status"></p><h3>In Pricing</h3><p class="subtle">Best net quote per material and comparison. Rejected items are excluded once purchasing has forwarded the submission for approval.</p><div id="po-materials-in-pricing" class="table-wrap"></div><h3>Approved Only</h3><p class="subtle">Approved supplier awards only. Issuing the Vendor Purchase Order is a separate action.</p><div id="po-materials-approved" class="table-wrap"></div></section>
 <section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="report-send-review" type="button" hidden>Send for Review</button><button id="print-report" class="secondary" type="button">Print Comparison Report</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
 <dialog id="report-review-dialog" class="portal-dialog" aria-labelledby="report-review-title">
  <form id="report-review-form">
@@ -323,14 +323,14 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
   <div class="actions"><button id="report-review-cancel" type="button" class="secondary">Cancel</button><button id="report-review-confirm" type="submit" disabled>Send for Review</button></div>
  </form>
 </dialog>
-<section class="panel intake-panel" id="pricing-intake" data-pricing-view="intake"><div class="panel-heading pricing-entry-heading"><h2>Comparison Details</h2><button id="entry-back" class="secondary" type="button">Back to Comparisons</button></div><div class="grid pricing-entry-fields"><label>Pricing Request Type<select id="tender-request-type"><option value="customer-po">Customer PO Pricing</option><option value="preliminary">Preliminary Pricing (No Customer PO Yet)</option></select></label><label id="tender-order-field">Customer Purchase Order<select id="order-id" required><option value="">Select purchase order</option></select></label>
+<section class="panel intake-panel" id="pricing-intake" data-pricing-view="intake"><div class="panel-heading pricing-entry-heading"><h2>Comparison Details</h2><button id="entry-back" class="secondary" type="button">Back to Comparisons</button></div><div class="grid pricing-entry-fields"><label>Pricing Request Type<select id="tender-request-type"><option value="customer-po">Client Purchase Request Pricing</option><option value="preliminary">Preliminary Pricing (No Client Purchase Request Yet)</option></select></label><label id="tender-order-field">Client Purchase Request<select id="order-id" required><option value="">Select Client Purchase Request</option></select></label>
 <label>Customer<select id="customer-id" disabled></select></label>
 <label>Project<select id="project-id" disabled></select></label>
 <label>Department<select id="department-id" required><option value="">Select department</option></select></label>
 <label>Pricing Date<input id="date" type="date" required></label>
 <label>Pricing Number<input id="tender-number" readonly placeholder="Assigned when saved"><small id="tender-number-preview"></small></label>
 <label id="tender-preliminary-title" hidden>Opportunity / Comparison Name<input id="title" type="text" maxlength="300"></label><select id="category-code" hidden><option value="">Materials</option></select><input id="budget-date" type="hidden">
-</div><p id="tender-preliminary-help" class="subtle" hidden>For customer quotation or early budgeting only. Save supplier offers, then switch to Customer PO Pricing and select an order before approval.</p><div class="pricing-entry-actions"><button id="tender-continue" type="button">Continue to Supplier Offers</button></div></section>
+</div><p id="tender-preliminary-help" class="subtle" hidden>For customer quotation or early budgeting only. Save supplier offers, then switch to Client Purchase Request Pricing and select an order before approval.</p><div class="pricing-entry-actions"><button id="tender-continue" type="button">Continue to Supplier Offers</button></div></section>
 <dialog id="tender-dialog" class="portal-dialog portal-dialog--tender entry-tender-dialog" aria-labelledby="tender-dialog-title">
 <header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button></header>
 <div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><div><div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="download-tender-template" class="secondary" type="button">Download Excel Template</button><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div><p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p></div></div><div class="actions pricing-entry-tools"><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
@@ -681,7 +681,7 @@ tenderExcelRemove.onclick=()=>{
  render();
  setTenderExcelStatus('Excel file removed. Select another .xlsx file.');
 };
-async function persistTenderDraft(){try{if((!tenderIsPreliminary()&&!q('#order-id').value)||!q('#date').value)throw Error(tenderIsPreliminary()?'Select a pricing date.':'Select a purchase order and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null,confirm_master_new:s.confirm_master_new===true})),items:state.items.map(item=>{const tr=q('[data-id="'+item.id+'"]');return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,confirm_master_new:item.confirm_master_new===true,offers:state.suppliers.map((s,j)=>{const price=tr.querySelector('[data-price="'+j+'"]').value;if(price==='')return null;return{supplier_name:s.name.trim(),gross_unit_price_sar:Number(price),discount_percent:Number(tr.querySelector('[data-discount="'+j+'"]').value||0)}}).filter(Boolean),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const method=tenderIsPreliminary()?'pricing_save_preliminary':tenderSavedPreliminary?'pricing_link_preliminary':'pricing_save_tender';const result=await rpc(method,{p_payload:payload});savedId=result.id;tenderSavedPreliminary=!!result.is_preliminary;q('#tender-request-type').disabled=!tenderSavedPreliminary;q('#tender-number').value=result.comparison_no;await loadMyComparisons();message(result.is_preliminary?'Preliminary comparison '+result.comparison_no+' saved. Link a customer PO before review.':'Draft '+result.comparison_no+' saved. Open the report to send it for review.','ok');return result;}catch(e){message(e.message,'error');return null;}}q('#save').onclick=()=>save();q('#date').value=new Date().toISOString().slice(0,10);
+async function persistTenderDraft(){try{if((!tenderIsPreliminary()&&!q('#order-id').value)||!q('#date').value)throw Error(tenderIsPreliminary()?'Select a pricing date.':'Select a Client Purchase Request and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null,confirm_master_new:s.confirm_master_new===true})),items:state.items.map(item=>{const tr=q('[data-id="'+item.id+'"]');return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,confirm_master_new:item.confirm_master_new===true,offers:state.suppliers.map((s,j)=>{const price=tr.querySelector('[data-price="'+j+'"]').value;if(price==='')return null;return{supplier_name:s.name.trim(),gross_unit_price_sar:Number(price),discount_percent:Number(tr.querySelector('[data-discount="'+j+'"]').value||0)}}).filter(Boolean),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const method=tenderIsPreliminary()?'pricing_save_preliminary':tenderSavedPreliminary?'pricing_link_preliminary':'pricing_save_tender';const result=await rpc(method,{p_payload:payload});savedId=result.id;tenderSavedPreliminary=!!result.is_preliminary;q('#tender-request-type').disabled=!tenderSavedPreliminary;q('#tender-number').value=result.comparison_no;await loadMyComparisons();message(result.is_preliminary?'Preliminary comparison '+result.comparison_no+' saved. Link a Client Purchase Request before review.':'Draft '+result.comparison_no+' saved. Open the report to send it for review.','ok');return result;}catch(e){message(e.message,'error');return null;}}q('#save').onclick=()=>save();q('#date').value=new Date().toISOString().slice(0,10);
 
 function fmtReportMoney(value){return value===null||value===undefined||!Number.isFinite(Number(value))?'—':money(Number(value))}
 function wrapChartMaterial(label,maxWidth){
@@ -869,11 +869,11 @@ async function save(){
   for(let i=0;i<state.suppliers.length;i++){const sp=state.suppliers[i];if(sp.quote_file){sp.quote_attachment_path=await uploadQuote(sp.quote_file,savedId,i);sp.quote_file=null}terms.push({supplier_index:i,payment_terms:sp.payment_terms,supply_terms:sp.supply_terms,delivery_notes:sp.delivery_notes,quote_attachment_path:sp.quote_attachment_path||null})}
   await rpc('pricing_save_supplier_terms',{p_comparison_id:savedId,p_terms:terms});
   q('#tender-number-preview').textContent='';
-  message(saved.is_preliminary?'Preliminary comparison '+saved.comparison_no+' saved. Link a customer PO to send it for review.':'Draft '+saved.comparison_no+' and supplier terms saved. Open the report to send it for review.','ok');
+  message(saved.is_preliminary?'Preliminary comparison '+saved.comparison_no+' saved. Link a Client Purchase Request to send it for review.':'Draft '+saved.comparison_no+' and supplier terms saved. Open the report to send it for review.','ok');
   return true;
  }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error');return false;}
 }
-async function loadPricingMaster(){const [m,c,t]=await Promise.all([rpc('pricing_master_data'),rpc('pricing_categories'),rpc('pricing_tender_catalog')]);Object.assign(pricingMaster,m||{},t||{});pricingMaster.categories=c||[];fillSelect('project-id',pricingMaster.projects,x=>x.name);fillSelect('customer-id',pricingMaster.customers,x=>x.name);fillSelect('department-id',pricingMaster.departments,x=>x.name);fillSelect('order-id',pricingMaster.orders,x=>x.order_number||x.code,'id','Select purchase order');fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)')}
+async function loadPricingMaster(){const [m,c,t]=await Promise.all([rpc('pricing_master_data'),rpc('pricing_categories'),rpc('pricing_tender_catalog')]);Object.assign(pricingMaster,m||{},t||{});pricingMaster.categories=c||[];fillSelect('project-id',pricingMaster.projects,x=>x.name);fillSelect('customer-id',pricingMaster.customers,x=>x.name);fillSelect('department-id',pricingMaster.departments,x=>x.name);fillSelect('order-id',pricingMaster.orders,x=>x.order_number||x.code,'id','Select Client Purchase Request');fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)')}
 function collectAwards(card){return [...card.querySelectorAll('[data-finance-item]')].map(x=>({item_id:Number(x.dataset.financeItem),supplier_index:Number(x.value)}))}
 const baseLoadPending=loadPending;
 loadPending=async function(){await baseLoadPending();const host=q('#pending-reviews');for(const card of host.querySelectorAll('article')){const match=card.textContent.match(/PR-[0-9]{8}-[0-9]+/);if(!match)continue;const data=(await rpc('pricing_pending_detail',{p_comparison_no:match[0]}));if(!data)continue;const selectors=data.items.map(it=>'<label>'+escape(it.description)+'<select data-finance-item="'+it.item_id+'">'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');card.insertAdjacentHTML('beforeend','<div class="finance-award-editor"><h4>Finance award review</h4><div class="grid">'+selectors+'</div><label>Budget treatment<select data-budget-mode><option value="estimated">Estimated cost · add to project budget draft</option><option value="actual">Actual cost · post to actual costs</option><option value="none">No budget link</option></select></label></div>');const approve=[...card.querySelectorAll('button')].find(b=>b.textContent==='Approve');if(approve){approve.onclick=async()=>{try{await rpc('pricing_finance_decide',{p_comparison_id:data.id,p_approve:true,p_reason:null,p_mapping_mode:card.querySelector('[data-budget-mode]').value,p_awards:collectAwards(card)});await loadPending();await loadMyComparisons();message('Comparison approved and budget mapping recorded.','ok')}catch(e){message(e.message,'error')}}}}
@@ -887,7 +887,7 @@ q('#load-history').onclick=loadHistoryReports;
 async function exportReportXlsx(){const id=Number(q('#report-content').dataset.reportId)||savedId;if(!id)return message('Open a comparison report first.','error');try{const r=await rpc('pricing_get_report',{p_comparison_id:Number(id)}),wb=new ExcelJS.Workbook(),ws=wb.addWorksheet('Comparison');ws.addRow(['Comparison No',r.comparison_no,'Project',r.project_name||'']);ws.addRow(['Pricing Date',r.comparison_date,'Status',r.status]);ws.addRow(['Item Code','Item','Qty','Unit',...r.suppliers.flatMap(s=>[s.name+' Price',s.name+' Discount %',s.name+' Net Price']), 'Recommended Supplier','Selected Supplier']);for(const i of r.items){const offers=r.suppliers.flatMap(s=>{const o=i.offers.find(x=>Number(x.supplier_id)===Number(s.id));return[o?.gross_unit_price_sar??'',o?.discount_percent??'',o?.net_unit_price_sar??'']});const best=i.offers.filter(o=>o.net_unit_price_sar!=null).sort((a,b)=>a.net_unit_price_sar-b.net_unit_price_sar)[0];ws.addRow([i.item_code||'',i.description,i.quantity,i.unit,...offers,best?.supplier_name||'',i.offers.find(o=>Number(o.supplier_id)===Number(i.selected_supplier_id))?.supplier_name||''])}ws.columns.forEach(c=>c.width=22);for(let column=5;column<5+3*r.suppliers.length;column++)ws.getColumn(column).numFmt='#,##0.00';const b=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download=(r.comparison_no||'comparison')+'.xlsx';a.click();URL.revokeObjectURL(a.href)}catch(e){message(e.message,'error')}}
 q('#export-report').onclick=exportReportXlsx;async function exportHistoryXlsx(){try{const data=await rpc('pricing_history'),wb=new ExcelJS.Workbook(),ih=wb.addWorksheet('Item Price History'),sh=wb.addWorksheet('Supplier History');ih.addRow(['Item Code','Item','Comparison No','Date','Supplier','Net Unit Price SAR','Previous Award Price SAR','Deviation %']);for(const x of data.item_history||[]){const d=x.previous_price?100*(Number(x.net_unit_price_sar)-Number(x.previous_price))/Number(x.previous_price):null;ih.addRow([x.item_code||'',x.description,x.comparison_no,x.comparison_date,x.supplier_name,Number(x.net_unit_price_sar),x.previous_price==null?'':Number(x.previous_price),d==null?'':Number(d.toFixed(2))])}sh.addRow(['Supplier','Comparisons Quoted','Comparisons Won','Win Rate %','Item Wins','Awarded Value SAR']);for(const x of data.supplier_history||[])sh.addRow([x.name,Number(x.quote_count),Number(x.win_count),x.quote_count?Number((100*x.win_count/x.quote_count).toFixed(2)):0,Number(x.item_wins||0),Number(x.awarded_total_sar)]);for(const ws of [ih,sh])ws.columns.forEach(c=>c.width=25);for(const column of [6,7,8])ih.getColumn(column).numFmt='#,##0.00';for(const column of [4,6])sh.getColumn(column).numFmt='#,##0.00';const b=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download='supplier-pricing-history.xlsx';a.click();URL.revokeObjectURL(a.href)}catch(e){message(e.message,'error')}}
 q('#export-history').onclick=exportHistoryXlsx;q('#print-history').onclick=()=>{const w=window.open('','_blank');if(!w)return message('Enable pop-ups to create the history PDF.','error');w.document.write('<!doctype html><html><head><title>Supplier Pricing History</title><style>body{font:14px Arial;padding:24px;color:#17243a}table{width:100%;border-collapse:collapse;margin:14px 0}th,td{border:1px solid #d9e1ea;padding:7px;text-align:left}h2,h3{margin:18px 0 8px}</style></head><body><h2>Supplier Pricing Historical Reports</h2>'+q('#history-reports').innerHTML+'</body></html>');w.document.close();w.focus();w.print()};
-q('#project-id').onchange=()=>{const p=pricingMaster.projects.find(x=>String(x.id)===q('#project-id').value);if(p){if(p.customer_id)q('#customer-id').value=String(p.customer_id);if(p.department_id)q('#department-id').value=String(p.department_id);const orders=pricingMaster.orders.filter(o=>Number(o.project_id)===Number(p.id));fillSelect('order-id',orders,o=>o.code,'id','Select purchase order')}};q('#order-id').addEventListener('change',()=>setTenderOrder());
+q('#project-id').onchange=()=>{const p=pricingMaster.projects.find(x=>String(x.id)===q('#project-id').value);if(p){if(p.customer_id)q('#customer-id').value=String(p.customer_id);if(p.department_id)q('#department-id').value=String(p.department_id);const orders=pricingMaster.orders.filter(o=>Number(o.project_id)===Number(p.id));fillSelect('order-id',orders,o=>o.code,'id','Select Client Purchase Request')}};q('#order-id').addEventListener('change',()=>setTenderOrder());
 
 async function loadComparisonHistoricalPrices(items){
  const codes=[...new Set(items.map(item=>tenderHistoryCode(item.item_code)).filter(Boolean))];
@@ -1032,7 +1032,7 @@ async function openReport(id,returnView='comparisons'){
   const detail=await detailsPromise;
   if(request!==reportRequest||!host.dataset.reportId)return;
   if(detail.loadError)throw Error(detail.loadError);
-  const project=pricingMaster.projects.find(x=>Number(x.id)===Number(detail.project_id));const meta=q('#report-content .report-head .report-meta');if(meta){if(project)meta.insertAdjacentHTML('beforeend','<br>Project · '+escape(project.name));const customer=pricingMaster.customers.find(x=>Number(x.id)===Number(detail.customer_id)),dept=pricingMaster.departments.find(x=>Number(x.id)===Number(detail.department_id)),order=pricingMaster.orders.find(x=>Number(x.id)===Number(detail.order_id));if(customer)meta.insertAdjacentHTML('beforeend','<br>Customer · '+escape(customer.name));if(dept)meta.insertAdjacentHTML('beforeend','<br>Department · '+escape(dept.name));if(order)meta.insertAdjacentHTML('beforeend','<br>Customer purchase order · '+escape(order.code));meta.insertAdjacentHTML('beforeend','<br>Budget treatment · '+escape(detail.budget_mapping_mode||'Awaiting Finance Manager decision'));}const attachmentRows=await Promise.all((detail.suppliers||[]).map(async supplier=>{let link='—';if(supplier.quote_attachment_path){try{const sr=await fetch(api+'/storage/v1/object/sign/supplier-pricing-quotes/'+supplier.quote_attachment_path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})});if(sr.ok){const signed=await sr.json();link='<a target="_blank" rel="noopener" href="'+escape(signed.signedURL.startsWith('http')?signed.signedURL:api+'/storage/v1'+signed.signedURL)+'">Open file</a>'}}catch{}}return'<tr><td>'+escape(supplier.name)+'</td><td>'+escape(supplier.supply_terms||'—')+'</td><td>'+escape(supplier.payment_terms||'—')+'</td><td>'+escape(supplier.delivery_notes||'—')+'</td><td>'+link+'</td></tr>'}));if(request!==reportRequest||!host.dataset.reportId)return;host.insertAdjacentHTML('beforeend','<h3 class="report-section-title">Supplier quote attachments and terms</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Supply Terms</th><th>Payment Terms</th><th>Delivery Notes</th><th>Quote File</th></tr></thead><tbody>'+attachmentRows.join('')+'</tbody></table></div>');
+  const project=pricingMaster.projects.find(x=>Number(x.id)===Number(detail.project_id));const meta=q('#report-content .report-head .report-meta');if(meta){if(project)meta.insertAdjacentHTML('beforeend','<br>Project · '+escape(project.name));const customer=pricingMaster.customers.find(x=>Number(x.id)===Number(detail.customer_id)),dept=pricingMaster.departments.find(x=>Number(x.id)===Number(detail.department_id)),order=pricingMaster.orders.find(x=>Number(x.id)===Number(detail.order_id));if(customer)meta.insertAdjacentHTML('beforeend','<br>Customer · '+escape(customer.name));if(dept)meta.insertAdjacentHTML('beforeend','<br>Department · '+escape(dept.name));if(order)meta.insertAdjacentHTML('beforeend','<br>Client Purchase Request · '+escape(order.code));meta.insertAdjacentHTML('beforeend','<br>Budget treatment · '+escape(detail.budget_mapping_mode||'Awaiting Finance Manager decision'));}const attachmentRows=await Promise.all((detail.suppliers||[]).map(async supplier=>{let link='—';if(supplier.quote_attachment_path){try{const sr=await fetch(api+'/storage/v1/object/sign/supplier-pricing-quotes/'+supplier.quote_attachment_path.split('/').map(encodeURIComponent).join('/'),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})});if(sr.ok){const signed=await sr.json();link='<a target="_blank" rel="noopener" href="'+escape(signed.signedURL.startsWith('http')?signed.signedURL:api+'/storage/v1'+signed.signedURL)+'">Open file</a>'}}catch{}}return'<tr><td>'+escape(supplier.name)+'</td><td>'+escape(supplier.supply_terms||'—')+'</td><td>'+escape(supplier.payment_terms||'—')+'</td><td>'+escape(supplier.delivery_notes||'—')+'</td><td>'+link+'</td></tr>'}));if(request!==reportRequest||!host.dataset.reportId)return;host.insertAdjacentHTML('beforeend','<h3 class="report-section-title">Supplier quote attachments and terms</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Supply Terms</th><th>Payment Terms</th><th>Delivery Notes</th><th>Quote File</th></tr></thead><tbody>'+attachmentRows.join('')+'</tbody></table></div>');
   message('Report ready.','ok');
  }catch(error){if(request===reportRequest)message(error.message,'error');}
 }
@@ -1104,8 +1104,8 @@ document.querySelector('.workspace').insertAdjacentHTML('beforeend',
  '<button id="refresh-sent-comparisons" class="secondary" type="button">Refresh</button></div>'+
  '<p class="subtle">Track comparisons you sent. Dates show the most recent submission in Saudi Arabia time (AST).</p>'+
  '<p id="sent-comparisons-status" role="status" aria-live="polite"></p><div id="sent-comparisons-list" class="table-wrap"></div></section>'+
- '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Open each comparison and review it by item. Give preliminary PO approval for eligible items, or return the comparison to the creator.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
- '<section class="panel" id="po-issuance-panel" data-pricing-view="po-issuance" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 4 · Purchasing</span><h2>PO Issuance</h2></div><button id="refresh-po-issuance" type="button" class="secondary">Refresh</button></div><p class="subtle">Issue purchase orders only for the approved lines, then record the issued reference. This page does not send a purchase order to suppliers.</p><p id="po-issuance-status" role="status"></p><div id="po-issuance-list"></div></section>'+
+ '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><button id="refresh-review-queue" class="secondary">Refresh</button></div><p class="subtle">Open each comparison and review it by item. Give preliminary Vendor Purchase Order approval for eligible items, or return the comparison to the creator.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
+ '<section class="panel" id="po-issuance-panel" data-pricing-view="po-issuance" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 4 · Purchasing</span><h2>Vendor Purchase Order Issuance</h2></div><button id="refresh-po-issuance" type="button" class="secondary">Refresh</button></div><p class="subtle">Issue Vendor Purchase Orders only for the approved lines, then record the issued reference. This page does not send a Vendor Purchase Order to suppliers.</p><p id="po-issuance-status" role="status"></p><div id="po-issuance-list"></div></section>'+
  '<section class="panel" id="final-queue-panel" data-pricing-view="final-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 3 · Final decision</span><h2>Financial Manager Approval Queue</h2></div><button id="refresh-final-queue" class="secondary">Refresh</button></div><p class="subtle">Only reviewer accepted submissions appear here. Approval, rejection, or return requires a recorded reason where applicable.</p><div id="final-queue-list"></div></section>');
 const sentComparisonDate=new Intl.DateTimeFormat('en-GB',{
  day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Riyadh'
@@ -1346,7 +1346,7 @@ loadFinalQueue=async function(){
   if(flow.has_line_review){
    if(!flow.can_finance)continue;
    const open=pricingNode('button','Open comparison','secondary');open.type='button';open.onclick=()=>openReport(c.id,'final-queue');
-   card.append(pricingNode('p','Preliminary PO approval recorded. Open the comparison to review the purchasing decisions and make the final decision.','subtle'),open);host.append(card);continue;
+   card.append(pricingNode('p','Preliminary Vendor Purchase Order approval recorded. Open the comparison to review the purchasing decisions and make the final decision.','subtle'),open);host.append(card);continue;
   }
   const detail=await rpc('pricing_pending_detail',{p_comparison_no:c.comparison_no});
   const selections=detail.items.map(it=>'<label>'+escape(it.description)+' · supplier<select data-finance-item="'+it.item_id+'"><option value="">Choose supplier</option>'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');
@@ -1686,7 +1686,7 @@ q('#pricing-intake').addEventListener('click',event=>{if(event.target.id!=='tend
  if(!order&&!preliminary){q('#order-id').reportValidity();return;}
  if(!dept.reportValidity()||!date.reportValidity())return;
  if(preliminary&&!q('#title').value.trim()){message('Enter an opportunity or comparison name.','error');q('#title').focus();return;}
- if(order)q('#title').value=q('#title').value||'Purchase order '+(order.order_number||order.code);
+ if(order)q('#title').value=q('#title').value||'Client Purchase Request '+(order.order_number||order.code);
  const body=q('#tender-dialog-body');
  body.append(q('#pricing-offers'),q('#pricing-approval'));
  q('#tender-footer').append(q('#save'));
@@ -1819,7 +1819,7 @@ editComparison=async function(id){
   q('#tender-number').value=active.comparison_no||'';
  }catch(error){message(error.message,'error');}
 };
-/* Per-item purchasing and finance approvals, and the internal PO issuance queue. */
+/* Per-item purchasing and finance approvals, and the internal Vendor Purchase Order Issuance queue. */
 const lineDecisionName={accepted:'Accepted',rejected:'Rejected',returned:'Returned for Revision'};
 function pricingNode(tag,text,cls){const el=document.createElement(tag);if(text!=null)el.textContent=text;if(cls)el.className=cls;return el;}
 function pricingDecisionTable(lines){
@@ -1870,7 +1870,7 @@ function pricingReturnTo(queue){
  showPricingView(queue,true,queue+'-panel');
 }
 function pricingReportStatus(c){
- if(c.po_reference)return 'PO Issued · '+c.po_reference;
+ if(c.po_reference)return 'Vendor Purchase Order Issued · '+c.po_reference;
  if(c.finance_outcome==='approved')return 'Approved by Finance · Sent to Purchasing';
  if(c.status==='returned'&&c.finance_outcome==='rejected')return 'Rejected by Finance · Returned to Creator';
  if(c.status==='returned'&&c.finance_outcome==='returned')return 'Returned by Finance for Revision';
@@ -1891,7 +1891,7 @@ function appendPricingPurchasingEditor(section,id,wf,items){
   const data=editor.read(),c=data.counts,needsTerms=c.accepted>0&&c.rejected>0&&!c.returned;
   terms.hidden=!needsTerms;
   const forward=c.accepted>0&&!c.returned&&(!needsTerms||linked.value==='no');
-  button.textContent=forward?'Preliminarily Approve PO & Send to Finance Manager':'Return Comparison to Creator';
+  button.textContent=forward?'Preliminarily Approve Vendor Purchase Order & Send to Finance Manager':'Return Comparison to Creator';
   button.disabled=!data.complete||(needsTerms&&!linked.value);
   feedback.textContent=c.accepted+' accepted · '+c.rejected+' rejected · '+c.returned+' returned · '+c.unanswered+' undecided'
    +(data.missing?' · Add '+data.missing+' required comment(s).':'');
@@ -1919,7 +1919,7 @@ async function appendPricingFinanceEditor(section,id,wf,comparison){
   return {...it,id:it.item_id,line_no:review.line_no};
  });
  if(!section.isConnected)return;
- section.append(pricingNode('h3','Finance Manager Review and Final PO Approval'),
+ section.append(pricingNode('h3','Finance Manager Review and Final Vendor Purchase Order approval'),
   pricingNode('p','Review the purchasing decision for each eligible item. Rejecting or returning any item sends the comparison directly back to its creator. Excluded items are never awarded.','subtle'));
  const button=pricingNode('button');button.type='button';
  const feedback=pricingNode('p');feedback.setAttribute('role','status');
@@ -1940,7 +1940,7 @@ async function appendPricingFinanceEditor(section,id,wf,comparison){
   const data=editor.read(),returns=data.counts.rejected+data.counts.returned>0;
   awards.hidden=returns;
   button.disabled=!data.complete||(!returns&&suppliers.some(x=>x.select.value===''));
-  button.textContent=returns?'Return Comparison Directly to Creator':'Give Final PO Approval & Send to Purchasing';
+  button.textContent=returns?'Return Comparison Directly to Creator':'Give Final Vendor Purchase Order approval & Send to Purchasing';
   feedback.textContent=data.counts.accepted+' accepted · '+data.counts.rejected+' rejected · '+data.counts.returned+' returned · '+data.counts.unanswered+' undecided'
    +(data.missing?' · Add '+data.missing+' required comment(s).':'');
  }
@@ -1986,10 +1986,10 @@ function refreshPricingPoQueue(){
  const host=q('#po-issuance-list'),feedback=q('#po-issuance-status');
  feedback.textContent='Loading approvals…';
  poQueueRequest=rpc('pricing_po_issuance_queue').then(rows=>{
-  host.replaceChildren();feedback.textContent=rows.length?'':'No approved purchase orders are waiting for you to issue.';
+  host.replaceChildren();feedback.textContent=rows.length?'':'No approved Vendor Purchase Orders are waiting for you to issue.';
   for(const row of rows){
    const card=pricingNode('article',null,'review-card');
-   card.append(pricingNode('h3',row.comparison_no+' · '+row.title),pricingNode('p','Final PO approval granted by Finance Manager. Issue only the lines listed below.','subtle'));
+   card.append(pricingNode('h3',row.comparison_no+' · '+row.title),pricingNode('p','Final Vendor Purchase Order approval granted by Finance Manager. Issue only the lines listed below.','subtle'));
    const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
    for(const label of ['Line','Item','Supplier','Quantity','Unit Price','Line Total']){const th=pricingNode('th',label);th.scope='col';head.append(th);}
    const body=table.createTBody();
@@ -1998,9 +1998,9 @@ function refreshPricingPoQueue(){
     for(const val of [line.line_no,[line.item_code,line.description].filter(Boolean).join(' · '),line.supplier,line.quantity+' '+line.unit,fmtReportMoney(Number(line.unit_price)),fmtReportMoney(Number(line.line_total))])tr.insertCell().textContent=val;
    }
    wrap.append(table);card.append(wrap,pricingNode('p','Approved total: '+fmtReportMoney(row.items.reduce((n,it)=>n+Math.round(Number(it.line_total)*100),0)/100)));
-   const form=pricingNode('form'),label=pricingNode('label','Issued PO Reference'),input=pricingNode('input');
-   input.required=true;input.maxLength=100;input.placeholder='Enter the PO number after issuing it';label.append(input);
-   const submit=pricingNode('button','Record PO Issued');submit.type='submit';
+   const form=pricingNode('form'),label=pricingNode('label','Issued Vendor Purchase Order Reference'),input=pricingNode('input');
+   input.required=true;input.maxLength=100;input.placeholder='Enter the Vendor Purchase Order number after issuing it';label.append(input);
+   const submit=pricingNode('button','Record Vendor Purchase Order Issued');submit.type='submit';
    const note=pricingNode('p');note.setAttribute('role','status');
    form.append(label,submit,note);card.append(form);host.append(card);
    form.onsubmit=async e=>{
@@ -2012,7 +2012,7 @@ function refreshPricingPoQueue(){
     }catch(err){note.textContent=err.message;submit.disabled=false;input.disabled=false;}
    };
   }
- }).catch(err=>{host.replaceChildren();feedback.textContent='Could not load PO issuance queue. '+err.message;}).finally(()=>{poQueueRequest=null;});
+ }).catch(err=>{host.replaceChildren();feedback.textContent='Could not load Vendor Purchase Order Issuance queue. '+err.message;}).finally(()=>{poQueueRequest=null;});
  return poQueueRequest;
 }
 q('#po-issuance-shortcut').onclick=()=>showPricingView('po-issuance',true,'po-issuance-panel');
@@ -2077,7 +2077,7 @@ q('#print-report').onclick=async function(){
 };
 
 
-/* Completed comparison archive and materials by customer purchase order. */
+/* Completed comparison archive and materials by Client Purchase Request. */
 function pricingArchiveNode(tag,text,cls){
  const node=document.createElement(tag);
  if(text!=null)node.textContent=text;
@@ -2092,7 +2092,7 @@ function pricingArchiveTable(heading,columns){
 }
 function pricingArchiveStatus(c){
  if(c.status==='draft')return 'Draft';
- if(c.status==='approved')return c.po_issued?'Final Approval · PO Issued':'Final Approval';
+ if(c.status==='approved')return c.po_issued?'Final Approval · Vendor Purchase Order Issued':'Final Approval';
  if(c.status==='rejected')return 'Rejected · Closed';
  return pricingReportStatus(c);
 }
@@ -2146,14 +2146,14 @@ function preparePricingPoMaterials(){
  if(pricingPoCatalogRequest)return pricingPoCatalogRequest;
  const select=q('#po-materials-order'),status=q('#po-materials-status');
  if(select.options.length>1)return Promise.resolve();
- status.textContent='Loading customer purchase orders…';
+ status.textContent='Loading Client Purchase Requests…';
  pricingPoCatalogRequest=Promise.resolve().then(async()=>{
   const orders=pricingMaster.orders.length?pricingMaster.orders:(await rpc('pricing_master_data')).orders||[];
   for(const order of [...orders].sort((a,b)=>String(a.code||a.order_number).localeCompare(String(b.code||b.order_number)))){
    const label=[order.code,order.order_number&&order.order_number!==order.code?order.order_number:null].filter(Boolean).join(' · ');
    select.add(new Option(label||String(order.id),String(order.id)));
   }
-  status.textContent=orders.length?'Select a customer purchase order.':'No customer purchase orders are available to you.';
+  status.textContent=orders.length?'Select a Client Purchase Request.':'No Client Purchase Requests are available to you.';
  }).catch(err=>{status.textContent=err.message;}).finally(()=>{pricingPoCatalogRequest=null;});
  return pricingPoCatalogRequest;
 }
@@ -2173,7 +2173,7 @@ function renderPricingPoMaterialsSection(rows,host,heading,history,approved){
   const compare=row.insertCell();
   compare.append(pricingArchiveReportButton(c.comparison_id,'po-materials',c.comparison_no));
   row.insertCell().textContent=c.department||'—';
-  row.insertCell().textContent=approved?(c.issued_at?'Approved · PO Issued':'Approved'):(sentComparisonStatus(c)==='Status Unavailable'?'Draft':sentComparisonStatus(c));
+  row.insertCell().textContent=approved?(c.issued_at?'Approved · Vendor Purchase Order Issued':'Approved'):(sentComparisonStatus(c)==='Status Unavailable'?'Draft':sentComparisonStatus(c));
   row.insertCell().textContent=[c.quantity,c.unit].filter(v=>v!=null&&v!=='').join(' ');
   row.insertCell().textContent=(c.supplier_names||[]).filter(Boolean).join(', ')||'—';
   for(const value of [fmtReportMoney(current),fmtReportMoney(c.line_total_sar),fmtReportMoney(prior),delta==null?'—':(delta>0?'+':'')+delta.toFixed(2)+'%']){
@@ -2186,7 +2186,7 @@ async function refreshPricingPoMaterials(){
  const id=q('#po-materials-order').value,key=++pricingPoMaterialsRequest,status=q('#po-materials-status');
  const under=q('#po-materials-in-pricing'),approved=q('#po-materials-approved');
  under.replaceChildren();approved.replaceChildren();
- if(!id){status.textContent='Select a customer purchase order.';return;}
+ if(!id){status.textContent='Select a Client Purchase Request.';return;}
  status.textContent='Loading priced materials…';
  try{
   const [report,issued]=await Promise.all([rpc('pricing_materials_for_customer_po',{p_order_id:id}),rpc('pricing_completed_customer_order_lines',{p_order_id:id})]);
@@ -2200,9 +2200,9 @@ async function refreshPricingPoMaterials(){
   renderPricingPoMaterialsSection(report.in_pricing,under,'Materials In Pricing',history,false);
   renderPricingPoMaterialsSection(report.approved,approved,'Approved Materials',history,true);
   if(issued.length){
-   approved.append(pricingNode('h3','Issued Supplier Purchase Orders'));
+   approved.append(pricingNode('h3','Issued Vendor Purchase Orders'));
    const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
-   for(const label of ['Comparison','Item','Quantity','Supplier','Supplier PO']){
+   for(const label of ['Comparison','Item','Quantity','Supplier','Vendor Purchase Order']){
     const cell=pricingNode('th',label);cell.scope='col';head.append(cell);
    }
    const body=table.createTBody();
@@ -2248,7 +2248,7 @@ openReport=async function(id,returnView){
  host.querySelector('#preliminary-report-banner')?.remove();
  const banner=document.createElement('p');
  banner.id='preliminary-report-banner';banner.className='report-note';
- banner.textContent='Preliminary pricing only. Link a customer purchase order before sending this comparison for review. No award or Budget Control posting is authorized.';
+ banner.textContent='Preliminary pricing only. Link a Client Purchase Request before sending this comparison for review. No award or Budget Control posting is authorized.';
  host.prepend(banner);
  const status=host.querySelector('.report-status');if(status)status.textContent='Preliminary';
 };

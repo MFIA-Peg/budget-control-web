@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=2"></script>
+<script src="./supplier-pricing-navigation.js?v=3"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -38,7 +38,7 @@ const workflowNav=SupplierPricingNavigation.mount(tabs,stage=>{
  selectInboxStage(stage,true);
  return true;
 });
-const actions={creator:[['resubmit','Resubmit']],project:[['accept','Accept'],['return','Reject and Return']],purchasing:[['accept','Accept'],['return','Reject and Return']],finance:[['accept','Approve'],['return','Reject and Return']],issue:[['issue','Confirm PO Issued'],['return','Return Supplier Difference']]};
+const actions={creator:[['resubmit','Resubmit']],project:[['accept','Accept'],['return','Reject and Return']],purchasing:[['accept','Accept'],['return','Reject and Return']],finance:[['accept','Approve'],['return','Reject and Return']],issue:[['issue','Confirm Vendor Purchase Order Issued'],['return','Return Supplier Difference']]};
 const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['creator','project','purchasing','finance','issue'];
@@ -98,7 +98,7 @@ function renderPermissions(data){
   };
   item.append(remove);list.append(item);
  }
- if(!data.assignments.length)section.append(node('p','No supplier PO issuers have been assigned.'));
+ if(!data.assignments.length)section.append(node('p','No Vendor Purchase Order issuers have been assigned.'));
  section.append(list);panels.replaceChildren(section);
 }
 function renderLine(line){
@@ -117,7 +117,7 @@ function renderLine(line){
  comment.required=true;comment.maxLength=2000;comment.rows=2;
  description.rows=2;description.value=line.description;
  reference.maxLength=100;
- const offerField=field('Supplier Offer',chosen),poField=field('Issued Supplier PO Reference',reference);
+ const offerField=field('Supplier Offer',chosen),poField=field('Issued Vendor Purchase Order Reference',reference);
  const descriptionField=field('Revised Specifications',description);
  const prices=node('fieldset');
  prices.append(node('legend','Revised Gross Unit Prices'));
@@ -166,7 +166,7 @@ function selectInboxStage(requested,updateUrl){
  panels.append(section);
  if(!allowedStages.includes(activeStage)){
   const assignmentLinks={
-   issue:['Assign Supplier PO Issuers','./supplier-workflow.html?view=issuer-permissions'],
+   issue:['Assign Vendor Purchase Order Issuers','./supplier-workflow.html?view=issuer-permissions'],
    project:['Assign Project Managers','./project-manager-review.html?view=permissions']
   };
   section.append(node('p','This stage requires an authorized workflow account.'));
@@ -209,7 +209,7 @@ window.addEventListener('popstate',()=>{
 });
 async function refresh(){
  if(permissionsMode){
-  byId('title').textContent='Supplier PO Issuer Permissions';
+  byId('title').textContent='Vendor Purchase Order Issuer Permissions';
   renderPermissions(await rpc('issuer_permissions'));
  }else{
   const roles=await rpc('line_inbox_stages');

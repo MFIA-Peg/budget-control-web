@@ -155,15 +155,15 @@
       const stageRows=[];
       const current=(time)=>time&&(!workflow?.submitted_at||new Date(time)>=new Date(workflow.submitted_at));
       if(workflow?.purchasing_decisions||current(report.reviewed_at)){
-        stageRows.push('<tr>'+cell('Purchasing review')+cell(workflow?.preliminary_at?'Preliminary PO approval':name(report.review_decision))+
+        stageRows.push('<tr>'+cell('Purchasing review')+cell(workflow?.preliminary_at?'Preliminary Vendor Purchase Order approval':name(report.review_decision))+
           cell(report.reviewed_by_name)+cell(stamp(workflow?.preliminary_at||report.reviewed_at))+cell(workflow?.purchasing_note||report.review_recommendation)+'</tr>');
       }
       if(workflow?.finance_outcome||current(report.final_decided_at)){
         const final=workflow?.finance_outcome||report.final_decision;
-        stageRows.push('<tr>'+cell('Finance decision')+cell(workflow?.finance_outcome==='approved'?'Final PO approval':name(final))+
+        stageRows.push('<tr>'+cell('Finance decision')+cell(workflow?.finance_outcome==='approved'?'Final Vendor Purchase Order approval':name(final))+
           cell(report.final_decided_by_name)+cell(stamp(report.final_decided_at))+cell(workflow?.finance_note||report.final_decision_reason)+'</tr>');
       }
-      if(workflow?.po_reference)stageRows.push('<tr>'+cell('PO issuance')+cell('Issued · '+workflow.po_reference)+cell('Purchasing')+cell(stamp(workflow.issued_at))+cell('—')+'</tr>');
+      if(workflow?.po_reference)stageRows.push('<tr>'+cell('Vendor Purchase Order Issuance')+cell('Issued · '+workflow.po_reference)+cell('Purchasing')+cell(stamp(workflow.issued_at))+cell('—')+'</tr>');
       if(stageRows.length)approvals=section('Review and Approval',table('Review and Approval',['Stage','Decision','Decided By','Date / Time','Notes'],stageRows));
       for(const [label,lines] of [['Purchasing Item Decisions',workflow?.purchasing_decisions],['Finance Item Decisions',workflow?.finance_decisions]]){
         if(list(lines).length)approvals+=section(label,table(label,['Line','Item','Decision','Comment'],lines.map(l=>
@@ -171,9 +171,9 @@
       }
     }
     const heading='Supplier Comparison Report';
-    const status=report.is_preliminary?'Preliminary · Not Authorized for Purchase':workflow?.po_reference?'PO Issued':workflow?.finance_outcome==='rejected'&&report.status==='returned'?'Rejected by Finance · Returned to Creator':name(report.status);
+    const status=report.is_preliminary?'Preliminary · Not Authorized for Purchase':workflow?.po_reference?'Vendor Purchase Order Issued':workflow?.finance_outcome==='rejected'&&report.status==='returned'?'Rejected by Finance · Returned to Creator':name(report.status);
     const metadata='<dl class="metadata">'+div('Comparison No.',report.comparison_no)+div('Pricing Date',report.comparison_date)+div('Prepared By',report.created_by_name)+div('Status',status)+
-      div('Project',lookup.project||report.project_name)+div('Customer',lookup.customer)+div('Department',lookup.department)+div('Customer PO',lookup.order)+
+      div('Project',lookup.project||report.project_name)+div('Customer',lookup.customer)+div('Department',lookup.department)+div('Client Purchase Request',lookup.order)+
       (detail?.budget_mapping_mode?div('Budget Treatment',name(detail.budget_mapping_mode)):'')+
       (workflow?.submitted_at?div('Sent for Review',stamp(workflow.submitted_at)):'')+'</dl>';
     const tally=matrices.length?matrices.join(''):section('Lowest Net Offer by Item',empty('No items or suppliers to compare.'));
