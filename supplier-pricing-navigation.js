@@ -9,7 +9,8 @@
   ['completed-comparisons', 'Completed Comparisons'],
   ['po-materials', 'Materials by Client Purchase Request'],
   ['history', 'Item and Supplier History'],
-  ['report', 'Current Comparison Report']
+  ['report', 'Current Comparison Report'],
+  ['completed', 'Completed Workflow Movements']
  ];
  function mount(nav, onNavigate) {
   const element = (tag, label) => {
@@ -54,7 +55,7 @@
    return [stage, link];
   }));
   const reportLinks = new Map(reports.map(([view, label]) => {
-   const link = makeLink(label, pricingUrl(view), view);
+   const link = makeLink(label, view==='completed'?'./supplier-workflow.html?stage=completed':pricingUrl(view), view);
    menu.append(link);
    return [view, link];
   }));
@@ -73,10 +74,12 @@
    if (!nav.contains(event.relatedTarget)) reportOpen(false);
   });
   return {
-   update({ canRead, canManageStages, allowedStages }) {
+   update({ canRead, canManageStages, canOverseeWorkflow = false, allowedStages }) {
+    comparisons.textContent = canOverseeWorkflow ? 'All Comparisons' : 'My Comparisons';
     comparisons.hidden = !canRead;
     reportButton.hidden = !canRead;
     reportLinks.get('report').hidden = true;
+    reportLinks.get('completed').hidden = !canOverseeWorkflow;
     for (const [stage, link] of stageLinks) {
      link.hidden = !allowedStages.includes(stage) && !canManageStages;
     }
