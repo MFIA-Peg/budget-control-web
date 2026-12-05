@@ -7,7 +7,7 @@
 #shared-register-nav button[aria-pressed="true"]{background:#0e3459}
 #shared-register-results .report-table{margin-block:10px}
 .shared-register-heading{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:10px}
-.shared-register-heading h3{margin:0}
+.shared-register-heading h2{margin:0}
 .shared-row-actions{display:flex;align-items:center;gap:6px;white-space:nowrap}
 .shared-row-actions .shared-delete{color:#9b2424;border-color:#d6a0a0}
 .shared-record-status:empty{display:none}
@@ -121,10 +121,11 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 .column-comparison svg{display:block;width:100%;max-height:158px}
 .member-departments{flex:1 1 100%;border:1px solid #cbd5e1;border-radius:8px;padding:12px}.member-departments p{margin:4px 0 10px;color:#52657a}.member-department-row{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,220px);align-items:center;gap:10px;padding:5px 0}
 </style>
-<header><h1>Budget Controlling</h1><div class="finance-header"><span id="sign-in-label">Finance sign-in</span><button id="workspace-home" type="button" hidden>Workspace Home</button><button id="refresh-workspace" type="button" hidden>Refresh</button><button id="logout" type="button" hidden>Sign out</button></div></header>
+<header><h1>Budget Controlling</h1><div class="finance-header"><span id="sign-in-label" hidden>Finance sign-in</span><button id="workspace-home" type="button" hidden>Workspace Home</button><button id="refresh-workspace" type="button" hidden>Refresh</button><button id="logout" type="button" hidden>Sign out</button></div></header>
 <nav id="work-nav" class="workflow-nav" aria-label="Workspaces" hidden><button type="button" data-view="dashboard" hidden>Dashboard</button><button type="button" data-view="customers" hidden>Customers</button><button type="button" data-view="departments" hidden>Departments</button><button type="button" data-view="projects" hidden>Projects</button><button type="button" data-view="orders" hidden>Open customer purchase orders</button><button type="button" data-view="closed-orders" hidden>Closed purchase order report</button><button type="button" data-view="project-plans" hidden>Budget &amp; Planned Billing</button><button type="button" data-view="project-actuals" hidden>Actual Costs, Billing &amp; Collections</button><button type="button" data-view="planned-receipts" hidden>Expected collections</button><button type="button" data-view="cash" hidden>Cash flow</button></nav><details class="workflow-guide" id="budget-entry-guide" hidden lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من Customers وDepartments ثم أنشئ المشروع في Projects وسجّل أمر شراء العميل واربطه بالمشروع الصحيح.</li><li>افتح Budget &amp; Planned Billing وحدد المشروع وأمر الشراء. أدخل الفترة وبند التكلفة والمبلغ المخطط، ثم سجّل الفوترة والتحصيل المتوقعين في الخيارات المخصصة.</li><li>من Actual Costs, Billing &amp; Collections، استورد التكاليف الفعلية أو سجّل الفاتورة والتحصيل. راجع الأعمدة قبل اعتماد دفعة الاستيراد، واربط التحصيل بالفاتورة الصحيحة.</li><li>طابق التواريخ والمبالغ ثم راجع الفعلي والمخطط والانحراف في Dashboard أو في تفاصيل أمر الشراء.</li></ol></details>
 <main id="workspace">
-<section><form id="login" aria-label="Finance sign-in">
+<section id="sign-in-progress" aria-label="Session"><p id="session-message" role="status">Restoring your session…</p><button id="retry-session" type="button" hidden>Retry</button></section>
+<section><form id="login" aria-label="Finance sign-in" hidden>
 <label>Email<input name="email" type="email" required></label>
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
@@ -140,7 +141,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <fieldset id="member-department-access" class="member-departments"><legend>Supplier Pricing · department access</legend><p>Choose a role for each department. This grants access to shared read-only item and supplier history without prices. To view or enter actual prices for a department, also grant the separate Supplier Pricing permissions; both settings are required.</p><div id="member-department-options"></div></fieldset>
 <button>Save</button><button id="member-reset" type="button">New</button>
 </form><ul id="member-list"></ul></section>\n<section id="shared-history" hidden>
- <h2>Shared Data</h2>
+ <div class="shared-register-heading"><h2>Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
@@ -211,7 +212,12 @@ async function request(config,path,data) {
    if (response.ok) throw error;
   }
  }
- if (!response.ok) throw new Error(result?.message || result?.msg || 'Request failed ('+response.status+').');
+ if (!response.ok) {
+  const error=new Error(result?.message || result?.msg || 'Request failed ('+response.status+').');
+  error.status=response.status;
+  error.code=result?.error_code??result?.code;
+  throw error;
+ }
  return result;
 }
 async function run(button,operation) {
@@ -253,6 +259,7 @@ function renderSharedHistory(data){
  makeTable('Supplier history · no commercial values',['Supplier','Quotes','Wins','Win rate'],suppliers.map(x=>[x.name,x.quote_count,x.win_count,x.quote_count?(100*x.win_count/x.quote_count).toFixed(1)+'%':'0%']));
 }
 const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Purchase Orders","headers":["Purchase order","Code","Project","Customer"]},"customers":{"label":"Customers","headers":["Customer"]}};
+const sharedAddLabels={suppliers:'Supplier',items:'Item',departments:'Department',projects:'Project',orders:'Purchase Order',customers:'Customer'};
 const sharedRecordFields={
  suppliers:[['name','Supplier','text',true],['phone','Phone','tel'],['email','Email','email']],
  items:[['item_code','Item code','text',true],['description','Description','text',true],['unit','Unit'],['main_group_id','Main group','mainGroups'],['sub_group_id','Sub-group','subGroups']],
@@ -327,7 +334,17 @@ function showSharedEditor(key,directory,record){
  document.body.append(dialog);window.enhancePortalDropdowns?.(dialog);dialog.showModal();
 }
 let sharedRegisterRequest=0;
-function setSharedView(active,section){
+function setSharedView(active,section,register){
+ const add=byId('shared-register-add');
+ add.hidden=!register||currentAccess?.system_admin!==true;
+ add.disabled=true;
+ add.onclick=null;
+ if(register)add.textContent='Add New '+sharedAddLabels[register];
+ const url=new URL(location.href);
+ if(url.searchParams.get('view')==='shared-data'){
+  url.searchParams.set('register',register||(section==='shared-approval-history'?'approved-history':'history'));
+  history.replaceState(null,'',url);
+ }
  for(const button of byId('shared-register-nav').querySelectorAll('button')){
   button.setAttribute('aria-pressed',String(button===active));
  }
@@ -356,13 +373,11 @@ function formatSharedDepartmentRow(values){
 }
 async function openSharedRegister(key){
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
- setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results');
+ setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
  const canManage=currentAccess?.system_admin===true;
- const heading=show('div','',host);heading.className='shared-register-heading';
- show('h3',selected.label,heading);
- const add=canManage?show('button','Add New',heading):null;
- if(add){add.type='button';add.disabled=true;add.setAttribute('aria-label','Add a record to '+selected.label);}
+ show('h3',selected.label,host);
+ const add=canManage?byId('shared-register-add'):null;
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
  const body=show('div','Loading…',host);
  try{
@@ -458,7 +473,10 @@ async function openSharedHistory(){
  byId('budget-entry-guide').hidden=true;
  status.textContent='';
  byId('shared-purchase-history').hidden=!currentPricingAccess?.can_enter;
- await openSharedRegister('suppliers');
+ const register=url.searchParams.get('register');
+ if(register==='approved-history')await openSharedApprovedHistory();
+ else if(register==='history'&&currentPricingAccess?.can_enter)openSharedPurchaseHistory();
+ else await openSharedRegister(Object.hasOwn(sharedRegisters,register)?register:'departments');
 }
 byId('shared-history-module').onclick=()=>run(byId('shared-history-module'),openSharedHistory);
 async function openSession(){
@@ -468,7 +486,11 @@ async function openSession(){
  const [projectManager,poIssuer]=await Promise.all([
   rpc('pricing_project_manager_access',{}).catch(()=>false),rpc('pricing_line_inbox_access',{}).catch(()=>false)
  ]);
- if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer)throw new Error('This account has no active workspace permission.');
+ if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer){
+  const error=new Error('This account has no active workspace permission.');
+  error.code='workspace_access_denied';
+  throw error;
+ }
  currentAccess=access;currentPricingAccess=pricing;canManageBudget=access.system_admin;
  byId('budget-module').hidden=!(access.can_view||access.system_admin);
  byId('pricing-module').hidden=!pricing.can_enter;
@@ -501,7 +523,7 @@ async function enterBudget(){
 }
 function showWorkspaceHub(){
  if(!currentAccess)return;
- const url=new URL(location.href);url.searchParams.delete('view');history.replaceState(null,'',url);
+ const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('register');history.replaceState(null,'',url);
  byId('work-nav').hidden=true;byId('budget-entry-guide').hidden=true;byId('refresh-workspace').hidden=true;
  for(const button of nav.querySelectorAll('button'))button.removeAttribute('aria-current');
  byId('module-hub').hidden=false;byId('shared-history').hidden=true;byId('workspace').dataset.view='module-hub';
@@ -2554,15 +2576,39 @@ function renderWorkspaceReport(){
  }
  refresh();
 }
+function showSignIn(message=''){
+ session=null;
+ sessionStorage.removeItem(sessionKey);
+ byId('sign-in-progress').hidden=true;
+ byId('sign-in-label').hidden=false;
+ login.hidden=false;
+ status.textContent=message;
+}
 async function restoreSession(){
- const saved=sessionStorage.getItem(sessionKey);
- if(!saved)return;
+ const progress=byId('sign-in-progress'),retry=byId('retry-session');
+ let saved;
+ try{saved=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
+ if(!saved?.token||!saved.refresh){showSignIn();return;}
+ session={...authConfig,...saved};
+ progress.hidden=false;retry.hidden=true;
+ byId('session-message').textContent='Restoring your session…';
  try{
-  session={...authConfig,...JSON.parse(saved)};
   await openSession();
+  progress.hidden=true;
  }catch(error){
-  if(!login.hidden){session=null;sessionStorage.removeItem(sessionKey);}
-  status.textContent=error.message;
+  if(currentAccess){
+   progress.hidden=true;
+   status.textContent=error.message;
+   return;
+  }
+  const signedOut=error.status===401||error.status===403||
+   ['refresh_token_not_found','refresh_token_already_used','session_not_found','session_expired'].includes(error.code);
+  if(signedOut||error.code==='workspace_access_denied'){
+   showSignIn(signedOut?'Your session has expired. Sign in again.':error.message);
+   return;
+  }
+  byId('session-message').textContent='Could not restore your session. Retry to reconnect.';
+  retry.hidden=false;
  }
 }
 function addSelectSearch(){
@@ -2626,7 +2672,9 @@ refreshButton.onclick=()=>run(refreshButton,async()=>{
  }
  status.textContent='Data refreshed.';
 });
-run(login.querySelector('button'),restoreSession);
+const retrySessionButton=byId('retry-session');
+retrySessionButton.onclick=()=>run(retrySessionButton,restoreSession);
+run(retrySessionButton,restoreSession);
 
 for(const button of document.querySelectorAll('.portal-shortcuts [data-demo-slot]')){
  button.addEventListener('click',()=>{
