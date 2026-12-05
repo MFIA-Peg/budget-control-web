@@ -7,6 +7,7 @@
 .portal-panels{display:grid;grid-template-columns:1fr;gap:14px}.portal-panels.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
+.email-field{display:grid;gap:6px;align-content:start}.email-field input{width:100%;direction:ltr;text-align:left}.email-field button{justify-self:start}.email-field p{margin:0}
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 </style>
 <header><div><h1>User and Permissions Administration</h1><div>Separate portal — Finance Manager / System Administrator only</div></div><div class="actions"><button class="secondary" id="back">Back to Portals</button><button id="logout" class="secondary">Sign out</button></div></header>
@@ -16,7 +17,11 @@
 <p class="hint">Passwords are sent to the authentication service and are never stored in the permissions tables.</p>
 <section class="form-step"><h3>1. User details</h3><div class="grid">
 <label>Username<input name="username" required autocomplete="username"></label>
-<label>Email address<input name="email" type="email" required autocomplete="email"></label>
+<div class="email-field">
+ <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
+ <button id="edit-login-email" type="button" class="secondary" hidden>Change Email</button>
+ <p id="edit-email-note" class="muted" role="status" hidden></p>
+</div>
 <label class="new-only">Temporary password<input name="password" type="password" minlength="8" autocomplete="new-password"></label>
 <label class="new-only">Confirm password<input name="confirm" type="password" minlength="8" autocomplete="new-password"></label>
 </div></section>
@@ -61,9 +66,26 @@
 const API='https://intacxurcibujhozrxoq.supabase.co',KEY='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',STORE='budget-v2-session';
 let sess=JSON.parse(sessionStorage.getItem(STORE)||'null'),users=[],editing=null,departments=[];
 const $=s=>document.querySelector(s),msg=(t,kind='')=>{const e=$('#message');e.hidden=false;e.className='status '+kind;e.textContent=t};
-async function req(path,body){if(!sess?.token)throw Error('Your session expired. Sign in again.');const h={'apikey':KEY,'Authorization':'Bearer '+sess.token,'Content-Type':'application/json'};const r=await fetch(API+path,{method:'POST',headers:h,body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.message||j?.msg||'Request could not be completed');return j}
+let tokenRefresh=null;
+async function adminToken(){
+ if(!sess?.token)throw Error('Your session expired. Sign in again.');
+ if(!(sess.expires<=Date.now()+30000))return sess.token;
+ if(!sess.refresh)throw Error('Your session expired. Sign in again.');
+ if(!tokenRefresh)tokenRefresh=(async()=>{
+  const response=await fetch(API+'/auth/v1/token?grant_type=refresh_token',{
+   method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:sess.refresh})
+  });
+  if(!response.ok)throw Error('Your session expired. Sign in again.');
+  const data=await response.json();
+  sess={token:data.access_token,refresh:data.refresh_token,expires:Date.now()+data.expires_in*1000};
+  sessionStorage.setItem(STORE,JSON.stringify(sess));
+  return sess.token;
+ })().finally(()=>{tokenRefresh=null;});
+ return tokenRefresh;
+}
+async function req(path,body){const h={'apikey':KEY,'Authorization':'Bearer '+await adminToken(),'Content-Type':'application/json'};const r=await fetch(API+path,{method:'POST',headers:h,body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.message||j?.msg||'Request could not be completed');return j}
 const rpc=(name,body={})=>req('/rest/v1/rpc/budget_v2_'+name,body);
-async function edge(body){const r=await fetch(API+'/functions/v1/user-admin',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+sess.token,'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.error||j?.message||'Action could not be completed');return j}
+async function edge(body){const r=await fetch(API+'/functions/v1/user-admin',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+await adminToken(),'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.error||j?.message||'Action could not be completed');return j}
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function roleName(r){return ({restricted:'No access',data_entry:'Data entry',reviewer:'Reviewer',approver:'Final approver',final_approver:'Final approver',report_viewer:'View and reports'})[r]||r||'—'}
 function portalRows(code){return $('#'+code+'-dept-choices').querySelectorAll('[data-select-dept]')}
@@ -75,9 +97,9 @@ function applyPricingRole(role,row){if(!row||role==='custom')return;const grants
 function collectPortal(code){return [...portalRows(code)].filter(cb=>cb.checked).map(cb=>{const id=Number(cb.dataset.selectDept),row=$('#'+code+'-dept-permissions [data-perm-dept="'+id+'"]'),o={department_id:id,can_view:true,role_code:'report_viewer'};row.querySelectorAll('[data-cap]').forEach(c=>o[c.dataset.cap]=c.checked);if(o.can_review&&(o.can_add||o.can_edit||o.can_delete||o.can_final_approve))throw Error('A department cannot combine data-entry permissions with review or final approval.');if(o.can_final_approve&&(o.can_add||o.can_edit||o.can_delete||o.can_review))throw Error('A final approver cannot also enter or review data in the same department.');if(o.can_review)o.role_code='reviewer';else if(o.can_final_approve)o.role_code='final_approver';else if(o.can_add||o.can_edit||o.can_delete)o.role_code='data_entry';return o})}
 function fullAccessRows(){return departments.map(d=>({department_id:d.department_id,department_name:d.department_name,role_code:'final_approver',can_view:true,can_add:true,can_edit:true,can_delete:true,can_review:true,can_final_approve:true,can_export:true}))}
 function lockAdminForm(){for(const x of $('#form').querySelectorAll('[name=budget],[name=pricing],.dept-choice input,.dept-permission input,[name=budget_role]'))x.disabled=true;$('#system-admin-notice').hidden=false}
-async function init(){if(!sess?.token){location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+sess.token}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPricingRole($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
+async function init(){if(!sess?.token){location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPricingRole($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
 async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—')].join(' · '),roles=[u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',!u.finance_admin&&!u.system_admin?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Budget Control':'',u.system_admin||u.pricing_portal?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="actions"></div></td>';const actions=tr.querySelector('.actions');const edit=document.createElement('button');edit.textContent='Edit';edit.onclick=()=>openEdit(u,cfg);actions.append(edit);const reset=document.createElement('button');reset.textContent='Password';reset.className='secondary';reset.onclick=()=>resetPass(u);actions.append(reset);const remove=document.createElement('button');remove.textContent=u.active?'Remove access':'Reactivate';remove.className='danger';remove.onclick=()=>toggle(u);actions.append(remove);
- if(users.some(member=>member.self&&member.active&&member.system_admin)){
+ if(canChangeLoginEmail()){
   const emailButton=document.createElement('button');
   emailButton.textContent='Change Email';emailButton.className='secondary';emailButton.type='button';
   emailButton.setAttribute('aria-label','Change email for '+(u.username||u.display_name));
@@ -90,8 +112,8 @@ async function load(){users=await rpc('members');const details=await Promise.all
   deleteUser.onclick=()=>deleteMember(u,deleteUser);actions.append(deleteUser);
  }
  body.append(tr)}}
-function openNew(){editing=null;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);$('#form [name=email]').disabled=false;$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');portalPanelSync();$('#editor').showModal()}
-async function openEdit(u,cfg){editing=u;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Edit user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=true);$('#form [name=email]').value=u.email;$('#form [name=email]').disabled=true;$('#form [name=username]').value=u.username||u.display_name||'';$('#form [name=budget]').checked=!!u.budget_portal;$('#form [name=pricing]').checked=!!u.pricing_portal;$('#form [name=budget_role]').value=u.system_admin?'approver':(u.role_code||'restricted');$('#form [name=pricing_role]').value='custom';if(u.system_admin){$('#form [name=budget]').checked=true;$('#form [name=pricing]').checked=true;renderPortal('budget',fullAccessRows());renderPortal('pricing',fullAccessRows());lockAdminForm()}else{renderPortal('budget',cfg.budget||[]);renderPortal('pricing',cfg.supplier_pricing||[]);$('#system-admin-notice').hidden=true}portalPanelSync();$('#reset-password').hidden=false;$('#editor').showModal()}
+function openNew(){editing=null;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');portalPanelSync();$('#editor').showModal()}
+async function openEdit(u,cfg){editing=u;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Edit user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=true);configureEmailField();$('#form [name=username]').value=u.username||u.display_name||'';$('#form [name=budget]').checked=!!u.budget_portal;$('#form [name=pricing]').checked=!!u.pricing_portal;$('#form [name=budget_role]').value=u.system_admin?'approver':(u.role_code||'restricted');$('#form [name=pricing_role]').value='custom';if(u.system_admin){$('#form [name=budget]').checked=true;$('#form [name=pricing]').checked=true;renderPortal('budget',fullAccessRows());renderPortal('pricing',fullAccessRows());lockAdminForm()}else{renderPortal('budget',cfg.budget||[]);renderPortal('pricing',cfg.supplier_pricing||[]);$('#system-admin-notice').hidden=true}portalPanelSync();$('#reset-password').hidden=false;$('#editor').showModal()}
 $('#add').onclick=openNew;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
 $('#reset-password').onclick=()=>editing&&resetPass(editing);
 async function resetPass(u){const p=prompt('Enter a new password (at least 8 characters):');if(!p)return;if(p.length<8)return msg('Password must contain at least 8 characters.','error');if(!confirm('The password for '+u.email+'.  will be changed. Continue?'))return;try{await edge({action:'reset_password',user_id:u.user_id,password:p});msg('Password changed.','ok')}catch(e){msg(e.message,'error')}}
@@ -161,12 +183,29 @@ projectAssign.onclick=()=>{
  updateProjectManagerPermission(projectSelect.value,true,projectAssign);
 };
 let emailTarget=null;
+function canChangeLoginEmail(){
+ return users.some(member=>member.self&&member.active&&member.system_admin);
+}
+function configureEmailField(){
+ const input=$('#form [name=email]'),action=$('#edit-login-email'),note=$('#edit-email-note');
+ input.readOnly=!!editing;
+ action.hidden=!editing||!canChangeLoginEmail();
+ note.hidden=!editing||!action.hidden;
+ note.textContent=note.hidden?'':'A System Administrator can change this login email.';
+ if(editing)input.value=editing.email||'';
+}
+$('#edit-login-email').onclick=()=>{if(editing)openEmailEditor(editing);};
 function openEmailEditor(user){
+ if(!canChangeLoginEmail())return;
  emailTarget=user;
- $('#email-form').reset();
+ const form=$('#email-form');
+ form.reset();
+ const input=form.elements.new_email;
+ input.value=user.email||'';
  $('#email-error').hidden=true;
- $('#email-current').textContent='Current email for '+(user.username||user.display_name)+': '+user.email;
+ $('#email-current').textContent='Current email for '+(user.username||user.display_name)+': '+(user.email||'—');
  $('#email-editor').showModal();
+ input.select();
 }
 $('#cancel-email').onclick=()=>$('#email-editor').close();
 $('#email-form').onsubmit=async event=>{
@@ -176,7 +215,7 @@ $('#email-form').onsubmit=async event=>{
  const form=event.currentTarget,input=form.elements.new_email;
  const email=input.value.trim().toLowerCase(),errorBox=$('#email-error');
  errorBox.hidden=true;
- if(email===target.email.toLowerCase()){
+ if(email===(target.email||'').toLowerCase()){
   $('#email-editor').close();
   return;
  }
@@ -185,7 +224,15 @@ $('#email-form').onsubmit=async event=>{
  input.readOnly=true;
  $('#cancel-email').disabled=true;
  try{
-  await edge({action:'change_email',user_id:target.user_id,current_email:target.email,email});
+  const result=await edge({action:'change_email',user_id:target.user_id,current_email:target.email,email});
+  target.email=result.email;
+  if(editing?.user_id===target.user_id){
+   editing.email=result.email;
+   $('#form [name=email]').value=result.email;
+   const note=$('#edit-email-note');
+   note.textContent='Login email updated.';
+   note.hidden=false;
+  }
   $('#email-editor').close();
   try{
    await load();
