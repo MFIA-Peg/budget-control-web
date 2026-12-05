@@ -803,7 +803,8 @@ function renderReportOfferMatrix(suppliers,recs){
   }).join('');
   return '<tr><th scope="row" class="pivot-item" data-price-variance-index="'+index+'"><strong>'+escape(item.description||item.item_code||'—')+'</strong>'+
    (details.length?'<small>'+escape(details.join(' · '))+'</small>':'')+
-   (awarded?'<small>Selected award: '+escape(awarded.supplier_name)+'</small>':'')+'</th>'+cells+lowestCell+'</tr>';
+   (awarded?'<small>Selected award: '+escape(awarded.supplier_name)+'</small>':'')+
+   '<small data-item-history>Loading historical price…</small></th>'+cells+lowestCell+'</tr>';
  }).join('');
  return title+'<div class="table-wrap" role="region" aria-labelledby="report-pivot-title" tabindex="0">'+
   '<table class="report-pivot"><colgroup span="1"></colgroup>'+suppliers.map(()=>'<colgroup span="3"></colgroup>').join('')+
@@ -898,28 +899,48 @@ async function loadComparisonHistoricalPrices(items){
  }
  return results;
 }
+function comparisonHistoryRow(item,historyByItem,loadFailed){
+ const code=tenderHistoryCode(item.item_code);
+ const units=historyByItem.get(code);
+ const average=units?.get(tenderHistoryUnit(item.unit))?.average_unit_price;
+ const previous=average!=null&&Number.isFinite(Number(average))?Number(average):null;
+ const best=rankedReportOffers(item)[0];
+ const current=best?Number(best.net_unit_price_sar):null;
+ const change=previous>0&&current!==null
+  ? (current>previous?'+':'')+reportPriceDeviation(current,previous)
+  : null;
+ const note=loadFailed?'History could not be loaded'
+  : !code?'Item code missing'
+  : !tenderHistoryUnit(item.unit)?'Unit of measure missing'
+  : previous===null?(units?'History uses a different unit':'No accessible SAR purchase history')
+  : current===null?'No current supplier quote'
+  : previous<=0?'Historical average is zero'
+  : '';
+ return {previous,current,change,note,alert:historicalPriceVariance(current,previous)};
+}
 async function renderHistoricalPriceMovement(items){
- const heading='<h3 class="report-section-title">Historical price movement</h3>';
- let historyByItem;
+ const heading='<h3 class="report-section-title" id="report-history-title">Historical price movement</h3>';
+ const historyByItem=new Map();
+ let loadFailed=false;
  try{
-  historyByItem=new Map((await loadComparisonHistoricalPrices(items)).map(r=>[r.item_code+'|'+r.unit_key,r]));
- }catch{
-  return {markup:heading+'<p class="panel-copy">Historical purchase prices could not be loaded. Close and reopen the report to retry.</p>',alerts:[]};
- }
- const alerts=[];
- const body=items.map(item=>{
-  const history=historyByItem.get(tenderHistoryCode(item.item_code)+'|'+tenderHistoryUnit(item.unit));
-  const average=history?.average_unit_price;
-  const previous=average!=null&&Number.isFinite(Number(average))?Number(average):null;
-  const best=rankedReportOffers(item)[0];
-  const current=best?Number(best.net_unit_price_sar):null;
-  const change=previous>0?reportPriceDeviation(current,previous):'—';
-  const alert=historicalPriceVariance(current,previous);alerts.push(alert);
-  return '<tr><td>'+escape(item.description||item.item_code||'—')+(alert?'<br>'+historicalPriceBadge(alert):'')+'</td><td class="num">'+
-   fmtReportMoney(previous)+'</td><td class="num">'+fmtReportMoney(current)+'</td><td class="num">'+
-   (current>previous&&previous>0?'+'+change:change)+'</td></tr>';
+  for(const row of await loadComparisonHistoricalPrices(items)){
+   const code=tenderHistoryCode(row.item_code);
+   if(!historyByItem.has(code))historyByItem.set(code,new Map());
+   historyByItem.get(code).set(tenderHistoryUnit(row.unit_key),row);
+  }
+ }catch{loadFailed=true;}
+ const lines=items.map(item=>comparisonHistoryRow(item,historyByItem,loadFailed));
+ const body=items.map((item,index)=>{
+  const {previous,current,change,note,alert}=lines[index];
+  const codeAndUnit=[item.item_code,item.unit].filter(Boolean).join(' · ');
+  return '<tr><th scope="row">'+escape(item.description||item.item_code||'—')+
+   (codeAndUnit?'<br><small>'+escape(codeAndUnit)+'</small>':'')+
+   '</th><td class="num">'+fmtReportMoney(previous)+'</td><td class="num">'+fmtReportMoney(current)+'</td><td class="num">'+
+   (change?(historicalPriceBadge(alert)||escape(change)):escape(note))+'</td></tr>';
  }).join('');
- return {alerts,markup:heading+'<p class="panel-copy">The historical price is the quantity-weighted average for the same item and unit. Items are flagged when the lowest current net price is more than 20% above or below that average.</p><div class="table-wrap"><table><thead><tr><th>Item</th><th>Historical unit price</th><th>Lowest tender net unit price</th><th>Change vs. historical price</th></tr></thead><tbody>'+body+'</tbody></table></div>'};
+ return {lines,markup:heading+
+  '<p class="panel-copy">Historical prices use the quantity-weighted average of SAR purchases for the same item code and unit. Changes over 20% are highlighted.</p>'+
+  '<div class="table-wrap"><table aria-labelledby="report-history-title"><thead><tr><th>Item</th><th>Historical unit price</th><th>Lowest tender net unit price</th><th>Change vs. history / Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'};
 }
 const reportReviewDialog=q('#report-review-dialog');
 const reportReviewButton=q('#report-send-review');
@@ -929,14 +950,19 @@ const reportReviewFeedback=q('#report-review-feedback');
 const reportReviewConfirm=q('#report-review-confirm');
 const reportReviewCancel=q('#report-review-cancel');
 const reviewDestinations={purchasing:'Purchasing Manager · Reviewer',project:'Project Manager · Reviewer',finance:'Finance Manager · Final Approver'};
-let reportReviewers=[],sendingReport=false;
+let reportReviewers=[],projectManagerNames=[],sendingReport=false;
+function reportDestinationLabel(role){
+ const label=reviewDestinations[role];
+ return role==='project'&&projectManagerNames.length?label+' — '+projectManagerNames.join(', '):label;
+}
 
 reportReviewButton.onclick=()=>{
  reportReviewList.innerHTML=reportReviewers.map(role=>
-  '<label><input name="destination" type="radio" value="'+escape(role)+'"> '+escape(reviewDestinations[role])+'</label>'
+  '<label><input name="destination" type="radio" value="'+escape(role)+'"> '+escape(reportDestinationLabel(role))+'</label>'
  ).join('');
  q('#report-route-comment').value='';
- reportReviewFeedback.textContent=reportReviewers.length?'':'No review role is assigned for this comparison.';
+ reportReviewFeedback.textContent=reportReviewers.includes('project')?''
+  : 'No eligible Project Manager is assigned to this project. An administrator can assign one under Project Manager Permissions.';
  reportReviewConfirm.disabled=true;
  reportReviewDialog.showModal();
 };
@@ -948,6 +974,7 @@ reportReviewForm.onsubmit=async event=>{
  const destination=new FormData(reportReviewForm).get('destination');
  if(sendingReport||!destination)return;
  const host=q('#report-content'),id=Number(host.dataset.reportId),returnView=host.dataset.returnView;
+ const destinationLabel=reportDestinationLabel(destination);
  sendingReport=true;
  reportReviewConfirm.disabled=true;
  reportReviewCancel.disabled=true;
@@ -967,7 +994,7 @@ reportReviewForm.onsubmit=async event=>{
  reportReviewButton.hidden=true;
  reportReviewDialog.close();
  await Promise.allSettled([openReport(id,returnView),loadMyComparisons()]);
- message('Comparison sent to '+reviewDestinations[destination]+'.','ok');
+ message('Comparison sent to '+destinationLabel+'.','ok');
 };
 
 let reportRequest=0;
@@ -975,6 +1002,7 @@ async function openReport(id,returnView='comparisons'){
  const request=++reportRequest,host=q('#report-content');
  reportReviewButton.hidden=true;
  reportReviewers=[];
+ projectManagerNames=[];
  try{
   message('Loading comparison report…');
   const reportPromise=rpc('pricing_get_report',{p_comparison_id:id});
@@ -985,18 +1013,22 @@ async function openReport(id,returnView='comparisons'){
   host.dataset.returnView=returnView;
   showReport(r);
   if(r.status==='draft'||r.status==='returned'){
-   rpc('pricing_line_dispatch_options',{p_comparison_id:id}).then(options=>{
-    if(request!==reportRequest||!host.dataset.reportId)return;
-    reportReviewers=options.filter(role=>reviewDestinations[role]);
+   rpc('pricing_line_dispatch_details',{p_comparison_id:id}).then(options=>{
+    if(request!==reportRequest||!host.dataset.reportId||!options)return;
+    reportReviewers=options.destinations.filter(role=>reviewDestinations[role]);
+    projectManagerNames=options.project_managers;
     reportReviewButton.hidden=false;
    }).catch(error=>{if(request===reportRequest&&host.dataset.reportId)message(error.message,'error');});
   }
   const historicalMovement=await renderHistoricalPriceMovement(r.items||[]);
   if(request!==reportRequest||!host.dataset.reportId)return;
   host.insertAdjacentHTML('beforeend',historicalMovement.markup);
-   historicalMovement.alerts.forEach((alert,index)=>{
-    if(alert)host.querySelector('[data-price-variance-index="'+index+'"]')?.insertAdjacentHTML('beforeend','<br>'+historicalPriceBadge(alert));
-   });
+  historicalMovement.lines.forEach(({previous,change,note,alert},index)=>{
+   const history=host.querySelector('[data-price-variance-index="'+index+'"] [data-item-history]');
+   if(!history)return;
+   history.textContent=previous===null?note:'Historical: '+fmtReportMoney(previous)+' · '+(change||note);
+   if(alert)history.classList.add('historical-variance-badge');
+  });
   const detail=await detailsPromise;
   if(request!==reportRequest||!host.dataset.reportId)return;
   if(detail.loadError)throw Error(detail.loadError);
