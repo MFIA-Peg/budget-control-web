@@ -35,6 +35,19 @@
 </section>
 <section class="form-step" aria-labelledby="edit-permissions-title">
 <h3 id="edit-permissions-title">3. Permissions</h3>
+<div class="new-only">
+ <label class="role-field">Workflow Role<select id="new-workflow-role" name="workflow_role">
+  <option value="custom">Custom portal permissions</option>
+  <option value="project_manager">Project Manager</option>
+  <option value="purchasing_manager">Purchasing Manager</option>
+ </select></label>
+ <p id="new-workflow-note" class="muted" hidden></p>
+ <div id="new-project-permissions" hidden>
+  <label class="role-field">Project<select id="new-project" name="workflow_project" disabled></select></label>
+  <p id="new-project-status" class="muted" role="status"></p>
+  <button id="retry-new-projects" type="button" class="secondary" hidden>Reload Projects</button>
+ </div>
+</div>
 <p id="portal-permissions-note" class="muted" hidden>Select Budget Control or Supplier Pricing above to configure its department permissions.</p>
 <div id="portal-panels" class="portal-panels">
 <section class="portal-card" id="budget-panel" hidden><h3>Budget Control</h3>
@@ -60,7 +73,8 @@
 </details>
 </section>
 <div id="system-admin-notice" class="hint" hidden>System Administrator — full access to every portal, department, and permission.</div>
-<div class="actions" style="margin-top:18px"><button type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Cancel</button><button type="button" id="reset-password" class="secondary" hidden>Change password</button></div>
+<p id="user-form-error" class="status error" role="alert" hidden></p>
+<div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Cancel</button><button type="button" id="reset-password" class="secondary" hidden>Change password</button></div>
 </form></dialog>
 <dialog id="email-editor">
  <form id="email-form">
@@ -99,7 +113,7 @@ async function edge(body){const r=await fetch(API+'/functions/v1/user-admin',{me
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function roleName(r){return ({restricted:'No access',data_entry:'Data entry',reviewer:'Reviewer',approver:'Final approver',final_approver:'Final approver',report_viewer:'View and reports'})[r]||r||'—'}
 function portalRows(code){return $('#'+code+'-dept-choices').querySelectorAll('[data-select-dept]')}
-function portalPanelSync(){const b=$('#form [name=budget]').checked,p=$('#form [name=pricing]').checked;$('#budget-panel').hidden=!b;$('#pricing-panel').hidden=!p;$('#portal-permissions-note').hidden=b||p;$('#portal-panels').classList.toggle('two',b&&p);$('#portal-panels').classList.toggle('one',b!==p)}
+function portalPanelSync(){const b=$('#form [name=budget]').checked,p=$('#form [name=pricing]').checked;$('#budget-panel').hidden=!b;$('#pricing-panel').hidden=!p;$('#portal-permissions-note').hidden=b||p||(!editing&&newRole.value==='project_manager');$('#portal-panels').classList.toggle('two',b&&p);$('#portal-panels').classList.toggle('one',b!==p)}
 function renderPortal(code,rows=[]){const byId=new Map((rows||[]).map(x=>[Number(x.department_id),x]));const choice=$('#'+code+'-dept-choices'),perms=$('#'+code+'-dept-permissions');choice.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id));return '<label class="dept-choice"><input type="checkbox" data-select-dept="'+Number(d.department_id)+'" '+(x?.can_view?'checked':'')+'> '+esc(d.department_name)+'</label>'}).join('');
 perms.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id))||{};return '<div class="dept-permission" data-perm-dept="'+Number(d.department_id)+'" '+(x.can_view?'':'hidden')+'><h4>'+esc(d.department_name)+'</h4><div class="caps">'+[['can_add','Add'],['can_edit','Edit'],['can_delete','Delete'],['can_review',code==='pricing'?'Purchasing review':'Review'],['can_final_approve','Final approve'],['can_export','Export']].map(([k,t])=>'<label><input type="checkbox" data-cap="'+k+'" '+(x[k]?'checked':'')+'> '+t+'</label>').join('')+'</div></div>'}).join('');
 choice.querySelectorAll('[data-select-dept]').forEach(cb=>cb.addEventListener('change',()=>{const row=perms.querySelector('[data-perm-dept="'+cb.dataset.selectDept+'"]');row.hidden=!cb.checked;if(cb.checked&&code==='pricing')applyPricingRole($('#form [name=pricing_role]').value,row);if(cb.checked)$('#'+code+'-panel details')?.setAttribute('open','')}))}
@@ -141,16 +155,16 @@ async function load(){users=await rpc('members');const details=await Promise.all
   userRowAction('Edit user','edit','secondary',name,()=>openEdit(u,cfg)),
   userRowAction('Change password','password','secondary',name,()=>resetPass(u))
  );
- if(canChangeLoginEmail())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
+ if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
  actions.append(u.active
   ? userRowAction('Remove access','suspend','danger',name,()=>toggle(u))
   : userRowAction('Reactivate access','reactivate','secondary',name,()=>toggle(u)));
- if(canChangeLoginEmail()&&!u.self){
+ if(isSystemAdministrator()&&!u.self){
   actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
  }
  body.append(tr)}}
-function openNew(){editing=null;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
-async function openEdit(u,cfg){editing=u;resetProjectManagerPermissions();$('#form').reset();$('#form-title').textContent='Edit user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=true);configureEmailField();$('#form [name=username]').value=u.username||u.display_name||'';$('#form [name=budget]').checked=!!u.budget_portal;$('#form [name=pricing]').checked=!!u.pricing_portal;$('#form [name=budget_role]').value=u.system_admin?'approver':(u.role_code||'restricted');$('#form [name=pricing_role]').value=u.system_admin?'custom':savedPricingRole(cfg.supplier_pricing||[]);if(u.system_admin){$('#form [name=budget]').checked=true;$('#form [name=pricing]').checked=true;renderPortal('budget',fullAccessRows());renderPortal('pricing',fullAccessRows());lockAdminForm()}else{renderPortal('budget',cfg.budget||[]);renderPortal('pricing',cfg.supplier_pricing||[]);setPortalFieldsDisabled(false);$('#system-admin-notice').hidden=true}portalPanelSync();$('#reset-password').hidden=false;$('#editor').showModal()}
+function openNew(){editing=null;pendingNewUser=null;resetProjectManagerPermissions();$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
+async function openEdit(u,cfg){editing=u;pendingNewUser=null;resetProjectManagerPermissions();$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Edit user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=true);configureEmailField();$('#form [name=username]').value=u.username||u.display_name||'';$('#form [name=budget]').checked=!!u.budget_portal;$('#form [name=pricing]').checked=!!u.pricing_portal;$('#form [name=budget_role]').value=u.system_admin?'approver':(u.role_code||'restricted');$('#form [name=pricing_role]').value=u.system_admin?'custom':savedPricingRole(cfg.supplier_pricing||[]);if(u.system_admin){$('#form [name=budget]').checked=true;$('#form [name=pricing]').checked=true;renderPortal('budget',fullAccessRows());renderPortal('pricing',fullAccessRows());lockAdminForm()}else{renderPortal('budget',cfg.budget||[]);renderPortal('pricing',cfg.supplier_pricing||[]);setPortalFieldsDisabled(false);$('#system-admin-notice').hidden=true}portalPanelSync();$('#reset-password').hidden=false;$('#editor').showModal()}
 $('#add').onclick=openNew;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
 $('#reset-password').onclick=()=>editing&&resetPass(editing);
 async function resetPass(u){const p=prompt('Enter a new password (at least 8 characters):');if(!p)return;if(p.length<8)return msg('Password must contain at least 8 characters.','error');if(!confirm('The password for '+u.email+'.  will be changed. Continue?'))return;try{await edge({action:'reset_password',user_id:u.user_id,password:p});msg('Password changed.','ok')}catch(e){msg(e.message,'error')}}
@@ -166,7 +180,7 @@ function resetProjectManagerPermissions(){
  projectPermissions.open=false;
  projectPermissions.hidden=!editing;
  projectControls.hidden=true;
- projectStatus.textContent=editing&&!canChangeLoginEmail()?'A System Administrator can manage project assignments.':'';
+ projectStatus.textContent=editing&&!isSystemAdministrator()?'A System Administrator can manage project assignments.':'';
  projectAssignments.replaceChildren();
 }
 function renderProjectManagerPermissions(data,target){
@@ -192,7 +206,7 @@ function renderProjectManagerPermissions(data,target){
 }
 async function updateProjectManagerPermission(projectId,grant,button){
  const target=editing,request=++projectPermissionRequest;
- if(!target||projectPermissions.hidden||!canChangeLoginEmail())return;
+ if(!target||projectPermissions.hidden||!isSystemAdministrator())return;
  if(button)button.disabled=true;
  projectControls.hidden=true;
  projectAssignments.replaceChildren();
@@ -213,27 +227,27 @@ async function updateProjectManagerPermission(projectId,grant,button){
  }
 }
 projectPermissions.addEventListener('toggle',()=>{
- if(projectPermissions.open&&!projectPermissions.hidden&&canChangeLoginEmail())updateProjectManagerPermission();
+ if(projectPermissions.open&&!projectPermissions.hidden&&isSystemAdministrator())updateProjectManagerPermission();
 });
 projectAssign.onclick=()=>{
  if(!projectSelect.value){projectStatus.textContent='Select a project.';return;}
  updateProjectManagerPermission(projectSelect.value,true,projectAssign);
 };
 let emailTarget=null;
-function canChangeLoginEmail(){
+function isSystemAdministrator(){
  return users.some(member=>member.self&&member.active&&member.system_admin);
 }
 function configureEmailField(){
  const input=$('#form [name=email]'),action=$('#edit-login-email'),note=$('#edit-email-note');
  input.readOnly=!!editing;
- action.hidden=!editing||!canChangeLoginEmail();
+ action.hidden=!editing||!isSystemAdministrator();
  note.hidden=!editing||!action.hidden;
  note.textContent=note.hidden?'':'A System Administrator can change this login email.';
  if(editing)input.value=editing.email||'';
 }
 $('#edit-login-email').onclick=()=>{if(editing)openEmailEditor(editing);};
 function openEmailEditor(user){
- if(!canChangeLoginEmail())return;
+ if(!isSystemAdministrator())return;
  emailTarget=user;
  const form=$('#email-form');
  form.reset();
@@ -304,6 +318,146 @@ async function deleteMember(user,button){
  finally{button.disabled=false;}
 }
 async function toggle(u){const active=!u.active;if(!confirm(active?'Reactivate this user’s access?':'Remove this user’s portal access?'))return;try{await rpc('set_member_access',{p_email:u.email,p_name:u.display_name,p_active:active,p_finance:!!u.finance_admin,p_system:!!u.system_admin,p_role:u.role_code||'restricted'});const pp=u.pricing_permissions||{};if(u.pricing_portal||u.system_admin||pp.can_enter||pp.can_read)await rpc('pricing_manage_permissions',{p_email:u.email,p_active:active,p_can_enter:!!pp.can_enter,p_can_read:!!pp.can_read,p_can_review:!!pp.can_review,p_can_add:!!pp.can_add,p_can_edit:!!pp.can_edit,p_can_delete:!!pp.can_delete,p_can_approve:!!pp.can_approve});await load();msg(active?'User access reactivated.':'Access suspended. Existing records are preserved.','ok')}catch(e){msg(e.message,'error')}}
-$('#form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget.elements;try{const email=f.email.value.trim().toLowerCase(),budget=!!f.budget.checked,pricing=!!f.pricing.checked,role=budget?f.budget_role.value:'restricted';if(!budget&&!pricing&&!editing?.system_admin)throw Error('Select at least one portal.');if(budget&&role==='restricted'&&!editing?.system_admin)throw Error('Select a Budget Control workflow role.');const budgetAssignments=budget?collectPortal('budget'):[],pricingAssignments=pricing?collectPortal('pricing'):[];if(budget&&!editing?.system_admin&&!budgetAssignments.length)throw Error('Select at least one Budget Control department.');if(pricing&&!editing?.system_admin&&!pricingAssignments.length)throw Error('Select at least one Supplier Pricing department.');if(!editing){if(f.password.value!==f.confirm.value)throw Error('The passwords do not match.');if(f.password.value.length<8)throw Error('Password must contain at least 8 characters.');await edge({action:'create',username:f.username.value.trim(),email,password:f.password.value});}if(!editing?.system_admin){await rpc('save_portal_department_permissions',{p_email:email,p_portal:'budget',p_assignments:budgetAssignments});await rpc('save_portal_department_permissions',{p_email:email,p_portal:'supplier_pricing',p_assignments:pricingAssignments});if(pricing)await rpc('save_pricing_user_permissions',{p_email:email,p_active:true,p_can_enter:true,p_can_read:true,p_can_review:pricingAssignments.some(x=>x.can_review),p_can_add:pricingAssignments.some(x=>x.can_add),p_can_edit:pricingAssignments.some(x=>x.can_edit),p_can_delete:pricingAssignments.some(x=>x.can_delete),p_can_approve:pricingAssignments.some(x=>x.can_final_approve),p_assignments:pricingAssignments});else await rpc('pricing_manage_permissions',{p_email:email,p_active:false,p_can_enter:false,p_can_read:false,p_can_review:false,p_can_add:false,p_can_edit:false,p_can_delete:false,p_can_approve:false})}await rpc('set_member_access',{p_email:email,p_name:f.username.value.trim(),p_active:true,p_finance:!!editing?.finance_admin,p_system:!!editing?.system_admin,p_role:role});$('#editor').close();await load();msg(editing?'Permissions saved.':'User account and permissions created.','ok')}catch(err){msg(err.message,'error')}}
+const newRole=$('#new-workflow-role');
+const newProject=$('#new-project');
+const newProjectStatus=$('#new-project-status');
+const reloadNewProjects=$('#retry-new-projects');
+const formError=$('#user-form-error');
+let projectListRequest=0,pendingNewUser=null,savingUser=false;
+
+function resetNewWorkflowRole(){
+ ++projectListRequest;
+ newRole.disabled=false;
+ newRole.querySelector('[value=project_manager]').disabled=!isSystemAdministrator();
+ $('#new-workflow-note').hidden=true;
+ $('#new-project-permissions').hidden=true;
+ newProject.required=false;
+ newProject.disabled=true;
+ newProject.replaceChildren();
+ newProjectStatus.textContent='';
+ reloadNewProjects.hidden=true;
+ formError.hidden=true;
+ $('#form [name=username]').readOnly=false;
+ $('#form [name=password]').disabled=false;
+ $('#form [name=confirm]').disabled=false;
+}
+async function loadNewProjects(){
+ const request=++projectListRequest;
+ newProject.disabled=true;
+ newProjectStatus.textContent='Loading projects…';
+ reloadNewProjects.hidden=true;
+ try{
+  const {projects}=await rpc('pricing_project_manager_permissions');
+  if(request!==projectListRequest)return;
+  newProject.replaceChildren(new Option('Select a project',''),...projects.map(p=>new Option(p.name,p.id)));
+  newProject.disabled=!projects.length;
+  newProjectStatus.textContent=projects.length?'':'Add a project before creating a Project Manager account.';
+ }catch(error){
+  if(request!==projectListRequest)return;
+  newProjectStatus.textContent=error.message;
+  reloadNewProjects.hidden=false;
+ }
+}
+reloadNewProjects.onclick=loadNewProjects;
+newRole.onchange=()=>{
+ const workflow=newRole.value;
+ const projectManager=workflow==='project_manager',purchasingManager=workflow==='purchasing_manager';
+ const pricingToggle=$('#form [name=pricing]'),pricingRole=$('#form [name=pricing_role]');
+ pricingToggle.disabled=projectManager||purchasingManager;
+ pricingRole.disabled=purchasingManager;
+ if(projectManager)pricingToggle.checked=false;
+ if(purchasingManager){
+  pricingToggle.checked=true;
+  pricingRole.value='reviewer';
+  pricingRole.onchange();
+ }
+ for(const input of $('#pricing-dept-permissions').querySelectorAll('[data-cap]'))input.disabled=purchasingManager;
+ const note=$('#new-workflow-note');
+ note.hidden=workflow==='custom';
+ note.textContent=projectManager?'Select the project for technical review. Budget Control access is optional.'
+  :purchasingManager?'Select the Supplier Pricing departments this user can review.':'';
+ $('#new-project-permissions').hidden=!projectManager;
+ newProject.required=projectManager;
+ if(projectManager)void loadNewProjects();
+ else{
+  ++projectListRequest;
+  newProject.disabled=true;
+ }
+ portalPanelSync();
+};
+$('#editor').addEventListener('cancel',event=>{if(savingUser)event.preventDefault();});
+
+async function saveUserPermissions(account,budgetAssignments,pricingAssignments,pricing,projectId){
+ const {email,name,role,finance,system,userId}=account;
+ if(!system){
+  await rpc('save_portal_department_permissions',{p_email:email,p_portal:'budget',p_assignments:budgetAssignments});
+  if(!projectId){
+   await rpc('save_portal_department_permissions',{p_email:email,p_portal:'supplier_pricing',p_assignments:pricingAssignments});
+   const permissions={p_email:email,p_active:pricing,p_can_enter:pricing,p_can_read:pricing,
+    p_can_review:pricingAssignments.some(x=>x.can_review),p_can_add:pricingAssignments.some(x=>x.can_add),
+    p_can_edit:pricingAssignments.some(x=>x.can_edit),p_can_delete:pricingAssignments.some(x=>x.can_delete),
+    p_can_approve:pricingAssignments.some(x=>x.can_final_approve)};
+   if(pricing)await rpc('save_pricing_user_permissions',{...permissions,p_assignments:pricingAssignments});
+   else await rpc('pricing_manage_permissions',permissions);
+  }
+ }
+ await rpc('set_member_access',{p_email:email,p_name:name,p_active:true,p_finance:finance,p_system:system,p_role:role});
+ if(projectId)await rpc('pricing_project_manager_permissions',{p_user_id:userId,p_project_id:projectId,p_grant:true});
+}
+$('#form').onsubmit=async event=>{
+ event.preventDefault();
+ if(savingUser)return;
+ const f=event.currentTarget.elements;
+ const creating=!editing,workflow=creating?newRole.value:'custom';
+ const projectManager=workflow==='project_manager',purchasingManager=workflow==='purchasing_manager';
+ const email=f.email.value.trim().toLowerCase(),name=f.username.value.trim();
+ const budget=f.budget.checked,pricing=f.pricing.checked;
+ const role=budget?f.budget_role.value:'restricted';
+ const projectId=projectManager?Number(newProject.value):null;
+ const account={email,name,role,finance:!!editing?.finance_admin,system:!!editing?.system_admin};
+ const save=$('#save-user-form'),cancel=$('#cancel');
+ formError.hidden=true;
+ try{
+  if(projectManager&&(!isSystemAdministrator()||!projectId||newProject.disabled))throw Error('A System Administrator must select a project.');
+  if(projectManager&&pricing)throw Error('Project Managers use project assignments for technical review.');
+  if(!budget&&!pricing&&!projectManager&&!account.system)throw Error('Select at least one portal.');
+  if(budget&&role==='restricted'&&!account.system)throw Error('Select a Budget Control workflow role.');
+  const budgetAssignments=budget?collectPortal('budget'):[];
+  const pricingAssignments=pricing?collectPortal('pricing'):[];
+  if(budget&&!account.system&&!budgetAssignments.length)throw Error('Select at least one Budget Control department.');
+  if(pricing&&!account.system&&!pricingAssignments.length)throw Error('Select at least one Supplier Pricing department.');
+  if(purchasingManager&&(!pricing||!pricingAssignments.every(x=>x.role_code==='reviewer')))
+   throw Error('Select Supplier Pricing departments with the Reviewer role.');
+  if(creating&&!pendingNewUser){
+   if(f.password.value!==f.confirm.value)throw Error('The passwords do not match.');
+   if(f.password.value.length<8)throw Error('Password must contain at least 8 characters.');
+  }
+  savingUser=true;
+  save.disabled=true;
+  cancel.disabled=true;
+  if(creating&&!pendingNewUser){
+   const result=await edge({action:'create',username:name,email,password:f.password.value});
+   pendingNewUser={id:result.user_id};
+   f.email.readOnly=true;
+   f.username.readOnly=true;
+   f.password.disabled=true;
+   f.confirm.disabled=true;
+   newRole.disabled=true;
+  }
+  await saveUserPermissions({...account,userId:pendingNewUser?.id},budgetAssignments,pricingAssignments,pricing,projectId);
+ }catch(error){
+  formError.textContent=pendingNewUser?'Account created. Select Save & Close again to finish saving permissions. '+error.message:error.message;
+  formError.hidden=false;
+  return;
+ }finally{
+  savingUser=false;
+  save.disabled=false;
+  cancel.disabled=false;
+ }
+ pendingNewUser=null;
+ $('#editor').close();
+ try{await load();msg(creating?'User account and permissions created.':'Permissions saved.','ok');}
+ catch(error){msg('User saved. Reload the user list to see the update. '+error.message,'ok');}
+};
 init();
 </script></html>
