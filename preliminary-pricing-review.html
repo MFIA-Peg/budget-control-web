@@ -98,7 +98,14 @@ function renderQueue(rows){
    const tr=body.insertRow(),stamp=new Date(row.updated_at);
    for(const val of [row.number,row.title||'—',row.department||'—',row.date,labels[row.state]||row.state,
      row.updated_at&&Number.isFinite(stamp.valueOf())?ast.format(stamp):'—'])tr.insertCell().textContent=val;
-   tr.insertCell().append(button('Open Comparison Report',()=>go(row.id),true));
+   const action=tr.insertCell();
+   if(row.assigned_to_me){
+    action.append(button('Open Comparison Report',()=>go(row.id),true));
+   }else{
+    const report=element('a','Open Comparison Report');
+    report.href='./supplier-pricing.html?preliminaryReport='+encodeURIComponent(row.id);
+    action.append(report);
+   }
   }
   if(!matches.length){const td=body.insertRow().insertCell();td.colSpan=7;td.textContent=rows.length?'No comparisons match these filters.':'No preliminary comparisons are visible to this account.';}
  }
