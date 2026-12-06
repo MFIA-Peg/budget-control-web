@@ -28,15 +28,6 @@ td:nth-child(2){white-space:normal;min-width:12rem}
 <header><h1 id="page-title">Project Manager Review</h1><a href="./">Workspace Home</a></header>
 <main>
 <p id="feedback" role="status">Loading…</p>
-<section id="assignments" hidden>
- <h2>Project Manager Permissions</h2>
- <form id="assignment-form">
-  <label>Account <select name="member" required></select></label>
-  <label>Project <select name="project" required></select></label>
-  <button type="submit">Assign Project</button>
- </form>
- <div id="assignment-list" class="table-wrap"></div>
-</section>
 <section id="purchase-requests" hidden>
  <h2>My Client Purchase Requests</h2>
  <div id="purchase-request-list" class="table-wrap" aria-live="polite"></div>
@@ -58,7 +49,6 @@ const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
 const sessionKey='budget-v2-session';
 const adminMode=new URLSearchParams(location.search).get('view')==='permissions';
 const id=value=>document.getElementById(value);
-const form=id('assignment-form');
 let session;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
 
@@ -104,36 +94,6 @@ function action(label,handler){
  };
  return button;
 }
-function selectOptions(select,placeholder,rows){
- select.replaceChildren(new Option(placeholder,''),...rows.map(row=>new Option(row.name,row.id)));
-}
-function renderPermissions(data){
- selectOptions(form.elements.member,'Select an account',data.members);
- selectOptions(form.elements.project,'Select a project',data.projects);
- const container=id('assignment-list');
- container.textContent='No project manager assignments.';
- if(!data.assignments.length)return;
- const body=makeTable(container,['Account','Project','Status','']);
- for(const assignment of data.assignments){
-  const row=body.insertRow();
-  row.insertCell().textContent=assignment.member;
-  row.insertCell().textContent=assignment.project;
-  row.insertCell().textContent=assignment.eligible?'Active':'Access unavailable';
-  row.insertCell().append(action('Remove Access',async()=>{
-   renderPermissions(await rpc('permissions',{p_user_id:assignment.user_id,p_project_id:assignment.project_id,p_grant:false}));
-   showMessage('Project Manager access removed.');
-  }));
- }
-}
-form.onsubmit=async event=>{
- event.preventDefault();
- const button=event.submitter;button.disabled=true;
- try{
-  const data=await rpc('permissions',{p_user_id:form.elements.member.value,p_project_id:form.elements.project.value,p_grant:true});
-  renderPermissions(data);showMessage('Project Manager access assigned.');
- }catch(error){showMessage(error.message);}
- finally{button.disabled=false;}
-};
 const moneyFormat=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR',maximumFractionDigits:2});
 function renderReport(report){
  id('report-heading').textContent=report.number+' · '+report.date;
@@ -179,11 +139,7 @@ function renderPurchaseRequests(rows){
  }
 }
 async function start(){
- if(adminMode){
-  renderPermissions(await rpc('permissions'));
-  id('page-title').textContent='Project Manager Permissions';
-  id('assignments').hidden=false;
- }else{
+ if(adminMode){location.replace('./user-admin.html');return;}
   if(!await rpc('access'))throw Error('No Project Manager access has been assigned to this account.');
   const [orders,comparisons]=await Promise.allSettled([rpc('purchase_orders'),rpc('comparisons')]);
   id('purchase-requests').hidden=false;
@@ -191,7 +147,7 @@ async function start(){
   else id('purchase-request-list').textContent=orders.reason.message;
   if(comparisons.status==='rejected')throw comparisons.reason;
   const rows=comparisons.value,container=id('comparison-list');
-  if(!rows.length)container.textContent='No comparisons are awaiting review for your projects.';
+  if(!rows.length)container.textContent='No comparisons are awaiting review for your assigned requests.';
   else{
    const body=makeTable(container,['Comparison','Project','Date','']);
    for(const comparison of rows){
@@ -205,7 +161,6 @@ async function start(){
    }
   }
   id('comparisons').hidden=false;
- }
  showMessage('');
 }
 start().catch(error=>showMessage(error.message));

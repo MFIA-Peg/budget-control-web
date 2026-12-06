@@ -326,7 +326,7 @@ function selectInboxStage(requested,updateUrl){
  if(!allowedStages.includes(activeStage)){
   const assignmentLinks={
    issue:['Assign Vendor Purchase Order Issuers','./supplier-workflow.html?view=issuer-permissions'],
-   project:['Assign Project Managers','./project-manager-review.html?view=permissions']
+   project:['Manage Project Manager Roles','./user-admin.html']
   };
   section.append(node('p','This stage requires an authorized workflow account.'));
   const assignment=assignmentLinks[activeStage];
