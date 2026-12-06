@@ -415,6 +415,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 </section>
 <section class="panel approval-panel" id="pricing-approval" data-pricing-view="approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Supplier Totals and Terms</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button></div></section>
 </main>
+<script src="./pricing-comparison-activity.js?v=1"></script>
 <script>
 'use strict';
 const pricingNavigation=document.querySelector('.workflow-nav');
@@ -798,6 +799,9 @@ async function loadMyComparisons(){
     line.append(time);
    }
    statusCell.append(line);
+  }
+  if(c.preliminary_review_state||c.submitted_at||['line_workflow','submitted','pending_approval','returned'].includes(c.status)){
+   statusCell.append(PricingComparisonActivity.activity(c.id,args=>rpc('pricing_comparison_activity',args)));
   }
   tr.insertCell().textContent=details||c.review_decision||c.final_decision||'';
   const rowActions=document.createElement('div');rowActions.className='comparison-row-actions';
