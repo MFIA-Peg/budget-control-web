@@ -274,24 +274,28 @@ const sharedTableFields={
 };
 const orderManagerRequests=new WeakMap();
 async function populateOrderProjectManagers(select,project,existing=null,feedback=null){
- const request={};
+ const request={pending:true};
  orderManagerRequests.set(select,request);
  const selected=existing?.project_manager_id||'';
  const existingName=existing?.project_manager||'Assigned Project Manager';
  select.replaceChildren(new Option('Unassigned',''));
  if(selected){select.add(new Option(existingName,selected));select.value=selected;}
- if(feedback)feedback.textContent='';
- if(!project)return;
+ if(feedback)feedback.textContent=project?'Loading Project Managers…':'Select a project first.';
+ if(!project){request.pending=false;return;}
  try{
   const managers=await rpc('order_project_manager_options',{p_project_id:Number(project)});
   if(orderManagerRequests.get(select)!==request)return;
+  const currentChoice=select.value;
   for(const manager of managers){
    if(String(manager.id)===String(selected))select.options[1].textContent=manager.name;
    else select.add(new Option(manager.name,manager.id));
   }
-  if(feedback&&!managers.length&&!selected)feedback.textContent='No Project Manager is assigned to this project.';
+  select.value=currentChoice;
+  if(feedback)feedback.textContent=managers.length?'':'No active Project Manager is assigned to this project. Assign one in User Administration.';
  }catch{
-  if(orderManagerRequests.get(select)===request&&feedback)feedback.textContent='Project Managers could not be loaded. Reselect the project or reopen this request.';
+  if(orderManagerRequests.get(select)===request&&feedback)feedback.textContent='Project Managers could not be loaded. Reopen the request to retry.';
+ }finally{
+  request.pending=false;
  }
 }
 function showSharedEditor(key,directory,record){
@@ -345,10 +349,15 @@ function showSharedEditor(key,directory,record){
 
  const feedback=show('p','',content);feedback.className='portal-dialog__feedback';feedback.setAttribute('role','status');
  const actions=show('footer','',form);actions.className='portal-dialog__foot';
- const cancel=show('button','Cancel',actions),save=show('button','Save & Close',actions);save.type='submit';save.className='portal-dialog__primary';cancel.type='button';cancel.className='secondary';
+ const cancel=show('button','Close',actions),save=show('button','Save & Close',actions);save.type='submit';save.className='portal-dialog__primary';cancel.type='button';cancel.className='secondary';
  cancel.onclick=()=>dialog.close();
  form.onsubmit=async event=>{
-  event.preventDefault();save.disabled=cancel.disabled=true;feedback.textContent='Saving…';
+  event.preventDefault();
+  if(key==='orders'&&orderManagerRequests.get(form.elements.project_manager_id)?.pending){
+   feedback.textContent='Wait for Project Managers to finish loading.';
+   return;
+  }
+  save.disabled=cancel.disabled=true;feedback.textContent='Saving…';
   try{
    const data=Object.fromEntries(new FormData(form));
    if(key==='orders'&&record)data.project_id=record.project_id;
@@ -792,7 +801,7 @@ async function openCatalog() {
   ['department','Departments','departments',[['name','Name']]],
   ['customer','Customers','customers',[['name','Name'],['phone','Contact number'],['approved_email','Approved email'],['relationship_started_on','Relationship start date']]],
   ['project','Projects','projects',[['name','Name'],['status','Status']]],
-  ['order','Open Client Purchase Requests','orders',[['order_number','Client Purchase Request number'],['code','Client Purchase Request code'],['project_id','Project','projects'],['project_manager_id','Project Manager','project_manager_options'],['customer_id','Customer','customers'],['department_id','Primary execution department','departments'],['start_date','Start date'],['end_date','End date'],['contract_value','Value excluding VAT (SAR)']]],
+  ['order','Open Client Purchase Requests','orders',[['order_number','Client Purchase Request number'],['code','Client Purchase Request code'],['project_id','Project','projects'],['project_manager_id','Project Manager','projectManagers'],['customer_id','Customer','customers'],['department_id','Primary execution department','departments'],['start_date','Start date'],['end_date','End date'],['contract_value','Value excluding VAT (SAR)']]],
  ];
  for(const [kind,title,collection,fields] of groups){
   const area=show('article','',target);
@@ -851,7 +860,7 @@ async function openCatalog() {
    selectOrderCustomer();
    void populateOrderProjectManagers(inputs.project_manager_id,inputs.project_id.value,null,orderManagerStatus);
   });
-  const save=show('button','Save',form);
+  const save=show('button',kind==='order'?'Save & Close':'Save',form);
   const editOrder=kind==='order'?show('button','Edit',form):null;
   if(editOrder)editOrder.type='button';
   let editing=null;
@@ -938,6 +947,10 @@ async function openCatalog() {
   form.onsubmit=event=>{
    event.preventDefault();
    if(editOrder&&save.hidden)return;
+   if(editOrder&&orderManagerRequests.get(inputs.project_manager_id)?.pending){
+    saveFeedback.textContent='Wait for Project Managers to finish loading.';
+    return;
+   }
    run(save,async()=>{
     const record=Object.fromEntries(Object.entries(inputs).map(([key,input])=>[key,input.value.trim()||null]));
     if(editing!=null)record.id=editing;

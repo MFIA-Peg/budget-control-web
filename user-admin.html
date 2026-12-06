@@ -73,7 +73,7 @@
 </section>
 <div id="system-admin-notice" class="hint" hidden>System Administrator — full access to every portal, department, and permission.</div>
 <p id="user-form-error" class="status error" role="alert" hidden></p>
-<div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Cancel</button><button type="button" id="reset-password" class="secondary" hidden>Change password</button></div>
+<div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Close</button><button type="button" id="reset-password" class="secondary" hidden>Change password</button></div>
 </form></dialog>
 <dialog id="email-editor">
  <form id="email-form">
@@ -112,7 +112,7 @@ async function edge(body){const r=await fetch(API+'/functions/v1/user-admin',{me
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
 function roleName(r){return ({restricted:'No access',data_entry:'Data entry',reviewer:'Reviewer',approver:'Final approver',final_approver:'Final approver',report_viewer:'View and reports'})[r]||r||'—'}
 function portalRows(code){return $('#'+code+'-dept-choices').querySelectorAll('[data-select-dept]')}
-function portalPanelSync(){const b=$('#form [name=budget]').checked,p=$('#form [name=pricing]').checked;$('#budget-panel').hidden=!b;$('#pricing-panel').hidden=!p;$('#portal-permissions-note').hidden=b||p||(!editing&&scopedWorkflowRoles.has(newRole.value));$('#portal-panels').classList.toggle('two',b&&p);$('#portal-panels').classList.toggle('one',b!==p)}
+function portalPanelSync(){const b=$('#form [name=budget]').checked,p=$('#form [name=pricing]').checked;$('#budget-panel').hidden=!b;$('#pricing-panel').hidden=!p;$('#portal-permissions-note').hidden=b||p||scopedWorkflowRoles.has(newRole.value);$('#portal-panels').classList.toggle('two',b&&p);$('#portal-panels').classList.toggle('one',b!==p)}
 function renderPortal(code,rows=[]){const byId=new Map((rows||[]).map(x=>[Number(x.department_id),x]));const choice=$('#'+code+'-dept-choices'),perms=$('#'+code+'-dept-permissions');choice.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id));return '<label class="dept-choice"><input type="checkbox" data-select-dept="'+Number(d.department_id)+'" '+(x?.can_view?'checked':'')+'> '+esc(d.department_name)+'</label>'}).join('');
 perms.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id))||{};return '<div class="dept-permission" data-perm-dept="'+Number(d.department_id)+'" '+(x.can_view?'':'hidden')+'><h4>'+esc(d.department_name)+'</h4><div class="caps">'+[['can_add','Add'],['can_edit','Edit'],['can_delete','Delete'],['can_review',code==='pricing'?'Purchasing review':'Review'],['can_final_approve','Final approve'],['can_export','Export']].map(([k,t])=>'<label><input type="checkbox" data-cap="'+k+'" '+(x[k]?'checked':'')+'> '+t+'</label>').join('')+'</div></div>'}).join('');
 choice.querySelectorAll('[data-select-dept]').forEach(cb=>cb.addEventListener('change',()=>{const row=perms.querySelector('[data-perm-dept="'+cb.dataset.selectDept+'"]');row.hidden=!cb.checked;if(cb.checked&&code==='pricing')applyPricingRole($('#form [name=pricing_role]').value,row);if(cb.checked)$('#'+code+'-panel details')?.setAttribute('open','')}))}
@@ -188,13 +188,15 @@ function renderProjectManagerPermissions(data,target){
  const current=data.assignments.filter(item=>item.user_id===target.user_id);
  const assigned=new Set(current.map(item=>String(item.project_id)));
  const eligible=data.members.some(member=>member.id===target.user_id);
- const projects=data.projects.filter(project=>!assigned.has(String(project.id)));
+ const projects=data.projects.filter(project=>!eligible||!assigned.has(String(project.id)));
  projectSelect.replaceChildren(new Option('Select a project',''),...projects.map(project=>new Option(project.name,project.id)));
- projectControls.hidden=!eligible||!projects.length;
+ const canAssign=target.active&&!target.system_admin&&!target.finance_admin;
+ projectControls.hidden=!canAssign||!projects.length;
+ projectAssign.hidden=!eligible;
  projectStatus.textContent=!eligible
   ?(!target.active?'Reactivate this account before assigning a project.'
      :target.system_admin||target.finance_admin?'Choose a user without administrator access for this role.'
-     :'Save this account without standard Supplier Pricing access before assigning a project.')
+     :'Select a project and choose Save & Close. This changes the account to blind technical review and removes standard Supplier Pricing access.')
   :!data.projects.length?'Add a project to assign Project Manager access.'
   :!current.length?'No projects assigned.':'';
  projectAssignments.replaceChildren();
@@ -236,8 +238,11 @@ async function restoreProjectManagerRole(target){
  try{
   const data=await rpc('pricing_project_manager_permissions');
   if(request!==projectPermissionRequest||editing!==target||!$('#editor').open)return;
-  if(data.assignments.some(item=>item.user_id===target.user_id)){
+  if(data.assignments.some(item=>item.user_id===target.user_id)&&newRole.value==='custom'){
    newRole.value='project_manager';
+   $('#form [name=pricing]').checked=false;
+   $('#form [name=pricing]').disabled=true;
+   portalPanelSync();
    projectPermissions.hidden=false;
    renderProjectManagerPermissions(data,target);
   }
@@ -245,7 +250,12 @@ async function restoreProjectManagerRole(target){
 }
 function syncEditedWorkflowRole(){
  resetProjectManagerPermissions();
- if(newRole.value!=='project_manager')return;
+ const pricingToggle=$('#form [name=pricing]');
+ const selected=newRole.value==='project_manager';
+ if(selected)pricingToggle.checked=false;
+ pricingToggle.disabled=selected||!!editing.system_admin;
+ portalPanelSync();
+ if(!selected)return;
  projectPermissions.hidden=false;
  void updateProjectManagerPermission();
 }
@@ -347,7 +357,7 @@ const scopedWorkflowRoles=new Map([
  ['project_manager',{
   label:'Project',optionsKey:'projects',rpc:'pricing_project_manager_permissions',
   note:'Select the project for technical review. Budget Control access is optional.',
-  grant:(user,id)=>({p_user_id:user,p_project_id:id,p_grant:true})
+  save:(user,id)=>rpc('assign_project_manager_role',{p_user_id:user,p_project_id:id})
  }],
  ['po_issuer',{
   label:'Department',optionsKey:'departments',rpc:'pricing_issuer_permissions',
@@ -430,7 +440,7 @@ newRole.onchange=()=>{
 $('#editor').addEventListener('cancel',event=>{if(savingUser)event.preventDefault();});
 
 async function saveUserPermissions(account,budgetAssignments,pricingAssignments,pricing,scope,scopeId){
- const {email,name,role,finance,system,userId}=account;
+ const {email,name,role,finance,system,userId,active}=account;
  if(!system){
   await rpc('save_portal_department_permissions',{p_email:email,p_portal:'budget',p_assignments:budgetAssignments});
   if(!scope){
@@ -443,8 +453,11 @@ async function saveUserPermissions(account,budgetAssignments,pricingAssignments,
    else await rpc('pricing_manage_permissions',permissions);
   }
  }
- await rpc('set_member_access',{p_email:email,p_name:name,p_active:true,p_finance:finance,p_system:system,p_role:role});
- if(scope&&scopeId)await rpc(scope.rpc,scope.grant(userId,scopeId));
+ await rpc('set_member_access',{p_email:email,p_name:name,p_active:active,p_finance:finance,p_system:system,p_role:role});
+ if(scope&&scopeId){
+  if(scope.save)await scope.save(userId,scopeId);
+  else await rpc(scope.rpc,scope.grant(userId,scopeId));
+ }
 }
 $('#form').onsubmit=async event=>{
  event.preventDefault();
@@ -458,16 +471,17 @@ $('#form').onsubmit=async event=>{
  const budget=f.budget.checked,pricing=f.pricing.checked;
  const role=budget?f.budget_role.value:'restricted';
  const scopeId=scope?Number((editProjectManager?projectSelect:newScope).value):null;
- const account={email,name,role,finance:!!editing?.finance_admin,system:!!editing?.system_admin};
+ const account={email,name,role,finance:!!editing?.finance_admin,system:!!editing?.system_admin,active:editing?.active??true};
  const save=$('#save-user-form'),cancel=$('#cancel');
  formError.hidden=true;
  try{
   if(scope&&!isSystemAdministrator())throw Error('System Administrator access is required for this workflow role.');
   if(editProjectManager){
    if(!projectPermissionData)throw Error('Wait for project assignments to load.');
-   if(!projectPermissionData.members.some(member=>member.id===editing.user_id))throw Error(projectStatus.textContent);
+   if(!account.active||account.system||account.finance)throw Error('Select an active account without administrator access.');
    const assigned=projectPermissionData.assignments.some(item=>item.user_id===editing.user_id);
-   if(!assigned&&!scopeId)throw Error('Select a project for technical review.');
+   const eligible=projectPermissionData.members.some(member=>member.id===editing.user_id);
+   if((!assigned||!eligible)&&!scopeId)throw Error('Select a project for technical review.');
   }else if(scope&&(!Number.isSafeInteger(scopeId)||scopeId<=0||newScope.disabled)){
    throw Error('Select a '+scope.label.toLowerCase()+' for this workflow role.');
   }
