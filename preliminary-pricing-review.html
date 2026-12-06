@@ -29,7 +29,7 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 <script src="./supplier-comparison-report.js?v=6"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="./pricing-comparison-activity.js?v=1"></script>
-<script src="./comparison-close-draft.js?v=1"></script>
+<script src="./comparison-close-draft.js?v=2"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',sessionKey='budget-v2-session';
 const $=id=>document.getElementById(id),feedback=$('feedback'),content=$('content');
@@ -75,14 +75,17 @@ function pick(label,placeholder,values,name,submit,emptyMessage,action,draftFiel
  if(!values.length){const note=element('p',emptyMessage);note.className='muted';group.append(note);}
  return group;
 }
-function renderQueue(rows){
+function renderQueue(allRows){
+ // Client Purchase Request links enter the normal comparison list. Budget references
+ // and historical pricing remain here because they never enter that workflow.
+ const rows=allRows.filter(row=>row.state!=='linked');
  const section=element('section'),heading=element('h2','Preliminary Comparison Register'),tools=element('div');
  tools.className='actions';
  const searchLabel=element('label','Find a comparison'),search=element('input');
  search.type='search';search.placeholder='Comparison number, name or department';search.value=queueSearch;searchLabel.append(search);
  const filterLabel=element('label','Status'),filter=element('select');
  filter.add(new Option('All statuses',''));
- for(const [value,text] of Object.entries(labels))filter.add(new Option(text,value));
+ for(const [value,text] of Object.entries(labels))if(value!=='linked')filter.add(new Option(text,value));
  filter.value=queueFilter;filterLabel.append(filter);
  const count=element('p');count.className='muted';count.setAttribute('role','status');
  const wrap=element('div');wrap.className='table-wrap';

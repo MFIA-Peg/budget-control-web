@@ -38,10 +38,10 @@
  }
  function create({rpc,key}) {
   const fields=new Map();
-  let detached=false,restoring=null;
+  let detached=false,restoring=null,persisted=Object.create(null);
   function bind(key,control) {
    fields.set(key,{control,initial:control.value,saved:control.value});
-   return ()=>fields.delete(key);
+   return ()=>{fields.delete(key);delete persisted[key];};
   }
   const dirty=()=>!detached&&[...fields.values()].some(f=>f.control.value!==f.saved);
   const api={dirty,bind,
@@ -52,9 +52,14 @@
    },
    async save(){
     if(restoring)await restoring;
-    const payload=Object.create(null),snapshot=[];
-    for(const [id,f] of fields){snapshot.push([f,f.control.value]);if(f.control.value!==f.initial)payload[id]=f.control.value;}
+    const payload=Object.assign(Object.create(null),persisted),snapshot=[];
+    for(const [id,f] of fields){
+     snapshot.push([f,f.control.value]);
+     if(f.control.value!==f.initial)payload[id]=f.control.value;
+     else delete payload[id];
+    }
     await rpc({p_key:key,p_action:'save',p_payload:payload});
+    persisted=payload;
     for(const [f,value] of snapshot)f.saved=value;
    },
    async close(closeView){
@@ -68,6 +73,7 @@
   async function restoreFields(){
     const result=await rpc({p_key:key,p_action:'read'});
     if(detached||!result||typeof result!=='object')return;
+    persisted=Object.assign(Object.create(null),result);
     for(const [id,{control,initial}] of fields){
      const field=fields.get(id);
      if(!hasOwn(result,id)||typeof result[id]!=='string')continue;
