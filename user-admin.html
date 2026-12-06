@@ -392,8 +392,6 @@ function resetNewWorkflowRole(){
  reloadNewScopes.hidden=true;
  formError.hidden=true;
  $('#form [name=username]').readOnly=false;
- $('#form [name=password]').disabled=false;
- $('#form [name=confirm]').disabled=false;
 }
 async function loadNewWorkflowScopes(){
  const workflow=scopedWorkflowRoles.get(newRole.value);
