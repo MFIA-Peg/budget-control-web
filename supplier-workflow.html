@@ -61,6 +61,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
  </form>
 </dialog>
 <script src="./pricing-comparison-activity.js?v=1"></script>
+<script src="./comparison-close-draft.js?v=1"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co';
 const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
@@ -153,10 +154,16 @@ printWorkflowReport.onclick=()=>{
 const comparisonFeedback=byId('comparison-feedback');
 const reportContent=byId('report-content');
 const reportActions=byId('report-actions');
-let reportRequest=0;
-byId('comparison-close').onclick=()=>comparisonDialog.close();
+let reportRequest=0, workflowDraft=null, decisionWrites=0;
+function requestComparisonClose(){
+ if(decisionWrites||routingBusy)return;
+ if(workflowDraft)void workflowDraft.close(()=>comparisonDialog.close());
+ else comparisonDialog.close();
+}
+byId('comparison-close').onclick=requestComparisonClose;
+comparisonDialog.addEventListener('cancel',event=>{event.preventDefault();requestComparisonClose();});
 byId('report-actions-jump').onclick=()=>reportActions.scrollIntoView();
-comparisonDialog.addEventListener('close',()=>{++reportRequest;});
+comparisonDialog.addEventListener('close',()=>{++reportRequest;workflowDraft?.dispose();workflowDraft=null;});
 function table(headers,rows){
  const wrap=node('div');wrap.className='table-wrap';
  const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
@@ -276,8 +283,12 @@ async function openComparison(lines,button,issuanceGroup=null){
    reportActions.previousElementSibling.id='workflow-comparison-activity';
   }
   if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
+  if(stage!=='completed'&&lines.some(line=>line.can_act)){
+   workflowDraft=ComparisonCloseDraft.create({key:'workflow:'+id+':'+stage,rpc:args=>rpc('ui_draft',args)});
+  }
   if(reviewColumns.length)renderReviewGrid(lines,reviewColumns);
   else renderReportActions(lines);
+  workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   if(full||technical){
    const [history,terms]=await Promise.allSettled([
     SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],()=>rpc('comparison_history',{p_comparison_id:id})),
@@ -359,7 +370,10 @@ function renderReviewGrid(lines,columns){
     offerPrice.replaceChildren(...(offer?[workflowOfferPrice(offer,line.stage!=='project')]:[]));
    });
    cell.append(selection,offerPrice,comment);
-   draft.push({line,cell,selection,comment});
+   const key=line.item_id+':'+line.version+':';
+   const unbindChoice=workflowDraft?.bind(key+'choice',selection);
+   const unbindNote=workflowDraft?.bind(key+'comment',comment);
+   draft.push({line,cell,selection,comment,unbind(){unbindChoice?.();unbindNote?.();}});
   }
  }
  const heading=node('h3',lines[0].stage==='finance'?'Financial Approval':'Send for Review or Approval');
@@ -449,7 +463,7 @@ routingForm.onsubmit=async event=>{
 };
 async function applyReviewDecisions(decisions,destination,recipient,send,status){
  if(send.disabled)return;
- send.disabled=true;status.textContent='Saving item decisions…';
+ send.disabled=true;++decisionWrites;status.textContent='Saving item decisions…';
  for(const item of decisions){item.selection.disabled=true;item.comment.disabled=true;}
  const results=[];
  try{
@@ -464,13 +478,14 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
      p_comment:comment.value.trim(),p_offer_id:returning?null:selection.value,
      p_recipient:returning?null:recipient,p_destination:returning?null:destination
     });
-    item.sent=true;reviewSummary(cell,label,comment.value.trim());
+    item.sent=true;item.unbind();reviewSummary(cell,label,comment.value.trim());
    }catch(error){results.push('Line '+line.line+': '+error.message);}
   }
   const saved=decisions.filter(item=>item.sent).length;
   status.textContent=[saved+' of '+decisions.length+' decisions saved.',...results].join(' ');
   if(saved)await refresh().catch(error=>{feedback.textContent='Decisions saved. '+error.message;});
  }finally{
+  --decisionWrites;
   for(const item of decisions)if(!item.sent){item.selection.disabled=false;item.comment.disabled=false;}
   send.disabled=!reportContent.querySelector('.pivot-review select:not(:disabled)');
  }
@@ -567,6 +582,15 @@ function renderLine(line){
  }
  const status=node('p');status.setAttribute('role','status');
  form.append(controls);card.append(form,status);
+ const key=line.item_id+':'+line.version+':';
+ const unbind=[];
+ if(choosing)unbind.push(workflowDraft?.bind(key+'offer',chosen));
+ if(line.stage==='creator'){
+  unbind.push(workflowDraft?.bind(key+'description',description));
+  for(const price of revisedPrices)unbind.push(workflowDraft?.bind(key+'price:'+price.id,price.input));
+ }
+ if(line.stage==='issue')unbind.push(workflowDraft?.bind(key+'reference',reference));
+ unbind.push(workflowDraft?.bind(key+'comment',comment));
  let busy=false;
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!event.submitter)return;
@@ -579,7 +603,7 @@ function renderLine(line){
    action==='resubmit'&&!description.value.trim()?'Enter the revised specifications.':
    !comment.value.trim()?'Enter a recommendation or reason.':'';
   if(validation){status.textContent=validation;return;}
-  busy=true;for(const button of controls.children)button.disabled=true;
+  busy=true;++decisionWrites;for(const button of controls.children)button.disabled=true;
   try{
    const next=await rpc('line_advance_to',{
     p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),p_recipient:needsRecipient?recipient.value:null,
@@ -587,10 +611,11 @@ function renderLine(line){
     p_description:action==='resubmit'?description.value.trim():null,
     p_revised_prices:action==='resubmit'?revisedPrices.filter(price=>price.input.value!=='').map(price=>({id:price.id,price:price.input.value})):[]
    });
+   for(const detach of unbind)detach?.();
    form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
    try{await refresh();}catch(error){feedback.textContent='Decision saved. '+error.message;}
   }catch(error){status.textContent=error.message;}
-  finally{busy=false;for(const button of controls.children)button.disabled=false;}
+  finally{busy=false;--decisionWrites;for(const button of controls.children)button.disabled=false;}
  };
  return card;
 }
