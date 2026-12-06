@@ -95,7 +95,8 @@
 #tender-dialog.entry-tender-dialog .offer-table tbody td{vertical-align:middle;border-bottom:1px solid #e3ebf3;line-height:1.4}
 #tender-dialog.entry-tender-dialog .offer-table tbody tr:nth-child(even):not(.entry-alternative) td{background:#f8fafc}
 #tender-dialog.entry-tender-dialog .offer-table tbody tr:focus-within:not(.entry-alternative) td{background:#ecf4ff}
-#tender-dialog.entry-tender-dialog .offer-table td:is([data-total],[data-tender-average],[data-tender-delta]),#tender-dialog.entry-tender-dialog .offer-table :is([data-price],[data-field=quantity]){text-align:right;font-variant-numeric:tabular-nums}
+#tender-dialog.entry-tender-dialog .offer-table td:is([data-total],[data-tender-average],[data-tender-delta]){text-align:right;font-variant-numeric:tabular-nums}
+#tender-dialog.entry-tender-dialog input[type=number]{text-align:center;font-variant-numeric:tabular-nums}
 #tender-dialog.entry-tender-dialog .offer-table input{min-height:32px;border-color:#cad7e5;border-radius:6px}
 #tender-dialog.entry-tender-dialog #supplier-terms>div{background:#f8fafc;border-color:#d9e5f0;padding:13px}
 #tender-dialog.entry-tender-dialog #supplier-terms .entry-supplier-totals>div:last-child{background:#eaf4f7;border-radius:6px;padding:8px}
@@ -147,6 +148,42 @@
 #tender-dialog.entry-tender-dialog .offer-table td:last-child button{max-width:100%;white-space:normal;padding:4px 5px;font-size:11px}
 #tender-dialog.entry-tender-dialog .offer-table td[data-tender-delta]{font-variant-numeric:tabular-nums}
 @media(max-width:680px){#tender-dialog.entry-tender-dialog{width:calc(100vw - 8px);max-height:calc(100dvh - 8px);border-radius:10px}}
+
+/* A restrained palette and consistent spacing keep the offer grid easy to scan. */
+#tender-dialog.entry-tender-dialog{background:#f5f7fb;border-color:#d1dbe7;color:#23374d}
+#tender-dialog.entry-tender-dialog .portal-dialog__head{background:#eef3f9;border-bottom:1px solid #d7e1ec}
+#tender-dialog.entry-tender-dialog .portal-dialog__foot{background:#f1f5fa;border-top:1px solid #d7e1ec}
+#tender-dialog.entry-tender-dialog #pricing-offers{background:#fff;border:1px solid #dbe3ee;box-shadow:none}
+#tender-dialog.entry-tender-dialog #pricing-offers .panel-heading{margin:0 0 .6rem}
+#tender-dialog.entry-tender-dialog #pricing-offers .panel-heading h2{font-size:clamp(16px,1.5vw,19px);letter-spacing:0}
+#tender-dialog.entry-tender-dialog #pricing-offers .table-wrap{border:1px solid #d1dce8;border-radius:.55rem;scrollbar-color:#8c9fb6 #edf2f8}
+#tender-dialog.entry-tender-dialog #pricing-offers .table-wrap:focus-visible{outline:2px solid #275e94;outline-offset:2px}
+#tender-dialog.entry-tender-dialog .offer-table :is(th,td){padding:7px 6px}
+#tender-dialog.entry-tender-dialog .offer-table thead th{background:#e8eff7;color:#293e57;font-size:11px}
+#tender-dialog.entry-tender-dialog .offer-table .entry-supplier-subheader th{background:#f1f5fa;color:#405873;font-size:10.5px}
+#tender-dialog.entry-tender-dialog .offer-table th.entry-history-heading{background:#eee8f8;color:#503b74}
+#tender-dialog.entry-tender-dialog .offer-table tbody :is(td[data-tender-average],td[data-alternative-history]){color:#593f83;font-weight:700;font-variant-numeric:tabular-nums}
+#tender-dialog.entry-tender-dialog .offer-table thead tr:first-child th[colspan],
+#tender-dialog.entry-tender-dialog .offer-table .entry-supplier-subheader th:nth-child(3n+1),
+#tender-dialog.entry-tender-dialog .offer-table tbody td:has(>[data-price]){border-inline-start:1px solid #aebfd1}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr:nth-child(even):not(.entry-alternative) td{background:#f7f9fc}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr:not(.entry-alternative):focus-within td{background:#edf4fc}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr.entry-alternative td{background:#fff5df;border-bottom-color:#e2c995}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr.entry-alternative:focus-within td{background:#fff0cc}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr.entry-alternative td:first-child{border-inline-start:3px solid #a87523}
+#tender-dialog.entry-tender-dialog .offer-table :is(input:not([type=checkbox]),textarea,.portal-dropdown__button){min-height:36px;border-color:#9fadc0;background:#fff;color:#24374e;box-shadow:none}
+#tender-dialog.entry-tender-dialog .offer-table :is(input,textarea,.portal-dropdown__button):focus-visible{border-color:#275e94;outline:2px solid #275e94;outline-offset:1px}
+#tender-dialog.entry-tender-dialog .offer-table :is(input,textarea)::placeholder{color:#576b82}
+#tender-dialog.entry-tender-dialog #supplier-terms>div{background:#f6f8fb;border-color:#dbe3ee;box-shadow:none}
+#tender-dialog.entry-tender-dialog .offer-scroll-hint{display:none;margin:0 0 .45rem;color:#4d627b;font-size:.78rem}
+@media(max-width:760px){
+ #tender-dialog.entry-tender-dialog .offer-scroll-hint{display:block}
+ #tender-dialog.entry-tender-dialog .offer-table :is(input:not([type=checkbox]),textarea,.portal-dropdown__button){min-height:40px}
+ #tender-dialog.entry-tender-dialog .offer-table :is(th,td){padding:7px 5px}
+}
+@media(prefers-reduced-motion:reduce){
+ #tender-dialog.entry-tender-dialog :is(input,textarea,button){transition:none}
+}
 </style>
 
 <style>
@@ -361,7 +398,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <dialog id="tender-dialog" class="portal-dialog portal-dialog--tender entry-tender-dialog" aria-labelledby="tender-dialog-title">
 <header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button></header>
 <div class="portal-dialog__content"><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><div><div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="download-tender-template" class="secondary" type="button">Download Excel Template</button><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div><p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p></div></div><div class="actions pricing-entry-tools"><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p></div></dialog>
-<section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2>Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><div class="table-wrap"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
+<section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2 id="items-and-offers-heading">Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><p class="offer-scroll-hint">Scroll sideways to see more suppliers.</p><div class="table-wrap" role="region" tabindex="0" aria-labelledby="items-and-offers-heading"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
 <section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
  <p class="panel-copy">Price rankings compare suppliers only when they quote every request line. Payment terms are shown separately as a cash-flow consideration.</p>
@@ -1554,7 +1591,7 @@ render=function(){
  table.style.setProperty('--supplier-count',state.suppliers.length);
  const supplierHeaders=[...header.querySelectorAll('[colspan="4"]')];
  header.insertBefore(header.cells[4],header.cells[3]);
- const historyHeader=document.createElement('th');historyHeader.textContent='Historical average';
+ const historyHeader=document.createElement('th');historyHeader.className='entry-history-heading';historyHeader.textContent='Historical average';
  header.insertBefore(historyHeader,header.cells[5]);
  const subheader=q('#head').insertRow();subheader.className='entry-supplier-subheader';
  for(const cell of header.cells)if(!supplierHeaders.includes(cell))cell.rowSpan=2;
