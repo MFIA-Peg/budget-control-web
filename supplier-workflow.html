@@ -257,6 +257,30 @@ function renderLine(line){
   return card;
  }
  const form=node('form'),comment=node('textarea'),description=node('textarea'),reference=node('input');
+ const nextStage={project:'purchasing',purchasing:'finance',finance:'issue',creator:line.resume_stage}[line.stage];
+ const recipient=select('Select a recipient',[]);
+ recipient.required=false;
+ let recipientsReady=false,recipientRequest;
+ const recipientStatus=node('small');
+ recipientStatus.setAttribute('role','status');
+ function loadRecipients(){
+  if(!nextStage||recipientsReady)return Promise.resolve();
+  if(recipientRequest)return recipientRequest;
+  recipientStatus.textContent='Loading eligible users…';
+  recipientRequest=rpc('line_next_recipients',{p_item_id:line.item_id,p_version:line.version})
+   .then(people=>{
+    for(const person of people)recipient.add(new Option(person.name,person.id));
+    recipientStatus.textContent=people.length?'':'No eligible users are available for this stage.';
+    recipientsReady=true;
+   }).catch(error=>{recipientStatus.textContent=error.message;})
+   .finally(()=>{recipientRequest=null;});
+  return recipientRequest;
+ }
+ if(nextStage){
+  const control=field('Send to '+stages[nextStage],recipient);
+  control.append(recipientStatus);form.append(control);
+  recipient.addEventListener('focus',loadRecipients);
+ }
  const choosing=['project','purchasing','finance'].includes(line.stage);
  const chosen=select('Select a quoted offer',offers.map(offer=>[offer.id,offer.supplier+' · '+money.format(offer.unit_price)+' per '+line.unit]));
  chosen.required=false;
@@ -286,6 +310,9 @@ function renderLine(line){
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!event.submitter)return;
   const action=event.submitter.value;
+  const needsRecipient=!!nextStage&&['accept','resubmit'].includes(action);
+  if(needsRecipient&&!recipient.value){void loadRecipients();recipient.focus();status.textContent='Select the user who will receive this line.';return;}
+  const recipientName=needsRecipient?recipient.selectedOptions[0]?.textContent:'';
   const validation=action==='accept'&&!chosen.value?'Select a quoted offer.':
    action==='issue'&&!reference.value.trim()?'Enter the Vendor Purchase Order reference.':
    action==='resubmit'&&!description.value.trim()?'Enter the revised specifications.':
@@ -293,13 +320,13 @@ function renderLine(line){
   if(validation){status.textContent=validation;return;}
   busy=true;for(const button of controls.children)button.disabled=true;
   try{
-   const next=await rpc('line_advance',{
-    p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),
+   const next=await rpc('line_advance_to',{
+    p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),p_recipient:needsRecipient?recipient.value:null,
     p_offer_id:action==='accept'?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null,
     p_description:action==='resubmit'?description.value.trim():null,
     p_revised_prices:action==='resubmit'?revisedPrices.filter(price=>price.input.value!=='').map(price=>({id:price.id,price:price.input.value})):[]
    });
-   form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+stages[next]+'.';
+   form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
    try{await refresh();}catch(error){feedback.textContent='Decision saved. '+error.message;}
   }catch(error){status.textContent=error.message;}
   finally{busy=false;for(const button of controls.children)button.disabled=false;}

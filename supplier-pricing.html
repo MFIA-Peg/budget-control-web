@@ -766,20 +766,23 @@ const reportReviewList=q('#report-reviewer-list');
 const reportReviewFeedback=q('#report-review-feedback');
 const reportReviewConfirm=q('#report-review-confirm');
 const reportReviewCancel=q('#report-review-cancel');
-const reviewDestinations={purchasing:'Purchasing Manager · Reviewer',project:'Project Manager · Reviewer',finance:'Financial Manager'};
-let reportReviewers=[],projectManagerNames=[],sendingReport=false;
-function reportDestinationLabel(role){
- const label=reviewDestinations[role];
- return role==='project'&&projectManagerNames.length?label+' — '+projectManagerNames.join(', '):label;
-}
-
+const reviewDestinations={project:'Project Manager · Reviewer',purchasing:'Purchasing Manager · Reviewer',finance:'Finance Manager'};
+let reportRecipients=[],sendingReport=false;
 reportReviewButton.onclick=()=>{
- reportReviewList.innerHTML=reportReviewers.map(role=>
-  '<label><input name="destination" type="radio" value="'+escape(role)+'"> '+escape(reportDestinationLabel(role))+'</label>'
- ).join('');
- q('#report-route-comment').value='';
- reportReviewFeedback.textContent=reportReviewers.includes('project')?''
-  : 'No eligible Project Manager is assigned to this Client Purchase Request. Edit the request to assign one.';
+ reportReviewList.replaceChildren();
+ for(const [role,heading] of Object.entries(reviewDestinations)){
+  const people=reportRecipients.filter(person=>person.role===role);
+  if(!people.length)continue;
+  const group=document.createElement('fieldset'),legend=document.createElement('legend');
+  legend.textContent=heading;group.append(legend);
+  for(const person of people){
+   const label=document.createElement('label'),radio=document.createElement('input');
+   radio.type='radio';radio.name='recipient';radio.value=person.id;radio.dataset.role=role;
+   label.append(radio,' '+person.name);group.append(label);
+  }
+  reportReviewList.append(group);
+ }
+ reportReviewFeedback.textContent=reportRecipients.length?'':'No eligible reviewers are available for this Client Purchase Request.';
  reportReviewConfirm.disabled=true;
  reportReviewDialog.showModal();
 };
@@ -788,17 +791,20 @@ reportReviewCancel.onclick=()=>reportReviewDialog.close();
 reportReviewDialog.addEventListener('cancel',event=>{if(sendingReport)event.preventDefault();});
 reportReviewForm.onsubmit=async event=>{
  event.preventDefault();
- const destination=new FormData(reportReviewForm).get('destination');
- if(sendingReport||!destination)return;
+ const selected=reportReviewList.querySelector('input:checked');
+ if(sendingReport||!selected)return;
+ const destination=selected.dataset.role;
+ const person=reportRecipients.find(candidate=>candidate.role===destination&&candidate.id===selected.value);
+ if(!person)return;
  const host=q('#report-content'),id=Number(host.dataset.reportId),returnView=host.dataset.returnView;
- const destinationLabel=reportDestinationLabel(destination);
+ const destinationLabel=person.name+' · '+reviewDestinations[destination];
  sendingReport=true;
  reportReviewConfirm.disabled=true;
  reportReviewCancel.disabled=true;
  for(const box of reportReviewList.querySelectorAll('input'))box.disabled=true;
  reportReviewFeedback.textContent='Sending for review…';
  try{
-  await rpc('pricing_line_dispatch',{p_comparison_id:id,p_destination:destination,p_comment:q('#report-route-comment').value.trim()});
+  await rpc('pricing_line_dispatch_to',{p_comparison_id:id,p_destination:destination,p_recipient:person.id,p_comment:q('#report-route-comment').value.trim()});
  }catch(error){
   reportReviewFeedback.textContent=error.message;
   return;
@@ -818,8 +824,7 @@ let reportRequest=0;
 async function openReport(id,returnView='comparisons'){
  const request=++reportRequest,host=q('#report-content');
  reportReviewButton.hidden=true;
- reportReviewers=[];
- projectManagerNames=[];
+ reportRecipients=[];
  try{
   message('Loading comparison report…');
   const reportPromise=rpc('pricing_get_report',{p_comparison_id:id});
@@ -832,8 +837,7 @@ async function openReport(id,returnView='comparisons'){
   if(r.status==='draft'||r.status==='returned'){
    rpc('pricing_line_dispatch_details',{p_comparison_id:id}).then(options=>{
     if(request!==reportRequest||!host.dataset.reportId||!options)return;
-    reportReviewers=options.destinations.filter(role=>reviewDestinations[role]);
-    projectManagerNames=options.project_managers;
+    reportRecipients=(options.recipients||[]).filter(person=>reviewDestinations[person.role]);
     reportReviewButton.hidden=false;
    }).catch(error=>{if(request===reportRequest&&host.dataset.reportId)message(error.message,'error');});
   }
