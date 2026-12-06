@@ -111,16 +111,29 @@ function renderReport(report){
  }
  const body=table.createTBody();
  for(const item of report.items){
-  const row=body.insertRow(),offers=new Map(item.offers.map(offer=>[offer.supplier,offer]));
+  const original=item.offers.filter(offer=>!offer.alternative_description);
+  const alternatives=item.offers.filter(offer=>offer.alternative_description);
+  const offers=new Map(original.map(offer=>[Number(offer.supplier),offer]));
+  const row=body.insertRow();
   row.insertCell().textContent=item.line;
   row.insertCell().textContent=[item.item_code,item.description].filter(Boolean).join(' · ');
   row.insertCell().textContent=item.quantity+' '+item.unit;
-  for(let index=1;index<=report.suppliers.length;index++){
-   const offer=offers.get(index);
-   for(const price of [offer?.unit_price,offer?.line_total]){
-    const cell=row.insertCell();cell.className='price';
-    cell.textContent=price==null?'—':moneyFormat.format(price);
+  function renderPrices(target,lookup){
+   for(let index=1;index<=report.suppliers.length;index++){
+    const offer=lookup(index);
+    for(const price of [offer?.unit_price,offer?.line_total]){
+     const cell=target.insertCell();cell.className='price';
+     cell.textContent=price==null?'—':moneyFormat.format(price);
+    }
    }
+  }
+  renderPrices(row,index=>offers.get(index));
+  for(const alternative of alternatives){
+   const variant=body.insertRow();
+   variant.insertCell().textContent=item.line+' · Alternative';
+   variant.insertCell().textContent=alternative.alternative_description;
+   variant.insertCell().textContent=item.quantity+' '+item.unit;
+   renderPrices(variant,index=>index===Number(alternative.supplier)?alternative:null);
   }
  }
  container.replaceChildren(table);

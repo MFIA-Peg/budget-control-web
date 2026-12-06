@@ -66,3 +66,6 @@
 #report-content .pivot-review textarea{margin-top:.4rem;resize:vertical}
 #report-content .pivot-review p{margin:.3rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 #report-content .review-locked{background:#f5f8fc}
+
+/* Vendor alternatives are displayed in their own block inside the supplier column. */
+.pivot-alternative{margin-top:.4rem;padding:.32rem .4rem;border-inline-start:3px solid #bb8500;background:#fffaee;color:#604c18;white-space:normal;overflow-wrap:anywhere;text-align:start;font-size:.82em}
