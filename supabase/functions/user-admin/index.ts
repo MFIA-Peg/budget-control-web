@@ -22,8 +22,24 @@ const flag = "workspace_first_login_pending";
 const generationKey = "workspace_first_login_generation";
 const pendingMetadata = () => ({ [flag]: true, [generationKey]: crypto.randomUUID() });
 const firstLoginRPC = "/rest/v1/rpc/budget_v2_complete_first_login";
-const temporaryPassword = () => "T!7a" + Array.from(crypto.getRandomValues(new Uint8Array(24)),
-  byte => byte.toString(16).padStart(2, "0")).join("");
+const temporaryAlphabet = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789!@#$%&*?";
+const temporaryPasswordLength = 8;
+const temporaryPassword = () => {
+  // Reject biased byte values and strings missing any of the four character classes.
+  const limit = Math.floor(256 / temporaryAlphabet.length) * temporaryAlphabet.length;
+  const bytes = new Uint8Array(32);
+  let candidate = "";
+  for (;;) {
+    for (const byte of crypto.getRandomValues(bytes)) {
+      if (byte >= limit) continue;
+      candidate += temporaryAlphabet[byte % temporaryAlphabet.length];
+      if (candidate.length !== temporaryPasswordLength) continue;
+      if (/[A-Z]/.test(candidate) && /[a-z]/.test(candidate) &&
+          /[0-9]/.test(candidate) && /[!@#$%&*?]/.test(candidate)) return candidate;
+      candidate = "";
+    }
+  }
+};
 const validPassword = (value: unknown): value is string =>
   typeof value === "string" && value.length >= 12 && new TextEncoder().encode(value).length <= 72;
 const validUserId = (value: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
