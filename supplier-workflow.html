@@ -7,6 +7,7 @@
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=4"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=2">
+<script src="./procurement-report-print.js?v=1"></script>
 <script src="./supplier-comparison-report.js?v=3"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -42,7 +43,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 <header><h1 id="title">Workflow Inbox</h1><div><a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
- <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
+ <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
  <p id="comparison-feedback" role="status"></p><div id="report-content"></div><div id="report-actions"></div>
 </dialog>
 <dialog id="review-routing" aria-labelledby="review-routing-title">
@@ -132,6 +133,16 @@ function renderPermissions(data){
  section.append(list);panels.replaceChildren(section);
 }
 const comparisonDialog=byId('comparison-dialog');
+const printWorkflowReport=byId('print-workflow-report');
+let reportPrintStage=null;
+printWorkflowReport.onclick=()=>{
+ if(!comparisonDialog.open||!reportPrintStage||printWorkflowReport.disabled)return;
+ try{
+  ProcurementReportPrint.print({title:'Comparison Report',meta:[byId('comparison-title').textContent,'Workflow stage: '+stages[reportPrintStage]],
+   sections:[{source:byId('report-content'),omit:'.report-chart-wrap'},
+    ...(reportPrintStage==='completed'||reportPrintStage==='issue'?[{source:byId('report-actions'),omit:'form,[role="status"]'}]:[])]});
+ }catch(error){byId('comparison-feedback').textContent=error.message;}
+};
 const comparisonFeedback=byId('comparison-feedback');
 const reportContent=byId('report-content');
 const reportActions=byId('report-actions');
@@ -205,6 +216,7 @@ async function openComparison(lines,button){
  button.disabled=true;
  byId('comparison-title').textContent=lines[0].comparison;
  comparisonFeedback.textContent='Loading comparison report…';
+ reportPrintStage=null;printWorkflowReport.disabled=true;
  reportContent.replaceChildren();reportActions.replaceChildren();
  comparisonDialog.showModal();
  try{
@@ -236,6 +248,11 @@ async function openComparison(lines,button){
     }
     reportContent.append(...terms.value.sections);
    }else if(full&&terms.status==='rejected')reportContent.append(node('p','Supplier quote attachments could not be loaded.'));
+  }
+  if(request===reportRequest&&comparisonDialog.open){
+   reportPrintStage=stage;
+   reportContent.querySelector('.report-chart-wrap')?.previousElementSibling?.setAttribute('data-print-omit','');
+   printWorkflowReport.disabled=false;
   }
  }catch(error){if(request===reportRequest)comparisonFeedback.textContent=error.message;}
  finally{button.disabled=false;}
@@ -555,6 +572,18 @@ function selectInboxStage(requested,updateUrl){
   header.append(node('h3',lines[0].comparison),open);group.append(header,node('p',lines.length+(lines.length===1?' line in this stage':' lines in this stage')));section.append(group);
  }
  if(!comparisons.size)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
+ if(activeStage==='completed'){
+  const print=node('button','Print Report');print.type='button';
+  print.onclick=()=>{
+   const completed=[...comparisons.values()].flat();
+   const source=completed.length?
+    table(['Comparison','Line','Item','Quantity','Vendor Purchase Order'],completed.map(line=>[line.comparison,line.line,line.description,line.quantity+' '+line.unit,line.po_reference||'—'])):
+    node('p','No completed workflow movements.');
+   try{ProcurementReportPrint.print({title:'Completed Workflow Movements',sections:[{source}]});}
+   catch(error){feedback.textContent=error.message;}
+  };
+  header.insertBefore(print,close);
+ }
 }
 function renderStageTabs(roles,lines){
  inboxLines=lines;

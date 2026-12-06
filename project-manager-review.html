@@ -23,6 +23,7 @@ td:nth-child(2){white-space:normal;min-width:12rem}
 .price{text-align:right;font-variant-numeric:tabular-nums}
 [hidden]{display:none!important}
 </style>
+<script src="./procurement-report-print.js?v=1"></script>
 </head>
 <body>
 <header><h1 id="page-title">Project Manager Review</h1><a href="./">Workspace Home</a></header>
@@ -39,6 +40,7 @@ td:nth-child(2){white-space:normal;min-width:12rem}
 </section>
 <section id="report" hidden>
  <button id="report-back" type="button">Back to Comparisons</button>
+ <button id="print-technical-report" type="button">Print Report</button>
  <h2 id="report-heading"></h2>
  <div id="report-content" class="table-wrap" tabindex="0"></div>
 </section>
@@ -124,6 +126,11 @@ function renderReport(report){
  id('comparisons').hidden=true;id('report').hidden=false;
  id('report-back').focus();
 }
+id('print-technical-report').onclick=()=>{
+ if(id('report').hidden||!id('report-content').querySelector('table'))return;
+ try{ProcurementReportPrint.print({title:'Technical Comparison Report',meta:[id('report-heading').textContent],
+  sections:[{source:id('report-content')}]});}catch(error){showMessage(error.message);}
+};
 id('report-back').onclick=()=>{
  id('report').hidden=true;id('report-content').replaceChildren();id('comparisons').hidden=false;
  id('comparison-list').querySelector('button')?.focus();
