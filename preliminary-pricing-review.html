@@ -2,15 +2,18 @@
 <html lang="en">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preliminary Pricing Reviews</title>
+<link rel="stylesheet" href="./supplier-comparison-report.css?v=5">
 <style>
 :root{color:#172b42;background:#f4f7fb;font:16px system-ui,sans-serif}body{margin:0}
-main,header{max-width:1100px;margin:auto;padding:16px 24px}header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
+main,header{max-width:1700px;margin:auto;padding:16px 24px}header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
 h1{font-size:1.65rem}h2{font-size:1.2rem}a{color:#174d8f}section{border:1px solid #dae3ee;background:white;border-radius:12px;padding:1rem;margin:1rem 0}
-button,select,textarea{font:inherit;padding:.55rem;border:1px solid #acc0d6;border-radius:7px;background:#fff;color:inherit}
+button,select,textarea,input{font:inherit;padding:.55rem;border:1px solid #acc0d6;border-radius:7px;background:#fff;color:inherit}
 button{background:#17518f;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}button.secondary{background:#fff;color:#164779}
 .actions{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end;margin:.7rem 0}label{display:grid;gap:.3rem;max-width:min(100%,42rem)}
 tr:nth-child(even){background:#f4f7fb}th,td{text-align:left;padding:.55rem;vertical-align:top;border-bottom:1px solid #dce5ee}
 table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4rem 0}
+#queue-table thead th{background:#edf4fc;color:#294768}#queue-table td:last-child{white-space:nowrap}
+.report-toolbar{display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.75rem}
 #feedback{padding:.5rem;min-height:1.25rem}.table-wrap{overflow:auto}.muted{color:#465f78}
 </style>
 </head>
@@ -22,13 +25,17 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 <p id="feedback" role="status"></p>
 <div id="content"></div>
 </main>
+<script src="./supplier-price-note.js?v=1"></script>
+<script src="./supplier-comparison-report.js?v=6"></script>
+<script src="./procurement-report-print.js?v=1"></script>
 <script src="./pricing-comparison-activity.js?v=1"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',sessionKey='budget-v2-session';
 const $=id=>document.getElementById(id),feedback=$('feedback'),content=$('content');
-const labels={in_review:'Awaiting Preliminary Review',awaiting_link:'Approved · Link or Archive',returned:'Returned for Changes',archived:'Historical Pricing · Unlinked',budget_reference:'Budget Pricing Reference',linked:'Linked to Client Purchase Request'};
+const labels={draft:'Preliminary Draft',in_review:'Awaiting Preliminary Review',awaiting_link:'Approved · Link or Archive',returned:'Returned for Changes',archived:'Historical Pricing · Unlinked',budget_reference:'Budget Pricing Reference',linked:'Linked to Client Purchase Request'};
 let activeId=new URLSearchParams(location.search).get('id'),busy=false,viewVersion=0;
-const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
+const ast=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
+let queueFilter='',queueSearch='';
 let session;try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');}catch{}
 async function rpc(action,args={}){
  if(!session?.token)throw Error('Sign in from Workspace Home.');
@@ -39,9 +46,9 @@ async function rpc(action,args={}){
   session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const activityRead=action==='comparison_activity';
- const endpoint=activityRead?'comparison_activity':'preliminary_review';
- const res=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+endpoint,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(activityRead?args:{p_action:action,...args})});
+ const readOnly=['comparison_activity','preliminary_report'].includes(action);
+ const endpoint=readOnly?action:'preliminary_review';
+ const res=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+endpoint,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(readOnly?args:{p_action:action,...args})});
  const data=await res.json();
  if(!res.ok)throw Error(data?.message||'Preliminary review request failed.');
  return data;
@@ -64,20 +71,39 @@ function pick(label,placeholder,values,value,text,submit,action){
  sel.disabled=!values.length;field.append(sel);box.className='actions';box.append(field,b);return box;
 }
 function renderQueue(rows){
- const groups=[
-  ['Active Preliminary Reviews',rows.filter(r=>!['archived','budget_reference'].includes(r.state))],
-  ['Historical Pricing Archive',rows.filter(r=>r.state==='archived')],
-  ['Budget Pricing References',rows.filter(r=>r.state==='budget_reference')]
- ];
- for(const [title,entries] of groups){
-  const section=element('section');section.append(element('h2',title));
-  if(!entries.length)section.append(element('p','No records.'));
-  for(const row of entries){
-   const line=element('div');line.className='actions';
-   line.append(button(row.number,()=>go(row.id),true),element('span',labels[row.state]+' · '+row.date));section.append(line);
-  }
-  content.append(section);
+ const section=element('section'),heading=element('h2','Preliminary Comparison Register'),tools=element('div');
+ tools.className='actions';
+ const searchLabel=element('label','Find a comparison'),search=element('input');
+ search.type='search';search.placeholder='Comparison number, name or department';search.value=queueSearch;searchLabel.append(search);
+ const filterLabel=element('label','Status'),filter=element('select');
+ filter.add(new Option('All statuses',''));
+ for(const [value,text] of Object.entries(labels))filter.add(new Option(text,value));
+ filter.value=queueFilter;filterLabel.append(filter);
+ const count=element('p');count.className='muted';count.setAttribute('role','status');
+ const wrap=element('div');wrap.className='table-wrap';
+ const table=element('table');table.id='queue-table';
+ const header=table.createTHead().insertRow();
+ for(const label of ['Comparison No.','Comparison','Department','Pricing Date','Status','Last Activity (AST)','Actions']){
+  const th=element('th',label);th.scope='col';header.append(th);
  }
+ const body=table.createTBody();
+ function draw(){
+  const term=queueSearch.trim().toLowerCase();
+  const matches=rows.filter(r=>(!queueFilter||r.state===queueFilter)&&(!term||
+   [r.number,r.title,r.department].some(k=>String(k||'').toLowerCase().includes(term))));
+  body.replaceChildren();count.textContent=matches.length+' of '+rows.length+' comparisons';
+  for(const row of matches){
+   const tr=body.insertRow(),stamp=new Date(row.updated_at);
+   for(const val of [row.number,row.title||'—',row.department||'—',row.date,labels[row.state]||row.state,
+     row.updated_at&&Number.isFinite(stamp.valueOf())?ast.format(stamp):'—'])tr.insertCell().textContent=val;
+   tr.insertCell().append(button('Open Comparison Report',()=>go(row.id),true));
+  }
+  if(!matches.length){const td=body.insertRow().insertCell();td.colSpan=7;td.textContent=rows.length?'No comparisons match these filters.':'No preliminary comparisons are visible to this account.';}
+ }
+ search.oninput=()=>{queueSearch=search.value;draw();};
+ filter.onchange=()=>{queueFilter=filter.value;draw();};
+ const print=button('Print List',()=>ProcurementReportPrint.print({title:'Preliminary Comparison Register',meta:[count.textContent,filter.selectedOptions[0].textContent],sections:[{source:wrap,omit:'tr > :nth-child(7)'}]}),true);
+ tools.append(searchLabel,filterLabel,print);wrap.append(table);section.append(heading,tools,count,wrap);content.append(section);draw();
 }
 function renderDetail(d,id){
  const top=element('section');top.append(button('Back to Preliminary Reviews',()=>go(null),true),
@@ -86,19 +112,22 @@ function renderDetail(d,id){
  if(d.budget_reference)top.append(element('p','Budget reference: '+(d.budget_reference.name||'Project '+d.budget_reference.project_id)+' · Revision '+d.budget_reference.revision));
  top.append(PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args)));
  content.append(top);
- const prices=element('section');prices.append(element('h2','Items and Offers'));
- const wrap=element('div');wrap.className='table-wrap';
- const t=element('table'),head=t.createTHead().insertRow();
- for(const name of ['Line','Item','Quantity','Supplier Offers'])head.append(element('th',name));
- const body=t.createTBody();
- for(const item of d.items||[]){
-  const r=body.insertRow();
-  for(const val of [item.line,item.item,item.qty+' '+item.unit])r.insertCell().textContent=val;
-  const cell=r.insertCell(),list=element('ul');
-  for(const o of item.offers)list.append(element('li',[o.supplier,money.format(o.price),o.alternative?'Alternative: '+o.alternative:null,o.note].filter(Boolean).join(' · ')));
-  cell.append(item.offers.length?list:element('span','No offer'));
- }
- wrap.append(t);prices.append(wrap);content.append(prices);
+ const prices=element('section'),toolbar=element('div'),reportHost=element('div');
+ const report={...d.report,status:labels[d.state]||d.state};
+ toolbar.className='report-toolbar';reportHost.id='report-content';
+ toolbar.append(element('h2','Comparison Report'),button('Print Comparison Report',()=>ProcurementReportPrint.print({
+  title:'Supplier Comparison Report',meta:[d.number,report.status,d.blind?'Technical review · supplier identities hidden':''].filter(Boolean),
+  sections:[{source:reportHost,omit:'.comparison-chart'}]
+ }),true));
+ reportHost.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!d.blind,showHistoricalPrices:Array.isArray(d.history)});
+ SupplierComparisonReport.hydratePriceNotes(reportHost);
+ if(d.blind)reportHost.prepend(element('p','Supplier identities, quote notes and terms are hidden during technical review.'));
+ prices.append(toolbar,reportHost);content.append(prices);
+ if(Array.isArray(d.history))SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],async()=>d.history).then(history=>{
+  if(!reportHost.isConnected)return;
+  reportHost.insertAdjacentHTML('beforeend',history.markup);
+  SupplierComparisonReport.applyHistory(reportHost,history.lines);
+ });
  if(!d.can_reopen&&!d.can_decide&&!d.can_dispose&&!(d.can_manage&&d.state==='in_review'))return;
  const controls=element('section');
  const run=async(action,args={})=>{
@@ -140,7 +169,7 @@ async function load(){
  const rev=++viewVersion,id=activeId;
  feedback.textContent='Loading…';content.replaceChildren();
  try{
-  const result=await rpc(id==null?'queue':'detail',id==null?{}:{p_comparison_id:id});
+  const result=await rpc('preliminary_report',id==null?{}:{p_comparison_id:id});
   if(rev!==viewVersion)return;
   if(id==null)renderQueue(result);else renderDetail(result,id);
   feedback.textContent='';

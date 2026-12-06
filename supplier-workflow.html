@@ -79,6 +79,7 @@ const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'s
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['creator','project','purchasing','finance','issue','completed'];
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
+let preliminaryInbox=[],preliminaryInboxError=false;
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
 async function rpc(operation,args={}){
@@ -602,9 +603,23 @@ function selectInboxStage(requested,updateUrl){
  if(activeStage==='project'){
   const link=node('a','My Client Purchase Requests');link.href='./project-manager-review.html';section.append(link);
  }
+ const preliminary=preliminaryInbox.filter(row=>row.assigned_to_me&&row.review_stage===activeStage);
+ if(preliminary.length||preliminaryInboxError&&['project','purchasing'].includes(activeStage)){
+  const early=node('article'),label=node('h3','Preliminary Pricing Reviews');
+  early.append(label);
+  if(preliminaryInboxError)early.append(node('p','The preliminary queue could not be loaded. Refresh to try again.'));
+  for(const row of preliminary){
+   const item=node('div'),open=node('a','Open Comparison Report');
+   item.className='stage-heading';
+   open.href='./preliminary-pricing-review.html?id='+encodeURIComponent(row.id);
+   item.append(node('strong',row.number),node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);
+   early.append(item);
+  }
+  section.append(early);
+ }
  if(activeStage!=='completed'){
   const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act);
-  const summary=node('p',new Set(actionable.map(line=>line.comparison_id)).size+' comparisons awaiting your action · '+actionable.length+' items');
+  const summary=node('p',(new Set(actionable.map(line=>line.comparison_id)).size+preliminary.length)+' comparisons awaiting your action · '+actionable.length+' purchasing items');
   summary.setAttribute('role','status');section.append(summary);
  }
  const comparisons=new Map();
@@ -618,7 +633,7 @@ function selectInboxStage(requested,updateUrl){
   header.className='stage-heading';open.type='button';open.onclick=()=>openComparison(lines,open);
   header.append(node('h3',lines[0].comparison),open);group.append(header,node('p',lines.length+(lines.length===1?' line in this stage':' lines in this stage')));section.append(group);
  }
- if(!comparisons.size)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
+ if(!comparisons.size&&!preliminary.length)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
  if(activeStage==='completed'){
   const print=node('button','Print Report');print.type='button';
   print.onclick=()=>{
@@ -636,7 +651,7 @@ function selectInboxStage(requested,updateUrl){
 }
 function renderStageTabs(roles,lines){
  inboxLines=lines;
- allowedStages=stageOrder.filter(stage=>roles.includes(stage)||lines.some(line=>line.stage===stage));
+ allowedStages=stageOrder.filter(stage=>roles.includes(stage)||lines.some(line=>line.stage===stage)||preliminaryInbox.some(row=>row.assigned_to_me&&row.review_stage===stage));
  workflowNav.update({
   canRead:!!pricingPermissions.permissions?.can_read,
   canManageStages:!!pricingPermissions.pricing_admin,
@@ -654,7 +669,9 @@ async function refresh(){
   renderPermissions(await rpc('issuer_permissions'));
  }else{
   const roles=await rpc('line_inbox_stages');
-  const [access,lines]=await Promise.all([rpc('access'),rpc('line_inbox')]);
+  preliminaryInboxError=false;
+  const [access,lines,early]=await Promise.all([rpc('access'),rpc('line_inbox'),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []})]);
+  preliminaryInbox=early;
   pricingPermissions=access;
   renderStageTabs(roles,lines);
  }
