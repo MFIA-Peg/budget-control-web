@@ -40,3 +40,7 @@ Deploy the first-login SQL migration, the updated `user-admin` Edge Function (wi
 ### Assigning data entry and Vendor PO issuance together
 
 In **User Administration → Edit user → Workflow Role**, a System Administrator can select **Data Entry + Vendor PO Issuer**. Choose **Data Entry Departments** and **Vendor PO Issuer Departments** independently, then save. The combined role does not grant purchasing review or final approval. Existing workflow rules continue to require final financial approval and prevent issuing a Vendor PO from a comparison the user created.
+
+### Supplier alternatives and price notes
+
+Under a supplier's unit price, use **Price note** for comments on that specific quote or **Add alternative** for a different specification. An alternative has its own price, discount and note; it belongs to the original request line and never creates a catalog item or inherits the original item's code. The original-price ranking and benchmark exclude alternatives. Send the comparison through the item-by-item review flow; each item can receive just one approved offer. The issuance view and completed materials report identify the selected alternative if Finance chose one. Blind technical views omit free-text price notes to protect supplier anonymity.

@@ -94,7 +94,7 @@
     const supplierNames=new Map(suppliers.map(s=>[String(s.id),s.name]));
     const historyByItem=new Map(list(history).map(r=>[codeKey(r.item_code)+'|'+unitKey(r.unit_key),r]));
     const records=items.map(item=>{
-      const ranked=list(item.offers).filter(o=>num(o.net_unit_price_sar)!=null&&num(o.net_unit_price_sar)>=0)
+      const ranked=list(item.offers).filter(o=>!o.alternative_description&&num(o.net_unit_price_sar)!=null&&num(o.net_unit_price_sar)>=0)
         .sort((a,b)=>num(a.net_unit_price_sar)-num(b.net_unit_price_sar));
       const best=ranked[0],lowest=num(best?.net_unit_price_sar);
       const applicable=ranked.filter(o=>num(o.net_unit_price_sar)===lowest);
@@ -117,11 +117,11 @@
       const metricsCells=group.map(()=>th('Net Unit','num')+th('Net Total','num')+th('Δ vs. Low','num')).join('');
       const rows=records.map(r=>{
         const {item,bySupplier,lowest,lowestNames}=r;
-        const selected=bySupplier.get(String(item.selected_supplier_id));
+        const selected=list(item.offers).find(o=>item.selected_offer_id!=null&&String(o.id??o.offer_id)===String(item.selected_offer_id))||bySupplier.get(String(item.selected_supplier_id));
         const sub=[item.item_code,[item.quantity,item.unit].filter(v=>v!=null&&v!=='').join(' ')].filter(Boolean).join(' · ');
         const description='<th scope="row"><strong>'+text(item.description||item.item_code)+'</strong>'+
           (sub?'<small>'+esc(sub)+'</small>':'')+
-          (selected?'<small>'+esc((report.status==='approved'?'Awarded: ':'Selected: ')+(supplierNames.get(String(selected.supplier_id))||selected.supplier_name||'—'))+'</small>':'')+
+          (selected?'<small>'+esc((report.status==='approved'?'Awarded: ':'Selected: ')+(supplierNames.get(String(selected.supplier_id))||selected.supplier_name||'—')+(selected.alternative_description?' · Alternative: '+selected.alternative_description:''))+'</small>':'')+
           varianceBadge(lowest,r.prior)+'</th>';
         const offers=group.map(s=>{
           const o=bySupplier.get(String(s.id)),price=num(o?.net_unit_price_sar);
@@ -131,11 +131,17 @@
         return '<tr>'+description+offers+'<td>'+ (lowestNames.length?lowestNames.map(esc).join('<br>'):'—')+'</td></tr>';
       }).join('');
       matrices.push(section('Lowest Net Offer by Item'+(suppliers.length>3?' · '+(group.length===1?'Supplier '+(offset+1):'Suppliers '+(offset+1)+'–'+(offset+group.length))+' of '+suppliers.length:''),
-        empty('Prices in SAR. Percentage increase and lowest supplier are measured across all offers, not just suppliers on this page.')+
+        empty('Prices in SAR. Percentage increase and lowest supplier use original offers across all suppliers, excluding alternatives.')+
         '<table class="matrix"><colgroup><col class="item-col"></colgroup>'+group.map(()=>'<colgroup span="3"></colgroup>').join('')+
         '<colgroup><col class="lowest-col"></colgroup><thead><tr><th rowspan="2" scope="col">Item / Quantity</th>'+header+
         '<th rowspan="2" scope="col">Lowest-Priced Supplier</th></tr><tr>'+metricsCells+'</tr></thead><tbody>'+rows+'</tbody></table>',offset?'break':''));
     }
+    const supplementalRows=items.flatMap(item=>list(item.offers).filter(offer=>offer.alternative_description||offer.price_note).map(offer=>
+      '<tr>'+cell(item.description||item.item_code)+cell(supplierNames.get(String(offer.supplier_id))||offer.supplier_name)+
+      cell(offer.alternative_description?'Alternative: '+offer.alternative_description:'Original specification')+
+      cell(amount(offer.net_unit_price_sar),'num')+cell(offer.price_note)+'</tr>'));
+    const supplemental=supplementalRows.length?section('Alternative Offers and Price Notes',
+      table('Alternative Offers and Price Notes',['Original item','Supplier','Offer specification','Net unit (SAR)','Price note'],supplementalRows)):'';
     const historyRows=records.map(({item,lowest,prior})=>
       '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(prior),'num')+
       cell(amount(lowest),'num')+cell(percent(lowest,prior,true),'num')+'</tr>');
@@ -183,7 +189,7 @@
       '<div class="preview-only"><button id="print-copy" type="button">Print / Save as PDF</button></div>'+
       '<main class="sheet"><header class="masthead"><div class="brand"><span>POWER ENERGY GULF</span><span>PROCUREMENT · '+esc(stamp(now))+'</span></div>'+
       '<h1>'+heading+'</h1><p class="subtitle">'+text(report.title||report.comparison_no)+'</p></header>'+
-      metadata+metrics+tally+historical+terms+approvals+
+      metadata+metrics+tally+supplemental+historical+terms+approvals+
       (report.notes?section('Comparison Notes','<p class="memo">'+esc(report.notes)+'</p>'):'')+'</main></body></html>';
   }
   globalThis.SupplierPricingPrint = Object.freeze({render});
