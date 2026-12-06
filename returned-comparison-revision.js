@@ -5,15 +5,15 @@
  const valid=id=>/^[1-9]\d{0,17}$/.test(String(id??''));
  const labelNumber=n=>'R#'+String(n).padStart(3,'0');
  let session;try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');}catch{}
- let data=null,rows=[],editing=false,showOriginal=false,busy=false,baseline='',catalog={items:[],suppliers:[]};
+ let data=null,rows=[],editing=false,showOriginal=false,busy=false,baseline='',reportGeneration=0,reportInfo={},catalog={items:[],suppliers:[]};
  const copy=rows=>structuredClone(rows);
  const dirty=()=>!!data&&editing&&baseline!==JSON.stringify(rows);
- const controls=['edit','original','print','save','reissue','replacement','revision-history','reviewer','revision-note','send','cancel-send'];
+ const controls=['edit','original','print','export','save','reissue','replacement','revision-history','reviewer','revision-note','send','cancel-send'];
  ComparisonCloseDraft.watch(dirty);
  function n(tag,text){const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;}
  function label(text,control){const el=n('label',text);el.append(control);return el;}
  function button(text,fn,remove=false){const el=n('button',text);el.type='button';el.onclick=fn;if(remove)el.className='remove';return el;}
- const offerPrice=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
+ const reportDate=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeZone:'Asia/Riyadh'});
  function setBusy(value){
   busy=value;for(const id of controls)$(id).disabled=value;
   const fieldset=$('items-form');fieldset.inert=value;
@@ -36,7 +36,7 @@
  function updateControls(){
   const draft=data.status==='draft',included=rows.filter(x=>x.included).length,omitted=rows.length-included;
   $('edit').hidden=!draft||editing||showOriginal;$('save').hidden=!draft||!editing;$('reissue').hidden=!draft||showOriginal;
-  $('original').hidden=editing;$('print').hidden=editing;
+  $('original').hidden=editing;$('print').hidden=editing;$('export').hidden=editing;
   $('original').textContent=showOriginal?'Back to Revision':'View Original Returned Items';
   $('reissue').disabled=busy||included===0;
   $('replacement').hidden=!draft||!editing||omitted<1;
@@ -45,7 +45,7 @@
  function openData(result){
   data=result;rows=copy(data.rows);editing=false;showOriginal=false;baseline=JSON.stringify(rows);
   const title=data.comparison+' · '+labelNumber(data.number);
-  $('revision-title').textContent=title;document.title=title;
+  $('revision-title').textContent=reportInfo.title||title;document.title=title;
   $('revision-status').textContent=data.status==='draft'?'Draft · Not sent':'Reissued · In the normal approval workflow';
   const select=$('revision-history');
   select.replaceChildren(...data.revisions.map(history=>new Option(labelNumber(history.number)+' · '+(history.status==='draft'?'Draft':'Reissued'),String(history.id),false,String(history.id)===String(data.id))));
@@ -53,25 +53,70 @@
   const url=new URL(location.href);url.searchParams.set('revision',data.id);history.replaceState(null,'',url);
   render();
  }
+ function scaled(value,precision,wholeDigits){
+  const raw=String(value??'').trim(),match=raw.match(new RegExp('^(\\d{1,'+wholeDigits+'})(?:\\.(\\d{1,'+precision+'}))?$'));
+  if(!match)return null;
+  return BigInt(match[1]+(match[2]||'').padEnd(precision,'0'));
+ }
+ function reportModel(source){
+  const suppliers=new Map();
+  const items=source.map(row=>{
+   const quantity=scaled(row.quantity,3,12);
+   const offers=row.offers.flatMap((offer,index)=>{
+    const supplier=String(offer.supplier??'').trim();
+    if(!supplier)return [];
+    const key=supplier.toLowerCase();
+    if(!suppliers.has(key))suppliers.set(key,{id:suppliers.size+1,name:supplier});
+    const gross=scaled(offer.gross,2,13),discount=scaled(offer.discount===''||offer.discount==null?'0':offer.discount,2,3);
+    const net=gross!==null&&discount!==null&&discount<=10000n?(gross*(10000n-discount)+5000n)/10000n:null;
+    const total=net!==null&&quantity!==null?(net*quantity+500n)/1000n:null;
+    const alternative=String(offer.alternative??'').trim();
+    return [{id:'quote-'+row.item_id+'-'+index,supplier_id:suppliers.get(key).id,net_unit_price_sar:net===null?null:Number(net)/100,
+     line_total_sar:total===null?null:Number(total)/100,alternative_description:alternative||null,
+     alternative_key:alternative?(offer.alternative_key||'specification:'+alternative):null,price_note:offer.note||null}];
+   });
+   return {id:row.item_id,line_no:row.line,item_code:row.code,description:row.description||'Unnamed returned item',quantity:row.quantity,unit:row.unit,offers};
+  });
+  const status=showOriginal?'Original Returned Items':data.status==='draft'?'Revision Draft · Not sent':'Revision Reissued';
+  const stamped=new Date(data.reissued_at||'');
+  for(const supplier of suppliers.values()){
+   supplier.payment_terms=reportInfo.terms?.get(supplier.name.toLowerCase())||null;
+  }
+  return {comparison_no:data.comparison+' · '+labelNumber(data.number),comparison_date:reportInfo.date||(Number.isFinite(stamped.valueOf())?reportDate.format(stamped):''),
+   created_by_name:reportInfo.creator,status,suppliers:[...suppliers.values()],items};
+ }
+ function renderReport(){
+  const host=$('report-content'),generation=++reportGeneration;
+  const shown=(showOriginal?data.original_rows:rows).filter(x=>x.included);
+  const report=reportModel(shown),renderer=globalThis.SupplierComparisonReport;
+  host.innerHTML=renderer.markup(report,{showTerms:!!reportInfo.terms?.size});
+  renderer.hydratePriceNotes?.(host);
+  const meta=host.querySelector('.report-meta');
+  for(const [label,value] of reportInfo.context||[])if(value)meta?.append(n('br'),label+' · '+value);
+  const returns=shown.filter(x=>String(x.return_note??'').trim());
+  if(returns.length){
+   const heading=n('h3','Return Reasons');heading.className='report-section-title';
+   const list=n('ol');for(const row of returns)list.append(n('li','Line '+row.line+' · '+row.return_note));
+   host.append(heading,list);
+  }
+  if(report.items.length)renderer.renderHistoricalPriceMovement(report.items,()=>renderer.loadComparisonHistoricalPrices(report.items,rpc))
+   .then(result=>{
+    if(generation!==reportGeneration||editing)return;
+    host.insertAdjacentHTML('beforeend',result.markup);
+    renderer.applyHistory(host,result.lines);
+   }).catch(()=>{});
+ }
  function render(){
   const body=$('items');body.replaceChildren();
-  for(const row of (showOriginal?data.original_rows:rows).filter(x=>x.included)){
+  $('items-form').hidden=!editing;$('report-content').hidden=editing;
+  if(!editing){renderReport();updateControls();return;}
+  ++reportGeneration;
+  for(const row of rows.filter(x=>x.included)){
    const tr=body.insertRow(),ident=tr.insertCell();
    ident.append(n('strong','Line '+row.line));
    if(row.return_note)ident.append(n('p',row.return_note));
    const item=tr.insertCell(),units=tr.insertCell(),quotes=tr.insertCell(),actions=tr.insertCell();
    actions.className='row-controls';
-   if(!editing){
-    item.append(n('strong',row.description||'—'),n('p',row.code||'—'));
-    units.textContent=[row.quantity,row.unit].filter(v=>v!=null).join(' ');
-    for(const o of row.offers){
-     const text=[o.supplier,o.gross!==''&&o.gross!=null?offerPrice.format(Number(o.gross))+' gross':'No price',
-      Number(o.discount)>0?o.discount+'% discount':null,o.alternative,o.note].filter(Boolean).join(' · ');
-     quotes.append(n('p',text));
-    }
-    if(!row.offers.length)quotes.textContent='—';
-    actions.textContent='—';continue;
-   }
    const code=field(row,'code','Item Code','text',150),description=field(row,'description','Item Description','textarea',1000,true);
    code.control.setAttribute('list','revision-item-catalog');
    code.control.addEventListener('change',()=>{
@@ -140,10 +185,66 @@
  $('original').onclick=()=>{if(!busy&&!editing){showOriginal=!showOriginal;render();}};
  $('print').onclick=()=>{
   if(editing||!data)return;
-  try{ProcurementReportPrint.print({title:showOriginal?'Original Returned Items':'Comparison Revision',meta:[$('revision-title').textContent,$('revision-status').textContent],
-   sections:[{source:$('items-form'),omit:'tr > :last-child'}]});}
+  try{
+   const report=$('report-content');
+   report.querySelector('.report-chart-wrap')?.previousElementSibling?.setAttribute('data-print-omit','');
+   ProcurementReportPrint.print({title:showOriginal?'Original Returned Items':'Comparison Report',
+    meta:[data.comparison+' · '+labelNumber(data.number),$('revision-title').textContent,$('revision-status').textContent],
+    sections:[{source:report,omit:'.comparison-chart,.report-chart-wrap,[data-print-omit]'}]});
+  }
   catch(error){$('feedback').textContent=error.message;}
  };
+ $('export').onclick=async()=>{
+  if(editing||busy||!data)return;
+  if(!globalThis.ExcelJS){$('feedback').textContent='Excel export could not be loaded. Refresh to try again.';return;}
+  $('export').disabled=true;
+  try{
+   const report=reportModel((showOriginal?data.original_rows:rows).filter(row=>row.included));
+   const wb=new ExcelJS.Workbook(),sheet=wb.addWorksheet('Comparison');
+   sheet.addRow(['Comparison',report.comparison_no,'Status',report.status]);
+   sheet.addRow(['Pricing Date',report.comparison_date,'Prepared by',report.created_by_name||'']);
+   for(const [label,value] of reportInfo.context||[])if(value)sheet.addRow([label,value]);
+   sheet.addRow([]);
+   const header=sheet.addRow(['Line','Item Code','Item','Quantity','Unit',...report.suppliers.flatMap(s=>[s.name+' Net Unit Price (SAR)',s.name+' Line Total (SAR)']),'Lowest Supplier']);
+   header.font={bold:true};
+   for(const item of report.items){
+    const prices=report.suppliers.flatMap(s=>{
+     const quote=item.offers.find(o=>o.supplier_id===s.id&&!o.alternative_description);
+     return [quote?.net_unit_price_sar??null,quote?.line_total_sar??null];
+    });
+    const best=SupplierComparisonReport.rankedReportOffers(item)[0];
+    sheet.addRow([item.line_no,item.item_code,item.description,item.quantity,item.unit,...prices,report.suppliers.find(s=>s.id===best?.supplier_id)?.name||'']);
+   }
+   sheet.columns.forEach((col,i)=>{col.width=i===2?38:i>=5?24:18;});
+   const alternates=report.items.flatMap(item=>item.offers.filter(o=>o.alternative_description).map(offer=>[item.line_no,item.item_code,item.description,offer.alternative_description,
+    report.suppliers.find(s=>s.id===offer.supplier_id)?.name,offer.net_unit_price_sar,offer.line_total_sar,offer.price_note]));
+   if(alternates.length){
+    const alt=wb.addWorksheet('Alternatives');
+    alt.addRow(['Line','Item Code','Item','Alternative','Supplier','Net Unit Price (SAR)','Line Total (SAR)','Note']).font={bold:true};
+    for(const row of alternates)alt.addRow(row);
+    alt.columns.forEach(col=>{col.width=24;});
+   }
+   const file=await wb.xlsx.writeBuffer(),href=URL.createObjectURL(new Blob([file],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+   const link=n('a');link.href=href;link.download=(data.comparison+'-'+labelNumber(data.number)+(showOriginal?'-original':'')).replace(/[^A-Za-z0-9._-]/g,'-')+'.xlsx';
+   document.body.append(link);link.click();link.remove();setTimeout(()=>URL.revokeObjectURL(href),1000);
+  }catch(error){$('feedback').textContent=error.message;}
+  finally{$('export').disabled=busy;}
+ };
+ async function loadReportHeader(){
+  const optional=(name,args)=>rpc(name,args).catch(()=>null);
+  const args={p_comparison_id:comparison};
+  const [comparisonInfo,details,master]=await Promise.all([optional('get_report',args),optional('report_details',args),optional('master_data')]);
+  const lookup=(list,id,field='name')=>list?.find(row=>String(row.id)===String(id))?.[field];
+  const built={
+   title:comparisonInfo?.title,date:comparisonInfo?.comparison_date,creator:comparisonInfo?.created_by_name,
+   terms:new Map((details?.suppliers||[]).filter(x=>x.name&&x.payment_terms).map(x=>[x.name.toLowerCase(),x.payment_terms])),
+   context:[['Project',lookup(master?.projects,details?.project_id)],['Customer',lookup(master?.customers,details?.customer_id)],
+    ['Department',lookup(master?.departments,details?.department_id)],['Client Purchase Request',lookup(master?.orders,details?.order_id,'order_number')||lookup(master?.orders,details?.order_id,'code')]]
+  };
+  reportInfo=built;
+  if(built.title)$('revision-title').textContent=built.title;
+  if(!editing)render();
+ }
  $('edit').onclick=()=>{if(busy)return;editing=true;$('feedback').textContent='';render();};
  $('save').onclick=()=>{persist().catch(error=>{$('feedback').textContent=error.message;});};
  $('replacement').onclick=()=>{
@@ -183,6 +284,7 @@
   const requested=qs.get('revision');if(requested!==null&&!valid(requested))throw Error('This revision link is invalid.');
   const result=await call(requested?'read':'open',requested?{p_revision_id:requested}:{});
   openData(result);$('feedback').textContent='';
+  void loadReportHeader().catch(()=>{});
   catalog=await rpc('tender_catalog').catch(()=>({items:[],suppliers:[]}));lists();
  }
  init().catch(error=>{$('feedback').textContent=error.message;});
