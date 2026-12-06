@@ -23,12 +23,19 @@ button.remove{color:#9b2b2b}label{display:grid;gap:.2rem}.muted,small{color:#516
 #items-form table{border-collapse:collapse;width:100%;min-width:900px}
 #items-form th,#items-form td{text-align:start;padding:.65rem;vertical-align:top;border-bottom:1px solid #d9e4ee}
 #items-form thead th{position:sticky;top:0;background:#e7f0f8;z-index:1}
-#items-form td:nth-child(1){min-width:120px}#items-form td:nth-child(2){min-width:210px}#items-form td:nth-child(4){min-width:350px}
+#items-form .edit-item{min-width:220px}#items-form .edit-qty{min-width:105px}
+#items-form td.edit-supplier,#items-form th.edit-supplier{min-width:175px;border-inline-start:2px solid #d4e2ed}
+#items-form td.edit-supplier input[type=number],#items-form td.edit-qty input[type=number]{text-align:center}
+#items-form tr.edit-alternative th,#items-form tr.edit-alternative td{background:#f5effb}
+#items-form .edit-money{display:block;margin:.3rem 0;font-weight:650}
+#items-form .inline-quote details{margin:.45rem 0}
+#items-form .inline-quote+.inline-quote{border-top:1px solid #dce5ee;padding-top:.5rem;margin-top:.5rem}
+#items-form .edit-line{display:block;font-weight:750;margin-bottom:.4rem}
+#items-form .edit-return-note{display:block;margin:.4rem 0}
+#items-form .row-controls button{display:block;width:100%;margin:.25rem 0}
+#items-form .inline-quote label,#items-form .edit-item label,#items-form .edit-qty label{margin:.35rem 0}
 #items-form td input:not([type=checkbox]),#items-form td textarea{width:100%;box-sizing:border-box}
 td textarea{min-height:3rem}.row-controls{max-width:8rem}
-.quote{background:#f4f8fb;border:1px solid #dae5ef;border-radius:7px;padding:.55rem;margin:.4rem 0}
-.quote-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
-.quote-fields .wide{grid-column:1/-1}
 .confirm-catalog{display:flex;align-items:center;gap:.4rem;font-size:.9rem}
 [id=feedback]{min-height:1.15em;color:#165a84}
 dialog{width:min(460px,calc(100% - 24px));box-sizing:border-box;border:1px solid #a9bed1;border-radius:12px;padding:1rem;color:inherit}
@@ -41,7 +48,7 @@ dialog form{display:grid;gap:.55rem}
 <script defer src="./supplier-price-note.js?v=1"></script>
 <script defer src="./supplier-comparison-report.js?v=6"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script defer src="./returned-comparison-revision.js?v=3"></script>
+<script defer src="./returned-comparison-revision.js?v=4"></script>
 </head>
 <body>
 
@@ -57,14 +64,16 @@ dialog form{display:grid;gap:.55rem}
   <button id="export" type="button" hidden>Export XLSX</button>
   <a id="back" href="./supplier-workflow.html?stage=creator">Close Report</a>
   <button id="save" type="button" hidden>Save Draft</button>
+  <button id="report-view" type="button" hidden>Back to Report</button>
   <button id="reissue" class="primary" type="button" hidden>Reissue</button>
  </div>
  </div>
  <p id="feedback" role="status">Loading revision…</p>
  <div id="report-content" hidden aria-label="Comparison Report"></div>
  <form id="items-form" novalidate hidden>
- <div class="table-wrap" tabindex="0" aria-label="Returned items in this revision">
-  <table><thead><tr><th scope="col">Returned Line</th><th scope="col">Item</th><th scope="col">Quantity / Unit</th><th scope="col">Supplier Quotes</th><th scope="col">Action</th></tr></thead><tbody id="items"></tbody></table>
+ <div class="actions"><small>Edit the item, quantity, supplier and unit price below. Prices update as you type. Save the draft to regroup changed suppliers in the report.</small><button type="button" id="regroup">Regroup Suppliers</button></div>
+ <div class="table-wrap" tabindex="0" aria-label="Editable comparison table">
+  <table class="report-pivot inline-revision-matrix"><thead id="items-head"></thead><tbody id="items"></tbody></table>
  </div>
  </form>
  <div class="actions"><button id="replacement" type="button" hidden>Add Replacement Item</button><small id="omitted"></small></div>

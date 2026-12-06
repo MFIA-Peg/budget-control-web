@@ -5,10 +5,10 @@
  const valid=id=>/^[1-9]\d{0,17}$/.test(String(id??''));
  const labelNumber=n=>'R#'+String(n).padStart(3,'0');
  let session;try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');}catch{}
- let data=null,rows=[],editing=false,showOriginal=false,busy=false,baseline='',reportGeneration=0,reportInfo={},catalog={items:[],suppliers:[]};
+ let data=null,rows=[],editing=false,showOriginal=false,busy=false,baseline='',reportGeneration=0,timer=0,reportInfo={},catalog={items:[],suppliers:[]};
  const copy=rows=>structuredClone(rows);
  const dirty=()=>!!data&&editing&&baseline!==JSON.stringify(rows);
- const controls=['edit','original','print','export','save','reissue','replacement','revision-history','reviewer','revision-note','send','cancel-send'];
+ const controls=['edit','original','print','export','save','report-view','reissue','replacement','revision-history','reviewer','revision-note','send','cancel-send'];
  ComparisonCloseDraft.watch(dirty);
  function n(tag,text){const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;}
  function label(text,control){const el=n('label',text);el.append(control);return el;}
@@ -36,7 +36,7 @@
  function updateControls(){
   const draft=data.status==='draft',included=rows.filter(x=>x.included).length,omitted=rows.length-included;
   $('edit').hidden=!draft||editing||showOriginal;$('save').hidden=!draft||!editing;$('reissue').hidden=!draft||showOriginal;
-  $('original').hidden=editing;$('print').hidden=editing;$('export').hidden=editing;
+  $('original').hidden=editing;$('print').hidden=editing;$('export').hidden=editing;$('report-view').hidden=!editing;
   $('original').textContent=showOriginal?'Back to Revision':'View Original Returned Items';
   $('reissue').disabled=busy||included===0;
   $('replacement').hidden=!draft||!editing||omitted<1;
@@ -58,6 +58,12 @@
   if(!match)return null;
   return BigInt(match[1]+(match[2]||'').padEnd(precision,'0'));
  }
+ function netCents(offer){
+  const gross=scaled(offer.gross,2,13),discount=scaled(offer.discount===''||offer.discount==null?'0':offer.discount,2,3);
+  return gross!==null&&discount!==null&&discount<=10000n?(gross*(10000n-discount)+5000n)/10000n:null;
+ }
+ const supplierKey=offer=>String(offer.supplier??'').trim().toLowerCase();
+ const variantKey=offer=>String(offer.alternative??'').trim()?offer.alternative_key||'specification:'+String(offer.alternative).trim():'';
  function reportModel(source){
   const suppliers=new Map();
   const items=source.map(row=>{
@@ -67,8 +73,7 @@
     if(!supplier)return [];
     const key=supplier.toLowerCase();
     if(!suppliers.has(key))suppliers.set(key,{id:suppliers.size+1,name:supplier});
-    const gross=scaled(offer.gross,2,13),discount=scaled(offer.discount===''||offer.discount==null?'0':offer.discount,2,3);
-    const net=gross!==null&&discount!==null&&discount<=10000n?(gross*(10000n-discount)+5000n)/10000n:null;
+    const net=netCents(offer);
     const total=net!==null&&quantity!==null?(net*quantity+500n)/1000n:null;
     const alternative=String(offer.alternative??'').trim();
     return [{id:'quote-'+row.item_id+'-'+index,supplier_id:suppliers.get(key).id,net_unit_price_sar:net===null?null:Number(net)/100,
@@ -89,7 +94,18 @@
   const host=$('report-content'),generation=++reportGeneration;
   const shown=(showOriginal?data.original_rows:rows).filter(x=>x.included);
   const report=reportModel(shown),renderer=globalThis.SupplierComparisonReport;
-  host.innerHTML=renderer.markup(report,{showTerms:!!reportInfo.terms?.size});
+  const markup=renderer.markup(report,{showTerms:!!reportInfo.terms?.size&&!editing});
+  host.innerHTML=markup;
+  if(editing){
+   const pivot=host.querySelector('#report-pivot-title');
+   // Replace only the report's comparison matrix with its editable counterpart.
+   // Summary cards, chart and context stay in the same report.
+   const next=pivot.nextElementSibling;
+   if(next?.classList.contains('panel-copy'))next.remove();
+   if(pivot.nextElementSibling?.querySelector('.report-pivot'))pivot.nextElementSibling.remove();
+   pivot.after($('items-form'));
+   pivot.textContent='Edit Returned Items';
+  }
   renderer.hydratePriceNotes?.(host);
   const meta=host.querySelector('.report-meta');
   for(const [label,value] of reportInfo.context||[])if(value)meta?.append(n('br'),label+' · '+value);
@@ -99,45 +115,102 @@
    const list=n('ol');for(const row of returns)list.append(n('li','Line '+row.line+' · '+row.return_note));
    host.append(heading,list);
   }
-  if(report.items.length)renderer.renderHistoricalPriceMovement(report.items,()=>renderer.loadComparisonHistoricalPrices(report.items,rpc))
+  if(!editing&&report.items.length)renderer.renderHistoricalPriceMovement(report.items,()=>renderer.loadComparisonHistoricalPrices(report.items,rpc))
    .then(result=>{
     if(generation!==reportGeneration||editing)return;
     host.insertAdjacentHTML('beforeend',result.markup);
     renderer.applyHistory(host,result.lines);
    }).catch(()=>{});
  }
+ function scheduleMetrics(){
+  updateControls();
+  clearTimeout(timer);
+  if(!editing)return;
+  timer=setTimeout(()=>{
+   if(!editing)return;
+   const host=$('report-content'),renderer=globalThis.SupplierComparisonReport;
+   const fresh=n('div');
+   fresh.innerHTML=renderer.markup(reportModel(rows.filter(x=>x.included)),{showTerms:false});
+   const current=host.querySelector('.report-summary'),updated=fresh.querySelector('.report-summary');
+   if(current&&updated)current.replaceWith(updated);
+   const chart=host.querySelector('.report-chart-container'),pivot=host.querySelector('#report-pivot-title');
+   const source=fresh.querySelector('.comparison-chart')||fresh.querySelector('.report-summary')?.nextElementSibling?.nextElementSibling;
+   if(chart&&source)chart.replaceChildren(source);
+   for(const net of $('items-form').querySelectorAll('[data-edit-net]'))net.refreshMoney?.();
+  },140);
+ }
+ function keepChartContainer(){
+  const host=$('report-content'),summary=host.querySelector('.report-summary'),chart=summary?.nextElementSibling?.nextElementSibling;
+  if(chart&&chart.id!=='report-pivot-title'){
+   const section=n('div');section.className='report-chart-container';chart.before(section);section.append(chart);
+  }
+ }
  function render(){
-  const body=$('items');body.replaceChildren();
-  $('items-form').hidden=!editing;$('report-content').hidden=editing;
-  if(!editing){renderReport();updateControls();return;}
-  ++reportGeneration;
-  for(const row of rows.filter(x=>x.included)){
-   const tr=body.insertRow(),ident=tr.insertCell();
-   ident.append(n('strong','Line '+row.line));
-   if(row.return_note)ident.append(n('p',row.return_note));
-   const item=tr.insertCell(),units=tr.insertCell(),quotes=tr.insertCell(),actions=tr.insertCell();
-   actions.className='row-controls';
+  clearTimeout(timer);
+  const form=$('items-form'),host=$('report-content'),body=$('items'),head=$('items-head');
+  if(form.parentNode===host)host.after(form);
+  host.hidden=false;form.hidden=!editing;
+  renderReport();
+  if(!editing){updateControls();return;}
+  keepChartContainer();
+  body.replaceChildren();head.replaceChildren();
+  const active=rows.filter(row=>row.included),suppliers=new Map();
+  for(const row of active)for(const quote of row.offers){
+   const key=supplierKey(quote);if(!suppliers.has(key))suppliers.set(key,String(quote.supplier??'').trim()||'New Supplier Quote');
+  }
+  const headers=head.insertRow();
+  for(const title of ['Item','Quantity / Unit',...suppliers.values(),'Actions']){
+   const cell=n('th',title);cell.scope='col';headers.append(cell);
+  }
+  for(let index=2;index<headers.cells.length-1;index++)headers.cells[index].className='edit-supplier';
+  for(const row of active){
+   const tr=body.insertRow();tr.dataset.reportItem=row.item_id;
+   const item=n('th');item.className='edit-item';item.scope='row';tr.append(item);
+   const units=tr.insertCell();units.className='edit-qty';
+   item.append(n('strong','Line '+row.line));
+   if(row.return_note){const note=n('small',row.return_note);note.className='edit-return-note';item.append(note);}
    const code=field(row,'code','Item Code','text',150),description=field(row,'description','Item Description','textarea',1000,true);
+   const unit=field(row,'unit','Unit','text',50,true);
    code.control.setAttribute('list','revision-item-catalog');
+   const confirmed=checkbox(row,'confirm_item_new','Confirm as New Catalog Item');
    code.control.addEventListener('change',()=>{
     const match=(catalog.items||[]).find(x=>String(x.item_code).trim().toLowerCase()===String(row.code||'').trim().toLowerCase());
-    if(match){row.code=match.item_code;row.description=match.description;row.unit=match.unit||row.unit;row.confirm_item_new=false;render();}
+    if(match){
+     row.code=code.control.value=match.item_code;row.description=description.control.value=match.description;
+     row.unit=unit.control.value=match.unit||row.unit;row.confirm_item_new=false;confirmed.querySelector('input').checked=false;scheduleMetrics();
+    }
    });
-   item.append(code.label,description.label,checkbox(row,'confirm_item_new','Confirm as New Catalog Item'));
-   units.append(field(row,'quantity','Quantity','number',0,true,'0.001','0.001').label,field(row,'unit','Unit','text',50,true).label);
-   for(const offer of row.offers)quotes.append(renderOffer(row,offer));
-   quotes.append(button('Add Supplier Quote',()=>{row.offers.push({supplier:'',gross:'',discount:'0',alternative:'',note:''});render();}));
-   actions.append(button('Remove Item',()=>{row.included=false;render();},true));
+   item.append(code.label,description.label,confirmed);
+   units.append(field(row,'quantity','Quantity','number',0,true,'0.001','0.001').label,unit.label);
+   appendQuotes(tr,row,suppliers,'');
+   const actions=tr.insertCell();actions.className='row-controls';
+   actions.append(button('Add Supplier Quote',()=>{row.offers.push({supplier:'',gross:'',discount:'0',alternative:'',note:''});render();}),button('Remove Item',()=>{row.included=false;render();},true));
+   const variants=new Map();
+   for(const quote of row.offers)if(variantKey(quote))variants.set(variantKey(quote),quote.alternative);
+   for(const [key,name] of variants){
+    const alt=body.insertRow();alt.className='edit-alternative';
+    const altName=n('th','Alternative · '+name);altName.scope='row';alt.append(altName);
+    alt.insertCell().textContent='Same item quantity';
+    appendQuotes(alt,row,suppliers,key);alt.insertCell().textContent='—';
+   }
   }
-  if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=5;td.textContent='No items included. Add a replacement for a removed line before reissuing.';}
+  if(!body.rows.length){const td=body.insertRow().insertCell();td.colSpan=3+suppliers.size;td.textContent='No items included. Add a replacement for a removed line before reissuing.';}
   updateControls();
+ }
+ function appendQuotes(tr,row,suppliers,variant){
+  for(const key of suppliers.keys()){
+   const cell=tr.insertCell();cell.className='edit-supplier';
+   const found=row.offers.filter(offer=>supplierKey(offer)===key&&variantKey(offer)===variant);
+   for(const offer of found)cell.append(renderOffer(row,offer));
+   if(!found.length)cell.textContent='—';
+  }
  }
  function field(record,key,title,type,max,required=false,min,step){
   const el=n(type==='textarea'?'textarea':'input');
   if(type!=='textarea')el.type=type;if(max)el.maxLength=max;
   if(min!=null)el.min=min;if(step)el.step=step;
   el.value=record[key]??'';el.required=required;
-  el.oninput=()=>{record[key]=el.value;updateControls();};
+  el.oninput=()=>{record[key]=el.value;scheduleMetrics();};
   return {control:el,label:label(title,el)};
  }
  function checkbox(record,key,title){
@@ -145,16 +218,24 @@
   const holder=label(title,el);holder.className='confirm-catalog';return holder;
  }
  function renderOffer(row,offer){
-  const group=n('div');group.className='quote';
-  const grid=n('div');grid.className='quote-fields';
+  const group=n('div');group.className='inline-quote';
   const name=field(offer,'supplier','Supplier Name','text',300,true);name.control.setAttribute('list','revision-supplier-catalog');
+  const price=field(offer,'gross','Gross Unit Price (SAR)','number',0,true,'0','0.01');
+  const net=n('small');net.dataset.editNet='';net.className='edit-money';
+  net.refreshMoney=()=>{
+   const cents=netCents(offer),qty=scaled(row.quantity,3,12);
+   const amount=cents!==null&&qty!==null?(cents*qty+500n)/1000n:null;
+   const fmt=SupplierComparisonReport.fmtReportMoney;
+   net.textContent='Net '+fmt(cents===null?null:Number(cents)/100)+' · Total '+fmt(amount===null?null:Number(amount)/100);
+  };net.refreshMoney();
+  const more=n('details');more.append(n('summary','Quote details'));
   const variant=field(offer,'alternative','Alternative Specifications (optional)','text',400);
   variant.control.addEventListener('input',()=>{offer.alternative_key=null;});
-  grid.append(name.label,checkbox(offer,'confirm_supplier_new','Confirm as New Supplier'),
-   field(offer,'gross','Gross Unit Price (SAR)','number',0,true,'0','0.01').label,
-   field(offer,'discount','Discount (%)','number',0,false,'0','0.01').label,
-   variant.label,field(offer,'note','Price Note (optional)','text',600).label);
-  group.append(grid,button('Remove Quote',()=>{row.offers=row.offers.filter(x=>x!==offer);render();},true));return group;
+  const discount=field(offer,'discount','Discount (%)','number',0,false,'0','0.01');discount.control.max='100';
+  more.append(checkbox(offer,'confirm_supplier_new','Confirm as New Supplier'),discount.label,variant.label,
+   field(offer,'note','Price Note (optional)','text',600).label,
+   button('Remove Quote',()=>{row.offers=row.offers.filter(x=>x!==offer);render();},true));
+  group.append(name.label,price.label,net,more);return group;
  }
  function lists(){
   const add=(id,options)=>{const list=n('datalist');list.id=id;list.append(...options);document.body.append(list);};
@@ -245,6 +326,8 @@
   if(built.title)$('revision-title').textContent=built.title;
   if(!editing)render();
  }
+ $('regroup').onclick=()=>{if(editing&&!busy)render();};
+ $('report-view').onclick=()=>void leave(()=>{editing=false;rows=copy(data.rows);baseline=JSON.stringify(rows);render();});
  $('edit').onclick=()=>{if(busy)return;editing=true;$('feedback').textContent='';render();};
  $('save').onclick=()=>{persist().catch(error=>{$('feedback').textContent=error.message;});};
  $('replacement').onclick=()=>{
@@ -284,6 +367,10 @@
   const requested=qs.get('revision');if(requested!==null&&!valid(requested))throw Error('This revision link is invalid.');
   const result=await call(requested?'read':'open',requested?{p_revision_id:requested}:{});
   openData(result);$('feedback').textContent='';
+  if(qs.get('edit')==='1'){
+   const url=new URL(location.href);url.searchParams.delete('edit');history.replaceState(null,'',url);
+   if(data.status==='draft'){editing=true;render();}
+  }
   void loadReportHeader().catch(()=>{});
   catalog=await rpc('tender_catalog').catch(()=>({items:[],suppliers:[]}));lists();
  }
