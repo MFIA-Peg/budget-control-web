@@ -20,6 +20,8 @@
 .entry-tender-dialog #supplier-terms label:has([data-supplier-name]){display:none!important}
 #report-review-dialog{width:min(460px,calc(100vw - 32px));padding:24px}
 #report-review-dialog h2{margin-top:0}
+.comparison-row-actions{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
+.comparison-row-actions button{margin:0!important}
 #report-review-dialog::backdrop{background:rgba(10,26,45,.52)}
 .report-reviewers{margin:16px 0;padding:12px;border:1px solid #d9e1eb;border-radius:8px}
 #report-reviewer-list{max-height:min(320px,45vh);overflow:auto}
@@ -377,10 +379,11 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <section id="admin" data-pricing-view="system-administration" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><div class="permission-checks"><label><input type="checkbox" name="can_enter"> Enter pricing</label><label><input type="checkbox" name="can_read"> Monitor / read</label><label><input type="checkbox" name="can_review"> Review</label><label><input type="checkbox" name="can_add"> Add</label><label><input type="checkbox" name="can_edit"> Edit</label><label><input type="checkbox" name="can_delete"> Delete</label><label><input type="checkbox" name="can_approve"> Approve</label></div><button type="submit">Save User Permissions</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
 <section class="panel" id="pricing-history" data-pricing-view="history"><span class="panel-kicker">Historical intelligence</span><div class="panel-heading"><h2>Item and Supplier History</h2><div class="actions"><button id="load-history" class="secondary" type="button">Load Historical Reports</button><button id="export-history" class="secondary" type="button">Export History XLSX</button><button id="print-history" class="secondary" type="button">Print History / PDF</button></div></div><div id="history-reports"></div></section><section class="portal-summary" data-pricing-view="comparisons"><h2>Supplier Pricing dashboard</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Active comparisons</span><strong id="overview-comparisons">—</strong></div><div class="portal-summary-value"><span>Draft comparisons</span><strong id="overview-drafts">—</strong></div><div class="portal-summary-value"><span>In workflow</span><strong id="overview-approved">—</strong></div></div></section><section class="panel history-panel" id="comparison-records" data-pricing-view="comparisons"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>My Comparisons</h2><div class="actions"><button id="refresh-comparisons" class="secondary" type="button">Refresh</button><button id="close-comparisons" class="secondary" type="button">Close</button></div></div><div id="my-comparisons"></div></section>
 <section class="panel" id="completed-comparisons-panel" data-pricing-view="completed-comparisons" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Archive</span><h2>Completed Comparisons</h2></div><div class="actions"><button id="print-completed-comparisons" type="button" class="secondary">Print Report</button><button id="refresh-completed-comparisons" type="button" class="secondary">Refresh</button></div></div><p class="subtle">Finally approved and closed rejected comparisons. Approved Vendor Purchase Orders still to issue are handled in Vendor Purchase Order Issuance.</p><label>Outcome <select id="completed-status-filter"><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label><p id="completed-comparisons-status" role="status"></p><div id="completed-comparisons-list" class="table-wrap"></div></section><section class="panel" id="po-materials-panel" data-pricing-view="po-materials" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Client Purchase Request report</span><h2>Materials by Client Purchase Request</h2></div><div class="actions"><button id="print-po-materials" type="button" class="secondary" disabled>Print Report</button><button id="refresh-po-materials" type="button" class="secondary">Refresh</button></div></div><label>Client Purchase Request <select id="po-materials-order"><option value="">Select a Client Purchase Request</option></select></label><p id="po-materials-status" role="status"></p><h3>In Pricing</h3><p class="subtle">Best net quote per material and comparison. Rejected items are excluded once purchasing has forwarded the submission for approval.</p><div id="po-materials-in-pricing" class="table-wrap"></div><h3>Approved Only</h3><p class="subtle">Approved supplier awards only. Issuing the Vendor Purchase Order is a separate action.</p><div id="po-materials-approved" class="table-wrap"></div></section>
-<section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="report-send-review" type="button" hidden>Send for Review</button><button id="print-report" class="secondary" type="button">Print Comparison Report</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
+<section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="print-report" class="secondary" type="button">Print Comparison Report</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
 <dialog id="report-review-dialog" class="portal-dialog" aria-labelledby="report-review-title">
  <form id="report-review-form">
   <h2 id="report-review-title">Send for Review</h2>
+  <p id="report-review-comparison" class="subtle"></p>
   <fieldset class="report-reviewers"><legend>Select a recipient</legend><div id="report-reviewer-list"></div><label>Movement Comment<textarea id="report-route-comment" rows="2"></textarea></label></fieldset>
   <p id="report-review-feedback" role="status"></p>
   <div class="actions"><button id="report-review-cancel" type="button" class="secondary">Cancel</button><button id="report-review-confirm" type="submit" disabled>Send for Review</button></div>
@@ -746,7 +749,7 @@ tenderExcelRemove.onclick=()=>{
  render();
  setTenderExcelStatus('Excel file removed. Select another .xlsx file.');
 };
-async function persistTenderDraft(){try{if((!tenderIsPreliminary()&&!q('#order-id').value)||!q('#date').value)throw Error(tenderIsPreliminary()?'Select a pricing date.':'Select a Client Purchase Request and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={offer_variant_schema:2,comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null,confirm_master_new:s.confirm_master_new===true})),items:state.items.map(item=>{const tr=tenderOriginalRows().find(row=>row.dataset.id===item.id);return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,confirm_master_new:item.confirm_master_new===true,offers:readSupplierQuotes(tr,true).map(({supplier_index,...offer})=>({...offer,supplier_name:state.suppliers[supplier_index].name.trim()})),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const method=tenderIsPreliminary()?'pricing_save_preliminary':tenderSavedPreliminary?'pricing_link_preliminary':'pricing_save_tender';const result=await rpc(method,{p_payload:payload});savedId=result.id;tenderSavedPreliminary=!!result.is_preliminary;q('#tender-request-type').disabled=!tenderSavedPreliminary;q('#tender-number').value=result.comparison_no;await loadMyComparisons();message(result.is_preliminary?'Preliminary comparison '+result.comparison_no+' saved. Link a Client Purchase Request before review.':'Draft '+result.comparison_no+' saved. Open the report to send it for review.','ok');return result;}catch(e){message(e.message,'error');return null;}}q('#save').onclick=()=>save();q('#date').value=new Date().toISOString().slice(0,10);
+async function persistTenderDraft(){try{if((!tenderIsPreliminary()&&!q('#order-id').value)||!q('#date').value)throw Error(tenderIsPreliminary()?'Select a pricing date.':'Select a Client Purchase Request and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={offer_variant_schema:2,comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null,confirm_master_new:s.confirm_master_new===true})),items:state.items.map(item=>{const tr=tenderOriginalRows().find(row=>row.dataset.id===item.id);return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,confirm_master_new:item.confirm_master_new===true,offers:readSupplierQuotes(tr,true).map(({supplier_index,...offer})=>({...offer,supplier_name:state.suppliers[supplier_index].name.trim()})),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const method=tenderIsPreliminary()?'pricing_save_preliminary':tenderSavedPreliminary?'pricing_link_preliminary':'pricing_save_tender';const result=await rpc(method,{p_payload:payload});savedId=result.id;tenderSavedPreliminary=!!result.is_preliminary;q('#tender-request-type').disabled=!tenderSavedPreliminary;q('#tender-number').value=result.comparison_no;await loadMyComparisons();message(result.is_preliminary?'Preliminary comparison '+result.comparison_no+' saved. Link a Client Purchase Request before review.':'Draft '+result.comparison_no+' saved. Use Send for Review in the comparisons list.','ok');return result;}catch(e){message(e.message,'error');return null;}}q('#save').onclick=()=>save();q('#date').value=new Date().toISOString().slice(0,10);
 
 const {fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation}=SupplierComparisonReport;
 function showReport(report){
@@ -759,17 +762,47 @@ q('#close-report').onclick=()=>{q('#report-panel').hidden=true;const view=q('#re
 
 
 async function loadPending(){const list=await rpc('pricing_pending'),host=q('#pending-reviews');host.replaceChildren();if(!list.length){host.textContent='No comparisons are awaiting approval.';return}for(const c of list){const card=document.createElement('article');card.innerHTML='<h4>'+escape(c.title)+'  -  '+escape(c.comparison_no)+'</h4><p class="subtle">'+escape(c.comparison_date)+'  -  Submitted by '+escape(c.created_by_name)+(c.notes?'<br>'+escape(c.notes):'')+'</p><div class="table-wrap"><table><thead><tr><th>Item</th><th>Quantity</th><th>Selected Supplier</th><th>Gross Unit Price</th><th>Discount</th><th>Line Total</th><th>Payment Terms</th></tr></thead><tbody>'+c.items.map(i=>'<tr><td>'+escape(i.description)+'</td><td>'+escape(i.quantity)+' '+escape(i.unit)+'</td><td>'+escape(i.award_supplier||'Not selected')+'</td><td>'+Number(i.gross_unit_price_sar||0).toLocaleString()+' SAR</td><td>'+escape(i.discount_percent)+'%</td><td>'+Number(i.line_total_sar||0).toLocaleString()+' SAR</td><td>'+escape(i.payment_terms||'Not provided')+'</td></tr>').join('')+'</tbody></table></div>';const actions=document.createElement('div');actions.className='actions';const view=document.createElement('button');view.textContent='Open Decision Report';view.className='secondary';view.onclick=()=>openReport(c.id);actions.append(view);const yes=document.createElement('button');yes.textContent='Approve';yes.onclick=async()=>{try{await rpc('pricing_decide',{p_comparison_id:c.id,p_approve:true,p_reason:null});await loadPending();await loadMyComparisons();message('Comparison approved.','ok')}catch(e){message(e.message,'error')}};const no=document.createElement('button');no.textContent='Return to Purchasing';no.className='secondary';no.onclick=async()=>{const reason=prompt('Enter the reason for returning this comparison:');if(!reason?.trim())return;try{await rpc('pricing_decide',{p_comparison_id:c.id,p_approve:false,p_reason:reason.trim()});await loadPending();await loadMyComparisons();message('Comparison returned to Purchasing.','ok')}catch(e){message(e.message,'error')}};actions.append(yes,no);card.append(actions);host.append(card)}}
-async function editComparison(id){try{const c=await rpc('pricing_get_editable',{p_comparison_id:id});savedId=c.id;q('#title').value=c.title;q('#date').value=c.comparison_date;q('#notes').value=c.notes||'';resetTenderExcelFile();state.suppliers=c.suppliers.map(s=>({...s,id:crypto.randomUUID()}));state.items=c.items.map(i=>({...i,id:crypto.randomUUID()}));document.querySelectorAll('#title,#date,#xlsx,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#notes,#save').forEach(el=>el.disabled=false);render();showPricingView('intake');message('Editing '+c.title+'. Save changes, then open the report to send it for review.','ok');window.scrollTo({top:0,behavior:'smooth'})}catch(e){message(e.message,'error')}}
-async function loadMyComparisons(){const list=await rpc('pricing_workspace_list',{p_scope:pricingAccess.workflow_supervisor?'active':'mine'}),host=q('#my-comparisons');
- const drafts=list.filter(c=>c.created_by_current_user&&(c.status==='draft'||c.status==='returned')).map(c=>c.id);
- const actions={};
- if(pricingAccess.permissions?.can_edit||pricingAccess.permissions?.can_delete){
+async function editComparison(id){try{const c=await rpc('pricing_get_editable',{p_comparison_id:id});savedId=c.id;q('#title').value=c.title;q('#date').value=c.comparison_date;q('#notes').value=c.notes||'';resetTenderExcelFile();state.suppliers=c.suppliers.map(s=>({...s,id:crypto.randomUUID()}));state.items=c.items.map(i=>({...i,id:crypto.randomUUID()}));document.querySelectorAll('#title,#date,#xlsx,#add-item,#add-supplier,#rows input,#rows select,#supplier-terms input,#notes,#save').forEach(el=>el.disabled=false);render();showPricingView('intake');message('Editing '+c.title+'. Save changes, then use Send for Review in the comparisons list.','ok');window.scrollTo({top:0,behavior:'smooth'})}catch(e){message(e.message,'error')}}
+async function loadMyComparisons(){
+ const list=await rpc('pricing_workspace_list',{p_scope:pricingAccess.workflow_supervisor?'active':'mine'}),host=q('#my-comparisons');
+ const permissions=pricingAccess.permissions||{},actions={};
+ const drafts=list.filter(c=>c.created_by_current_user&&isReviewDraft(c)).map(c=>c.id);
+ if(permissions.can_edit||permissions.can_delete){
   for(let i=0;i<drafts.length;i+=500)Object.assign(actions,await rpc('pricing_draft_actions',{p_comparison_ids:drafts.slice(i,i+500)}).catch(()=>({})));
  }
  host.replaceChildren();
  q('#overview-comparisons').textContent=list.length.toLocaleString('en');
- q('#overview-drafts').textContent=list.filter(comparison=>comparison.status==='draft').length.toLocaleString('en');
- q('#overview-approved').textContent=list.filter(comparison=>['submitted','pending_approval','line_workflow'].includes(comparison.status)).length.toLocaleString('en');if(!list.length){host.textContent='No active comparisons.';return}const table=document.createElement('table');table.innerHTML='<thead><tr><th>Comparison</th><th>Date</th><th>Status</th><th>Details</th><th></th></tr></thead>';const body=document.createElement('tbody');for(const c of list){const tr=document.createElement('tr');tr.innerHTML='<td>'+escape(c.title)+' ('+escape(c.comparison_no)+')</td><td>'+escape(c.comparison_date)+'</td><td>'+escape(c.status)+'</td><td>'+escape(c.return_reason||'')+'</td><td></td>';const view=document.createElement('button');view.type='button';view.textContent='View Report';view.className='secondary';view.onclick=()=>openReport(c.id);tr.lastElementChild.append(view);if(pricingAccess.permissions?.can_edit&&actions[c.id]?.can_edit){const b=document.createElement('button');b.type='button';b.style.marginLeft='6px';b.textContent='Continue Editing';b.onclick=()=>editComparison(c.id);tr.lastElementChild.append(b)}if(pricingAccess.permissions?.can_delete&&actions[c.id]?.can_delete)tr.lastElementChild.append(createPricingDraftDeleteButton(c.id));body.append(tr)}table.append(body);host.append(table)}
+ q('#overview-drafts').textContent=list.filter(c=>c.status==='draft').length.toLocaleString('en');
+ q('#overview-approved').textContent=list.filter(c=>['submitted','pending_approval','line_workflow'].includes(c.status)).length.toLocaleString('en');
+ if(!list.length){host.textContent='No active comparisons.';return;}
+ const table=document.createElement('table');
+ table.innerHTML='<thead><tr><th>Comparison</th><th>Date</th><th>Status</th><th>Details</th><th>Actions</th></tr></thead>';
+ const body=table.createTBody();
+ for(const c of list){
+  const tr=body.insertRow();
+  const details=[c.return_reason,c.review_recommendation,c.final_decision_reason].filter(Boolean).join(' · ');
+  for(const label of [c.title+' ('+c.comparison_no+')',c.comparison_date,c.status,details||c.review_decision||c.final_decision||'']){
+   tr.insertCell().textContent=label;
+  }
+  const rowActions=document.createElement('div');rowActions.className='comparison-row-actions';
+  tr.insertCell().append(rowActions);
+  if(isReviewDraft(c)&&(pricingAccess.workflow_supervisor||(c.created_by_current_user&&(permissions.can_add||permissions.can_edit||permissions.can_submit)))){
+   const send=document.createElement('button');send.type='button';send.textContent='Send for Review';
+   send.dataset.sendReview=String(c.id);
+   send.onclick=()=>openComparisonReviewDialog(c);
+   rowActions.append(send);
+  }
+  const view=document.createElement('button');view.type='button';view.textContent='View Report';view.className='secondary';
+  view.onclick=()=>openReport(c.id);rowActions.append(view);
+  if(permissions.can_edit&&actions[c.id]?.can_edit){
+   const edit=document.createElement('button');edit.type='button';edit.textContent='Continue Editing';
+   edit.onclick=()=>editComparison(c.id);rowActions.append(edit);
+  }
+  if(permissions.can_delete&&actions[c.id]?.can_delete)rowActions.append(createPricingDraftDeleteButton(c.id));
+ }
+ host.append(table);
+}
+function isReviewDraft(c){return c.status==='draft'||c.status==='returned';}
 q('#refresh-comparisons').onclick=()=>loadMyComparisons().catch(e=>message(e.message,'error'));
 q('#close-comparisons').onclick=()=>{location.href='./';};
 async function loadMembers(){const users=await rpc('pricing_list_members');q('#member-list').innerHTML='<div class="table-wrap"><table><thead><tr><th>Name</th><th>Email</th><th>Role</th><th>Status</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escape(u.display_name)+'</td><td>'+escape(u.email)+'</td><td>'+(u.role==='pricing_admin'?'Pricing Administrator':'Purchasing Representative')+'</td><td>'+(u.active?'Active':'Suspended')+'</td></tr>').join('')+'</tbody></table></div>';await loadPending()}
@@ -807,7 +840,7 @@ async function save(){
   for(let i=0;i<state.suppliers.length;i++){const sp=state.suppliers[i];if(sp.quote_file){sp.quote_attachment_path=await uploadQuote(sp.quote_file,savedId,i);sp.quote_file=null}terms.push({supplier_index:i,payment_terms:sp.payment_terms,supply_terms:sp.supply_terms,delivery_notes:sp.delivery_notes,quote_attachment_path:sp.quote_attachment_path||null})}
   await rpc('pricing_save_supplier_terms',{p_comparison_id:savedId,p_terms:terms});
   q('#tender-number-preview').textContent='';
-  message(saved.is_preliminary?'Preliminary comparison '+saved.comparison_no+' saved. Link a Client Purchase Request to send it for review.':'Draft '+saved.comparison_no+' and supplier terms saved. Open the report to send it for review.','ok');
+  message(saved.is_preliminary?'Preliminary comparison '+saved.comparison_no+' saved. Link a Client Purchase Request to send it for review.':'Draft '+saved.comparison_no+' and supplier terms saved. Use Send for Review in the comparisons list.','ok');
   return true;
  }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error');return false;}
 }
@@ -847,14 +880,15 @@ function loadComparisonHistoricalPrices(items){
  return SupplierComparisonReport.loadComparisonHistoricalPrices(items,rpc);
 }
 const reportReviewDialog=q('#report-review-dialog');
-const reportReviewButton=q('#report-send-review');
+const reportReviewComparison=q('#report-review-comparison');
+const reportRouteComment=q('#report-route-comment');
 const reportReviewForm=q('#report-review-form');
 const reportReviewList=q('#report-reviewer-list');
 const reportReviewFeedback=q('#report-review-feedback');
 const reportReviewConfirm=q('#report-review-confirm');
 const reportReviewCancel=q('#report-review-cancel');
 const reviewDestinations={project:'Project Manager · Reviewer',purchasing:'Purchasing Manager · Reviewer',finance:'Finance Manager'};
-let reportRecipients=[],sendingReport=false,recipientRequest=0;
+let reportRecipients=[],sendingReport=false,recipientRequest=0,reviewComparisonId=null;
 function renderReportRecipients(options){
  reportRecipients=(options.recipients||[]).filter(person=>reviewDestinations[person.role]);
  reportReviewList.replaceChildren();
@@ -879,32 +913,39 @@ function renderReportRecipients(options){
  }
  reportReviewFeedback.textContent=reportRecipients.length?'':'No eligible reviewers are available for this Client Purchase Request.';
 }
-reportReviewButton.onclick=async()=>{
- const id=Number(q('#report-content').dataset.reportId),request=++recipientRequest;
- if(!id)return;
+async function openComparisonReviewDialog(comparison){
+ if(reportReviewDialog.open||sendingReport)return;
+ const id=comparison.id,request=++recipientRequest;
+ reviewComparisonId=id;
+ reportReviewComparison.textContent=[comparison.comparison_no,comparison.title].filter(Boolean).join(' · ');
  reportRecipients=[];reportReviewList.replaceChildren();
+ reportRouteComment.value='';
  reportReviewFeedback.textContent='Loading eligible recipients…';reportReviewConfirm.disabled=true;
  reportReviewDialog.showModal();
  try{
   const options=await rpc('pricing_line_dispatch_details',{p_comparison_id:id});
   if(request!==recipientRequest||!reportReviewDialog.open)return;
-  if(!options){reportReviewFeedback.textContent='This comparison is unavailable for routing.';return;}
-  renderReportRecipients(options);
+  if(options){renderReportRecipients(options);return;}
+  const context=await rpc('pricing_preliminary_context',{p_comparison_id:id}).catch(()=>null);
+  if(request!==recipientRequest||!reportReviewDialog.open)return;
+  reportReviewFeedback.textContent=context&&(context.is_preliminary||!context.has_order)
+   ?'Link a Client Purchase Request before sending this comparison for review.'
+   :'This comparison is no longer ready for review, or you do not have permission to send it. Refresh the comparisons list.';
  }catch(error){
   if(request===recipientRequest&&reportReviewDialog.open)reportReviewFeedback.textContent=error.message;
  }
-};
+}
 reportReviewList.onchange=()=>{reportReviewConfirm.disabled=sendingReport||!reportReviewList.querySelector('input:checked');};
 reportReviewCancel.onclick=()=>reportReviewDialog.close();
 reportReviewDialog.addEventListener('cancel',event=>{if(sendingReport)event.preventDefault();});
 reportReviewForm.onsubmit=async event=>{
  event.preventDefault();
  const selected=reportReviewList.querySelector('input:checked');
- if(sendingReport||!selected)return;
+ if(sendingReport||!selected||reviewComparisonId===null)return;
  const destination=selected.dataset.role;
  const person=reportRecipients.find(candidate=>candidate.role===destination&&candidate.id===selected.value);
  if(!person)return;
- const host=q('#report-content'),id=Number(host.dataset.reportId),returnView=host.dataset.returnView;
+ const id=reviewComparisonId;
  const destinationLabel=person.name+' · '+reviewDestinations[destination];
  sendingReport=true;
  reportReviewConfirm.disabled=true;
@@ -912,7 +953,7 @@ reportReviewForm.onsubmit=async event=>{
  for(const box of reportReviewList.querySelectorAll('input'))box.disabled=true;
  reportReviewFeedback.textContent='Sending for review…';
  try{
-  await rpc('pricing_line_dispatch_to',{p_comparison_id:id,p_destination:destination,p_recipient:person.id,p_comment:q('#report-route-comment').value.trim()});
+  await rpc('pricing_line_dispatch_to',{p_comparison_id:id,p_destination:destination,p_recipient:person.id,p_comment:reportRouteComment.value.trim()});
  }catch(error){
   reportReviewFeedback.textContent=error.message;
   return;
@@ -922,17 +963,17 @@ reportReviewForm.onsubmit=async event=>{
   for(const box of reportReviewList.querySelectorAll('input'))box.disabled=false;
   reportReviewConfirm.disabled=false;
  }
- reportReviewButton.hidden=true;
+ for(const button of q('#my-comparisons').querySelectorAll('[data-send-review]')){
+  if(button.dataset.sendReview===String(id))button.remove();
+ }
  reportReviewDialog.close();
- await Promise.allSettled([openReport(id,returnView),loadMyComparisons()]);
  message('Comparison sent to '+destinationLabel+'.','ok');
+ await loadMyComparisons().catch(()=>message('Comparison sent to '+destinationLabel+'. Refresh the list to see its current status.','ok'));
 };
 
 let reportRequest=0;
 async function openReport(id,returnView='comparisons'){
  const request=++reportRequest,host=q('#report-content');
- reportReviewButton.hidden=true;
- reportRecipients=[];
  try{
   message('Loading comparison report…');
   const reportPromise=rpc('pricing_get_report',{p_comparison_id:id});
@@ -942,12 +983,6 @@ async function openReport(id,returnView='comparisons'){
   host.dataset.reportId=id;
   host.dataset.returnView=returnView;
   showReport(r);
-  if(r.status==='draft'||r.status==='returned'){
-   rpc('pricing_line_dispatch_details',{p_comparison_id:id}).then(options=>{
-    if(request!==reportRequest||!host.dataset.reportId||!options)return;
-    reportReviewButton.hidden=false;
-   }).catch(error=>{if(request===reportRequest&&host.dataset.reportId)message(error.message,'error');});
-  }
   const historicalMovement=await SupplierComparisonReport.renderHistoricalPriceMovement(r.items||[],()=>rpc('pricing_comparison_history',{p_comparison_id:id}));
   if(request!==reportRequest||!host.dataset.reportId)return;
   host.insertAdjacentHTML('beforeend',historicalMovement.markup);
@@ -1216,16 +1251,6 @@ q('#purchasing-review-shortcut').onclick=()=>{
  refreshReviewQueue();
 };
 q('#refresh-final-queue').onclick=()=>loadFinalQueue().catch(e=>message(e.message,'error'));
-const originalLoadMyComparisons=loadMyComparisons;
-loadMyComparisons=async function(){
- await originalLoadMyComparisons();
- const body=q('#my-comparisons tbody');if(!body)return;
- const rows=await rpc('pricing_workspace_list',{p_scope:pricingAccess.workflow_supervisor?'active':'mine'});
- for(let i=0;i<rows.length&&i<body.rows.length;i++){
-  const c=rows[i],tr=body.rows[i],details=[c.return_reason,c.review_recommendation,c.final_decision_reason].filter(Boolean).join(' · ');
-  if(tr.cells[3])tr.cells[3].textContent=details||c.review_decision||c.final_decision||'';
- }
-};
 if(pricingAccess?.can_manage){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false}
 
 
@@ -2363,7 +2388,6 @@ openReport=async function(id,returnView){
  await reportRun;
  const context=await contextRun,host=q('#report-content');
  if(request!==reportRequest||String(host.dataset.reportId)!==String(id)||!context?.is_preliminary)return;
- q('#report-send-review').hidden=true;
  host.querySelector('#preliminary-report-banner')?.remove();
  const banner=document.createElement('p');
  banner.id='preliminary-report-banner';banner.className='report-note';
