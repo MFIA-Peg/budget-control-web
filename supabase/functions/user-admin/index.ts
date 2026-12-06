@@ -188,31 +188,36 @@ Deno.serve(async (req: Request) => {
       return reply(200, { success: true, user_id: account.id, email, username, temporary_password: password });
     }
 
-    if (action === "reset_password") {
+    if (action === "reset_password")
+      return reply(409, { error: "Reload User Administration before resetting a password." });
+
+    if (action === "reset_with_temporary_password") {
       const userId = typeof payload?.user_id === "string" ? payload.user_id : "";
       if (!validUserId(userId)) return reply(400, { error: "Select a valid user" });
-      const endpoint = url + "/auth/v1/admin/users/" + encodeURIComponent(userId);
-      const targetResponse = await fetch(endpoint, { headers: adminHeaders });
-      if (!targetResponse.ok) return reply(400, { error: await message(targetResponse) });
-      const target = await targetResponse.json();
-      if (target.app_metadata?.[flag] === true) {
-        if (!payload.allow_temporary_reissue) return reply(409, { error: "Leave the reset password field empty to generate a replacement temporary password." });
-        const password = temporaryPassword();
-        const updated = await fetch(endpoint, {
-          method: "PUT", headers: adminHeaders,
-          body: JSON.stringify({ password, app_metadata: pendingMetadata() }),
-        });
-        if (!updated.ok) return reply(400, { error: await message(updated) });
-        return reply(200, { success: true, user_id: userId, temporary_password: password });
-      }
-      const password = typeof payload?.password === "string" ? payload.password : "";
-      if (password.length < 8 || password.length > 128)
-        return reply(400, { error: "Password must contain between 8 and 128 characters" });
-      const updated = await fetch(endpoint, {
-        method: "PUT", headers: adminHeaders, body: JSON.stringify({ password }),
+      const membersResponse = await fetch(url + "/rest/v1/rpc/budget_v2_members", {
+        method: "POST",
+        headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
+        body: "{}",
+      });
+      if (!membersResponse.ok) return reply(502, { error: "Could not verify administrator and target accounts. Try again." });
+      const members: Array<{user_id: string; active: boolean; system_admin: boolean}> = await membersResponse.json();
+      if (!members.some(member => member.user_id === caller.id && member.active && member.system_admin))
+        return reply(403, { error: "System Administrator permission required" });
+      if (caller.id === userId) return reply(409, { error: "Use the account recovery process for your own password." });
+      if (!members.some(member => member.user_id === userId && member.active))
+        return reply(404, { error: "Select an active account from User Administration." });
+
+      const password = temporaryPassword();
+      const updated = await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(userId), {
+        method: "PUT",
+        headers: adminHeaders,
+        body: JSON.stringify({
+          password,
+          app_metadata: { ...pendingMetadata(), workspace_admin_reset_revoke: true },
+        }),
       });
       if (!updated.ok) return reply(updated.status < 500 ? 400 : 502, { error: await message(updated) });
-      return reply(200, { success: true, user_id: userId });
+      return reply(200, { success: true, user_id: userId, temporary_password: password });
     }
 
     return reply(400, { error: "Unsupported user administration action" });
