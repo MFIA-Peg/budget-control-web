@@ -28,7 +28,7 @@ button,select,input{font:inherit;padding:7px 10px;border:1px solid #b9cad9;borde
 'use strict';
 const api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',storeKey='budget-v2-session';
 const q=s=>document.querySelector(s), element=(tag,label)=>{const el=document.createElement(tag);if(label!=null)el.textContent=label;return el;};
-const names={preliminary:'Preliminary Pricing',draft:'Draft',creator:'Returned to Creator',project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Vendor PO Issuance',completed:'Issued'};
+const names={preliminary:'Preliminary Pricing',preliminary_review:'Preliminary Review',preliminary_link:'Preliminary Pricing · Link or Archive',draft:'Draft',creator:'Returned to Creator',project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Vendor PO Issuance',completed:'Issued'};
 const formatTime=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const nav=SupplierPricingNavigation.mount(q('#nav'));
 let rows=[],request=0,ready=false,session,refreshing=null;
