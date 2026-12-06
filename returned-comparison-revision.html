@@ -5,9 +5,13 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Returned Comparison Revision</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
+<link rel="stylesheet" href="./supplier-comparison-report.css?v=5">
 <style>
 body{margin:0;color:#182b40;background:#eef3f8;font:15px system-ui,sans-serif}
-header,main{max-width:1470px;margin:auto;padding:1rem}
+header,main{max-width:1900px;margin:auto;padding:1rem}
+.report-kicker{font-size:.68rem;letter-spacing:.12em;color:#52657d;text-transform:uppercase;font-weight:750}
+.report-toolbar{display:flex;align-items:flex-start;justify-content:space-between;gap:.75rem;flex-wrap:wrap}
+#report-content{min-width:0}
 header{display:flex;align-items:center;gap:1rem;justify-content:space-between;flex-wrap:wrap}
 section{background:white;padding:1rem;border:1px solid #c9d9e8;border-radius:12px}
 h1,h2,p{margin:.3rem 0 .75rem}
@@ -15,12 +19,12 @@ h1,h2,p{margin:.3rem 0 .75rem}
 button,input,textarea,select{font:inherit;border:1px solid #a9bed1;border-radius:6px;padding:.5rem;color:inherit;background:white}
 button{cursor:pointer;font-weight:650}button.primary{background:#1769aa;color:#fff;border-color:#1769aa}button:disabled{cursor:default;opacity:.55}
 button.remove{color:#9b2b2b}label{display:grid;gap:.2rem}.muted,small{color:#51677d}
-.table-wrap{overflow:auto;max-height:68vh}
-table{border-collapse:collapse;width:100%;min-width:900px}
-th,td{text-align:start;padding:.65rem;vertical-align:top;border-bottom:1px solid #d9e4ee}
-thead th{position:sticky;top:0;background:#e7f0f8;z-index:1}
-td:nth-child(1){min-width:120px}td:nth-child(2){min-width:210px}td:nth-child(4){min-width:350px}
-td input:not([type=checkbox]),td textarea{width:100%;box-sizing:border-box}
+#items-form .table-wrap{overflow:auto;max-height:68vh}
+#items-form table{border-collapse:collapse;width:100%;min-width:900px}
+#items-form th,#items-form td{text-align:start;padding:.65rem;vertical-align:top;border-bottom:1px solid #d9e4ee}
+#items-form thead th{position:sticky;top:0;background:#e7f0f8;z-index:1}
+#items-form td:nth-child(1){min-width:120px}#items-form td:nth-child(2){min-width:210px}#items-form td:nth-child(4){min-width:350px}
+#items-form td input:not([type=checkbox]),#items-form td textarea{width:100%;box-sizing:border-box}
 td textarea{min-height:3rem}.row-controls{max-width:8rem}
 .quote{background:#f4f8fb;border:1px solid #dae5ef;border-radius:7px;padding:.55rem;margin:.4rem 0}
 .quote-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
@@ -34,24 +38,31 @@ dialog form{display:grid;gap:.55rem}
 </style>
 <script defer src="./comparison-close-draft.js?v=2"></script>
 <script defer src="./procurement-report-print.js?v=1"></script>
-<script defer src="./returned-comparison-revision.js?v=1"></script>
+<script defer src="./supplier-price-note.js?v=1"></script>
+<script defer src="./supplier-comparison-report.js?v=6"></script>
+<script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script defer src="./returned-comparison-revision.js?v=3"></script>
 </head>
 <body>
-<header><h1 id="revision-title">Returned Comparison Revision</h1><a id="back" href="./supplier-workflow.html?stage=creator">Back to Returned Items</a></header>
+
 <main>
 <section>
- <p id="revision-status"></p>
- <p class="muted">This revision contains only returned items. Approved lines, issued orders, and the original return snapshot are not changed by editing this draft.</p>
+ <div class="report-toolbar">
+ <div><span class="report-kicker">Supplier Decision Report</span><h1 id="revision-title">Returned Comparison Revision</h1><p id="revision-status"></p></div>
  <div class="actions">
   <label id="history-label" hidden>Revision History <select id="revision-history"></select></label>
   <button id="edit" type="button" hidden>Edit</button>
   <button id="original" type="button" hidden>View Original Returned Items</button>
-  <button id="print" type="button" hidden>Print Revision</button>
+  <button id="print" type="button" hidden>Print Comparison Report</button>
+  <button id="export" type="button" hidden>Export XLSX</button>
+  <a id="back" href="./supplier-workflow.html?stage=creator">Close Report</a>
   <button id="save" type="button" hidden>Save Draft</button>
   <button id="reissue" class="primary" type="button" hidden>Reissue</button>
  </div>
+ </div>
  <p id="feedback" role="status">Loading revision…</p>
- <form id="items-form" novalidate>
+ <div id="report-content" hidden aria-label="Comparison Report"></div>
+ <form id="items-form" novalidate hidden>
  <div class="table-wrap" tabindex="0" aria-label="Returned items in this revision">
   <table><thead><tr><th scope="col">Returned Line</th><th scope="col">Item</th><th scope="col">Quantity / Unit</th><th scope="col">Supplier Quotes</th><th scope="col">Action</th></tr></thead><tbody id="items"></tbody></table>
  </div>
