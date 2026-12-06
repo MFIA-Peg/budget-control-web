@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Budget Controlling</title>
-<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=2"></script>
 <style>
 #shared-register-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px}
 #shared-register-nav button[aria-pressed="true"]{background:#0e3459}
@@ -332,6 +332,7 @@ function showSharedEditor(key,directory,record){
  }
  if(key==='orders'){
   const project=form.elements.project_id,manager=form.elements.project_manager_id;
+  manager.dataset.alwaysSearch='true';
   const managerStatus=show('small','',manager.parentElement);managerStatus.setAttribute('role','status');
   void populateOrderProjectManagers(manager,project.value,record,managerStatus);
   project.addEventListener('change',()=>populateOrderProjectManagers(manager,project.value,null,managerStatus));
@@ -855,7 +856,10 @@ async function openCatalog() {
    inputs.customer_id.disabled=customerId!=null;
   }
   const orderManagerStatus=kind==='order'?show('small','',inputs.project_manager_id.parentElement):null;
-  if(orderManagerStatus)orderManagerStatus.setAttribute('role','status');
+  if(orderManagerStatus){
+   orderManagerStatus.setAttribute('role','status');
+   inputs.project_manager_id.dataset.alwaysSearch='true';
+  }
   if(kind==='order')inputs.project_id.addEventListener('change',()=>{
    selectOrderCustomer();
    void populateOrderProjectManagers(inputs.project_manager_id,inputs.project_id.value,null,orderManagerStatus);
@@ -908,6 +912,7 @@ async function openCatalog() {
      const setEditing=enabled=>{
       editable.forEach(input=>{input.disabled=!enabled;});
       orderType.disabled=!enabled;
+      if(enabled)window.enhancePortalDropdowns?.(inputs.project_manager_id.parentElement);
       save.hidden=!enabled;editOrder.hidden=enabled;
      };
      setEditing(!row);

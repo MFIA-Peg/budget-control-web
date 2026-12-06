@@ -68,7 +68,7 @@
     }
     function open() {
       search.value='';
-      search.hidden=select.options.length<9;
+      search.hidden=!select.dataset.alwaysSearch && select.options.length<9;
       renderOptions();
       const box=button.getBoundingClientRect();
       const width=Math.min(window.innerWidth-16,Math.max(box.width,225));
