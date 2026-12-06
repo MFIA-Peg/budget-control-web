@@ -30,3 +30,9 @@ Direct client access to Pricing tables is revoked. The browser calls the public 
 The Supplier Pricing workspace is merged into `main`. Its migrations are applied to the existing `Budget Controlling` project in the `budget_v2` schema. They add isolated Pricing tables and RPCs without changing existing Budget records. Confirm the Cloudflare Pages deployment before using the workspace.
 
 Transfer of approved comparisons into Budget is intentionally deferred.
+
+### Temporary passwords for new accounts
+
+In **User Administration → Add user**, set the account and its permissions, then choose **Save & Close**. Copy the system-generated temporary password from the one-time dialog and share it privately. The new user signs in from **Workspace Home**, chooses a different password, then signs in again. Until then, a temporary session cannot access the Data API or private files. Existing passwords and roles are not changed. If the temporary password is lost, select the user's **Change password** action and leave the password prompt blank to generate a replacement.
+
+Deploy the first-login SQL migration, the updated `user-admin` Edge Function (with JWT verification enabled), and then the Pages UI, in that order. Verify the existing Workspace Home access, the Data API guard, and both password screens before enabling onboarding. Do not roll back the API guard while any new account is still pending.

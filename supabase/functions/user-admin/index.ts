@@ -9,6 +9,7 @@ const cors = {
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
   "Access-Control-Allow-Methods": "POST, OPTIONS",
   "Content-Type": "application/json",
+  "Cache-Control": "no-store",
 };
 const reply = (status: number, body: Record<string, unknown>) =>
   new Response(JSON.stringify(body), { status, headers: cors });
@@ -16,6 +17,16 @@ const message = async (response: Response) => {
   try { const body = await response.json(); return body?.msg ?? body?.message ?? "Request failed"; }
   catch { return "Request failed"; }
 };
+
+const flag = "workspace_first_login_pending";
+const generationKey = "workspace_first_login_generation";
+const pendingMetadata = () => ({ [flag]: true, [generationKey]: crypto.randomUUID() });
+const firstLoginRPC = "/rest/v1/rpc/budget_v2_complete_first_login";
+const temporaryPassword = () => "T!7a" + Array.from(crypto.getRandomValues(new Uint8Array(24)),
+  byte => byte.toString(16).padStart(2, "0")).join("");
+const validPassword = (value: unknown): value is string =>
+  typeof value === "string" && value.length >= 12 && new TextEncoder().encode(value).length <= 72;
+const validUserId = (value: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 
 Deno.serve(async (req: Request) => {
   if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
@@ -31,6 +42,63 @@ Deno.serve(async (req: Request) => {
     if (!callerResponse.ok) return reply(401, { error: "Sign in again before managing users" });
     const caller = await callerResponse.json();
 
+    const payload = await req.json();
+    const action = payload?.action;
+    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
+    if (action === "complete_first_login") {
+      const generation = caller.app_metadata?.[generationKey];
+      if (caller.app_metadata?.[flag] !== true || typeof generation !== "string" || !validUserId(generation))
+        return reply(409, { error: "This account does not require first sign-in setup. Sign in again." });
+      const current = payload?.current_password;
+      const next = payload?.new_password;
+      if (typeof current !== "string" || !current || new TextEncoder().encode(current).length > 72 ||
+          !validPassword(next) || current === next)
+        return reply(400, { error: "Choose a different password with at least 12 characters and at most 72 UTF-8 bytes." });
+
+      // Supabase's current_password field is enforced only for projects that enable
+      // its associated Auth setting. Always verify the current password explicitly.
+      const signedIn = await fetch(url + "/auth/v1/token?grant_type=password", {
+        method: "POST", headers: { apikey: anonKey, "Content-Type": "application/json" },
+        body: JSON.stringify({ email: caller.email, password: current }),
+      });
+      if (!signedIn.ok) return reply(signedIn.status === 429 ? 429 : 400, {
+        error: signedIn.status === 429 ? "Too many attempts. Wait and try again." : "Could not verify your current password. Sign in again.",
+      });
+      const verified = await signedIn.json();
+      if (!verified.access_token) return reply(502, { error: "Could not verify your account." });
+      const authHeaders = { apikey: anonKey, Authorization: "Bearer " + verified.access_token, "Content-Type": "application/json" };
+      let revoked = false, changedPassword = false;
+      const retry = () => reply(409, {
+        error: "Your password changed, but setup could not finish. Sign in with your new password and try again.",
+        password_changed: true,
+      });
+      try {
+        if (verified.user?.id !== caller.id || verified.user?.app_metadata?.[flag] !== true ||
+            verified.user?.app_metadata?.[generationKey] !== generation)
+          return reply(409, { error: "Your account setup changed. Sign in again." });
+        const updated = await fetch(url + "/auth/v1/user", {
+          method: "PUT", headers: authHeaders,
+          body: JSON.stringify({ password: next, current_password: current }),
+        });
+        if (!updated.ok) return reply(updated.status >= 500 ? 502 : 400, { error: await message(updated) });
+        changedPassword = true;
+        // Revoke sessions obtained with the temporary password before removing the database gate.
+        const logout = await fetch(url + "/auth/v1/logout?scope=global", { method: "POST", headers: authHeaders });
+        if (!logout.ok) return retry();
+        revoked = true;
+        const completed = await fetch(url + firstLoginRPC, {
+          method: "POST", headers: adminHeaders,
+          body: JSON.stringify({ p_user_id: caller.id, p_generation: generation }),
+        });
+        if (!completed.ok || await completed.json() !== true) return retry();
+      } catch {
+        return changedPassword ? retry() : reply(502, { error: "Could not set your password. Try again." });
+      } finally {
+        if (!revoked) await fetch(url + "/auth/v1/logout?scope=local", { method: "POST", headers: authHeaders }).catch(() => undefined);
+      }
+      return reply(200, { success: true });
+    }
+
     const managerResponse = await fetch(url + "/rest/v1/rpc/budget_v2_can_manage_users", {
       method: "POST",
       headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
@@ -39,10 +107,6 @@ Deno.serve(async (req: Request) => {
     if (!managerResponse.ok || await managerResponse.json() !== true) {
       return reply(403, { error: "Finance manager or system administrator permission required" });
     }
-
-    const payload = await req.json();
-    const action = payload?.action;
-    const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
 
     if (action === "change_email") {
       const userId = typeof payload?.user_id === "string" ? payload.user_id : "";
@@ -82,20 +146,17 @@ Deno.serve(async (req: Request) => {
       return reply(200, { success: true, user_id: userId, email });
     }
 
-    const password = typeof payload?.password === "string" ? payload.password : "";
-    if (password.length < 8 || password.length > 128) {
-      return reply(400, { error: "Password must contain between 8 and 128 characters" });
-    }
-
-    if (action === "create") {
+    if (action === "create") return reply(409, { error: "Reload User Administration before adding an account." });
+    if (action === "create_with_temporary_password") {
+      const password = temporaryPassword();
       const username = typeof payload?.username === "string" ? payload.username.trim() : "";
       const email = typeof payload?.email === "string" ? payload.email.trim().toLowerCase() : "";
       if (!/^[\p{L}\p{N}._-]{3,60}$/u.test(username)) return reply(400, { error: "Username must be 3–60 letters, numbers, dots, underscores, or hyphens" });
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a valid email address" });
+      if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a valid email address" });
 
       const created = await fetch(url + "/auth/v1/admin/users", {
         method: "POST", headers: adminHeaders,
-        body: JSON.stringify({ email, password, email_confirm: true, user_metadata: { username, display_name: username } }),
+        body: JSON.stringify({ email, password, email_confirm: true, app_metadata: pendingMetadata(), user_metadata: { username, display_name: username } }),
       });
       if (!created.ok) return reply(400, { error: await message(created) });
       const account = await created.json();
@@ -108,16 +169,33 @@ Deno.serve(async (req: Request) => {
         await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(account.id), { method: "DELETE", headers: adminHeaders });
         return reply(400, { error: await message(provisioned) });
       }
-      return reply(200, { success: true, user_id: account.id, email, username, created_by: caller.id });
+      return reply(200, { success: true, user_id: account.id, email, username, temporary_password: password });
     }
 
     if (action === "reset_password") {
       const userId = typeof payload?.user_id === "string" ? payload.user_id : "";
-      if (!/^[0-9a-f]{8}-[0-9a-f-]{27}$/i.test(userId)) return reply(400, { error: "Select a valid user" });
-      const updated = await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(userId), {
+      if (!validUserId(userId)) return reply(400, { error: "Select a valid user" });
+      const endpoint = url + "/auth/v1/admin/users/" + encodeURIComponent(userId);
+      const targetResponse = await fetch(endpoint, { headers: adminHeaders });
+      if (!targetResponse.ok) return reply(400, { error: await message(targetResponse) });
+      const target = await targetResponse.json();
+      if (target.app_metadata?.[flag] === true) {
+        if (!payload.allow_temporary_reissue) return reply(409, { error: "Leave the reset password field empty to generate a replacement temporary password." });
+        const password = temporaryPassword();
+        const updated = await fetch(endpoint, {
+          method: "PUT", headers: adminHeaders,
+          body: JSON.stringify({ password, app_metadata: pendingMetadata() }),
+        });
+        if (!updated.ok) return reply(400, { error: await message(updated) });
+        return reply(200, { success: true, user_id: userId, temporary_password: password });
+      }
+      const password = typeof payload?.password === "string" ? payload.password : "";
+      if (password.length < 8 || password.length > 128)
+        return reply(400, { error: "Password must contain between 8 and 128 characters" });
+      const updated = await fetch(endpoint, {
         method: "PUT", headers: adminHeaders, body: JSON.stringify({ password }),
       });
-      if (!updated.ok) return reply(400, { error: await message(updated) });
+      if (!updated.ok) return reply(updated.status < 500 ? 400 : 502, { error: await message(updated) });
       return reply(200, { success: true, user_id: userId });
     }
 

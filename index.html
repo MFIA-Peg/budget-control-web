@@ -123,7 +123,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </style>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=1"></script>
-<header><div><h1>Budget Controlling</h1><small id="portal-release">Release 2026.12.06.8</small></div><div class="finance-header"><span data-workspace-user hidden>Signed in as <strong></strong></span><span id="sign-in-label" hidden>Finance sign-in</span><button id="workspace-home" type="button" hidden>Workspace Home</button><button id="refresh-workspace" type="button" hidden>Refresh</button><button id="logout" type="button" hidden>Sign out</button></div></header>
+<header><div><h1>Budget Controlling</h1><small id="portal-release">Release 2026.12.06.9</small></div><div class="finance-header"><span data-workspace-user hidden>Signed in as <strong></strong></span><span id="sign-in-label" hidden>Finance sign-in</span><button id="workspace-home" type="button" hidden>Workspace Home</button><button id="refresh-workspace" type="button" hidden>Refresh</button><button id="logout" type="button" hidden>Sign out</button></div></header>
 <nav id="work-nav" class="workflow-nav" aria-label="Workspaces" hidden><button type="button" data-view="dashboard" hidden>Dashboard</button><button type="button" data-view="customers" hidden>Customers</button><button type="button" data-view="departments" hidden>Departments</button><button type="button" data-view="projects" hidden>Projects</button><button type="button" data-view="orders" hidden>Open Client Purchase Requests</button><button type="button" data-view="closed-orders" hidden>Closed Client Purchase Request report</button><button type="button" data-view="project-plans" hidden>Budget &amp; Planned Billing</button><button type="button" data-view="project-actuals" hidden>Actual Costs, Billing &amp; Collections</button><button type="button" data-view="planned-receipts" hidden>Expected collections</button><button type="button" data-view="cash" hidden>Cash flow</button></nav><details class="workflow-guide" id="budget-entry-guide" hidden lang="ar" dir="rtl"><summary>إرشادات إدخال البيانات</summary><ol><li>ابدأ من Customers وDepartments ثم أنشئ المشروع في Projects وسجّل أمر شراء العميل واربطه بالمشروع الصحيح.</li><li>افتح Budget &amp; Planned Billing وحدد المشروع وأمر الشراء. أدخل الفترة وبند التكلفة والمبلغ المخطط، ثم سجّل الفوترة والتحصيل المتوقعين في الخيارات المخصصة.</li><li>من Actual Costs, Billing &amp; Collections، استورد التكاليف الفعلية أو سجّل الفاتورة والتحصيل. راجع الأعمدة قبل اعتماد دفعة الاستيراد، واربط التحصيل بالفاتورة الصحيحة.</li><li>طابق التواريخ والمبالغ ثم راجع الفعلي والمخطط والانحراف في Dashboard أو في تفاصيل أمر الشراء.</li></ol></details>
 <main id="workspace">
 <section id="sign-in-progress" aria-label="Session"><p id="session-message" role="status">Restoring your session…</p><button id="retry-session" type="button" hidden>Retry</button></section>
@@ -131,6 +131,16 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label>Email<input name="email" type="email" required></label>
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
+<section id="first-login-panel" hidden aria-labelledby="first-login-title">
+<h2 id="first-login-title">Set your password</h2>
+<p>Replace your temporary password before opening a workspace. Use at least 12 characters.</p>
+<form id="first-login-form">
+<label>New password<input name="new_password" type="password" required minlength="12" autocomplete="new-password"></label>
+<label>Confirm new password<input name="confirm_password" type="password" required minlength="12" autocomplete="new-password"></label>
+<button type="submit">Set password</button><button id="first-login-cancel" type="button">Back to sign in</button>
+</form>
+<p id="first-login-error" role="alert"></p>
+</section>
 <section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><button id="budget-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">B</span><strong>Budget</strong><small>Manage projects, budgets, actual costs, billing, collections and cash flow.</small><span class="module-access">Authorized access</span></button><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Browse suppliers, items, departments, projects, Client Purchase Requests, and customers.</small><span class="module-access">Shared registers</span></button><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and access to the Budget and Supplier Pricing portals.</small><span class="module-access">Finance Manager only</span></button></div></section>
 <section id="members" data-workspace="members" hidden><h2>User administration</h2><p id="project-manager-admin-link" hidden><a href="./user-admin.html">Project Manager Roles</a></p><p id="pricing-issuer-admin-link" hidden><a href="./supplier-workflow.html?view=issuer-permissions">Vendor Purchase Order Issuer Permissions</a></p><p id="pricing-admin-link" hidden><a href="./supplier-pricing.html?view=system-administration">Supplier Pricing Permissions</a></p>
 <form id="member-form">
@@ -215,9 +225,10 @@ async function request(config,path,data) {
   }
  }
  if (!response.ok) {
-  const error=new Error(result?.message || result?.msg || 'Request failed ('+response.status+').');
+  const error=new Error(result?.message || result?.msg || result?.error || 'Request failed ('+response.status+').');
   error.status=response.status;
   error.code=result?.error_code??result?.code;
+  error.passwordChanged=result?.password_changed===true;
   throw error;
  }
  return result;
@@ -583,12 +594,55 @@ byId('pricing-module').onclick=()=>{if(currentPricingAccess?.can_enter)location.
 byId('project-manager-module').onclick=()=>{location.href='./supplier-workflow.html?stage=project'};
 byId('pricing-issuer-module').onclick=()=>{location.href='./supplier-workflow.html?stage=issue'};
 byId('workspace-home').onclick=showWorkspaceHub;
+const firstLogin=byId('first-login-form'),firstLoginPanel=byId('first-login-panel');
+const firstLoginError=byId('first-login-error');
+let firstLoginAttempt=null;
+function closeFirstLogin(message=''){
+ firstLoginAttempt=null;firstLogin.reset();firstLoginError.textContent='';firstLoginPanel.hidden=true;
+ showSignIn(message);
+}
+byId('first-login-cancel').onclick=()=>{if(!busy)closeFirstLogin();};
+window.addEventListener('pagehide',()=>{
+ if(firstLoginAttempt)closeFirstLogin();
+});
+firstLogin.addEventListener('submit',event=>{
+ event.preventDefault();
+ run(event.submitter,async()=>{
+  const attempt=firstLoginAttempt;
+  if(!attempt)return closeFirstLogin('Sign in again to continue.');
+  const form=new FormData(firstLogin),next=form.get('new_password');
+  firstLoginError.textContent='';
+  if(next!==form.get('confirm_password')){firstLoginError.textContent='The passwords do not match.';return;}
+  if(next===attempt.current||new TextEncoder().encode(next).length>72){
+   firstLoginError.textContent='Choose a different password using no more than 72 UTF-8 bytes.';return;
+  }
+  try{
+   await request({...authConfig,token:attempt.token},'/functions/v1/user-admin',{
+    action:'complete_first_login',current_password:attempt.current,new_password:next
+   });
+   closeFirstLogin('Password changed. Sign in with your new password.');
+   login.elements.password.focus();
+  }catch(error){
+   if(error.passwordChanged||error.status===401){closeFirstLogin(error.message);return;}
+   firstLoginError.textContent=error.message;
+  }finally{firstLogin.reset();}
+ });
+});
 login.addEventListener('submit',event=>{
  event.preventDefault();
  run(event.submitter,async()=>{
-  const form=new FormData(login);
+  const form=new FormData(login),password=form.get('password');
   try{
-   saveSession(await request(authConfig,'/auth/v1/token?grant_type=password',{email:form.get('email').trim(),password:form.get('password')}));
+   const result=await request(authConfig,'/auth/v1/token?grant_type=password',{email:form.get('email').trim(),password});
+   if(result.user?.app_metadata?.workspace_first_login_pending===true){
+    // A temporary sign-in never becomes a workspace session or enters web storage.
+    session=null;sessionStorage.removeItem(sessionKey);
+    firstLoginAttempt={token:result.access_token,current:password};
+    login.hidden=true;firstLoginPanel.hidden=false;
+    firstLogin.elements.new_password.focus();
+    return;
+   }
+   saveSession(result);
    await openSession();
   }catch(error){
    if(!login.hidden){session=null;sessionStorage.removeItem(sessionKey);window.dispatchEvent(new Event('workspace-session-change'));}
