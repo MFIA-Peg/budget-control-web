@@ -245,7 +245,7 @@ function clearTemporaryPassword(){
 temporaryDialog.addEventListener('close',clearTemporaryPassword);
 temporaryDialog.addEventListener('cancel',clearTemporaryPassword);
 window.addEventListener('pagehide',clearTemporaryPassword);
-$('#close-temporary-password').onclick=()=>temporaryDialog.close();
+$('#close-temporary-password').onclick=()=>{clearTemporaryPassword();temporaryDialog.close();};
 $('#copy-temporary-password').onclick=async()=>{
  try{await navigator.clipboard.writeText(temporaryValue.value);temporaryCopyStatus.textContent='Copied.';}
  catch{temporaryValue.focus();temporaryValue.select();temporaryCopyStatus.textContent='Copy the selected password manually.';}
