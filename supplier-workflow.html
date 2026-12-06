@@ -6,6 +6,8 @@
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=4"></script>
+<link rel="stylesheet" href="./supplier-comparison-report.css?v=1">
+<script src="./supplier-comparison-report.js?v=1"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -18,12 +20,26 @@ label{display:grid;gap:.3rem}textarea{min-width:min(18rem,70vw)}
 button,select,input,textarea{font:inherit;padding:.5rem .7rem;border-radius:6px;border:1px solid #a9bed1;background:#fff;color:inherit}
 button{cursor:pointer;font-weight:650}button[type=submit]{background:#1769aa;color:white;border-color:#1769aa}
 button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-block:.4rem}summary{cursor:pointer}
+#comparison-dialog{box-sizing:border-box;width:min(1200px,calc(100% - 24px));max-height:calc(100% - 28px);border:1px solid #cbd8e7;border-radius:12px;padding:0;color:inherit}
+#comparison-dialog::backdrop{background:#142f4966}
+#comparison-dialog .dialog-heading{position:sticky;top:0;z-index:3;background:white;padding:1rem;border-bottom:1px solid #d3dfeb}
+#report-content,#report-actions{padding-inline:1rem}
+#report-actions article{background:#f9fbfd}
+#report-actions form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:start}
+#report-actions form label:has(textarea),#report-actions .decision-actions,#report-actions fieldset{grid-column:1/-1}
+#report-actions textarea{min-width:0;width:100%;box-sizing:border-box}
+.decision-actions{display:flex;flex-wrap:wrap;gap:.5rem}
+button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 [hidden]{display:none!important}
 </style>
 </head>
 <body>
 <header><h1 id="title">Workflow Inbox</h1><div><a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
+<dialog id="comparison-dialog" aria-labelledby="comparison-title">
+ <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><button id="comparison-close" type="button">Close</button></div>
+ <p id="comparison-feedback" role="status"></p><div id="report-content"></div><div id="report-actions"></div>
+</dialog>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co';
 const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
@@ -39,14 +55,13 @@ const workflowNav=SupplierPricingNavigation.mount(tabs,stage=>{
  selectInboxStage(stage,true);
  return true;
 });
-const actions={creator:[['resubmit','Resubmit']],project:[['accept','Accept'],['return','Reject and Return']],purchasing:[['accept','Accept'],['return','Reject and Return']],finance:[['accept','Approve'],['return','Reject and Return']],issue:[['issue','Confirm Vendor Purchase Order Issued'],['return','Return Supplier Difference']]};
 const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['creator','project','purchasing','finance','issue','completed'];
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
-async function rpc(operation,args={}){
+async function rpc(operation,args={},prefix='pricing_'){
  if(!session?.token)throw Error('Sign in from Workspace Home.');
  if(session.expires<Date.now()+30000){
   const response=await fetch(api+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh})});
@@ -55,7 +70,7 @@ async function rpc(operation,args={}){
   session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+operation,{
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+prefix+operation,{
   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)
  });
  if(!response.ok){const error=await response.json();throw Error(error.message||'Request failed.');}
@@ -102,14 +117,118 @@ function renderPermissions(data){
  if(!data.assignments.length)section.append(node('p','No Vendor Purchase Order issuers have been assigned.'));
  section.append(list);panels.replaceChildren(section);
 }
+const comparisonDialog=byId('comparison-dialog');
+const comparisonFeedback=byId('comparison-feedback');
+const reportContent=byId('report-content');
+const reportActions=byId('report-actions');
+let reportRequest=0;
+byId('comparison-close').onclick=()=>comparisonDialog.close();
+comparisonDialog.addEventListener('close',()=>{++reportRequest;});
+function table(headers,rows){
+ const wrap=node('div');wrap.className='table-wrap';
+ const table=node('table'),head=table.createTHead().insertRow(),body=table.createTBody();
+ for(const title of headers){const th=node('th',title);th.scope='col';head.append(th);}
+ for(const row of rows){
+  const tr=body.insertRow();
+  for(const value of row){
+   const cell=tr.insertCell();
+   if(value instanceof Node)cell.append(value);
+   else cell.textContent=value??'—';
+  }
+ }
+ wrap.append(table);return wrap;
+}
+async function quoteAttachment(path){
+ if(!path)return '—';
+ const endpoint=api+'/storage/v1/object/sign/supplier-pricing-quotes/'+path.split('/').map(encodeURIComponent).join('/');
+ try{
+  const response=await fetch(endpoint,{
+   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({expiresIn:3600})
+  });
+  if(!response.ok)return 'Attachment unavailable';
+  const signed=await response.json();
+  const url=new URL(signed.signedURL.startsWith('https:')?signed.signedURL:api+'/storage/v1'+signed.signedURL);
+  if(url.origin!==new URL(api).origin)return 'Attachment unavailable';
+  const link=node('a','Open file');link.href=url;link.target='_blank';link.rel='noopener noreferrer';return link;
+ }catch{return 'Attachment unavailable';}
+}
+async function reportTerms(id){
+ const details=await rpc('report_details',{p_comparison_id:id});
+ const rows=await Promise.all(details.suppliers.map(async supplier=>[
+  supplier.name,supplier.supply_terms||'—',supplier.payment_terms||'—',supplier.delivery_notes||'—',await quoteAttachment(supplier.quote_attachment_path)
+ ]));
+ const title=node('h3','Supplier quote attachments and terms');title.className='report-section-title';
+ return [title,table(['Supplier','Supply Terms','Payment Terms','Delivery Notes','Quote File'],rows)];
+}
+function restrictedReport(lines,blind=null){
+ const suppliers=blind?.suppliers.map((name,index)=>({id:index+1,name}))||
+  [...new Map(lines.flatMap(line=>line.offers.map(offer=>[
+   offer.supplier,{id:offer.supplier,name:offer.supplier,payment_terms:offer.payment_terms}
+  ]))).values()];
+ const items=blind?.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
+  supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total
+ }))}))||lines.map(line=>({
+  id:line.item_id,line_no:line.line,item_code:line.code,description:line.description,quantity:line.quantity,unit:line.unit,
+  offers:line.offers.map(offer=>({supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100}))
+ }));
+ return {comparison_no:blind?.number||lines[0].comparison,comparison_date:blind?.date||'',status:stages[lines[0].stage],suppliers,items};
+}
+async function openComparison(lines,button){
+ const request=++reportRequest,{comparison_id:id,stage}=lines[0];
+ const technical=stage==='project',issuer=stage==='issue';
+ button.disabled=true;
+ byId('comparison-title').textContent=lines[0].comparison;
+ comparisonFeedback.textContent='Loading comparison report…';
+ reportContent.replaceChildren();reportActions.replaceChildren();
+ comparisonDialog.showModal();
+ try{
+  const full=!technical&&!issuer&&pricingPermissions.permissions?.can_read;
+  const report=technical?restrictedReport(lines,lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}):null):
+   full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
+  if(request!==reportRequest)return;
+  byId('comparison-title').textContent=report.title||report.comparison_no;
+  comparisonFeedback.textContent='';
+  reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical,showHistoricalPrices:full});
+  if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
+  renderReportActions(lines);
+  if(full){
+   const [history,terms]=await Promise.allSettled([
+    SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],(operation,args)=>rpc(operation,args,'')),reportTerms(id)
+   ]);
+   if(request!==reportRequest)return;
+   if(history.status==='fulfilled'){
+    reportContent.insertAdjacentHTML('beforeend',history.value.markup);
+    SupplierComparisonReport.applyHistory(reportContent,history.value.lines);
+   }
+   if(terms.status==='fulfilled')reportContent.append(...terms.value);
+   else reportContent.append(node('p','Supplier quote attachments could not be loaded.'));
+  }
+ }catch(error){if(request===reportRequest)comparisonFeedback.textContent=error.message;}
+ finally{button.disabled=false;}
+}
+const decisionLabels={
+ creator:{resubmit:'Resubmit for Review'},
+ project:{accept:'Recommend to Purchasing Manager',return:'Reject and Return'},
+ purchasing:{accept:'Recommend to Finance Manager',return:'Reject and Return'},
+ finance:{accept:'Approve and Send to PO Issuer',return:'Reject and Return'},
+ issue:{issue:'Confirm Vendor Purchase Order Issued',return:'Return Supplier Difference'}
+};
+function renderReportActions(lines){
+ const heading=node('h3',lines[0].stage==='completed'?'Workflow History':'Review and Decisions');
+ heading.className='report-section-title';
+ reportActions.replaceChildren(heading,...lines.map(renderLine));
+}
 function renderLine(line){
  const card=node('article');
  card.append(node('h3','Line '+line.line),node('p',[line.code,line.description,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
+ const offers=line.offers;
  if(line.history.length){
-  const history=node('details'),timeline=node('ol');history.append(node('summary','Movement History'));
+  const history=node('details'),timeline=node('ol');
+  history.open=line.stage!=='project';history.append(node('summary','Movement History and Recommendations'));
   for(const event of line.history){
-   const at=new Date(event.date);
-   timeline.append(node('li',[timestamp.format(at),event.actor,stages[event.stage],event.action,stages[event.next_stage],event.comment,event.reference].filter(Boolean).join(' · ')));
+   const recommended=offers.find(offer=>String(offer.id)===String(event.recommended_offer_id));
+   timeline.append(node('li',[timestamp.format(new Date(event.date)),event.actor,stages[event.stage],event.action,
+    stages[event.next_stage],recommended&&'Recommended offer: '+recommended.supplier,event.comment,event.reference].filter(Boolean).join(' · ')));
   }
   history.append(timeline);card.append(history);
  }
@@ -119,44 +238,55 @@ function renderLine(line){
   card.append(node('p','Another authorized user must perform this action to keep workflow responsibilities separate.'));
   return card;
  }
- const form=node('form'),decision=select('Select a decision',actions[line.stage]);
- const comment=node('textarea'),description=node('textarea'),reference=node('input'),chosen=select('Select a supplier offer',line.offers.map(offer=>[offer.id,offer.supplier+' · '+money.format(offer.unit_price)]));
- comment.required=true;comment.maxLength=2000;comment.rows=2;
- description.rows=2;description.value=line.description;
- reference.maxLength=100;
- const offerField=field('Supplier Offer',chosen),poField=field('Issued Vendor Purchase Order Reference',reference);
- const descriptionField=field('Revised Specifications',description);
- const prices=node('fieldset');
- prices.append(node('legend','Revised Gross Unit Prices'));
- const revisedPrices=line.stage==='creator'?line.offers.map(offer=>{
+ const form=node('form'),comment=node('textarea'),description=node('textarea'),reference=node('input');
+ const choosing=['project','purchasing','finance'].includes(line.stage);
+ const chosen=select('Select a quoted offer',offers.map(offer=>[offer.id,offer.supplier+' · '+money.format(offer.unit_price)+' per '+line.unit]));
+ chosen.required=false;
+ if(choosing)form.append(field(line.stage==='finance'?'Approved supplier offer':'Recommended offer',chosen));
+ if(line.stage==='issue'){
+  reference.maxLength=100;form.append(field('Issued Vendor Purchase Order Reference',reference));
+ }
+ const prices=node('fieldset');prices.append(node('legend','Revised Gross Unit Prices'));
+ const revisedPrices=line.stage==='creator'?offers.map(offer=>{
   const input=node('input');input.type='number';input.min='0';input.step='0.01';input.value=offer.gross_unit_price;
-  prices.append(field(offer.supplier,input));
-  return {id:offer.id,input};
+  prices.append(field(offer.supplier,input));return {id:offer.id,input};
  }):[];
- prices.hidden=!revisedPrices.length;
- function setFields(){
-  chosen.required=line.stage==='finance'&&decision.value==='accept';offerField.hidden=!chosen.required;
-  reference.required=decision.value==='issue';poField.hidden=!reference.required;
-  description.required=decision.value==='resubmit';descriptionField.hidden=!description.required;
+ if(line.stage==='creator'){
+  description.rows=2;description.value=line.description;form.append(field('Revised Specifications',description));
+  if(revisedPrices.length)form.append(prices);
  }
- decision.onchange=setFields;setFields();
- if(line.stage==='issue'&&line.offers.length){
-  const offer=line.offers[0];
-  card.append(node('p',offer.supplier+' · '+money.format(offer.unit_price)+' per '+line.unit));
+ comment.required=true;comment.maxLength=2000;comment.rows=3;
+ form.append(field(choosing?'Recommendation or reason for rejection':'Comment',comment));
+ const controls=node('div');controls.className='decision-actions';
+ for(const [value,label] of Object.entries(decisionLabels[line.stage])){
+  const button=node('button',value==='resubmit'&&line.resume_stage==='project'?'Resubmit to Project Manager':label);
+  button.type='submit';button.value=value;controls.append(button);
  }
- if(line.stage==='project'&&line.offers.length){
-  const quotes=node('ul');
-  for(const offer of line.offers)quotes.append(node('li',offer.supplier+' · '+money.format(offer.unit_price)+' per '+line.unit));
-  card.append(quotes);
- }
- const button=node('button','Save Decision');button.type='submit';
- form.append(field('Decision',decision),offerField,poField,descriptionField,prices,field('Comment',comment),button);
- bindSubmit(form,button,()=>rpc('line_advance',{
-  p_item_id:line.item_id,p_version:line.version,p_action:decision.value,p_comment:comment.value,
-  p_offer_id:chosen.required?chosen.value:null,p_po_reference:reference.required?reference.value:null,
-  p_description:description.required?description.value:null,
-  p_revised_prices:decision.value==='resubmit'?revisedPrices.filter(price=>price.input.value!=='').map(price=>({id:price.id,price:price.input.value})):[]
- }),'Decision saved.');card.append(form);return card;
+ const status=node('p');status.setAttribute('role','status');
+ form.append(controls);card.append(form,status);
+ let busy=false;
+ form.onsubmit=async event=>{
+  event.preventDefault();if(busy||!event.submitter)return;
+  const action=event.submitter.value;
+  const validation=action==='accept'&&!chosen.value?'Select a quoted offer.':
+   action==='issue'&&!reference.value.trim()?'Enter the Vendor Purchase Order reference.':
+   action==='resubmit'&&!description.value.trim()?'Enter the revised specifications.':
+   !comment.value.trim()?'Enter a recommendation or reason.':'';
+  if(validation){status.textContent=validation;return;}
+  busy=true;for(const button of controls.children)button.disabled=true;
+  try{
+   const next=await rpc('line_advance',{
+    p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),
+    p_offer_id:action==='accept'?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null,
+    p_description:action==='resubmit'?description.value.trim():null,
+    p_revised_prices:action==='resubmit'?revisedPrices.filter(price=>price.input.value!=='').map(price=>({id:price.id,price:price.input.value})):[]
+   });
+   form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+stages[next]+'.';
+   try{await refresh();}catch(error){feedback.textContent='Decision saved. '+error.message;}
+  }catch(error){status.textContent=error.message;}
+  finally{busy=false;for(const button of controls.children)button.disabled=false;}
+ };
+ return card;
 }
 function selectInboxStage(requested,updateUrl){
  activeStage=stageOrder.includes(requested)?requested:allowedStages[0]||null;
@@ -194,14 +324,19 @@ function selectInboxStage(requested,updateUrl){
   const link=node('a','Previously submitted comparisons');link.href='./supplier-pricing.html?view='+earlier;
   const paragraph=node('p');paragraph.append(link);section.append(paragraph);
  }
+ if(activeStage==='project'){
+  const link=node('a','My Client Purchase Requests');link.href='./project-manager-review.html';section.append(link);
+ }
  const comparisons=new Map();
  for(const line of inboxLines){
   if(line.stage!==activeStage)continue;
-  if(!comparisons.has(line.comparison_id)){
-   const group=node('div');group.append(node('h3',line.comparison));section.append(group);
-   comparisons.set(line.comparison_id,group);
-  }
-  comparisons.get(line.comparison_id).append(renderLine(line));
+  if(!comparisons.has(line.comparison_id))comparisons.set(line.comparison_id,[]);
+  comparisons.get(line.comparison_id).push(line);
+ }
+ for(const lines of comparisons.values()){
+  const group=node('article'),header=node('div'),open=node('button','Open Comparison Report');
+  header.className='stage-heading';open.type='button';open.onclick=()=>openComparison(lines,open);
+  header.append(node('h3',lines[0].comparison),open);group.append(header,node('p',lines.length+(lines.length===1?' line in this stage':' lines in this stage')));section.append(group);
  }
  if(!comparisons.size)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
 }

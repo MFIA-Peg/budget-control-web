@@ -571,7 +571,7 @@ function showWorkspaceHub(){
 }
 byId('budget-module').onclick=()=>run(byId('budget-module'),enterBudget);
 byId('pricing-module').onclick=()=>{if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261203-workspace-pages'};
-byId('project-manager-module').onclick=()=>{location.href='./project-manager-review.html'};
+byId('project-manager-module').onclick=()=>{location.href='./supplier-workflow.html?stage=project'};
 byId('pricing-issuer-module').onclick=()=>{location.href='./supplier-workflow.html?stage=issue'};
 byId('workspace-home').onclick=showWorkspaceHub;
 login.addEventListener('submit',event=>{
