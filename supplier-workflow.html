@@ -48,8 +48,8 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 <dialog id="review-routing" aria-labelledby="review-routing-title">
  <form id="review-routing-form">
   <h2 id="review-routing-title">Send for Review or Approval</h2>
-  <label>Destination<select id="review-destination" required></select></label>
-  <label>Recipient<select id="review-recipient" required></select></label>
+  <label id="review-destination-field">Destination<select id="review-destination" required></select></label>
+  <label><span id="review-recipient-label">Recipient</span><select id="review-recipient" required></select></label>
   <p id="review-routing-status" role="status"></p>
   <div class="decision-actions"><button id="review-routing-close" type="button">Close</button><button id="review-routing-send" type="submit">Send</button></div>
  </form>
@@ -247,6 +247,9 @@ const reviewStages=[
 ];
 const routingDialog=byId('review-routing');
 const routingForm=byId('review-routing-form');
+const routingTitle=byId('review-routing-title');
+const routingDestinationField=byId('review-destination-field');
+const routingRecipientLabel=byId('review-recipient-label');
 const routingDestination=byId('review-destination');
 const routingRecipient=byId('review-recipient');
 const routingStatus=byId('review-routing-status');
@@ -293,34 +296,10 @@ function renderReviewGrid(lines,columns){
  heading.className='report-section-title';
  const controls=node('div');controls.className='review-submit';
  const status=node('p');status.setAttribute('role','status');
- const send=node('button',lines[0].stage==='finance'?'Submit Financial Decisions':'Send Decisions');
+ const send=node('button',lines[0].stage==='finance'?'Send Financial Decisions':'Send Decisions');
  send.type='button';send.disabled=!draft.length;
  controls.append(heading);
- let issuer=null,issuerStatus=null;
  const stage=lines[0].stage;
- const chosenApprovals=()=>draft.filter(item=>!item.sent&&item.selection.value&&item.selection.value!=='return');
- if(stage==='finance'&&draft.length){
-  issuer=select('Select a Vendor PO Issuer',[]);issuer.required=false;
-  issuerStatus=node('small');issuerStatus.setAttribute('role','status');
-  const label=field('Vendor PO Issuer for approved items',issuer);label.append(issuerStatus);controls.append(label);
-  let version=0;
-  issuer.onfocus=async()=>{
-   const lookup=++version,approved=chosenApprovals();
-   if(!approved.length){issuerStatus.textContent='Select the supplier offers you want to approve first.';return;}
-   issuerStatus.textContent='Loading eligible issuers…';
-   try{
-    const people=await eligibleForLines(approved,'issue');
-    if(lookup!==version)return;
-    const previous=issuer.value;
-    setRecipientOptions(issuer,people);
-    if(people.some(person=>person.id===previous))issuer.value=previous;
-    issuerStatus.textContent=people.length?'':'No common issuer is available for the selected items.';
-   }catch(error){if(lookup===version)issuerStatus.textContent=error.message;}
-  };
-  for(const item of draft)item.selection.addEventListener('change',()=>{
-   ++version;setRecipientOptions(issuer,[]);issuerStatus.textContent='';
-  });
- }
  controls.append(send,status);reportActions.replaceChildren(controls);
  send.onclick=async()=>{
   const decisions=draft.filter(item=>!item.sent&&item.selection.value);
@@ -329,22 +308,24 @@ function renderReviewGrid(lines,columns){
   if(missing){status.textContent='Add a comment for line '+missing.line.line+'.';missing.comment.focus();return;}
   const approved=decisions.filter(item=>item.selection.value!=='return');
   if(!approved.length){await applyReviewDecisions(decisions,null,null,send,status);return;}
-  if(stage==='finance'){
-   if(!issuer.value){status.textContent='Select an eligible Vendor PO Issuer for approved items.';issuer.focus();return;}
-   await applyReviewDecisions(decisions,'issue',issuer.value,send,status);
-   return;
-  }
-  routingContext={decisions,approved,send,status};
-  const destinations=stage==='project'?
+  const issuing=stage==='finance';
+  routingContext={decisions,approved,send,status,issuing};
+  const destinations=issuing?
+   [['issue','Vendor Purchase Order Issuance']]:stage==='project'?
    [['purchasing','Purchasing Manager'],['finance','Finance Manager']]:[['finance','Finance Manager']];
+  routingTitle.textContent=issuing?'Send Approved Items for Vendor PO Issuance':'Send for Review or Approval';
+  routingDestinationField.hidden=issuing;
+  routingRecipientLabel.textContent=issuing?'Vendor PO Issuer':'Recipient';
+  routingSend.textContent=issuing?'Approve and Send':'Send';
   routingDestination.replaceChildren(...destinations.map(([value,name])=>new Option(name,value)));
-  setRecipientOptions(routingRecipient,[]);
+  routingSend.disabled=true;
+  setRecipientOptions(routingRecipient,[],issuing);
   routingDialog.showModal();
   await loadRoutingRecipients();
  };
 }
-function setRecipientOptions(control,people){
- control.replaceChildren(new Option('Select a recipient',''),...people.map(person=>new Option(person.name,person.id)));
+function setRecipientOptions(control,people,issuing=false){
+ control.replaceChildren(new Option(issuing?'Select a Vendor PO Issuer':'Select a recipient',''),...people.map(person=>new Option(person.name,person.id)));
 }
 async function eligibleForLines(items,destination){
  const groups=await Promise.all(items.map(({line})=>rpc('line_review_recipients',{
@@ -355,13 +336,15 @@ async function eligibleForLines(items,destination){
 async function loadRoutingRecipients(){
  if(!routingContext)return;
  const request=++routingLookup,ctx=routingContext;
- routingSend.disabled=true;setRecipientOptions(routingRecipient,[]);
- routingStatus.textContent='Loading eligible recipients…';
+ routingSend.disabled=true;setRecipientOptions(routingRecipient,[],ctx.issuing);
+ routingStatus.textContent=ctx.issuing?'Loading eligible Vendor PO Issuers…':'Loading eligible recipients…';
  try{
   const people=await eligibleForLines(ctx.approved.filter(item=>!item.sent),routingDestination.value);
   if(request!==routingLookup||!routingDialog.open)return;
-  setRecipientOptions(routingRecipient,people);
-  routingStatus.textContent=people.length?'':'No common recipient is available for these items. Select fewer items or another destination.';
+  setRecipientOptions(routingRecipient,people,ctx.issuing);
+  routingStatus.textContent=people.length?'':ctx.issuing
+   ?'No eligible Vendor PO Issuer is available for all selected items. Select fewer items or check issuer permissions.'
+   :'No common recipient is available for these items. Select fewer items or another destination.';
  }catch(error){if(request===routingLookup&&routingDialog.open)routingStatus.textContent=error.message;}
 }
 routingDestination.onchange=loadRoutingRecipients;
