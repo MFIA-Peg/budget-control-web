@@ -3,6 +3,7 @@
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Historical Material Prices | Supplier Pricing</title>
+<script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
@@ -13,7 +14,7 @@ html[data-embedded] header{display:none}html[data-embedded] main{margin:0 auto;p
 </style>
 </head>
 <body>
-<header><div><strong>Supplier Pricing</strong><div class="hint" style="color:#c7d7e7">Historical Material Prices</div></div><a href="./supplier-pricing.html">Back to Supplier Pricing</a></header>
+<header><div><strong>Supplier Pricing</strong><div class="hint" style="color:#c7d7e7">Historical Material Prices</div></div><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./supplier-pricing.html">Back to Supplier Pricing</a></div></header>
 <main>
 <section class="hero"><h1>Historical Material Price Register</h1><p>Import purchase history, maintain item descriptions and groups, and review average prices by item, supplier, and group.</p></section>
 <div id="status" class="status" role="status" aria-live="polite">Loading access and reference data…</div>
@@ -79,7 +80,9 @@ $('#print-historical-report').onclick=()=>{
  if(!reportData)return;
  const source=document.createElement('div');renderReport(source,true);
  const active=$('.tabs button.active');
- try{ProcurementReportPrint.print({title:'Historical Reports · '+active.textContent,meta:lastHistoricalFilters,sections:[{source}]});}
+ try{ProcurementReportPrint.print({title:'Historical Reports · '+active.textContent,meta:[...lastHistoricalFilters.filter(line=>!line.startsWith('Search:')||currentReport==='items'||currentReport==='purchases'),
+  ...(lastHistoricalFilters.some(line=>line.startsWith('Search:'))&&['suppliers','groups'].includes(currentReport)?['Search is not applied to this summary.']:[]),
+  ...(currentReport==='purchases'&&historyRows.length>=10000?['Showing up to 10,000 most recent matching purchases.']:[])],sections:[{source}]});}
  catch(error){status(error.message,'error');}
 };
 function editRow(r){if(!r)return;const f=$('#edit-form');Object.entries({id:r.id,item_code:r.item_code||'',description:r.description||'',supplier_name:r.supplier_name||'',purchase_date:r.purchase_date||'',purchase_voucher_no:r.purchase_voucher_no||'',quantity:r.quantity,unit:r.unit||'',unit_price:r.unit_price,currency:r.currency||'SAR',main_group_id:r.main_group_id||'',sub_group_id:r.sub_group_id||''}).forEach(([k,v])=>f.elements[k].value=v);$('#edit-dialog').showModal()}
