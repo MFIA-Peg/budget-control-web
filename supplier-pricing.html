@@ -319,7 +319,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <dialog id="report-review-dialog" class="portal-dialog" aria-labelledby="report-review-title">
  <form id="report-review-form">
   <h2 id="report-review-title">Send for Review</h2>
-  <fieldset class="report-reviewers"><legend>Select the next role</legend><div id="report-reviewer-list"></div><label>Movement Comment<textarea id="report-route-comment" rows="2"></textarea></label></fieldset>
+  <fieldset class="report-reviewers"><legend>Select a recipient</legend><div id="report-reviewer-list"></div><label>Movement Comment<textarea id="report-route-comment" rows="2"></textarea></label></fieldset>
   <p id="report-review-feedback" role="status"></p>
   <div class="actions"><button id="report-review-cancel" type="button" class="secondary">Cancel</button><button id="report-review-confirm" type="submit" disabled>Send for Review</button></div>
  </form>
@@ -767,12 +767,13 @@ const reportReviewFeedback=q('#report-review-feedback');
 const reportReviewConfirm=q('#report-review-confirm');
 const reportReviewCancel=q('#report-review-cancel');
 const reviewDestinations={project:'Project Manager · Reviewer',purchasing:'Purchasing Manager · Reviewer',finance:'Finance Manager'};
-let reportRecipients=[],sendingReport=false;
-reportReviewButton.onclick=()=>{
+let reportRecipients=[],sendingReport=false,recipientRequest=0;
+function renderReportRecipients(options){
+ reportRecipients=(options.recipients||[]).filter(person=>reviewDestinations[person.role]);
  reportReviewList.replaceChildren();
  for(const [role,heading] of Object.entries(reviewDestinations)){
   const people=reportRecipients.filter(person=>person.role===role);
-  if(!people.length)continue;
+  if(!people.length&&role!=='project')continue;
   const group=document.createElement('fieldset'),legend=document.createElement('legend');
   legend.textContent=heading;group.append(legend);
   for(const person of people){
@@ -780,11 +781,31 @@ reportReviewButton.onclick=()=>{
    radio.type='radio';radio.name='recipient';radio.value=person.id;radio.dataset.role=role;
    label.append(radio,' '+person.name);group.append(label);
   }
+  if(!people.length){
+   const note=document.createElement('p');note.className='panel-copy';
+   note.textContent=options.project_assignment_status==='unassigned'
+    ?'No Project Manager is assigned. Edit this Client Purchase Request and save a Project Manager.'
+    :'The assigned Project Manager is not eligible for this technical review. Check the role and request assignment.';
+   group.append(note);
+  }
   reportReviewList.append(group);
  }
  reportReviewFeedback.textContent=reportRecipients.length?'':'No eligible reviewers are available for this Client Purchase Request.';
- reportReviewConfirm.disabled=true;
+}
+reportReviewButton.onclick=async()=>{
+ const id=Number(q('#report-content').dataset.reportId),request=++recipientRequest;
+ if(!id)return;
+ reportRecipients=[];reportReviewList.replaceChildren();
+ reportReviewFeedback.textContent='Loading eligible recipients…';reportReviewConfirm.disabled=true;
  reportReviewDialog.showModal();
+ try{
+  const options=await rpc('pricing_line_dispatch_details',{p_comparison_id:id});
+  if(request!==recipientRequest||!reportReviewDialog.open)return;
+  if(!options){reportReviewFeedback.textContent='This comparison is unavailable for routing.';return;}
+  renderReportRecipients(options);
+ }catch(error){
+  if(request===recipientRequest&&reportReviewDialog.open)reportReviewFeedback.textContent=error.message;
+ }
 };
 reportReviewList.onchange=()=>{reportReviewConfirm.disabled=sendingReport||!reportReviewList.querySelector('input:checked');};
 reportReviewCancel.onclick=()=>reportReviewDialog.close();
@@ -837,7 +858,6 @@ async function openReport(id,returnView='comparisons'){
   if(r.status==='draft'||r.status==='returned'){
    rpc('pricing_line_dispatch_details',{p_comparison_id:id}).then(options=>{
     if(request!==reportRequest||!host.dataset.reportId||!options)return;
-    reportRecipients=(options.recipients||[]).filter(person=>reviewDestinations[person.role]);
     reportReviewButton.hidden=false;
    }).catch(error=>{if(request===reportRequest&&host.dataset.reportId)message(error.message,'error');});
   }
