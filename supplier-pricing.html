@@ -5,7 +5,7 @@
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=5"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
-<script src="./comparison-close-draft.js?v=1"></script>
+<script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="./supplier-price-note.js?v=1"></script>
 <script src="./supplier-comparison-report.js?v=6"></script>
@@ -1168,6 +1168,20 @@ function sentComparisonStatus(c){
   default: return 'Status Unavailable';
  }
 }
+const sentProgressStages=[
+ ['creator','Returned for Revision','returned to creator'],
+ ['project','Project Manager Review','in technical review'],
+ ['purchasing','Purchasing Manager Review','in purchasing review'],
+ ['finance','Finance Manager Approval','awaiting finance approval'],
+ ['issue','Awaiting Vendor PO Issuance','awaiting Vendor PO'],
+ ['completed','Vendor PO Issued','issued']
+];
+function sentLineProgress(c){
+ return sentProgressStages.flatMap(([stage,label,summary])=>{
+  const count=Number(c.line_progress?.[stage]);
+  return Number.isSafeInteger(count)&&count>0?[{count,label,summary}]:[];
+ });
+}
 function renderSentComparisons(rows){
  const host=q('#sent-comparisons-list');
  host.replaceChildren();
@@ -1185,14 +1199,24 @@ function renderSentComparisons(rows){
    time.textContent=sentComparisonDate.format(submitted);
    date.append(time);
   }else date.textContent='—';
-  const preliminary=c.kind==='preliminary';
+  const preliminary=c.kind==='preliminary',progress=preliminary?[]:sentLineProgress(c);
   row.insertCell().textContent=preliminary?({
    in_review:'Preliminary Review',returned:'Preliminary Review Returned',awaiting_link:'Approved · Link or Archive',
    archived:'Historical Pricing · Unlinked',budget_reference:'Budget Pricing Reference',linked:'Linked to Client Purchase Request'
-  }[c.status]||'Preliminary Pricing'):pricingReportStatus(c);
-  row.insertCell().textContent=c.sent_to||'—';
+  }[c.status]||'Preliminary Pricing'):progress.length===1?progress[0].label:
+   progress.length>1?'Items at Multiple Stages':pricingReportStatus(c);
+  row.insertCell().textContent=progress.length?(c.line_recipients||[]).join(', ')||'—':c.sent_to||'—';
   row.insertCell().textContent=c.status==='submitted'?'—':c.review_decision==='accepted'?'Accepted':c.review_decision==='returned'?'Returned':'—';
-  row.insertCell().textContent=c.line_workflow_summary||c.decision_note||'—';
+  const summary=row.insertCell();
+  if(progress.length){
+   summary.textContent=progress.map(stage=>stage.count+' '+stage.summary).join(' · ');
+   const last=new Date(c.line_progress_at);
+   if(c.line_progress_at&&Number.isFinite(last.valueOf())){
+    const time=document.createElement('time');time.dateTime=last.toISOString();time.textContent=sentComparisonDate.format(last);
+    const recent=document.createElement('small');recent.append('Last update: ',time);
+    summary.append(document.createElement('br'),recent);
+   }
+  }else summary.textContent=c.line_workflow_summary||c.decision_note||'—';
   const action=row.insertCell();
   if(preliminary&&c.status!=='linked'){
    const link=document.createElement('a');link.href='./preliminary-pricing-review.html?id='+encodeURIComponent(c.id);
@@ -1202,6 +1226,11 @@ function renderSentComparisons(rows){
   report.type='button';report.className='secondary';report.textContent='View Report';
   report.onclick=()=>openReport(c.id,'sent-comparisons');
   action.append(report);
+  if(!preliminary&&Number(c.line_progress?.creator)>0&&(pricingAccess.permissions?.can_edit||pricingAccess.permissions?.can_add)){
+   const link=document.createElement('a');
+   link.href='./supplier-workflow.html?stage=creator&comparison='+encodeURIComponent(c.id);
+   link.textContent='Edit Returned Items';link.style.marginInlineStart='6px';action.append(link);
+  }
   if(c.status==='returned'&&pricingAccess.permissions?.can_edit){
    const edit=document.createElement('button');
    edit.type='button';edit.className='secondary';edit.textContent='Continue Editing';edit.style.marginInlineStart='6px';
@@ -1221,7 +1250,11 @@ function refreshSentComparisons(){
  button.disabled=true;
  if(lastSentComparisonsSnapshot===null)feedback.textContent='Loading sent comparisons…';
  sentComparisonsRequest=Promise.all([rpc('pricing_my_submissions'),rpc('pricing_my_preliminary_submissions')]).then(([standard,preliminary])=>{
-  const rows=[...standard,...preliminary].sort((a,b)=>(Date.parse(b.submitted_at)||0)-(Date.parse(a.submitted_at)||0));
+  // Linking keeps the same comparison ID. Once forwarded in the standard workflow,
+  // show that current submission, not a second row from its preliminary history.
+  const byId=new Map();
+  for(const row of [...preliminary,...standard])byId.set(String(row.id),row);
+  const rows=[...byId.values()].sort((a,b)=>(Date.parse(b.submitted_at)||0)-(Date.parse(a.submitted_at)||0));
   const snapshot=JSON.stringify(rows);
   if(snapshot!==lastSentComparisonsSnapshot){
    renderSentComparisons(rows);

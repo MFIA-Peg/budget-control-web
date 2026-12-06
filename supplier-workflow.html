@@ -61,7 +61,8 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
  </form>
 </dialog>
 <script src="./pricing-comparison-activity.js?v=1"></script>
-<script src="./comparison-close-draft.js?v=1"></script>
+<script src="./comparison-close-draft.js?v=2"></script>
+<script src="./returned-item-editor.js?v=1"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co';
 const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
@@ -349,7 +350,8 @@ function renderReviewGrid(lines,columns){
   for(const {stage,label} of columns){
    const cell=row.querySelector('[data-review-stage="'+stage+'"]');
    if(!cell)continue;
-   const event=line.history.findLast(entry=>entry.stage===stage&&['accept','return'].includes(entry.action));
+   const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
+   const event=line.history.slice(cycleStart+1).findLast(entry=>entry.stage===stage&&['accept','return'].includes(entry.action));
    if(stage!==line.stage||!line.can_act){
     if(event){
      const offer=line.offers.find(entry=>String(entry.id)===String(event.recommended_offer_id));
@@ -491,14 +493,13 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
  }
 }
 const decisionLabels={
- creator:{resubmit:'Resubmit for Review'},
  project:{accept:'Recommend to Purchasing Manager',return:'Reject and Return'},
  purchasing:{accept:'Recommend to Finance Manager',return:'Reject and Return'},
  finance:{accept:'Approve and Send to PO Issuer',return:'Reject and Return'},
  issue:{issue:'Confirm Vendor Purchase Order Issued',return:'Return Supplier Difference'}
 };
 function renderReportActions(lines){
- const heading=node('h3',lines[0].stage==='completed'?'Workflow History':'Review and Decisions');
+ const heading=node('h3',lines[0].stage==='completed'?'Workflow History':lines[0].stage==='creator'?'Returned Items Only':'Review and Decisions');
  heading.className='report-section-title';
  reportActions.replaceChildren(heading,...lines.map(renderLine));
 }
@@ -530,8 +531,13 @@ function renderLine(line){
   card.append(node('p','Another authorized user must perform this action to keep workflow responsibilities separate.'));
   return card;
  }
- const form=node('form'),comment=node('textarea'),description=node('textarea'),reference=node('input');
- const nextStage={project:'purchasing',purchasing:'finance',finance:'issue',creator:line.resume_stage}[line.stage];
+ if(line.stage==='creator'){
+  card.append(ReturnedItemEditor.mount({line,rpc,draft:workflowDraft,onBusy:count=>{decisionWrites+=count;},
+   onSent:async()=>{try{await refresh();}catch(error){feedback.textContent='Item resent. '+error.message;}}}));
+  return card;
+ }
+ const form=node('form'),comment=node('textarea'),reference=node('input');
+ const nextStage={project:'purchasing',purchasing:'finance',finance:'issue'}[line.stage];
  const recipient=select('Select a recipient',[]);
  recipient.required=false;
  let recipientsReady=false,recipientRequest;
@@ -562,22 +568,11 @@ function renderLine(line){
  if(line.stage==='issue'){
   reference.maxLength=100;form.append(field('Issued Vendor Purchase Order Reference',reference));
  }
- const prices=node('fieldset');prices.append(node('legend','Revised Gross Unit Prices'));
- const revisedPrices=line.stage==='creator'?offers.map(offer=>{
-  const input=node('input');input.type='number';input.min='0';input.step='0.01';input.value=offer.gross_unit_price;
-  const control=node('div');control.append(field(workflowOfferLabel(offer),input));
-  if(offer.price_note)control.append(workflowOfferPrice(offer));
-  prices.append(control);return {id:offer.id,input};
- }):[];
- if(line.stage==='creator'){
-  description.rows=2;description.value=line.description;form.append(field('Revised Specifications',description));
-  if(revisedPrices.length)form.append(prices);
- }
  comment.required=true;comment.maxLength=2000;comment.rows=3;
  form.append(field(choosing?'Recommendation or reason for rejection':'Comment',comment));
  const controls=node('div');controls.className='decision-actions';
  for(const [value,label] of Object.entries(decisionLabels[line.stage])){
-  const button=node('button',value==='resubmit'&&line.resume_stage==='project'?'Resubmit to Project Manager':label);
+  const button=node('button',label);
   button.type='submit';button.value=value;controls.append(button);
  }
  const status=node('p');status.setAttribute('role','status');
@@ -585,31 +580,24 @@ function renderLine(line){
  const key=line.item_id+':'+line.version+':';
  const unbind=[];
  if(choosing)unbind.push(workflowDraft?.bind(key+'offer',chosen));
- if(line.stage==='creator'){
-  unbind.push(workflowDraft?.bind(key+'description',description));
-  for(const price of revisedPrices)unbind.push(workflowDraft?.bind(key+'price:'+price.id,price.input));
- }
  if(line.stage==='issue')unbind.push(workflowDraft?.bind(key+'reference',reference));
  unbind.push(workflowDraft?.bind(key+'comment',comment));
  let busy=false;
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!event.submitter)return;
   const action=event.submitter.value;
-  const needsRecipient=!!nextStage&&['accept','resubmit'].includes(action);
+  const needsRecipient=!!nextStage&&action==='accept';
   if(needsRecipient&&!recipient.value){void loadRecipients();recipient.focus();status.textContent='Select the user who will receive this line.';return;}
   const recipientName=needsRecipient?recipient.selectedOptions[0]?.textContent:'';
   const validation=action==='accept'&&!chosen.value?'Select a quoted offer.':
    action==='issue'&&!reference.value.trim()?'Enter the Vendor Purchase Order reference.':
-   action==='resubmit'&&!description.value.trim()?'Enter the revised specifications.':
    !comment.value.trim()?'Enter a recommendation or reason.':'';
   if(validation){status.textContent=validation;return;}
   busy=true;++decisionWrites;for(const button of controls.children)button.disabled=true;
   try{
    const next=await rpc('line_advance_to',{
     p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),p_recipient:needsRecipient?recipient.value:null,
-    p_offer_id:action==='accept'?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null,
-    p_description:action==='resubmit'?description.value.trim():null,
-    p_revised_prices:action==='resubmit'?revisedPrices.filter(price=>price.input.value!=='').map(price=>({id:price.id,price:price.input.value})):[]
+    p_offer_id:action==='accept'?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null
    });
    for(const detach of unbind)detach?.();
    form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
@@ -673,15 +661,20 @@ function selectInboxStage(requested,updateUrl){
   section.append(early);
  }
  const comparisons=new Map();
+ const target=new URLSearchParams(location.search).get('comparison');
+ const filterComparison=activeStage==='creator'&&/^[1-9]\d{0,17}$/.test(target||'')?target:null;
+ if(filterComparison){
+  const all=node('a','Show All Returned Items');all.href='./supplier-workflow.html?stage=creator';section.append(all);
+ }
  for(const line of inboxLines){
-  if(line.stage!==activeStage)continue;
+  if(line.stage!==activeStage||(filterComparison&&String(line.comparison_id)!==filterComparison))continue;
   if(!comparisons.has(line.comparison_id))comparisons.set(line.comparison_id,[]);
   comparisons.get(line.comparison_id).push(line);
  }
  const issuance=activeStage==='issue';
  const groups=[...comparisons.values()].flatMap(lines=>issuance?supplierGroups(lines,approvedIssuanceOffer):[{rows:lines}]);
  if(activeStage!=='completed'){
-  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act&&(!issuance||approvedIssuanceOffer(line)?.supplier?.trim()));
+  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act&&(!filterComparison||String(line.comparison_id)===filterComparison)&&(!issuance||approvedIssuanceOffer(line)?.supplier?.trim()));
   const count=issuance?groups.filter(group=>group.supplier&&group.rows.some(line=>line.can_act)).length:new Set(actionable.map(line=>line.comparison_id)).size+preliminary.length;
   const summary=node('p',count+(issuance?(count===1?' supplier group':' supplier groups'):' comparisons')+' awaiting your action · '+actionable.length+(actionable.length===1?' purchasing item':' purchasing items'));
   summary.setAttribute('role','status');section.append(summary);
