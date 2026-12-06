@@ -8,8 +8,8 @@
 main,header{max-width:1700px;margin:auto;padding:16px 24px}header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
 h1{font-size:1.65rem}h2{font-size:1.2rem}a{color:#174d8f}section{border:1px solid #dae3ee;background:white;border-radius:12px;padding:1rem;margin:1rem 0}
 button,select,textarea,input{font:inherit;padding:.55rem;border:1px solid #acc0d6;border-radius:7px;background:#fff;color:inherit}
-button{background:#17518f;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default}button.secondary{background:#fff;color:#164779}
-.actions{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end;margin:.7rem 0}label{display:grid;gap:.3rem;max-width:min(100%,42rem)}
+button{background:#17518f;color:#fff;cursor:pointer}button:disabled{opacity:.5;cursor:default} select:disabled{opacity:1;color:#465f78;background:#f1f5f9}button.secondary{background:#fff;color:#164779}
+[hidden]{display:none!important}.actions{display:flex;flex-wrap:wrap;gap:.65rem;align-items:end;margin:.7rem 0}label{display:grid;gap:.3rem;max-width:min(100%,42rem)}
 tr:nth-child(even){background:#f4f7fb}th,td{text-align:left;padding:.55rem;vertical-align:top;border-bottom:1px solid #dce5ee}
 table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4rem 0}
 #queue-table thead th{background:#edf4fc;color:#294768}#queue-table td:last-child{white-space:nowrap}
@@ -62,13 +62,15 @@ function go(id){
  history.replaceState(null,'',url);
  return load();
 }
-function pick(label,placeholder,values,value,text,submit,action){
- const box=element('div'),field=element('label',label),sel=element('select');
- sel.add(new Option(placeholder,''));
- for(const entry of values)sel.add(new Option(text(entry),value(entry)));
- const b=button(submit,()=>action(sel.selectedIndex-1));
- b.disabled=true;sel.onchange=()=>{b.disabled=!sel.value;};
- sel.disabled=!values.length;field.append(sel);box.className='actions';box.append(field,b);return box;
+function pick(label,placeholder,values,name,submit,emptyMessage,action){
+ const group=element('div'),box=element('div'),field=element('label',label),sel=element('select');
+ sel.add(new Option(values.length?placeholder:'No options available',''));
+ for(const [index,entry] of values.entries())sel.add(new Option(name(entry),String(index)));
+ const b=button(submit,()=>{if(sel.value!=='')action(values[Number(sel.value)]);});
+ b.disabled=true;sel.onchange=()=>{b.disabled=sel.value==='';};
+ sel.disabled=!values.length;field.append(sel);box.className='actions';box.append(field,b);group.append(box);
+ if(!values.length){const note=element('p',emptyMessage);note.className='muted';group.append(note);}
+ return group;
 }
 function renderQueue(rows){
  const section=element('section'),heading=element('h2','Preliminary Comparison Register'),tools=element('div');
@@ -129,13 +131,14 @@ function renderDetail(d,id){
   SupplierComparisonReport.applyHistory(reportHost,history.lines);
  });
  if(!d.can_reopen&&!d.can_decide&&!d.can_dispose&&!(d.can_manage&&d.state==='in_review'))return;
- const controls=element('section');
+ const controls=element('section'),actionStatus=element('p');
+ actionStatus.setAttribute('role','status');
  const run=async(action,args={})=>{
   if(busy)return;
   busy=true;$('refresh').disabled=true;
   const locked=[...controls.querySelectorAll('button,select,textarea')].filter(x=>!x.disabled);
   for(const x of locked)x.disabled=true;
-  feedback.textContent='Saving…';
+  actionStatus.textContent='Saving…';
   try{
    const result=await rpc(action,{p_comparison_id:id,p_version:d.version,...args});
    if(result.state==='linked'){await go(null);feedback.textContent=result.number+' linked. Continue through the normal purchasing workflow.';}
@@ -144,7 +147,7 @@ function renderDetail(d,id){
    }else if(['approve','return','archive','budget','withdraw'].includes(action)){
     await go(null);feedback.textContent=labels[result.state]+'.';
    }
-  }catch(err){feedback.textContent=err.message;}
+  }catch(err){actionStatus.textContent=err.message;}
   finally{busy=false;$('refresh').disabled=false;for(const x of locked)x.disabled=false;}
  };
  if(d.can_decide){
@@ -156,14 +159,27 @@ function renderDetail(d,id){
    button('Return for Changes',()=>{if(!note.value.trim()){feedback.textContent='Enter a reason for the return.';note.focus();return;}run('return',{p_note:note.value});},true));
   controls.append(actions);
  }else if(d.can_dispose){
+  const requests=Array.isArray(d.requests)?d.requests:[],budgets=Array.isArray(d.budgets)?d.budgets:[];
   controls.append(element('h2','Choose what to do with this approved pricing'),
-   pick('1. Client Purchase Request','Select an open request',d.requests,x=>x.id,x=>x.number,'Link to Client Purchase Request',i=>run('link',{p_order_id:d.requests[i].id})),
-   pick('2. Budget Pricing Reference','Select a budget revision',d.budgets,x=>x.project_id+':'+x.revision,x=>x.name+' · Revision '+x.revision,'Link to Budget as Reference',i=>run('budget',{p_budget_project_id:d.budgets[i].project_id,p_budget_revision:d.budgets[i].revision})),
-   element('p','3. Decline linking. Preserve the comparison and its prices as historical pricing only.'),
-   button('Decline Link and Archive',()=>{if(confirm('Archive this pricing without linking it? No purchase or budget entry will be created.'))run('archive');},true));
+   pick('1. Client Purchase Request','Select an open request',requests,x=>x.number,'Link to Client Purchase Request',
+    'No open Client Purchase Request is available to you in this department. Register or open the request first, then refresh this comparison.',
+    request=>run('link',{p_order_id:request.id})),
+   pick('2. Budget Pricing Reference','Select a budget revision',budgets,x=>x.name+' · Revision '+x.revision,'Link to Budget as Reference',
+    'No budget revision is available to you in this department. A budget revision must exist before you can link this pricing as a reference.',
+    budget=>run('budget',{p_budget_project_id:budget.project_id,p_budget_revision:budget.revision})),
+   element('p','3. Decline linking. You can archive the pricing now and reopen it for linking later.'));
+  const confirmation=element('div');
+  confirmation.hidden=true;confirmation.className='actions';
+  const confirmArchive=button('Confirm Archive',()=>run('archive'));
+  const archive=button('Decline Link and Archive',()=>{
+   confirmation.hidden=false;archive.hidden=true;confirmArchive.focus();
+  },true);
+  confirmation.append(element('p','Archive as historical pricing? This will not create a purchase or change a budget.'),
+   confirmArchive,button('Cancel',()=>{confirmation.hidden=true;archive.hidden=false;archive.focus();},true));
+  controls.append(archive,confirmation);
  }else if(d.can_reopen)controls.append(button('Reopen for Linking',()=>run('reopen')));
  else controls.append(button('Withdraw from Review',()=>{if(confirm('Withdraw this pricing so it can be edited or resent?'))run('withdraw');},true));
- content.append(controls);
+ controls.append(actionStatus);content.append(controls);
 }
 async function load(){
  const rev=++viewVersion,id=activeId;
