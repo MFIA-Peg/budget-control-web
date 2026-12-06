@@ -22,6 +22,7 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 <p id="feedback" role="status"></p>
 <div id="content"></div>
 </main>
+<script src="./pricing-comparison-activity.js?v=1"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',sessionKey='budget-v2-session';
 const $=id=>document.getElementById(id),feedback=$('feedback'),content=$('content');
@@ -38,7 +39,9 @@ async function rpc(action,args={}){
   session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const res=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_preliminary_review',{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify({p_action:action,...args})});
+ const activityRead=action==='comparison_activity';
+ const endpoint=activityRead?'comparison_activity':'preliminary_review';
+ const res=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+endpoint,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(activityRead?args:{p_action:action,...args})});
  const data=await res.json();
  if(!res.ok)throw Error(data?.message||'Preliminary review request failed.');
  return data;
@@ -81,6 +84,7 @@ function renderDetail(d,id){
   element('h2',[d.number,d.title].filter(Boolean).join(' · ')),element('p',labels[d.state]));
  if(d.note)top.append(element('p','Review comment: '+d.note));
  if(d.budget_reference)top.append(element('p','Budget reference: '+(d.budget_reference.name||'Project '+d.budget_reference.project_id)+' · Revision '+d.budget_reference.revision));
+ top.append(PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args)));
  content.append(top);
  const prices=element('section');prices.append(element('h2','Items and Offers'));
  const wrap=element('div');wrap.className='table-wrap';

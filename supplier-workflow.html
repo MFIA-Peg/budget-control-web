@@ -59,6 +59,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
   <div class="decision-actions"><button id="review-routing-close" type="button">Close</button><button id="review-routing-send" type="submit">Send</button></div>
  </form>
 </dialog>
+<script src="./pricing-comparison-activity.js?v=1"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co';
 const key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D';
@@ -239,7 +240,7 @@ async function openComparison(lines,button){
  const actionJump=byId('report-actions-jump');
  actionJump.hidden=stage!=='completed'&&!lines.some(line=>line.can_act);
  actionJump.textContent=stage==='completed'?'View Workflow History':stage==='issue'?'View Issuance Actions':'Review Decisions';
- reportContent.replaceChildren();reportActions.replaceChildren();
+ reportContent.replaceChildren();reportActions.replaceChildren();byId('workflow-comparison-activity')?.remove();
  comparisonDialog.showModal();
  try{
   const full=!technical&&!issuer&&pricingPermissions.permissions?.can_read;
@@ -251,6 +252,8 @@ async function openComparison(lines,button){
   const reviewColumns=reviewStages.slice(0,reviewStages.findIndex(column=>column.stage===stage)+1);
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical,showHistoricalPrices:full||technical,reviewColumns});
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
+  reportActions.before(PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args)));
+  reportActions.previousElementSibling.id='workflow-comparison-activity';
   if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
   if(reviewColumns.length)renderReviewGrid(lines,reviewColumns);
   else renderReportActions(lines);
