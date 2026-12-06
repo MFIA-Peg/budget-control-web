@@ -781,7 +781,9 @@ async function loadMyComparisons(){
  for(const c of list){
   const tr=body.insertRow();
   const details=[c.return_reason,c.review_recommendation,c.final_decision_reason].filter(Boolean).join(' · ');
-  for(const label of [c.title+' ('+c.comparison_no+')',c.comparison_date,({in_review:'Preliminary Review',awaiting_link:'Approved · Link or Archive',returned:'Preliminary Review Returned'})[c.preliminary_review_state]||c.status,details||c.review_decision||c.final_decision||'']){
+  const statusLabel=({in_review:'Preliminary Review',awaiting_link:'Approved · Link or Archive',returned:'Preliminary Review Returned'})[c.preliminary_review_state]||c.status;
+  const recipients=(Array.isArray(c.current_recipients)?c.current_recipients:[]).filter(Boolean);
+  for(const label of [c.title+' ('+c.comparison_no+')',c.comparison_date,recipients.length?'Sent to '+recipients.join(', '):statusLabel,details||c.review_decision||c.final_decision||'']){
    tr.insertCell().textContent=label;
   }
   const rowActions=document.createElement('div');rowActions.className='comparison-row-actions';
