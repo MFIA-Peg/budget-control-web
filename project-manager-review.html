@@ -21,6 +21,8 @@ th,td{text-align:left;padding:.7rem;border-bottom:1px solid #dce5ee;white-space:
 th{color:#324b65;background:#edf3f9}
 td:nth-child(2){white-space:normal;min-width:12rem}
 .price{text-align:right;font-variant-numeric:tabular-nums}
+.alternative-row td{background:#fff5da;color:#4c3a13}
+.alternative-row small{display:block;color:#665324;margin-top:.25rem}
 [hidden]{display:none!important}
 </style>
 <script defer src="./workspace-user-name.js?v=1"></script>
@@ -112,28 +114,40 @@ function renderReport(report){
  const body=table.createTBody();
  for(const item of report.items){
   const original=item.offers.filter(offer=>!offer.alternative_description);
-  const alternatives=item.offers.filter(offer=>offer.alternative_description);
+  const alternatives=new Map();
+  for(const offer of item.offers.filter(o=>o.alternative_description)){
+   const key=offer.alternative_key?'key:'+offer.alternative_key:'legacy:'+offer.alternative_description;
+   if(!alternatives.has(key))alternatives.set(key,{name:offer.alternative_description,quotes:new Map()});
+   alternatives.get(key).quotes.set(Number(offer.supplier),offer);
+  }
+  const originalsWithPrice=original.map(offer=>offer.unit_price).filter(price=>price!=null&&price!==''&&Number.isFinite(Number(price))).map(Number);
+  const lowest=originalsWithPrice.length?Math.min(...originalsWithPrice):null;
   const offers=new Map(original.map(offer=>[Number(offer.supplier),offer]));
   const row=body.insertRow();
   row.insertCell().textContent=item.line;
   row.insertCell().textContent=[item.item_code,item.description].filter(Boolean).join(' · ');
   row.insertCell().textContent=item.quantity+' '+item.unit;
-  function renderPrices(target,lookup){
+  function renderPrices(target,lookup,isAlternative=false){
    for(let index=1;index<=report.suppliers.length;index++){
     const offer=lookup(index);
-    for(const price of [offer?.unit_price,offer?.line_total]){
+    for(const [kind,price] of [['unit',offer?.unit_price],['total',offer?.line_total]]){
      const cell=target.insertCell();cell.className='price';
      cell.textContent=price==null?'—':moneyFormat.format(price);
+     if(isAlternative&&kind==='unit'&&price!=null&&lowest!=null){
+      const net=Number(price),delta=net===lowest?0:lowest>0?(net-lowest)/lowest*100:null;
+      if(delta!=null)cell.append(element('small',delta.toFixed(2)+'% vs. lowest original'));
+     }
     }
    }
   }
   renderPrices(row,index=>offers.get(index));
-  for(const alternative of alternatives){
-   const variant=body.insertRow();
+  for(const alternative of alternatives.values()){
+   const variant=body.insertRow();variant.className='alternative-row';
    variant.insertCell().textContent=item.line+' · Alternative';
-   variant.insertCell().textContent=alternative.alternative_description;
+   const specification=variant.insertCell();
+   specification.append(element('strong',alternative.name),element('small','Alternative to '+(item.description||'original item')));
    variant.insertCell().textContent=item.quantity+' '+item.unit;
-   renderPrices(variant,index=>index===Number(alternative.supplier)?alternative:null);
+   renderPrices(variant,index=>alternative.quotes.get(index),true);
   }
  }
  container.replaceChildren(table);

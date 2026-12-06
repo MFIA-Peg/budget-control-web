@@ -6,11 +6,11 @@
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=5"></script>
-<link rel="stylesheet" href="./supplier-comparison-report.css?v=4">
+<link rel="stylesheet" href="./supplier-comparison-report.css?v=5">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=4"></script>
+<script src="./supplier-comparison-report.js?v=5"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -217,13 +217,13 @@ function restrictedReport(lines,blind=null){
   ]))).values()];
  const items=blind?.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
   id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total,
-  alternative_description:offer.alternative_description
+  alternative_key:offer.alternative_key,alternative_description:offer.alternative_description
  }))}))||lines.map(line=>({
   id:line.item_id,line_no:line.line,item_code:line.code,description:line.description,quantity:line.quantity,unit:line.unit,
   offers:line.offers.map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
    line_total_sar:offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100,
-   alternative_description:offer.alternative_description,
+   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
    price_note:line.stage==='project'?null:offer.price_note
   }))
  }));

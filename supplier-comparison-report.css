@@ -67,5 +67,8 @@
 #report-content .pivot-review p{margin:.3rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
 #report-content .review-locked{background:#f5f8fc}
 
-/* Vendor alternatives are displayed in their own block inside the supplier column. */
-.pivot-alternative{margin-top:.4rem;padding:.32rem .4rem;border-inline-start:3px solid #bb8500;background:#fffaee;color:#604c18;white-space:normal;overflow-wrap:anywhere;text-align:start;font-size:.82em}
+/* Alternatives are full rows beneath their original item. */
+.report-pivot .pivot-alternative-row :is(th,td){background:#fff5d9;color:#4c3a13}
+.report-pivot .pivot-alternative-row th.pivot-item{border-inline-start:3px solid #ad7600;white-space:normal}
+.pivot-alternative-row th small{display:block;margin-top:.22rem;color:#675421}
+.pivot-alternative-tag{display:inline-block;background:#ffe4a6;border-radius:.22rem;padding:.1rem .3rem;margin-inline-end:.22rem;font-size:.78em}
