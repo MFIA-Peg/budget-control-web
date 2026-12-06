@@ -7,9 +7,9 @@
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=5"></script>
+<script src="./supplier-comparison-report.js?v=6"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="./supplier-pricing-print.js?v=5" defer></script>
+<script src="./supplier-pricing-print.js?v=6" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
@@ -56,7 +56,6 @@
 .entry-tender-dialog .entry-alternative td{background:#fff1cc;border-block-color:#e6c783}
 .entry-tender-dialog .entry-alternative td:first-child{border-inline-start:3px solid #b67a13;font-weight:700}
 .entry-tender-dialog .entry-alternative [data-alternative-description]{width:100%;resize:vertical}
-.entry-tender-dialog .entry-alternative [data-alternative-price-figures] small{display:block;color:#604c20;line-height:1.3}
 .entry-tender-dialog .entry-add-alternative{margin-top:4px;padding:.28rem .4rem;font-size:.78rem;white-space:normal}
 .entry-tender-dialog .entry-alternative [data-alternative-total]{font-variant-numeric:tabular-nums}
 .entry-alternative-tag,.entry-item-group{display:block;font-size:11px;margin:4px 0;color:#5d6e82}
@@ -1226,15 +1225,12 @@ exportReportXlsx=async function(){
   const alternates=r.items.flatMap(i=>i.offers.filter(o=>o.alternative_description).map(o=>({i,o})));
   if(alternates.length){
    const sheet=wb.addWorksheet('Alternative Offers');
-   const history=new Map();
-   for(const h of await loadComparisonHistoricalPrices(r.items).catch(()=>[]))history.set(tenderHistoryCode(h.item_code)+'|'+tenderHistoryUnit(h.unit_key),h);
    const numeric=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
-   sheet.addRow(['Original item code','Original item','Supplier','Alternative specification','Gross unit price','Discount %','Net unit price','Lowest current original net','Net % vs lowest current original','Historical weighted average','Net % vs historical weighted average','Price note','Selected']);
+   sheet.addRow(['Original item code','Original item','Supplier','Alternative specification','Net unit price','Lowest current original net','Net % vs lowest current original','Price note','Selected']);
    for(const {i,o} of alternates){
     const current=numeric(rankedReportOffers(i)[0]?.net_unit_price_sar);
-    const previous=numeric(history.get(tenderHistoryCode(i.item_code)+'|'+tenderHistoryUnit(i.unit))?.average_unit_price);
     const net=numeric(o.net_unit_price_sar);
-    sheet.addRow([i.item_code||'',i.description,o.supplier_name||'',o.alternative_description,o.gross_unit_price_sar,o.discount_percent,o.net_unit_price_sar,current??'',alternativeDeviation(net,current),previous??'',alternativeDeviation(net,previous),o.price_note||'',String(i.selected_offer_id??'')===String(o.id??o.offer_id??'none')?'Yes':'']);
+    sheet.addRow([i.item_code||'',i.description,o.supplier_name||'',o.alternative_description,o.net_unit_price_sar,current??'',alternativeDeviation(net,current),o.price_note||'',String(i.selected_offer_id??'')===String(o.id??o.offer_id??'none')?'Yes':'']);
    }
    sheet.columns.forEach(c=>c.width=28);
   }
@@ -1350,7 +1346,7 @@ function tenderAlternatives(item){
 function tenderOfferAt(row,index){
  const price=row.querySelector('[data-price="'+index+'"]'),discount=row.querySelector('[data-discount="'+index+'"]');
  const note=row.querySelector('[data-price-note="'+index+'"]')?.value.trim()||'';
- return {price,discount,note,hasPrice:price?.value!==''&&price?.checkValidity()&&discount?.checkValidity()};
+ return {price,discount,note,hasPrice:!!price&&price.value!==''&&price.checkValidity()&&(!discount||discount.checkValidity())};
 }
 function readTenderBaseQuotes(row,strict){
  return state.suppliers.flatMap((supplier,index)=>{
@@ -1368,10 +1364,12 @@ function readTenderAlternativeRows(row,strict){
   const label='Alternative '+(k+1)+' for item '+row.cells[0].textContent;
   if(strict&&(!description||!name.checkValidity()))throw Error(label+' needs a specification.');
   const offers=state.suppliers.flatMap((supplier,index)=>{
-   const {price,discount,note,hasPrice}=tenderOfferAt(alternate,index);
-   if(strict&&(price.value!==''||price.validity.badInput||note||Number(discount.value))&&!hasPrice)throw Error('Enter a valid price and discount for '+(supplier.name||'Supplier '+(index+1))+' on '+label+'.');
-   if(price.value===''&&!note&&!Number(discount.value))return [];
-   return [{supplier_index:index,gross_unit_price_sar:price.value,discount_percent:discount.value||0,price_note:note||null}];
+   const {price,note,hasPrice}=tenderOfferAt(alternate,index);
+   if(strict&&(price.value!==''||price.validity.badInput||note)&&!hasPrice)throw Error('Enter a valid price for '+(supplier.name||'Supplier '+(index+1))+' on '+label+'.');
+   if(price.value===''&&!note)return [];
+   const useSaved=hasPrice&&price.dataset.originalAlternativeNet!==undefined&&Number(price.value)===Number(price.dataset.originalAlternativeNet);
+   return [{supplier_index:index,gross_unit_price_sar:useSaved?price.dataset.originalAlternativeGross:price.value,
+    discount_percent:useSaved?price.dataset.originalAlternativeDiscount:0,price_note:note||null}];
   });
   if(strict&&!offers.length)throw Error(label+' needs a price from at least one supplier.');
   return {key:alternate.dataset.alternativeId,description,offers};
@@ -1399,15 +1397,22 @@ function buildTenderAlternative(item,alt,ordinal){
  row.dataset.alternativeParent=item.id;row.dataset.alternativeId=alt.key;
  row.innerHTML='<td class="entry-alt-number">↳ '+ordinal+'</td><td><small>No catalog code</small></td>'+
   '<td><strong class="entry-alternative-tag" data-alternative-title></strong><textarea rows="2" maxlength="400" aria-label="Alternative specification" placeholder="Enter alternative specification" data-alternative-description>'+
-  escape(alt.description)+'</textarea></td><td data-alternative-unit></td><td data-alternative-quantity></td><td data-alternative-history></td>';
+  escape(alt.description)+'</textarea></td><td data-alternative-unit></td><td data-alternative-quantity></td><td>—</td>';
  state.suppliers.forEach((supplier,index)=>{
   const offer=alt.offers.find(o=>Number(o.supplier_index)===index);
   const priceCell=row.insertCell();
   const supplierName=supplier.name||'Supplier '+(index+1);
-  priceCell.innerHTML='<input aria-label="'+escape('Alternative price · '+supplierName)+'" type="number" min="0" step="0.01" placeholder="Gross price" data-price="'+index+'" value="'+escape(offer?.gross_unit_price_sar??'')+'">'+
-   '<details class="entry-offer-extra"><summary>Discount %</summary><label>Discount %<input type="number" min="0" max="100" step="0.01" data-discount="'+index+'" value="'+escape(offer?.discount_percent??0)+'"></label></details>';
-  buildTenderPriceNote(priceCell,priceCell.querySelector('[data-price]'),index,offer?.price_note);
-  const figures=document.createElement('div');figures.dataset.alternativePriceFigures=index;priceCell.append(figures);
+  const hasSavedPrice=offer?.gross_unit_price_sar!=null&&offer.gross_unit_price_sar!=='';
+  const gross=hasSavedPrice?Number(offer.gross_unit_price_sar):null;
+  const originalDiscount=Number(offer?.discount_percent||0);
+  const net=gross===null?'':tenderRounded(gross*(1-originalDiscount/100));
+  priceCell.innerHTML='<input aria-label="'+escape('Alternative price · '+supplierName)+'" type="number" min="0" step="0.01" placeholder="Net price" data-price="'+index+'" value="'+escape(net)+'">';
+  const input=priceCell.querySelector('[data-price]');
+  // Preserve a legacy quoted discount if staff only edit the note or another quote.
+  if(originalDiscount&&gross!==null){
+   Object.assign(input.dataset,{originalAlternativeNet:String(net),originalAlternativeGross:String(gross),originalAlternativeDiscount:String(originalDiscount)});
+  }
+  buildTenderPriceNote(priceCell,input,index,offer?.price_note);
   row.insertCell().dataset.alternativeTotal=index;
   row.insertCell().dataset.alternativeDelta=index;
  });
@@ -1426,7 +1431,7 @@ function buildTenderAlternative(item,alt,ordinal){
 function tenderRounded(value){return Math.round((value+Number.EPSILON)*100)/100;}
 function tenderNet(row,index){
  const {price,discount,hasPrice}=tenderOfferAt(row,index);
- return hasPrice?tenderRounded(Number(price.value)*(1-Number(discount.value||0)/100)):null;
+ return hasPrice?tenderRounded(Number(price.value)*(1-Number(discount?.value||0)/100)):null;
 }
 function alternativeDeviation(value,reference){
  if(value===null||reference===null)return '—';
@@ -1434,18 +1439,16 @@ function alternativeDeviation(value,reference){
  const delta=(value-reference)/reference*100;
  return (delta>0?'+':'')+delta.toFixed(1)+'%';
 }
-function updateTenderAlternativeRows(row,item,historicalAverage){
+function updateTenderAlternativeRows(row,item){
  const qtyInput=row.querySelector('[data-field=quantity]'),unit=row.querySelector('[data-field=unit]').value;
  const qty=qtyInput.value!==''&&qtyInput.checkValidity()?Number(qtyInput.value):null;
  const parent=row.querySelector('[data-field=description]').value.trim()||item.item_code||('item '+row.cells[0].textContent);
  const current=state.suppliers.map((_,i)=>tenderNet(row,i)).filter(value=>value!==null);
  const lowest=current.length?Math.min(...current):null;
- const avg=Number.isFinite(historicalAverage)?historicalAverage:null;
  for(const alternate of tenderAlternativeRows(row)){
   alternate.querySelector('[data-alternative-title]').textContent='Alternative to '+parent;
   alternate.querySelector('[data-alternative-unit]').textContent=unit||'—';
   alternate.querySelector('[data-alternative-quantity]').textContent=qty??'—';
-  alternate.querySelector('[data-alternative-history]').textContent=avg===null?'—':fmtReportMoney(avg);
   state.suppliers.forEach((_,index)=>{
    const net=tenderNet(alternate,index);
    const total=alternate.querySelector('[data-alternative-total="'+index+'"]');
@@ -1454,10 +1457,7 @@ function updateTenderAlternativeRows(row,item,historicalAverage){
    const target=alternate.querySelector('[data-alternative-delta="'+index+'"]');
    target.textContent=alternativeDeviation(net,lowest);
    target.title=lowest===null?'No valid current original price':'Lowest current original net: '+fmtReportMoney(lowest);
-   const figures=alternate.querySelector('[data-alternative-price-figures="'+index+'"]');
-   const lines=['Alternative net: '+(net===null?'—':fmtReportMoney(net)),
-    'vs historical weighted average: '+alternativeDeviation(net,avg)];
-   figures.replaceChildren(...lines.map(text=>{const el=document.createElement('small');el.textContent=text;return el;}));
+
   });
  }
 }
@@ -1482,7 +1482,7 @@ calculate=function(){
   const itemCode=tenderHistoryCode(item?.item_code);
   const history=tenderHistory.get(itemCode+'|'+tenderHistoryUnit(item?.unit));
   const average=history?.average_unit_price==null?NaN:Number(history.average_unit_price);
-  updateTenderAlternativeRows(row,item,average);
+  updateTenderAlternativeRows(row,item);
   const averageCell=row.querySelector('[data-tender-average]');
   if(averageCell){
    const pending=itemCode&&tenderHistoryInFlight&&!tenderHistoryRequested.has(itemCode);
