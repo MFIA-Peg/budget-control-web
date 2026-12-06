@@ -274,6 +274,13 @@ main.workspace .offer-table :is(input,select){padding-block:4px;min-height:28px}
 .pricing-column-item{margin-block:8px 12px}
 .pricing-column-item h4{margin:0 0 4px}
 main.workspace > [data-pricing-view][data-inactive]{display:none!important}
+/* Use the available desktop width only while the on-screen report is open. */
+@media screen and (min-width:901px){
+ main.workspace:has(> #report-panel:not([hidden]):not([data-inactive])){
+  max-width:none;
+  padding-inline:clamp(16px,1.2vw,24px);
+ }
+}
 .workflow-nav .workflow-button{display:block;text-decoration:none}
 @media print{main.workspace > [data-pricing-view][data-inactive]{display:none!important}}
 
