@@ -181,12 +181,12 @@ function comparisonHistoryRow(item,historyByItem,loadFailed){
   : '';
  return {previous,historicalAverage,current,change,note,alert:historicalPriceVariance(current,previous)};
 }
-async function renderHistoricalPriceMovement(items,rpc){
+async function renderHistoricalPriceMovement(items,loadRows){
  const heading='<h3 class="report-section-title" id="report-history-title">Historical price movement</h3>';
  const historyByItem=new Map();
  let loadFailed=false;
  try{
-  for(const row of await loadComparisonHistoricalPrices(items,rpc)){
+  for(const row of await loadRows(items)){
    const code=tenderHistoryCode(row.item_code);
    if(!historyByItem.has(code))historyByItem.set(code,new Map());
    historyByItem.get(code).set(tenderHistoryUnit(row.unit_key),row);

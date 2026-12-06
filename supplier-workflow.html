@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=4"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=1">
-<script src="./supplier-comparison-report.js?v=1"></script>
+<script src="./supplier-comparison-report.js?v=2"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -37,7 +37,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 <header><h1 id="title">Workflow Inbox</h1><div><a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
- <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><button id="comparison-close" type="button">Close</button></div>
+ <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
  <p id="comparison-feedback" role="status"></p><div id="report-content"></div><div id="report-actions"></div>
 </dialog>
 <script>
@@ -61,7 +61,7 @@ const stageOrder=['creator','project','purchasing','finance','issue','completed'
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
-async function rpc(operation,args={},prefix='pricing_'){
+async function rpc(operation,args={}){
  if(!session?.token)throw Error('Sign in from Workspace Home.');
  if(session.expires<Date.now()+30000){
   const response=await fetch(api+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh})});
@@ -70,7 +70,7 @@ async function rpc(operation,args={},prefix='pricing_'){
   session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+prefix+operation,{
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+operation,{
   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)
  });
  if(!response.ok){const error=await response.json();throw Error(error.message||'Request failed.');}
@@ -123,6 +123,7 @@ const reportContent=byId('report-content');
 const reportActions=byId('report-actions');
 let reportRequest=0;
 byId('comparison-close').onclick=()=>comparisonDialog.close();
+byId('report-actions-jump').onclick=()=>reportActions.scrollIntoView();
 comparisonDialog.addEventListener('close',()=>{++reportRequest;});
 function table(headers,rows){
  const wrap=node('div');wrap.className='table-wrap';
@@ -153,12 +154,23 @@ async function quoteAttachment(path){
  }catch{return 'Attachment unavailable';}
 }
 async function reportTerms(id){
- const details=await rpc('report_details',{p_comparison_id:id});
+ const [details,master]=await Promise.all([
+  rpc('report_details',{p_comparison_id:id}),
+  rpc('master_data').catch(()=>({}))
+ ]);
+ const lookup=(list,value,field='name')=>list?.find(item=>String(item.id)===String(value))?.[field];
+ const metadata=[
+  ['Project',lookup(master.projects,details.project_id)],
+  ['Customer',lookup(master.customers,details.customer_id)],
+  ['Department',lookup(master.departments,details.department_id)],
+  ['Client Purchase Request',lookup(master.orders,details.order_id,'code')],
+  ['Budget treatment',details.budget_mapping_mode||'Awaiting Finance Manager decision']
+ ];
  const rows=await Promise.all(details.suppliers.map(async supplier=>[
   supplier.name,supplier.supply_terms||'—',supplier.payment_terms||'—',supplier.delivery_notes||'—',await quoteAttachment(supplier.quote_attachment_path)
  ]));
  const title=node('h3','Supplier quote attachments and terms');title.className='report-section-title';
- return [title,table(['Supplier','Supply Terms','Payment Terms','Delivery Notes','Quote File'],rows)];
+ return {metadata,sections:[title,table(['Supplier','Supply Terms','Payment Terms','Delivery Notes','Quote File'],rows)]};
 }
 function restrictedReport(lines,blind=null){
  const suppliers=blind?.suppliers.map((name,index)=>({id:index+1,name}))||
@@ -188,20 +200,26 @@ async function openComparison(lines,button){
   if(request!==reportRequest)return;
   byId('comparison-title').textContent=report.title||report.comparison_no;
   comparisonFeedback.textContent='';
-  reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical,showHistoricalPrices:full});
+  reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical,showHistoricalPrices:full||technical});
   if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
   renderReportActions(lines);
-  if(full){
+  if(full||technical){
    const [history,terms]=await Promise.allSettled([
-    SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],(operation,args)=>rpc(operation,args,'')),reportTerms(id)
+    SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],()=>rpc('comparison_history',{p_comparison_id:id})),
+    full?reportTerms(id):null
    ]);
    if(request!==reportRequest)return;
    if(history.status==='fulfilled'){
     reportContent.insertAdjacentHTML('beforeend',history.value.markup);
     SupplierComparisonReport.applyHistory(reportContent,history.value.lines);
    }
-   if(terms.status==='fulfilled')reportContent.append(...terms.value);
-   else reportContent.append(node('p','Supplier quote attachments could not be loaded.'));
+   if(terms.value){
+    const meta=reportContent.querySelector('.report-meta');
+    for(const [label,value] of terms.value.metadata){
+     if(value)meta?.append(node('br'),label+' · '+value);
+    }
+    reportContent.append(...terms.value.sections);
+   }else if(full&&terms.status==='rejected')reportContent.append(node('p','Supplier quote attachments could not be loaded.'));
   }
  }catch(error){if(request===reportRequest)comparisonFeedback.textContent=error.message;}
  finally{button.disabled=false;}
