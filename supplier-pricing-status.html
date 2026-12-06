@@ -1,0 +1,101 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Open Comparison Status | Supplier Pricing</title>
+<link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
+<script src="./supplier-pricing-navigation.js?v=5"></script>
+<script src="./procurement-report-print.js?v=1"></script>
+<script defer src="./workspace-user-name.js?v=1"></script>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#eff4f8;color:#172e44;font:14px/1.5 system-ui,sans-serif}
+header{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;background:#112f4a;color:#fff;padding:16px max(16px,calc((100vw - 1420px)/2))}header a{color:#e6f4ff}
+main{max-width:1452px;margin:auto;padding:16px}h1,h2,p{margin:0 0 9px}h1{font-size:20px;margin:0}
+.report-card{border:1px solid #d7e2ed;background:#fff;border-radius:16px;padding:20px;margin-top:12px}
+.bar,.toolbar,.stages,.headline{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.bar{justify-content:space-between}.headline{margin:10px 0 16px}
+.tile{padding:9px 13px;background:#edf7f8;border:1px solid #cadddf;border-radius:9px}.tile strong{display:block;font-size:20px;color:#104a5a}
+button,select,input{font:inherit;padding:7px 10px;border:1px solid #b9cad9;border-radius:7px;background:white;color:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
+.table-scroll{overflow:auto;border:1px solid #d7e2ed;border-radius:9px}table{width:100%;border-collapse:collapse;min-width:530px}th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #dde7ee}th{background:#edf4f7}td:first-child{font-weight:650}.chip{display:inline-block;background:#eef3f8;border-radius:8px;padding:3px 7px}.chip.done{background:#e3f4e7}.chip.issue{background:#e0f4f3}.chip.creator{background:#fff1db}
+[hidden]{display:none!important}#status{color:#486077;margin-top:7px}label{display:grid;gap:3px}
+</style></head>
+<body><header><h1>Open Comparison Status</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./">Workspace Home</a></div></header>
+<main><nav id="nav" aria-label="Supplier Pricing Workflow" hidden></nav><section class="report-card">
+ <div class="bar"><div><h2>Approval Progress</h2><p>Track open comparisons you are authorized to follow. A comparison can have items in different stages.</p></div><div class="toolbar"><button id="refresh" type="button">Refresh</button><button id="print" type="button" disabled>Print Report</button></div></div>
+ <div class="toolbar"><label>Comparison Number<input id="search" type="search" autocomplete="off" placeholder="Search reference"></label>
+ <label>Stage<select id="stage"><option value="">All open stages</option></select></label></div>
+ <div class="headline"><div class="tile">Matching Open Comparisons<strong id="metric-total">—</strong></div><div class="tile">Comparisons with Items Awaiting Finance<strong id="metric-finance">—</strong></div><div class="tile">Comparisons with Items Awaiting PO Issuance<strong id="metric-issue">—</strong></div></div>
+ <p id="status" role="status" aria-live="polite"></p><div id="results" class="table-scroll"></div>
+</section></main>
+<script>
+'use strict';
+const api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',storeKey='budget-v2-session';
+const q=s=>document.querySelector(s), element=(tag,label)=>{const el=document.createElement(tag);if(label!=null)el.textContent=label;return el;};
+const names={preliminary:'Preliminary Pricing',draft:'Draft',creator:'Returned to Creator',project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Vendor PO Issuance',completed:'Issued'};
+const formatTime=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
+const nav=SupplierPricingNavigation.mount(q('#nav'));
+let rows=[],request=0,ready=false,session,refreshing=null;
+try{session=JSON.parse(sessionStorage.getItem(storeKey));}catch{}
+async function renew(){
+ if(session.expires>Date.now()+30000)return;
+ if(!session.refresh)throw Error('Sign in again from Workspace Home.');
+ if(!refreshing)refreshing=fetch(api+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:key,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh})})
+ .then(async r=>{if(!r.ok)throw Error('Sign in again from Workspace Home.');const data=await r.json();session={token:data.access_token,refresh:data.refresh_token,expires:Date.now()+data.expires_in*1000};sessionStorage.setItem(storeKey,JSON.stringify(session));window.dispatchEvent(new Event('workspace-session-change'));})
+ .finally(()=>{refreshing=null;});
+ await refreshing;
+}
+async function rpc(name){
+ if(!session?.token)throw Error('Sign in from Workspace Home to view your comparisons.');
+ await renew();
+ const r=await fetch(api+'/rest/v1/rpc/budget_v2_'+name,{method:'POST',headers:{apikey:key,'Content-Type':'application/json',Authorization:'Bearer '+session.token},body:'{}'});
+ if(!r.ok)throw Error('Could not load your authorized comparison status. Sign in again or try Refresh.');
+ return r.json();
+}
+for(const [stage,label] of Object.entries(names))if(stage!=='completed')q('#stage').add(new Option(label,stage));
+const has=(row,stage)=>Object.hasOwn(row.stages,stage);
+function render(){
+ if(!ready)return;
+ const term=q('#search').value.trim().toLowerCase(),stage=q('#stage').value;
+ const current=rows.filter(row=>(!term||row.comparison_no.toLowerCase().includes(term))&&(!stage||has(row,stage)));
+ q('#metric-total').textContent=current.length;
+ q('#metric-finance').textContent=current.filter(row=>has(row,'finance')).length;
+ q('#metric-issue').textContent=current.filter(row=>has(row,'issue')).length;
+ q('#status').textContent=current.length?'':'No open comparisons match these filters or your access.';
+ const table=element('table'),head=table.createTHead().insertRow();
+ for(const title of ['Comparison Number','Current Stages','Last Updated (AST)']){
+  const th=element('th',title);th.scope='col';head.append(th);
+ }
+ const body=table.createTBody();
+ for(const data of current){
+  const row=body.insertRow();
+  row.insertCell().textContent=data.comparison_no;
+  const stageCell=row.insertCell();
+  const wrap=element('div');wrap.className='stages';stageCell.append(wrap);
+  for(const [stage,title] of Object.entries(names)){
+   if(!has(data,stage))continue;
+   const count=data.stages[stage];
+   const chip=element('span',title+(count>0?' · '+count+' item'+(count===1?'':'s'):''));
+   chip.className='chip '+(stage==='completed'?'done':stage);wrap.append(chip,document.createTextNode(' '));
+  }
+  const time=new Date(data.updated_at);
+  row.insertCell().textContent=data.updated_at&&Number.isFinite(time.valueOf())?formatTime.format(time):'—';
+ }
+ q('#results').replaceChildren(current.length?table:element('p','No open comparisons match these filters.'));
+ q('#print').disabled=false;
+}
+async function load(){
+ const key=++request;ready=false;q('#print').disabled=true;q('#refresh').disabled=true;
+ q('#status').textContent='Loading comparison status…';
+ try{
+  const [data,access,stages]=await Promise.all([rpc('pricing_open_comparison_status'),rpc('pricing_access').catch(()=>null),rpc('pricing_line_inbox_stages').catch(()=>[])]);
+  if(key!==request)return;
+  rows=data;ready=true;
+  nav.update({canRead:!!access?.permissions?.can_read,canManageStages:!!access?.pricing_admin,canOverseeWorkflow:!!access?.workflow_supervisor,allowedStages:stages});nav.setCurrent('open-status');render();
+ }catch(error){if(key===request){q('#results').replaceChildren();for(const id of ['#metric-total','#metric-finance','#metric-issue'])q(id).textContent='—';q('#status').textContent=error.message;}}
+ finally{if(key===request)q('#refresh').disabled=false;}
+}
+q('#search').oninput=render;q('#stage').onchange=render;q('#refresh').onclick=load;
+q('#print').onclick=()=>{
+ if(!ready)return;
+ try{ProcurementReportPrint.print({title:'Open Comparison Status',meta:['Stage: '+q('#stage').selectedOptions[0].textContent,q('#search').value.trim()?'Reference filter: '+q('#search').value.trim():''],sections:[{source:q('#results')}]});}
+ catch(error){q('#status').textContent=error.message;}
+};
+void load();
+</script></body></html>
