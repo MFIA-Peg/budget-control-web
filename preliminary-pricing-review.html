@@ -29,11 +29,12 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 <script src="./supplier-comparison-report.js?v=6"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="./pricing-comparison-activity.js?v=1"></script>
+<script src="./comparison-close-draft.js?v=1"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co',key='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',sessionKey='budget-v2-session';
 const $=id=>document.getElementById(id),feedback=$('feedback'),content=$('content');
 const labels={draft:'Preliminary Draft',in_review:'Awaiting Preliminary Review',awaiting_link:'Approved · Link or Archive',returned:'Returned for Changes',archived:'Historical Pricing · Unlinked',budget_reference:'Budget Pricing Reference',linked:'Linked to Client Purchase Request'};
-let activeId=new URLSearchParams(location.search).get('id'),busy=false,viewVersion=0;
+let activeId=new URLSearchParams(location.search).get('id'),busy=false,viewVersion=0,preliminaryDraft=null;
 const ast=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 let queueFilter='',queueSearch='';
 let session;try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');}catch{}
@@ -46,7 +47,7 @@ async function rpc(action,args={}){
   session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const readOnly=['comparison_activity','preliminary_report'].includes(action);
+ const readOnly=['comparison_activity','preliminary_report','ui_draft'].includes(action);
  const endpoint=readOnly?action:'preliminary_review';
  const res=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+endpoint,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(readOnly?args:{p_action:action,...args})});
  const data=await res.json();
@@ -62,11 +63,13 @@ function go(id){
  history.replaceState(null,'',url);
  return load();
 }
-function pick(label,placeholder,values,name,submit,emptyMessage,action){
+function pick(label,placeholder,values,name,submit,emptyMessage,action,draftField){
  const group=element('div'),box=element('div'),field=element('label',label),sel=element('select');
  sel.add(new Option(values.length?placeholder:'No options available',''));
- for(const [index,entry] of values.entries())sel.add(new Option(name(entry),String(index)));
- const b=button(submit,()=>{if(sel.value!=='')action(values[Number(sel.value)]);});
+ const options=new Map(values.map(entry=>[String(entry.id??(entry.project_id+':'+entry.revision)),entry]));
+ for(const [key,entry] of options)sel.add(new Option(name(entry),key));
+ preliminaryDraft?.bind(draftField,sel);
+ const b=button(submit,()=>{if(options.has(sel.value))action(options.get(sel.value));});
  b.disabled=true;sel.onchange=()=>{b.disabled=sel.value==='';};
  sel.disabled=!values.length;field.append(sel);box.className='actions';box.append(field,b);group.append(box);
  if(!values.length){const note=element('p',emptyMessage);note.className='muted';group.append(note);}
@@ -115,7 +118,7 @@ function renderQueue(rows){
  tools.append(searchLabel,filterLabel,print);wrap.append(table);section.append(heading,tools,count,wrap);content.append(section);draw();
 }
 function renderDetail(d,id){
- const top=element('section');top.append(button('Back to Preliminary Reviews',()=>go(null),true),
+ const top=element('section');top.append(button('Back to Preliminary Reviews',()=>leaveDetail(()=>go(null)),true),
   element('h2',[d.number,d.title].filter(Boolean).join(' · ')),element('p',labels[d.state]));
  if(d.note)top.append(element('p','Review comment: '+d.note));
  if(d.budget_reference)top.append(element('p','Budget reference: '+(d.budget_reference.name||'Project '+d.budget_reference.project_id)+' · Revision '+d.budget_reference.revision));
@@ -148,6 +151,7 @@ function renderDetail(d,id){
   actionStatus.textContent='Saving…';
   try{
    const result=await rpc(action,{p_comparison_id:id,p_version:d.version,...args});
+   void preliminaryDraft?.clear();
    if(result.state==='linked'){await go(null);feedback.textContent=result.number+' linked. Continue through the normal purchasing workflow.';}
    else if(['approve','reopen'].includes(action)&&result.state==='awaiting_link'){
     await load();feedback.textContent=action==='reopen'?'Reopened. Choose how to keep or link this pricing.':'Approved. Choose how to keep or link this pricing.';
@@ -157,10 +161,11 @@ function renderDetail(d,id){
   }catch(err){actionStatus.textContent=err.message;}
   finally{busy=false;$('refresh').disabled=false;for(const x of locked)x.disabled=false;}
  };
+ if(d.can_decide||d.can_dispose)preliminaryDraft=ComparisonCloseDraft.create({key:'preliminary:'+id+':'+d.version,rpc:args=>rpc('ui_draft',args)});
  if(d.can_decide){
   controls.append(element('h2','Review Decision'));
   const label=element('label','Review comment (required for return)'),note=element('textarea');
-  note.rows=3;label.append(note);controls.append(label);
+  note.rows=3;preliminaryDraft.bind('comment',note);label.append(note);controls.append(label);
   const actions=element('div');actions.className='actions';
   actions.append(button('Approve Preliminary Pricing',()=>run('approve',{p_note:note.value})),
    button('Return for Changes',()=>{if(!note.value.trim()){feedback.textContent='Enter a reason for the return.';note.focus();return;}run('return',{p_note:note.value});},true));
@@ -170,10 +175,10 @@ function renderDetail(d,id){
   controls.append(element('h2','Choose what to do with this approved pricing'),
    pick('1. Client Purchase Request','Select an open request',requests,x=>x.number,'Link to Client Purchase Request',
     'No open Client Purchase Request is available to you in this department. Register or open the request first, then refresh this comparison.',
-    request=>run('link',{p_order_id:request.id})),
+    request=>run('link',{p_order_id:request.id}),'order'),
    pick('2. Budget Pricing Reference','Select a budget revision',budgets,x=>x.name+' · Revision '+x.revision,'Link to Budget as Reference',
     'No budget revision is available to you in this department. A budget revision must exist before you can link this pricing as a reference.',
-    budget=>run('budget',{p_budget_project_id:budget.project_id,p_budget_revision:budget.revision})),
+    budget=>run('budget',{p_budget_project_id:budget.project_id,p_budget_revision:budget.revision}),'budget'),
    element('p','3. Decline linking. You can archive the pricing now and reopen it for linking later.'));
   const confirmation=element('div');
   confirmation.hidden=true;confirmation.className='actions';
@@ -187,8 +192,20 @@ function renderDetail(d,id){
  }else if(d.can_reopen)controls.append(button('Reopen for Linking',()=>run('reopen')));
  else controls.append(button('Withdraw from Review',()=>{if(confirm('Withdraw this pricing so it can be edited or resent?'))run('withdraw');},true));
  controls.append(actionStatus);content.append(controls);
+ preliminaryDraft?.restore().catch(()=>{if(controls.isConnected)actionStatus.textContent='Saved drafts could not be loaded.';});
 }
+function leaveDetail(next){
+ if(busy)return;
+ if(preliminaryDraft)void preliminaryDraft.close(next);
+ else next();
+}
+document.querySelector('header nav').addEventListener('click',event=>{
+ const link=event.target.closest('a');
+ if(!link||event.button!==0||event.ctrlKey||event.metaKey||event.shiftKey||event.altKey||!preliminaryDraft?.dirty())return;
+ event.preventDefault();leaveDetail(()=>{location.href=link.href;});
+});
 async function load(){
+ preliminaryDraft?.dispose();preliminaryDraft=null;
  const rev=++viewVersion,id=activeId;
  feedback.textContent='Loading…';content.replaceChildren();
  try{
@@ -198,7 +215,7 @@ async function load(){
   feedback.textContent='';
  }catch(error){if(rev===viewVersion){feedback.textContent=error.message;if(id!=null)content.append(button('Back to Preliminary Reviews',()=>go(null),true));}}
 }
-$('refresh').onclick=load;load();
+$('refresh').onclick=()=>leaveDetail(load);load();
 </script>
 </body>
 </html>
