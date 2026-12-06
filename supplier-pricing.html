@@ -1082,7 +1082,7 @@ document.querySelector('.workspace').insertAdjacentHTML('beforeend',
  '<section class="panel" id="sent-comparisons-panel" data-pricing-view="sent-comparisons" data-inactive>'+
  '<div class="panel-heading"><div><span class="panel-kicker">Submission tracking</span><h2>Sent Comparisons</h2></div>'+
  '<div class="actions"><button id="refresh-sent-comparisons" class="secondary" type="button">Refresh</button><button type="button" class="secondary" data-close-pricing-stage>Close</button></div></div>'+
- '<p class="subtle">Track comparisons you sent. Dates show the most recent submission in Saudi Arabia time (AST).</p>'+
+ '<p class="subtle">Track standard and preliminary comparisons you sent. Dates show the most recent submission for each workflow (AST).</p>'+
  '<p id="sent-comparisons-status" role="status" aria-live="polite"></p><div id="sent-comparisons-list" class="table-wrap"></div></section>'+
  '<section class="panel" id="review-queue-panel" data-pricing-view="review-queue" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 2 · Department review</span><h2>Head of Purchasing Approval</h2></div><div class="actions"><button id="refresh-review-queue" class="secondary">Refresh</button><button type="button" class="secondary" data-close-pricing-stage>Close</button></div></div><p class="subtle">Open each comparison and review it by item. Give preliminary Vendor Purchase Order approval for eligible items, or return the comparison to the creator.</p><p id="review-queue-status" role="status" hidden></p><div id="review-queue-list"></div></section>'+
  '<section class="panel" id="po-issuance-panel" data-pricing-view="po-issuance" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Stage 4 · Purchasing</span><h2>Vendor Purchase Order Issuance</h2></div><div class="actions"><button id="refresh-po-issuance" type="button" class="secondary">Refresh</button><button type="button" class="secondary" data-close-pricing-stage>Close</button></div></div><p class="subtle">Issue Vendor Purchase Orders only for the approved lines, then record the issued reference. This page does not send a Vendor Purchase Order to suppliers.</p><p id="po-issuance-status" role="status"></p><div id="po-issuance-list"></div></section>'+
@@ -1109,7 +1109,7 @@ function renderSentComparisons(rows){
  host.replaceChildren();
  if(!rows.length)return;
  const table=document.createElement('table');
- table.innerHTML='<thead><tr><th scope="col">Comparison</th><th scope="col">Date Sent (AST)</th><th scope="col">Status</th><th scope="col">Purchasing Review</th><th scope="col">Summary</th><th scope="col">Actions</th></tr></thead>';
+ table.innerHTML='<thead><tr><th scope="col">Comparison</th><th scope="col">Date Sent (AST)</th><th scope="col">Status</th><th scope="col">Sent To</th><th scope="col">Purchasing Review</th><th scope="col">Summary</th><th scope="col">Actions</th></tr></thead>';
  const body=table.createTBody();
  for(const c of rows){
   const row=body.insertRow(),submitted=new Date(c.submitted_at);
@@ -1121,10 +1121,20 @@ function renderSentComparisons(rows){
    time.textContent=sentComparisonDate.format(submitted);
    date.append(time);
   }else date.textContent='—';
-  row.insertCell().textContent=pricingReportStatus(c);
+  const preliminary=c.kind==='preliminary';
+  row.insertCell().textContent=preliminary?({
+   in_review:'Preliminary Review',returned:'Preliminary Review Returned',awaiting_link:'Approved · Link or Archive',
+   archived:'Historical Pricing · Unlinked',budget_reference:'Budget Pricing Reference',linked:'Linked to Client Purchase Request'
+  }[c.status]||'Preliminary Pricing'):pricingReportStatus(c);
+  row.insertCell().textContent=c.sent_to||'—';
   row.insertCell().textContent=c.status==='submitted'?'—':c.review_decision==='accepted'?'Accepted':c.review_decision==='returned'?'Returned':'—';
   row.insertCell().textContent=c.line_workflow_summary||c.decision_note||'—';
-  const action=row.insertCell(),report=document.createElement('button');
+  const action=row.insertCell();
+  if(preliminary&&c.status!=='linked'){
+   const link=document.createElement('a');link.href='./preliminary-pricing-review.html?id='+encodeURIComponent(c.id);
+   link.textContent='View Preliminary Review';action.append(link);continue;
+  }
+  const report=document.createElement('button');
   report.type='button';report.className='secondary';report.textContent='View Report';
   report.onclick=()=>openReport(c.id,'sent-comparisons');
   action.append(report);
@@ -1146,7 +1156,8 @@ function refreshSentComparisons(){
  const feedback=q('#sent-comparisons-status'),button=q('#refresh-sent-comparisons');
  button.disabled=true;
  if(lastSentComparisonsSnapshot===null)feedback.textContent='Loading sent comparisons…';
- sentComparisonsRequest=rpc('pricing_my_submissions').then(rows=>{
+ sentComparisonsRequest=Promise.all([rpc('pricing_my_submissions'),rpc('pricing_my_preliminary_submissions')]).then(([standard,preliminary])=>{
+  const rows=[...standard,...preliminary].sort((a,b)=>(Date.parse(b.submitted_at)||0)-(Date.parse(a.submitted_at)||0));
   const snapshot=JSON.stringify(rows);
   if(snapshot!==lastSentComparisonsSnapshot){
    renderSentComparisons(rows);
