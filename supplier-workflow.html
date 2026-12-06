@@ -55,6 +55,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
   <h2 id="review-routing-title">Send for Review or Approval</h2>
   <label id="review-destination-field">Destination<select id="review-destination" required></select></label>
   <label><span id="review-recipient-label">Recipient</span><select id="review-recipient" required></select></label>
+  <div id="review-routing-suppliers" hidden></div>
   <p id="review-routing-status" role="status"></p>
   <div class="decision-actions"><button id="review-routing-close" type="button">Close</button><button id="review-routing-send" type="submit">Send</button></div>
  </form>
@@ -212,6 +213,23 @@ function workflowOfferPrice(offer,allowNote=true){
  const value=offer.unit_price==null?'—':money.format(offer.unit_price);
  return globalThis.SupplierPriceNote?.price(value,allowNote?offer.price_note:null)||document.createTextNode(value);
 }
+// Supplier names are saved snapshots and unique within each comparison.
+function supplierGroups(rows,offerFor){
+ const groups=new Map();
+ for(const row of rows){
+  const supplier=String(offerFor(row)?.supplier??'').trim();
+  const key=supplier.toLowerCase();
+  if(!groups.has(key))groups.set(key,{supplier,rows:[]});
+  groups.get(key).rows.push(row);
+ }
+ return [...groups.values()];
+}
+function approvedIssuanceOffer(line){
+ return line.offers.length===1&&line.offers[0].unit_price!=null?line.offers[0]:null;
+}
+function issuanceTitle(comparison,supplier){
+ return comparison+' · '+(supplier||'Approved supplier unavailable');
+}
 function restrictedReport(lines,blind=null){
  const suppliers=blind?.suppliers.map((name,index)=>({id:index+1,name}))||
   [...new Map(lines.flatMap(line=>line.offers.map(offer=>[
@@ -231,11 +249,11 @@ function restrictedReport(lines,blind=null){
  }));
  return {comparison_no:blind?.number||lines[0].comparison,comparison_date:blind?.date||'',status:stages[lines[0].stage],suppliers,items};
 }
-async function openComparison(lines,button){
+async function openComparison(lines,button,issuanceGroup=null){
  const request=++reportRequest,{comparison_id:id,stage}=lines[0];
  const technical=stage==='project',issuer=stage==='issue';
  button.disabled=true;
- byId('comparison-title').textContent=lines[0].comparison;
+ byId('comparison-title').textContent=issuanceGroup?issuanceTitle(lines[0].comparison,issuanceGroup.supplier):lines[0].comparison;
  comparisonFeedback.textContent='Loading comparison report…';
  reportPrintStage=null;printWorkflowReport.disabled=true;
  const actionJump=byId('report-actions-jump');
@@ -248,13 +266,15 @@ async function openComparison(lines,button){
   const report=technical?restrictedReport(lines,lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}):null):
    full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
   if(request!==reportRequest)return;
-  byId('comparison-title').textContent=report.title||report.comparison_no;
+  if(!issuanceGroup)byId('comparison-title').textContent=report.title||report.comparison_no;
   comparisonFeedback.textContent='';
   const reviewColumns=reviewStages.slice(0,reviewStages.findIndex(column=>column.stage===stage)+1);
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical,showHistoricalPrices:full||technical,reviewColumns});
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
-  reportActions.before(PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args)));
-  reportActions.previousElementSibling.id='workflow-comparison-activity';
+  if(!issuer){
+   reportActions.before(PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args)));
+   reportActions.previousElementSibling.id='workflow-comparison-activity';
+  }
   if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
   if(reviewColumns.length)renderReviewGrid(lines,reviewColumns);
   else renderReportActions(lines);
@@ -364,6 +384,16 @@ function renderReviewGrid(lines,columns){
    [['issue','Vendor Purchase Order Issuance']]:stage==='project'?
    [['purchasing','Purchasing Manager'],['finance','Finance Manager']]:[['finance','Finance Manager']];
   routingTitle.textContent=issuing?'Send Approved Items for Vendor PO Issuance':'Send for Review or Approval';
+  const supplierPreview=byId('review-routing-suppliers');
+  supplierPreview.hidden=!issuing;
+  supplierPreview.replaceChildren();
+  if(issuing){
+   const list=node('ul');
+   for(const group of supplierGroups(approved,({line,selection})=>line.offers.find(offer=>String(offer.id)===selection.value))){
+    list.append(node('li',issuanceTitle(approved[0].line.comparison,group.supplier)+' · '+group.rows.length+(group.rows.length===1?' approved line':' approved lines')));
+   }
+   supplierPreview.append(node('p','The selected issuer will receive one group per approved supplier.'),list);
+  }
   routingDestinationField.hidden=issuing;
   routingRecipientLabel.textContent=issuing?'Vendor PO Issuer':'Recipient';
   routingSend.textContent=issuing?'Approve and Send':'Send';
@@ -617,21 +647,32 @@ function selectInboxStage(requested,updateUrl){
   }
   section.append(early);
  }
- if(activeStage!=='completed'){
-  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act);
-  const summary=node('p',(new Set(actionable.map(line=>line.comparison_id)).size+preliminary.length)+' comparisons awaiting your action · '+actionable.length+' purchasing items');
-  summary.setAttribute('role','status');section.append(summary);
- }
  const comparisons=new Map();
  for(const line of inboxLines){
   if(line.stage!==activeStage)continue;
   if(!comparisons.has(line.comparison_id))comparisons.set(line.comparison_id,[]);
   comparisons.get(line.comparison_id).push(line);
  }
- for(const lines of comparisons.values()){
-  const group=node('article'),header=node('div'),open=node('button','Open Comparison Report');
-  header.className='stage-heading';open.type='button';open.onclick=()=>openComparison(lines,open);
-  header.append(node('h3',lines[0].comparison),open);group.append(header,node('p',lines.length+(lines.length===1?' line in this stage':' lines in this stage')));section.append(group);
+ const issuance=activeStage==='issue';
+ const groups=[...comparisons.values()].flatMap(lines=>issuance?supplierGroups(lines,approvedIssuanceOffer):[{rows:lines}]);
+ if(activeStage!=='completed'){
+  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act&&(!issuance||approvedIssuanceOffer(line)?.supplier?.trim()));
+  const count=issuance?groups.filter(group=>group.supplier&&group.rows.some(line=>line.can_act)).length:new Set(actionable.map(line=>line.comparison_id)).size+preliminary.length;
+  const summary=node('p',count+(issuance?(count===1?' supplier group':' supplier groups'):' comparisons')+' awaiting your action · '+actionable.length+(actionable.length===1?' purchasing item':' purchasing items'));
+  summary.setAttribute('role','status');section.append(summary);
+ }
+ for(const entry of groups){
+  const lines=entry.rows;
+  const group=node('article'),header=node('div'),open=node('button',issuance?'Open Supplier Report':'Open Comparison Report');
+  header.className='stage-heading';open.type='button';
+  const heading=node('h3',issuance?issuanceTitle(lines[0].comparison,entry.supplier):lines[0].comparison);
+  header.append(heading);
+  if(!issuance||entry.supplier){
+   open.onclick=()=>openComparison(lines,open,issuance?entry:null);
+   header.append(open);
+  }
+  const description=issuance?(entry.supplier?lines.length+(lines.length===1?' approved line':' approved lines'):'The approved offer could not be verified. Refresh the queue before recording issuance.'):lines.length+(lines.length===1?' line in this stage':' lines in this stage');
+  group.append(header,node('p',description));section.append(group);
  }
  if(!comparisons.size&&!preliminary.length)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
  if(activeStage==='completed'){
