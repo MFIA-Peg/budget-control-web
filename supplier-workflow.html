@@ -21,6 +21,7 @@ button,select,input,textarea{font:inherit;padding:.5rem .7rem;border-radius:6px;
 button{cursor:pointer;font-weight:650}button[type=submit]{background:#1769aa;color:white;border-color:#1769aa}
 button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-block:.4rem}summary{cursor:pointer}
 #comparison-dialog{box-sizing:border-box;width:min(1200px,calc(100% - 24px));max-height:calc(100% - 28px);border:1px solid #cbd8e7;border-radius:12px;padding:0;color:inherit}
+@media screen and (min-width:901px){#comparison-dialog{width:calc(100% - clamp(32px,2.4vw,48px));max-width:none}}
 #comparison-dialog::backdrop{background:#142f4966}
 #comparison-dialog .dialog-heading{position:sticky;top:0;z-index:3;background:white;padding:1rem;border-bottom:1px solid #d3dfeb}
 #report-content,#report-actions{padding-inline:1rem}
