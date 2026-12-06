@@ -20,7 +20,7 @@
 <main><div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Portals</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
 <dialog id="editor"><form id="form">
 <h2 id="form-title">Add user</h2>
-<p class="hint">Passwords are sent to the authentication service and are never stored in the permissions tables.</p>
+<p class="hint new-only">A temporary password is generated automatically. The user must replace it at first sign-in.</p>
 <section class="form-step"><h3>1. User details</h3><div class="grid">
 <label>Username<input name="username" required autocomplete="username"></label>
 <div class="email-field">
@@ -28,8 +28,6 @@
  <button id="edit-login-email" type="button" class="secondary" hidden>Change Email</button>
  <p id="edit-email-note" class="muted" role="status" hidden></p>
 </div>
-<label class="new-only">Temporary password<input name="password" type="password" minlength="8" autocomplete="new-password"></label>
-<label class="new-only">Confirm password<input name="confirm" type="password" minlength="8" autocomplete="new-password"></label>
 </div></section>
 <section class="form-step"><h3>2. Portal access</h3><p class="muted">Select the portals this user may open. Permissions are configured separately for each selected portal.</p>
 <div class="portal-checks"><label class="inline"><input type="checkbox" name="budget"> Budget Control</label><label class="inline"><input type="checkbox" name="pricing"> <span id="pricing-access-label">Supplier Pricing</span></label></div>
@@ -82,6 +80,14 @@
 <p id="user-form-error" class="status error" role="alert" hidden></p>
 <div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Close</button><button type="button" id="reset-password" class="secondary" hidden>Change password</button></div>
 </form></dialog>
+<dialog id="temporary-password-dialog" aria-labelledby="temporary-password-title">
+ <h2 id="temporary-password-title">Temporary password</h2>
+ <p id="temporary-password-account"></p>
+ <p>Copy it now and share it privately with the user. It cannot be viewed again after you close this window.</p>
+ <label>Temporary password<input id="temporary-password-value" type="text" readonly autocomplete="off" spellcheck="false"></label>
+ <p id="temporary-password-copy-status" role="status"></p>
+ <div class="actions"><button id="copy-temporary-password" type="button">Copy password</button><button id="close-temporary-password" class="secondary" type="button">Done</button></div>
+</dialog>
 <dialog id="email-editor">
  <form id="email-form">
   <h3>Change login email</h3>
@@ -223,9 +229,37 @@ function openEdit(u,cfg){
  syncWorkflowRole(false);
  $('#reset-password').hidden=false;$('#editor').showModal();
 }
+$('#editor').addEventListener('close',()=>{pendingNewUser=null;});
 $('#add').onclick=openNew;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
 $('#reset-password').onclick=()=>editing&&resetPass(editing);
-async function resetPass(u){const p=prompt('Enter a new password (at least 8 characters):');if(!p)return;if(p.length<8)return msg('Password must contain at least 8 characters.','error');if(!confirm('The password for '+u.email+'.  will be changed. Continue?'))return;try{await edge({action:'reset_password',user_id:u.user_id,password:p});msg('Password changed.','ok')}catch(e){msg(e.message,'error')}}
+const temporaryDialog=$('#temporary-password-dialog'),temporaryValue=$('#temporary-password-value');
+const temporaryCopyStatus=$('#temporary-password-copy-status');
+function displayTemporaryPassword(email,password){
+ $('#temporary-password-account').textContent='Account: '+email;
+ temporaryValue.value=password;temporaryCopyStatus.textContent='';
+ temporaryDialog.showModal();
+}
+function clearTemporaryPassword(){
+ temporaryValue.value='';temporaryCopyStatus.textContent='';$('#temporary-password-account').textContent='';
+}
+temporaryDialog.addEventListener('close',clearTemporaryPassword);
+temporaryDialog.addEventListener('cancel',clearTemporaryPassword);
+window.addEventListener('pagehide',clearTemporaryPassword);
+$('#close-temporary-password').onclick=()=>{clearTemporaryPassword();temporaryDialog.close();};
+$('#copy-temporary-password').onclick=async()=>{
+ try{await navigator.clipboard.writeText(temporaryValue.value);temporaryCopyStatus.textContent='Copied.';}
+ catch{temporaryValue.focus();temporaryValue.select();temporaryCopyStatus.textContent='Copy the selected password manually.';}
+};
+async function resetPass(u){
+ const p=prompt('For a user who has already signed in, enter a new password (at least 8 characters). For a user still on a temporary password, leave it blank to generate a replacement.');
+ if(p===null)return;
+ if(!confirm('Reset the password for '+u.email+'?'))return;
+ try{
+  const result=await edge({action:'reset_password',user_id:u.user_id,password:p,allow_temporary_reissue:p===''});
+  if(result.temporary_password){displayTemporaryPassword(u.email,result.temporary_password);return;}
+  msg('Password changed.','ok');
+ }catch(e){msg(e.message,'error');}
+}
 let emailTarget=null;
 let editingPermissions={};
 function isSystemAdministrator(){
@@ -358,8 +392,6 @@ function resetNewWorkflowRole(){
  reloadNewScopes.hidden=true;
  formError.hidden=true;
  $('#form [name=username]').readOnly=false;
- $('#form [name=password]').disabled=false;
- $('#form [name=confirm]').disabled=false;
 }
 async function loadNewWorkflowScopes(){
  const workflow=scopedWorkflowRoles.get(newRole.value);
@@ -475,21 +507,15 @@ $('#form').onsubmit=async event=>{
   if(pricing&&!account.system&&!pricingAssignments.length)throw Error('Select at least one Supplier Pricing department.');
   if(pricingWorkflow&&(!pricing||!pricingAssignments.every(x=>x.role_code===pricingWorkflow.role)))
    throw Error('Select the Supplier Pricing departments for this workflow role.');
-  if(creating&&!pendingNewUser){
-   if(f.password.value!==f.confirm.value)throw Error('The passwords do not match.');
-   if(f.password.value.length<8)throw Error('Password must contain at least 8 characters.');
-  }
   savingUser=true;
   newScope.disabled=true;
   save.disabled=true;
   cancel.disabled=true;
   if(creating&&!pendingNewUser){
-   const result=await edge({action:'create',username:name,email,password:f.password.value});
-   pendingNewUser={id:result.user_id};
+   const result=await edge({action:'create_with_temporary_password',username:name,email});
+   pendingNewUser={id:result.user_id,password:result.temporary_password};
    f.email.readOnly=true;
    f.username.readOnly=true;
-   f.password.disabled=true;
-   f.confirm.disabled=true;
    newRole.disabled=true;
   }
   await saveUserPermissions({...account,userId:editing?.user_id||pendingNewUser?.id},budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical);
@@ -504,8 +530,10 @@ $('#form').onsubmit=async event=>{
   save.disabled=false;
   cancel.disabled=false;
  }
+ const generatedPassword=pendingNewUser?.password;
  pendingNewUser=null;
  $('#editor').close();
+ if(generatedPassword)displayTemporaryPassword(email,generatedPassword);
  try{await load();msg(creating?'User account and permissions created.':'Permissions saved.','ok');}
  catch(error){msg('User saved. Reload the user list to see the update. '+error.message,'ok');}
 };
