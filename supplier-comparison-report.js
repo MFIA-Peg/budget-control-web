@@ -120,7 +120,7 @@ function groupAlternativeOffers(offers){
 function availablePrice(value){
  return value!=null&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null;
 }
-function renderAlternativeMatrixRows({item,lowest,suppliers,showHistoricalPrices,reviewColumns,index}){
+function renderAlternativeMatrixRows({item,lowest,suppliers,showHistoricalPrices,reviewColumns}){
  return groupAlternativeOffers(item.offers).map(({name,offers},position)=>{
   const bySupplier=new Map(offers.map(o=>[String(o.supplier_id),o]));
   const chosen=offers.some(o=>item.selected_offer_id!=null&&String(o.id??o.offer_id)===String(item.selected_offer_id));
@@ -129,7 +129,7 @@ function renderAlternativeMatrixRows({item,lowest,suppliers,showHistoricalPrices
    return '<td class="num pivot-group-start">'+reportPriceMarkup(price,offer?.price_note)+'</td>'+
     '<td class="num">'+fmtReportMoney(offer?.line_total_sar)+'</td>'+
     '<td class="num">'+reportPriceDeviation(price,lowest)+'</td>'+
-    (showHistoricalPrices?'<td class="num" data-alt-history-line="'+index+'" data-net-price="'+(price??'')+'">—</td>':'');
+    (showHistoricalPrices?'<td class="num">—</td>':'');
   }).join('');
   const recommended=offers.filter(o=>availablePrice(o.net_unit_price_sar)!=null).sort((a,b)=>Number(a.net_unit_price_sar)-Number(b.net_unit_price_sar))[0];
   const lowestName=recommended?(suppliers.find(s=>String(s.id)===String(recommended.supplier_id))?.name||recommended.supplier_name||'—'):'—';
@@ -167,9 +167,9 @@ function renderReportOfferMatrix(suppliers,recs,showHistoricalPrices=true,review
   const decisions=reviewColumns.map(({stage})=>'<td class="pivot-review" data-review-stage="'+escape(stage)+'"></td>').join('');
   return '<tr data-report-item="'+escape(item.id??item.line_no)+'"><th scope="row" class="pivot-item"><strong>'+
    escape(item.description||item.item_code||'—')+'</strong></th>'+cells+lowestCell+decisions+'</tr>'+
-   renderAlternativeMatrixRows({item,lowest,suppliers,showHistoricalPrices,reviewColumns,index});
+   renderAlternativeMatrixRows({item,lowest,suppliers,showHistoricalPrices,reviewColumns});
  }).join('');
- return title+(recs.some(({item})=>(item.offers||[]).some(o=>o.alternative_description))?'<p class="panel-copy">Colored rows are alternatives. Each net price is compared with the lowest current original quote and, where available, the original item’s weighted historical average. Alternatives never change the original-price ranking.</p>':'')+'<div class="table-wrap" role="region" aria-labelledby="report-pivot-title" tabindex="0">'+
+ return title+(recs.some(({item})=>(item.offers||[]).some(o=>o.alternative_description))?'<p class="panel-copy">Colored rows are alternatives. Each net price is compared with the lowest current original quote. Alternatives never change the original-price ranking.</p>':'')+'<div class="table-wrap" role="region" aria-labelledby="report-pivot-title" tabindex="0">'+
   '<table class="report-pivot"><colgroup span="1"></colgroup>'+suppliers.map(()=>'<colgroup span="'+(showHistoricalPrices?4:3)+'"></colgroup>').join('')+
   '<colgroup span="'+(1+reviewColumns.length)+'"></colgroup><thead><tr><th scope="col" rowspan="2" class="pivot-item">Item</th>'+heading+
   '<th scope="col" rowspan="2" class="pivot-lowest-suppliers">Lowest-priced supplier</th>'+
@@ -254,14 +254,7 @@ function applyHistory(host,lines){
   const net=cell.dataset.netPrice;
   cell.textContent=baseline>0&&net!==''?reportPriceDeviation(Number(net),baseline):'—';
  }
- for(const cell of host.querySelectorAll('[data-alt-history-line]')){
-  const average=lines[Number(cell.dataset.altHistoryLine)]?.historicalAverage;
-  const net=cell.dataset.netPrice;
-  if(average>0&&net!==''){
-   cell.textContent=reportPriceDeviation(Number(net),average);
-   cell.title='Compared with the original item’s weighted historical average: '+fmtReportMoney(average);
-  }else cell.textContent='—';
- }
+
 }
 globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,loadComparisonHistoricalPrices,applyHistory,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers};
 })();

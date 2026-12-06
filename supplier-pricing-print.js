@@ -137,18 +137,18 @@
         '<colgroup><col class="lowest-col"></colgroup><thead><tr><th rowspan="2" scope="col">Item / Quantity</th>'+header+
         '<th rowspan="2" scope="col">Lowest-Priced Supplier</th></tr><tr>'+metricsCells+'</tr></thead><tbody>'+rows+'</tbody></table>',offset?'break':''));
     }
-    const supplementalRows=records.flatMap(({item,lowest,prior})=>list(item.offers).filter(offer=>offer.alternative_description||offer.price_note).map(offer=>{
+    const supplementalRows=records.flatMap(({item,lowest})=>list(item.offers).filter(offer=>offer.alternative_description||offer.price_note).map(offer=>{
       const variant=!!offer.alternative_description;
       const price=num(offer.net_unit_price_sar);
       return '<tr'+(variant?' class="print-alternative-row"':'')+'>'+cell(item.description||item.item_code)+
         cell(supplierNames.get(String(offer.supplier_id))||offer.supplier_name)+
         cell(variant?'Alternative: '+offer.alternative_description:'Original specification')+
         cell(amount(price),'num')+cell(variant?percent(price,lowest,true):'—','num')+
-        cell(variant?percent(price,prior,true):'—','num')+cell(offer.price_note)+'</tr>';
+        cell(offer.price_note)+'</tr>';
     }));
     const supplemental=supplementalRows.length?section('Alternative Offers and Price Notes',
-      empty('Alternative prices are benchmarked against the lowest current original quote and the original item’s weighted historical average for the same unit. A dash indicates no available reference.')+
-      table('Alternative Offers and Price Notes',['Original item','Supplier','Offer specification','Net unit (SAR)','Δ vs. original quote','Δ vs. original history','Price note'],supplementalRows)):'';
+      empty('Alternative prices are benchmarked against the lowest current original quote. A dash indicates no available reference.')+
+      table('Alternative Offers and Price Notes',['Original item','Supplier','Offer specification','Net unit (SAR)','Δ vs. original quote','Price note'],supplementalRows)):'';
     const historyRows=records.map(({item,lowest,prior})=>
       '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(prior),'num')+
       cell(amount(lowest),'num')+cell(percent(lowest,prior,true),'num')+'</tr>');
