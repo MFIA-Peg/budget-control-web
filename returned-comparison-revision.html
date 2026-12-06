@@ -1,0 +1,73 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Returned Comparison Revision</title>
+<link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
+<style>
+body{margin:0;color:#182b40;background:#eef3f8;font:15px system-ui,sans-serif}
+header,main{max-width:1470px;margin:auto;padding:1rem}
+header{display:flex;align-items:center;gap:1rem;justify-content:space-between;flex-wrap:wrap}
+section{background:white;padding:1rem;border:1px solid #c9d9e8;border-radius:12px}
+h1,h2,p{margin:.3rem 0 .75rem}
+.actions{display:flex;flex-wrap:wrap;align-items:center;gap:.55rem;margin:.65rem 0}
+button,input,textarea,select{font:inherit;border:1px solid #a9bed1;border-radius:6px;padding:.5rem;color:inherit;background:white}
+button{cursor:pointer;font-weight:650}button.primary{background:#1769aa;color:#fff;border-color:#1769aa}button:disabled{cursor:default;opacity:.55}
+button.remove{color:#9b2b2b}label{display:grid;gap:.2rem}.muted,small{color:#51677d}
+.table-wrap{overflow:auto;max-height:68vh}
+table{border-collapse:collapse;width:100%;min-width:900px}
+th,td{text-align:start;padding:.65rem;vertical-align:top;border-bottom:1px solid #d9e4ee}
+thead th{position:sticky;top:0;background:#e7f0f8;z-index:1}
+td:nth-child(1){min-width:120px}td:nth-child(2){min-width:210px}td:nth-child(4){min-width:350px}
+td input:not([type=checkbox]),td textarea{width:100%;box-sizing:border-box}
+td textarea{min-height:3rem}.row-controls{max-width:8rem}
+.quote{background:#f4f8fb;border:1px solid #dae5ef;border-radius:7px;padding:.55rem;margin:.4rem 0}
+.quote-fields{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.45rem}
+.quote-fields .wide{grid-column:1/-1}
+.confirm-catalog{display:flex;align-items:center;gap:.4rem;font-size:.9rem}
+[id=feedback]{min-height:1.15em;color:#165a84}
+dialog{width:min(460px,calc(100% - 24px));box-sizing:border-box;border:1px solid #a9bed1;border-radius:12px;padding:1rem;color:inherit}
+dialog::backdrop{background:#142f4966}
+dialog form{display:grid;gap:.55rem}
+[hidden]{display:none!important}
+</style>
+<script defer src="./comparison-close-draft.js?v=2"></script>
+<script defer src="./procurement-report-print.js?v=1"></script>
+<script defer src="./returned-comparison-revision.js?v=1"></script>
+</head>
+<body>
+<header><h1 id="revision-title">Returned Comparison Revision</h1><a id="back" href="./supplier-workflow.html?stage=creator">Back to Returned Items</a></header>
+<main>
+<section>
+ <p id="revision-status"></p>
+ <p class="muted">This revision contains only returned items. Approved lines, issued orders, and the original return snapshot are not changed by editing this draft.</p>
+ <div class="actions">
+  <label id="history-label" hidden>Revision History <select id="revision-history"></select></label>
+  <button id="edit" type="button" hidden>Edit</button>
+  <button id="original" type="button" hidden>View Original Returned Items</button>
+  <button id="print" type="button" hidden>Print Revision</button>
+  <button id="save" type="button" hidden>Save Draft</button>
+  <button id="reissue" class="primary" type="button" hidden>Reissue</button>
+ </div>
+ <p id="feedback" role="status">Loading revision…</p>
+ <form id="items-form" novalidate>
+ <div class="table-wrap" tabindex="0" aria-label="Returned items in this revision">
+  <table><thead><tr><th scope="col">Returned Line</th><th scope="col">Item</th><th scope="col">Quantity / Unit</th><th scope="col">Supplier Quotes</th><th scope="col">Action</th></tr></thead><tbody id="items"></tbody></table>
+ </div>
+ </form>
+ <div class="actions"><button id="replacement" type="button" hidden>Add Replacement Item</button><small id="omitted"></small></div>
+</section>
+<dialog id="reissue-dialog" aria-labelledby="reissue-title">
+ <form id="reissue-form">
+  <h2 id="reissue-title">Reissue Revision</h2>
+  <p id="send-summary"></p>
+  <label><span id="first-stage">Reviewer</span><select id="reviewer" required></select></label>
+  <label>Revision Note <textarea id="revision-note" rows="3" maxlength="2000" required></textarea></label>
+  <p id="send-feedback" role="status"></p>
+  <div class="actions"><button id="send" class="primary" type="submit">Reissue and Send</button><button id="cancel-send" type="button">Cancel</button></div>
+ </form>
+</dialog>
+</main>
+</body>
+</html>

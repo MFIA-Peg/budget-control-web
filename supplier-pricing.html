@@ -1228,8 +1228,14 @@ function renderSentComparisons(rows){
   action.append(report);
   if(!preliminary&&Number(c.line_progress?.creator)>0&&(pricingAccess.permissions?.can_edit||pricingAccess.permissions?.can_add)){
    const link=document.createElement('a');
-   link.href='./supplier-workflow.html?stage=creator&comparison='+encodeURIComponent(c.id);
+   link.href='./returned-comparison-revision.html?comparison='+encodeURIComponent(c.id);
    link.textContent='Edit Returned Items';link.style.marginInlineStart='6px';action.append(link);
+  }
+  if(!preliminary&&c.latest_revision?.id){
+   const historical=document.createElement('a');
+   historical.href='./returned-comparison-revision.html?comparison='+encodeURIComponent(c.id)+'&revision='+encodeURIComponent(c.latest_revision.id);
+   historical.textContent='R#'+String(c.latest_revision.number).padStart(3,'0')+' · '+(c.latest_revision.status==='draft'?'Draft':'Revision');
+   historical.style.marginInlineStart='6px';action.append(historical);
   }
   if(c.status==='returned'&&pricingAccess.permissions?.can_edit){
    const edit=document.createElement('button');
