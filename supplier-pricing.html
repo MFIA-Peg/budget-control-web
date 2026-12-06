@@ -782,10 +782,24 @@ async function loadMyComparisons(){
   const tr=body.insertRow();
   const details=[c.return_reason,c.review_recommendation,c.final_decision_reason].filter(Boolean).join(' · ');
   const statusLabel=({in_review:'Preliminary Review',awaiting_link:'Approved · Link or Archive',returned:'Preliminary Review Returned'})[c.preliminary_review_state]||c.status;
-  const recipients=(Array.isArray(c.current_recipients)?c.current_recipients:[]).filter(Boolean);
-  for(const label of [c.title+' ('+c.comparison_no+')',c.comparison_date,recipients.length?'Sent to '+recipients.join(', '):statusLabel,details||c.review_decision||c.final_decision||'']){
-   tr.insertCell().textContent=label;
+  const recipients=(Array.isArray(c.current_recipients)?c.current_recipients:[]).filter(person=>person?.name);
+  tr.insertCell().textContent=c.title+' ('+c.comparison_no+')';
+  tr.insertCell().textContent=c.comparison_date;
+  const statusCell=tr.insertCell();
+  if(!recipients.length)statusCell.textContent=statusLabel;
+  for(const recipient of recipients){
+   const line=document.createElement('div');
+   line.textContent='Sent to '+recipient.name;
+   const sent=new Date(recipient.sent_at);
+   if(recipient.sent_at&&Number.isFinite(sent.valueOf())){
+    const time=document.createElement('time');
+    time.className='subtle';time.style.display='block';
+    time.dateTime=sent.toISOString();time.textContent=sentComparisonDate.format(sent)+' AST';
+    line.append(time);
+   }
+   statusCell.append(line);
   }
+  tr.insertCell().textContent=details||c.review_decision||c.final_decision||'';
   const rowActions=document.createElement('div');rowActions.className='comparison-row-actions';
   tr.insertCell().append(rowActions);
   if(isReviewDraft(c)&&(pricingAccess.workflow_supervisor||(c.created_by_current_user&&(permissions.can_add||permissions.can_edit||permissions.can_submit)))){

@@ -24,21 +24,23 @@ begin
  left join budget_v2.pricing_preliminary_reviews pre on c.id=pre.comparison_id and c.is_preliminary
  left join budget_v2.pricing_review_rounds rd on (rd.comparison_id,rd.submitted_at)=(c.id,c.submitted_at)
  left join lateral (
-   select jsonb_agg(distinct names.display order by names.display) as names
+   select jsonb_agg(jsonb_build_object('name',names.display,'sent_at',names.sent_at) order by names.display,names.sent_at) as names
    from (
-    select coalesce(nullif(btrim(m.display_name),''),nullif(btrim(m.username),'')) as display
+    select coalesce(nullif(btrim(m.display_name),''),nullif(btrim(m.username),'')) as display,max(people.sent_at) as sent_at
     from (
-     select pre.recipient as id where pre.state='in_review'
-     union
-     select r.recipient_id from budget_v2.pricing_line_routes r
+     select pre.recipient as id,pre.updated_at as sent_at where pre.state='in_review'
+     union all
+     select r.recipient_id,r.updated_at from budget_v2.pricing_line_routes r
      where not c.is_preliminary and c.status='line_workflow' and r.comparison_id=c.id
        and r.stage in ('project','purchasing','finance','issue')
-     union
-     select unnest(c.reviewer_ids) where not c.is_preliminary and c.status='submitted'
+     union all
+     select unnest(c.reviewer_ids),c.submitted_at where not c.is_preliminary and c.status='submitted'
     ) people
     join budget_v2.members m on m.user_id=people.id and m.active
+    where c.created_by=auth.uid() or budget_v2.pricing_workflow_supervisor(auth.uid())
+    group by m.user_id,m.display_name,m.username
    ) names
-   where names.display is not null and (c.created_by=auth.uid() or budget_v2.pricing_workflow_supervisor(auth.uid()))
+   where names.display is not null
  ) targets on p_scope in ('active','mine')
  left join lateral (
    select a.details->>'reason' as note,a.created_at as closed_at from budget_v2.pricing_audit_log a
