@@ -7,6 +7,7 @@
 .portal-panels{display:grid;grid-template-columns:1fr;gap:14px}.portal-panels.two{grid-template-columns:repeat(2,minmax(0,1fr))}
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
+.issuer-scope{margin:8px 0 4px;padding:10px 12px;border:1px solid #cbd8e7;border-radius:10px;background:#f9fbfe}.issuer-scope legend{padding:0 5px;font-weight:700;color:#163e62}.issuer-scope button{margin:0 0 8px}.issuer-scope .dept-choices{max-height:220px;overflow:auto;padding:2px}
 .user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;width:max-content}
 .user-row-actions button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0}
 .user-row-actions svg{display:block;width:17px;height:17px}
@@ -45,7 +46,11 @@
  </select></label>
  <p id="new-workflow-note" class="muted" hidden></p>
  <div id="new-workflow-assignment" hidden>
-  <label class="role-field"><span id="new-workflow-assignment-label">Department</span><select id="new-workflow-scope" name="workflow_scope" disabled></select></label>
+  <fieldset id="new-workflow-scope" class="issuer-scope" aria-describedby="new-workflow-note new-workflow-assignment-status" disabled>
+   <legend>Vendor PO Issuer Departments</legend>
+   <button id="select-all-issuer-departments" type="button" class="secondary" hidden>Select All Departments</button>
+   <div id="issuer-department-choices" class="dept-choices"></div>
+  </fieldset>
   <p id="new-workflow-assignment-status" class="muted" role="status"></p>
   <button id="retry-workflow-assignments" type="button" class="secondary" hidden>Reload Options</button>
  </div>
@@ -64,7 +69,7 @@
  <p id="technical-departments-empty" class="muted" hidden>No Client Purchase Requests are assigned to this user.</p>
  <p class="muted">Set the Project Manager on a Client Purchase Request to update this list.</p>
 </div>
-<div id="issuer-pricing" hidden><h4>Vendor Purchase Order Issuance</h4><ul id="issuer-departments"></ul></div>
+<div id="issuer-pricing" hidden><h4>Vendor Purchase Order Issuance</h4><p class="muted">Department access for this role is managed in Vendor PO Issuer Departments above.</p></div>
 <div id="commercial-pricing">
 <details class="permission-group" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments whose pricing records this user may access.</p><div id="pricing-dept-choices" class="dept-choices"></div></div></details>
 <details class="permission-group" open><summary>Supplier Pricing Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="pricing_role" aria-describedby="pricing-reviewer-help"><option value="custom">Custom permissions</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer (Purchasing Manager)</option><option value="approver">Financial Manager</option><option value="report_viewer">View and reports</option></select></label><p id="pricing-reviewer-help" class="muted">Select Reviewer to allow purchasing review for the selected departments.</p><div id="pricing-dept-permissions" class="dept-permissions"></div></div></details>
@@ -137,7 +142,6 @@ function portalPanelSync(){
  $('#commercial-pricing').hidden=technical||issuer;
  roleDepartments('technical-departments',technicalDepartments);
  $('#technical-departments-empty').hidden=technicalDepartments.length>0;
- roleDepartments('issuer-departments',editingPermissions.po_issuer_departments||[]);
  for(const [code,enabled] of [['budget',budget],['pricing',pricing&&!technical&&!issuer]]){
   const panel=$('#'+code+'-panel');
   for(const field of panel.querySelectorAll('input,select'))field.disabled=admin||!enabled;
@@ -179,7 +183,7 @@ function userRowAction(label,icon,style,name,handler){
  button.onclick=()=>handler(button);
  return button;
 }
-async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—')].join(' · '),roles=[u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Budget Control':'',u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
+async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?'Vendor PO Issuer':'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Budget Control':'',u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
  const name=u.username||u.display_name||u.email;
  actions.append(
   userRowAction('Edit user','edit','secondary',name,()=>openEdit(u,cfg)),
@@ -310,21 +314,35 @@ async function deleteMember(user,button){
 async function toggle(u){const active=!u.active;if(!confirm(active?'Reactivate this user’s access?':'Remove this user’s portal access?'))return;try{await rpc('set_member_access',{p_email:u.email,p_name:u.display_name,p_active:active,p_finance:!!u.finance_admin,p_system:!!u.system_admin,p_role:u.role_code||'restricted'});const pp=u.pricing_permissions||{};if(u.pricing_portal||u.system_admin||pp.can_enter||pp.can_read)await rpc('pricing_manage_permissions',{p_email:u.email,p_active:active,p_can_enter:!!pp.can_enter,p_can_read:!!pp.can_read,p_can_review:!!pp.can_review,p_can_add:!!pp.can_add,p_can_edit:!!pp.can_edit,p_can_delete:!!pp.can_delete,p_can_approve:!!pp.can_approve});await load();msg(active?'User access reactivated.':'Access suspended. Existing records are preserved.','ok')}catch(e){msg(e.message,'error')}}
 const newRole=$('#new-workflow-role');
 const newScope=$('#new-workflow-scope');
+const issuerChoices=$('#issuer-department-choices');
+const selectAllIssuer=$('#select-all-issuer-departments');
 const newScopeStatus=$('#new-workflow-assignment-status');
 const reloadNewScopes=$('#retry-workflow-assignments');
 const formError=$('#user-form-error');
 const scopedWorkflowRoles=new Map([
  ['po_issuer',{
-  label:'Department',optionsKey:'departments',rpc:'pricing_issuer_permissions',
-  note:'Select the department where this user may issue Vendor Purchase Orders. Budget Control access is optional.',
-  grant:(user,id)=>({p_user:user,p_department:id,p_grant:true})
+  optionsKey:'departments',rpc:'pricing_issuer_permissions',
+  note:'Tick each department where this user may issue Vendor Purchase Orders. Changes are applied when you save. Budget Control access is separate.'
  }]
 ]);
 const pricingWorkflowRoles=new Map([
  ['purchasing_manager',{preset:'reviewer',role:'reviewer',note:'Select the Supplier Pricing departments this user can review.'}],
  ['financial_manager',{preset:'approver',role:'final_approver',note:'Select the Supplier Pricing departments where this user can give final approval.'}]
 ]);
-let scopeListRequest=0,pendingNewUser=null,savingUser=false;
+let scopeListRequest=0,pendingNewUser=null,savingUser=false,issuerScopeReady=false,issuerOriginal=new Set();
+function selectedIssuerDepartments(){return new Set([...issuerChoices.querySelectorAll('input:checked')].map(input=>Number(input.value)));}
+function updateIssuerScopeStatus(){
+ const count=selectedIssuerDepartments().size;
+ const total=issuerChoices.children.length;
+ selectAllIssuer.hidden=!total;
+ selectAllIssuer.disabled=savingUser||(total>0&&count===total);
+ newScopeStatus.textContent=!count&&issuerOriginal.size?'Saving with no departments removes all Vendor PO Issuer assignments for this user.':!count?'Select at least one department to assign this role.':count+' department'+(count===1?'':'s')+' selected.';
+}
+issuerChoices.addEventListener('change',updateIssuerScopeStatus);
+selectAllIssuer.onclick=()=>{
+ for(const input of issuerChoices.querySelectorAll('input'))input.checked=true;
+ updateIssuerScopeStatus();
+};
 
 function resetNewWorkflowRole(){
  ++scopeListRequest;
@@ -332,9 +350,10 @@ function resetNewWorkflowRole(){
  for(const key of ['project_manager',...scopedWorkflowRoles.keys()])newRole.querySelector('[value='+key+']').disabled=!isSystemAdministrator();
  $('#new-workflow-note').hidden=true;
  $('#new-workflow-assignment').hidden=true;
- newScope.required=false;
+ issuerScopeReady=false;issuerOriginal=new Set();
  newScope.disabled=true;
- newScope.replaceChildren();
+ issuerChoices.replaceChildren();
+ selectAllIssuer.hidden=true;
  newScopeStatus.textContent='';
  reloadNewScopes.hidden=true;
  formError.hidden=true;
@@ -346,18 +365,28 @@ async function loadNewWorkflowScopes(){
  const workflow=scopedWorkflowRoles.get(newRole.value);
  if(!workflow)return;
  const request=++scopeListRequest;
+ issuerScopeReady=false;
  newScope.disabled=true;
- newScope.replaceChildren();
+ issuerChoices.replaceChildren();
+ selectAllIssuer.hidden=true;
  newScopeStatus.textContent='Loading '+workflow.optionsKey+'…';
  reloadNewScopes.hidden=true;
  try{
   const data=await rpc(workflow.rpc);
   if(request!==scopeListRequest)return;
-  const options=data[workflow.optionsKey],label=workflow.label.toLowerCase();
-  const assigned=new Set((editingPermissions.po_issuer_departments||[]).map(row=>String(row.department_id)));
-  newScope.replaceChildren(new Option(assigned.size?'Keep current departments':'Select a '+label,''),...options.filter(entry=>!assigned.has(String(entry.id))).map(entry=>new Option(entry.name,entry.id)));
-  newScope.disabled=!options.length;
-  newScopeStatus.textContent=options.length?'':'Add a '+label+' before assigning this role.';
+  const options=data[workflow.optionsKey];
+  issuerOriginal=new Set(data.assignments.filter(row=>row.user_id===editing?.user_id).map(row=>Number(row.department_id)));
+  issuerChoices.replaceChildren(...options.map(entry=>{
+   const label=document.createElement('label'),input=document.createElement('input');
+   label.className='dept-choice';input.type='checkbox';input.value=String(entry.id);
+   input.checked=issuerOriginal.has(Number(entry.id));
+   label.append(input,document.createTextNode(' '+entry.name));
+   return label;
+  }));
+  issuerScopeReady=true;
+  newScope.disabled=!options.length||savingUser;
+  if(options.length)updateIssuerScopeStatus();
+  else newScopeStatus.textContent='No departments are configured.';
  }catch(error){
   if(request!==scopeListRequest)return;
   newScopeStatus.textContent=error.message;
@@ -381,12 +410,11 @@ function syncWorkflowRole(applyPreset){
  note.hidden=workflow==='custom';
  note.textContent=technical?'Supplier Pricing technical review uses the assigned Client Purchase Requests. You can enable Budget Control and its department permissions separately.':scope?.note||pricingWorkflow?.note||'';
  $('#new-workflow-assignment').hidden=!scope;
- newScope.required=!!scope&&!editingPermissions.po_issuer_departments?.length;
  if(scope){
-  $('#new-workflow-assignment-label').textContent=scope.label;
   void loadNewWorkflowScopes();
  }else{
   ++scopeListRequest;
+  issuerScopeReady=false;
   newScope.disabled=true;
  }
  portalPanelSync();
@@ -394,7 +422,7 @@ function syncWorkflowRole(applyPreset){
 newRole.onchange=()=>syncWorkflowRole(true);
 $('#editor').addEventListener('cancel',event=>{if(savingUser)event.preventDefault();});
 
-async function saveUserPermissions(account,budgetAssignments,pricingAssignments,pricing,scope,scopeId,technical){
+async function saveUserPermissions(account,budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical){
  const {email,name,role,finance,system,userId,active}=account;
  if(editing?.project_manager&&!technical)await rpc('set_project_manager_role',{p_user_id:userId,p_enabled:false});
  if(!system){
@@ -411,7 +439,10 @@ async function saveUserPermissions(account,budgetAssignments,pricingAssignments,
  }
  await rpc('set_member_access',{p_email:email,p_name:name,p_active:active,p_finance:finance,p_system:system,p_role:role});
  if(technical&&!editing?.project_manager)await rpc('set_project_manager_role',{p_user_id:userId,p_enabled:true});
- if(scope&&scopeId)await rpc(scope.rpc,scope.grant(userId,scopeId));
+ if(scope){
+  for(const id of issuerChanges.add)await rpc(scope.rpc,{p_user:userId,p_department:id,p_grant:true});
+  for(const id of issuerChanges.remove)await rpc(scope.rpc,{p_user:userId,p_department:id,p_grant:false});
+ }
 }
 $('#form').onsubmit=async event=>{
  event.preventDefault();
@@ -424,7 +455,8 @@ $('#form').onsubmit=async event=>{
  const email=f.email.value.trim().toLowerCase(),name=f.username.value.trim();
  const budget=f.budget.checked,pricing=f.pricing.checked&&!technical&&!scope;
  const role=budget?f.budget_role.value:'restricted';
- const scopeId=scope?Number(newScope.value):null;
+ const selected=selectedIssuerDepartments();
+ const issuerChanges={add:[...selected].filter(id=>!issuerOriginal.has(id)),remove:[...issuerOriginal].filter(id=>!selected.has(id))};
  const account={email,name,role,finance:!!editing?.finance_admin,system:!!editing?.system_admin,active:editing?.active??true};
  const save=$('#save-user-form'),cancel=$('#cancel');
  formError.hidden=true;
@@ -432,10 +464,8 @@ $('#form').onsubmit=async event=>{
   if(scope&&!isSystemAdministrator())throw Error('System Administrator access is required for this workflow role.');
   if(technical!==!!editing?.project_manager&&!isSystemAdministrator())throw Error('System Administrator access is required for this workflow role.');
   if(technical&&!editing?.project_manager&&(!account.active||account.system||account.finance))throw Error('Select an active account without administrator access.');
-  if(scope&&(scopeId||!editingPermissions.po_issuer_departments?.length)&&(!Number.isSafeInteger(scopeId)||scopeId<=0||newScope.disabled)){
-   throw Error('Select a '+scope.label.toLowerCase()+' for this workflow role.');
-  }
-  if(scope&&pricing)throw Error('This workflow role uses its own '+scope.label.toLowerCase()+' assignment.');
+  if(scope&&!issuerScopeReady)throw Error('Wait for the Vendor PO Issuer department list to load.');
+  if(scope&&!selected.size&&!issuerOriginal.size)throw Error('Select at least one Vendor PO Issuer department.');
   const existingWithoutPortals=!creating&&!editing.budget_portal&&!editing.pricing_portal;
   if(!budget&&!pricing&&!scope&&!technical&&!account.system&&!existingWithoutPortals&&!editing?.project_manager)throw Error('Select at least one portal.');
   if(budget&&role==='restricted'&&!account.system)throw Error('Select a Budget Control workflow role.');
@@ -450,6 +480,7 @@ $('#form').onsubmit=async event=>{
    if(f.password.value.length<8)throw Error('Password must contain at least 8 characters.');
   }
   savingUser=true;
+  newScope.disabled=true;
   save.disabled=true;
   cancel.disabled=true;
   if(creating&&!pendingNewUser){
@@ -461,13 +492,15 @@ $('#form').onsubmit=async event=>{
    f.confirm.disabled=true;
    newRole.disabled=true;
   }
-  await saveUserPermissions({...account,userId:editing?.user_id||pendingNewUser?.id},budgetAssignments,pricingAssignments,pricing,scope,scopeId,technical);
+  await saveUserPermissions({...account,userId:editing?.user_id||pendingNewUser?.id},budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical);
  }catch(error){
   formError.textContent=pendingNewUser?'Account created. Select Save & Close again to finish saving permissions. '+error.message:error.message;
   formError.hidden=false;
   return;
  }finally{
   savingUser=false;
+  newScope.disabled=!issuerScopeReady||!issuerChoices.children.length;
+  if(issuerScopeReady&&issuerChoices.children.length)updateIssuerScopeStatus();
   save.disabled=false;
   cancel.disabled=false;
  }
