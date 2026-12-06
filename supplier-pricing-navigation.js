@@ -6,6 +6,7 @@
   ['issue', 'Vendor Purchase Order Issuance']
  ];
  const reports = [
+  ['open-status', 'Open Comparison Status'],
   ['completed-comparisons', 'Completed Comparisons'],
   ['po-materials', 'Materials by Client Purchase Request'],
   ['history', 'Item and Supplier History'],
@@ -55,7 +56,7 @@
    return [stage, link];
   }));
   const reportLinks = new Map(reports.map(([view, label]) => {
-   const link = makeLink(label, view==='completed'?'./supplier-workflow.html?stage=completed':pricingUrl(view), view);
+   const link = makeLink(label, view==='open-status'?'./supplier-pricing-status.html':view==='completed'?'./supplier-workflow.html?stage=completed':pricingUrl(view), view);
    menu.append(link);
    return [view, link];
   }));
@@ -77,11 +78,13 @@
    update({ canRead, canManageStages, canOverseeWorkflow = false, allowedStages }) {
     comparisons.textContent = canOverseeWorkflow ? 'All Comparisons' : 'My Comparisons';
     comparisons.hidden = !canRead;
-    reportButton.hidden = !canRead;
+    const canTrack=canRead||canOverseeWorkflow||allowedStages.length>0;
+    reportButton.hidden = !canTrack;
+    for(const [view,link] of reportLinks)link.hidden=view==='open-status'?!canTrack:!canRead;
     reportLinks.get('report').hidden = true;
     reportLinks.get('completed').hidden = !canOverseeWorkflow;
     for (const [stage, link] of stageLinks) {
-     link.hidden = !allowedStages.includes(stage) && !canManageStages;
+     link.hidden = !allowedStages.includes(stage);
     }
     nav.hidden = !canRead && !canManageStages && !allowedStages.length;
    },

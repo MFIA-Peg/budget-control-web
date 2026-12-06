@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=4"></script>
+<script src="./supplier-pricing-navigation.js?v=5"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=2">
+<script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=1"></script>
 <script src="./supplier-comparison-report.js?v=3"></script>
 <style>
@@ -40,7 +41,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 </style>
 </head>
 <body>
-<header><h1 id="title">Workflow Inbox</h1><div><a href="./">Workspace Home</a></div></header>
+<header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
  <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
@@ -217,6 +218,9 @@ async function openComparison(lines,button){
  byId('comparison-title').textContent=lines[0].comparison;
  comparisonFeedback.textContent='Loading comparison report…';
  reportPrintStage=null;printWorkflowReport.disabled=true;
+ const actionJump=byId('report-actions-jump');
+ actionJump.hidden=stage!=='completed'&&!lines.some(line=>line.can_act);
+ actionJump.textContent=stage==='completed'?'View Workflow History':stage==='issue'?'View Issuance Actions':'Review Decisions';
  reportContent.replaceChildren();reportActions.replaceChildren();
  comparisonDialog.showModal();
  try{
@@ -559,6 +563,11 @@ function selectInboxStage(requested,updateUrl){
  }
  if(activeStage==='project'){
   const link=node('a','My Client Purchase Requests');link.href='./project-manager-review.html';section.append(link);
+ }
+ if(activeStage!=='completed'){
+  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act);
+  const summary=node('p',new Set(actionable.map(line=>line.comparison_id)).size+' comparisons awaiting your action · '+actionable.length+' items');
+  summary.setAttribute('role','status');section.append(summary);
  }
  const comparisons=new Map();
  for(const line of inboxLines){
