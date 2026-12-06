@@ -54,3 +54,15 @@
 .report-status{display:inline-flex;padding:6px 10px;border-radius:99px;background:#eaf0f8;color:#455b75;font-size:10px;font-weight:750;text-transform:uppercase;letter-spacing:.07em}
 .report-status.approved{background:#e6f7f2;color:#138170}
 .report-status.submitted{background:#fff6e7;color:#a76c10}
+
+/* Keep quote columns compact so reviewers can compare prices alongside decisions. */
+#report-content .report-pivot:has(.pivot-review) th,
+#report-content .report-pivot:has(.pivot-review) td{padding:6px 7px;font-size:.8rem}
+#report-content .report-pivot:has(.pivot-review) .pivot-supplier{min-width:0}
+#report-content .report-pivot:has(.pivot-review) .pivot-metric{min-width:58px;max-width:85px;font-size:.72rem}
+#report-content .report-pivot:has(.pivot-review) .pivot-lowest-suppliers{position:static;min-width:90px;max-width:140px}
+#report-content .report-pivot .pivot-review{min-width:166px;max-width:210px;white-space:normal;text-align:start;vertical-align:top}
+#report-content .pivot-review select,#report-content .pivot-review textarea{display:block;width:100%;min-width:0;max-width:100%;font-size:inherit;padding:.35rem .4rem}
+#report-content .pivot-review textarea{margin-top:.4rem;resize:vertical}
+#report-content .pivot-review p{margin:.3rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+#report-content .review-locked{background:#f5f8fc}
