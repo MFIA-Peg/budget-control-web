@@ -1,0 +1,154 @@
+/* Shared ERP visual contract. Keep feature layout and workflow rules in the feature. */
+@media screen {
+html[data-erp] {
+  --erp-shell:#102a43;
+  --erp-ink:#183149;
+  --erp-muted:#486279;
+  --erp-canvas:#f2f6f9;
+  --erp-paper:#fff;
+  --erp-line:#cbd9e4;
+  --erp-soft:#eaf1f7;
+  --erp-primary:#126566;
+  --erp-primary-hover:#0c5152;
+  --erp-danger:#9a302d;
+  --erp-radius:8px;
+  --erp-gutter:clamp(12px,2vw,32px);
+  --erp-width:1920px;
+  --erp-focus:#007a8d;
+  color:var(--erp-ink);
+  background:var(--erp-canvas);
+  font-family:"Segoe UI",system-ui,sans-serif;
+}
+html[data-erp] body {
+  margin:0;
+  color:var(--erp-ink);
+  background:var(--erp-canvas);
+  font:400 14px/1.5 "Segoe UI",system-ui,sans-serif;
+}
+html[data-erp] body > header {
+  box-sizing:border-box;
+  max-width:none;
+  width:100%;
+  padding:14px max(var(--erp-gutter),calc((100% - var(--erp-width))/2 + var(--erp-gutter)));
+  background:var(--erp-shell);
+  color:#fff;
+  border:0;
+  border-bottom:3px solid #227f80;
+  box-shadow:none;
+  gap:10px 16px;
+  flex-wrap:wrap;
+}
+html[data-erp] body > header :is(h1,h2){margin-block:0;color:#fff;font-size:clamp(19px,2vw,25px);font-weight:680;letter-spacing:-.02em}
+html[data-erp] body > header p {color:#d1e3ef}
+html[data-erp] body main:is(main,#workspace,.workspace,[data-view]) {
+  box-sizing:border-box;
+  width:100%;
+  max-width:var(--erp-width);
+  margin:0 auto;
+  padding:clamp(14px,2vw,28px) var(--erp-gutter);
+  min-width:0;
+}
+html[data-erp] :is(main,dialog) :is(.panel,.card,.metric,.metric-card,.report-summary>article) {
+  border-color:var(--erp-line);
+  border-radius:var(--erp-radius);
+  box-shadow:none;
+  background-color:var(--erp-paper);
+  min-width:0;
+}
+html[data-erp] :is(main,dialog) :is(h2,h3) {color:var(--erp-ink)}
+html[data-erp] :is(main,dialog) :is(.subtle,.muted,.panel-copy,.hint) {color:var(--erp-muted)}
+html[data-erp] :is(.actions,.panel-heading .actions,.comparison-row-actions,.my-comparison-actions) {gap:8px}
+html[data-erp] :is(.panel-heading,.stage-heading,.pricing-entry-heading) {flex-wrap:wrap}
+html[data-erp] :is(main,header,dialog,nav) :is(button,a[href]):not([hidden],.module-card,.portal-dropdown__option,.portal-dropdown__button,.workspace-user-name,.price-note-trigger,[role=option]) {
+  --erp-action-bg:var(--erp-paper);
+  --erp-action-fg:var(--erp-ink);
+  --erp-action-border:var(--erp-line);
+  box-sizing:border-box;
+  display:inline-flex;
+  align-items:center;
+  justify-content:center;
+  gap:6px;
+  min-height:36px;
+  max-width:100%;
+  padding:7px 12px;
+  border-radius:6px;
+  border:1px solid var(--erp-action-border);
+  color:var(--erp-action-fg);
+  background:var(--erp-action-bg);
+  font:650 13px/1.35 "Segoe UI",system-ui,sans-serif;
+  letter-spacing:normal;
+  text-decoration:none;
+  text-align:center;
+  cursor:pointer;
+  box-shadow:none;
+}
+html[data-erp] :is(main,header,dialog,nav) :is(button,a[href]):not([hidden],.module-card,.portal-dropdown__option,.portal-dropdown__button,.workspace-user-name,.price-note-trigger,[role=option]):is(.primary,.portal-dialog__primary,button[type=submit],.active,.is-current,[aria-current=page],[aria-pressed=true]) {
+  --erp-action-bg:var(--erp-primary);
+  --erp-action-fg:#fff;
+  --erp-action-border:var(--erp-primary);
+}
+html[data-erp] :is(main,dialog) button:is(#add-new-comparison,#tender-continue,#tender-reissue,#save,#tender-reissue-send,.danger,.destructive):not([hidden]) {
+  --erp-action-bg:var(--erp-primary);
+  --erp-action-fg:#fff;
+  --erp-action-border:var(--erp-primary);
+}
+html[data-erp] :is(main,dialog) button:is(.danger,.destructive):not([hidden]){--erp-action-bg:#fff3f1;--erp-action-fg:var(--erp-danger);--erp-action-border:#dfadab}
+html[data-erp] :is(main,header,dialog,nav) :is(button,a[href]):not([hidden],.module-card,.portal-dropdown__option,.portal-dropdown__button,.workspace-user-name,.price-note-trigger,[role=option]):hover:not(:disabled,[aria-disabled=true]){filter:brightness(.96)}
+html[data-erp] :is(main,header,dialog,nav) :is(button,a[href]):is(:disabled,[aria-disabled=true]){cursor:not-allowed;opacity:.58}
+html[data-erp] body > header :is(a[href],button):not([hidden],.module-card){--erp-action-bg:#213f57;--erp-action-fg:#fff;--erp-action-border:#627d92}
+html[data-erp] :is(a[href],button,input,select,textarea,summary,[tabindex]):focus-visible {outline:2px solid var(--erp-focus);outline-offset:3px}
+html[data-erp] :is(main,dialog) :is(input:not([type=checkbox],[type=radio],[type=hidden]),select,textarea){font:inherit;border-color:var(--erp-line);border-radius:6px;max-width:100%}
+html[data-erp] :is(main,dialog) :is(input[type=number],.num,.price){font-variant-numeric:tabular-nums}
+html[data-erp] :is(main,dialog) :is(table,thead){ border-color:var(--erp-line) }
+html[data-erp] :is(main,dialog) :is(thead th,thead td){background:var(--erp-soft);color:var(--erp-ink)}
+html[data-erp] :is(main,dialog) :is(.table-wrap,.scroll,.table-scroll,.scroll-table){max-width:100%;overflow-x:auto}
+html[data-erp] :is(main,dialog) :is(.table-wrap,.table-scroll) {overscroll-behavior-inline:contain}
+html[data-erp] .pricing-report-options {padding:6px;display:grid;gap:5px;min-width:min(280px,100%);border-color:var(--erp-line)}
+html[data-erp] .pricing-report-options a[href]{justify-content:flex-start;text-align:start}
+html[data-erp] dialog {border-color:var(--erp-line);border-radius:var(--erp-radius);max-width:calc(100vw - 12px)}
+html[data-erp] dialog::backdrop{background:#102a436e}
+html[data-erp] dialog .portal-dialog__head {
+  flex-wrap:wrap;
+  justify-content:flex-end;
+  background:#edf4f8;
+  color:var(--erp-ink);
+  border-bottom:1px solid var(--erp-line);
+}
+html[data-erp] dialog .portal-dialog__head h2 {margin-inline-end:auto}
+html[data-erp] dialog .portal-dialog__foot {justify-content:flex-end;background:var(--erp-paper)}
+html[data-erp] [hidden]{display:none!important}
+@media(max-width:650px){
+  html[data-erp] body>header{padding:12px var(--erp-gutter)}
+  html[data-erp] dialog .portal-dialog__head h2{flex-basis:100%}
+  html[data-erp] :is(.panel-heading,.stage-heading)>.actions{max-width:100%;flex-wrap:wrap}
+}
+}
+
+@media screen {
+html[data-erp] :is(main,dialog) :is(.panel-heading,.stage-heading,.report-toolbar,.bar,.dialog-heading) {
+  align-items:center;
+  justify-content:space-between;
+  gap:8px 16px;
+}
+html[data-erp] :is(.panel-heading,.stage-heading,.report-toolbar,.bar,.dialog-heading) :is(.actions,.toolbar,.decision-actions) {
+  display:flex;
+  flex-wrap:wrap;
+  align-items:center;
+  gap:8px;
+  margin-inline-start:auto;
+}
+html[data-erp] :is(main,dialog) :is(.report-card,.metric,.tile,.tender-context>div) {border-color:var(--erp-line);border-radius:var(--erp-radius);box-shadow:none;}
+html[data-erp] .portal-dialog__foot :is(.portal-dialog__feedback,[role=status]) {margin-inline-end:auto}
+html[data-erp] header :is(nav,[role=navigation]) {display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+html[data-erp] nav[hidden] {display:none!important}
+}
+@media screen {
+html[data-erp] :is(#my-comparisons,#completed-comparisons-list,#po-materials-in-pricing,#po-materials-approved) {
+  overflow-x:auto;
+  max-width:100%;
+  overscroll-behavior-inline:contain;
+}
+@media(max-width:650px){
+  html[data-erp] .my-comparison-actions {flex-wrap:wrap;overflow-x:visible}
+}
+}

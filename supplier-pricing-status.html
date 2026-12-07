@@ -1,9 +1,9 @@
 <!doctype html>
-<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-erp><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Open Comparison Status | Supplier Pricing</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=5"></script>
-<script src="./procurement-report-print.js?v=1"></script>
+<script src="./supplier-pricing-navigation.js?v=6"></script>
+<script src="./procurement-report-print.js?v=2"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eff4f8;color:#172e44;font:14px/1.5 system-ui,sans-serif}
@@ -15,7 +15,9 @@ main{max-width:1452px;margin:auto;padding:16px}h1,h2,p{margin:0 0 9px}h1{font-si
 button,select,input{font:inherit;padding:7px 10px;border:1px solid #b9cad9;border-radius:7px;background:white;color:inherit}button{cursor:pointer}button:disabled{opacity:.55;cursor:default}
 .table-scroll{overflow:auto;border:1px solid #d7e2ed;border-radius:9px}table{width:100%;border-collapse:collapse;min-width:530px}th,td{text-align:left;padding:9px 12px;border-bottom:1px solid #dde7ee}th{background:#edf4f7}td:first-child{font-weight:650}.chip{display:inline-block;background:#eef3f8;border-radius:8px;padding:3px 7px}.chip.done{background:#e3f4e7}.chip.issue{background:#e0f4f3}.chip.creator{background:#fff1db}
 [hidden]{display:none!important}#status{color:#486077;margin-top:7px}label{display:grid;gap:3px}
-</style></head>
+</style>
+<link rel="stylesheet" href="./erp-theme.css?v=1">
+</head>
 <body><header><h1>Open Comparison Status</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./">Workspace Home</a></div></header>
 <main><nav id="nav" aria-label="Supplier Pricing Workflow" hidden></nav><section class="report-card">
  <div class="bar"><div><h2>Approval Progress</h2><p>Track open comparisons you are authorized to follow. A comparison can have items in different stages.</p></div><div class="toolbar"><button id="refresh" type="button">Refresh</button><button id="print" type="button" disabled>Print Report</button></div></div>
@@ -55,8 +57,8 @@ function render(){
  const term=q('#search').value.trim().toLowerCase(),stage=q('#stage').value;
  const current=rows.filter(row=>(!term||row.comparison_no.toLowerCase().includes(term))&&(!stage||has(row,stage)));
  q('#metric-total').textContent=current.length;
- q('#metric-finance').textContent=current.filter(row=>has(row,'finance')).length;
- q('#metric-issue').textContent=current.filter(row=>has(row,'issue')).length;
+ q('#metric-finance').textContent=current.filter(row=>Number(row.stages.finance)>0).length;
+ q('#metric-issue').textContent=current.filter(row=>Number(row.stages.issue)>0).length;
  q('#status').textContent=current.length?'':'No open comparisons match these filters or your access.';
  const table=element('table'),head=table.createTHead().insertRow();
  for(const title of ['Comparison Number','Current Stages','Last Updated (AST)']){

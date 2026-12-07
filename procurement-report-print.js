@@ -53,11 +53,11 @@
   return result;
  }
  const style='@page{size:A4 landscape;margin:12mm;@bottom-right{content:"Page " counter(page) " / " counter(pages);font:9pt Arial;color:#526377}}'+
-  'html{background:white}body{margin:0;color:#182b3f;font:9pt/1.35 Arial,sans-serif}.print-header{border-bottom:2px solid #116b72;padding:0 0 8pt;margin:0 0 12pt}'+
+  'html{background:white}body{margin:0;color:#182b3f;font:9pt/1.35 Arial,sans-serif}.print-header{border-bottom:2px solid #126566;padding:0 0 8pt;margin:0 0 12pt}'+
   '.print-header small{color:#385970;text-transform:uppercase;font-weight:bold;letter-spacing:.09em}h1{font-size:20pt;margin:4pt 0}h2,h3,h4,caption{break-after:avoid;color:#153d5b}h2,h3{margin:12pt 0 5pt;font-size:12pt}h4{margin:8pt 0 4pt;font-size:10pt}p{margin:4pt 0}'+
   'table{width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 10pt;font-size:8pt}thead{display:table-header-group}tfoot{display:table-footer-group}tr{break-inside:avoid}th,td{border:1px solid #cad7e2;padding:4pt 3pt;text-align:left;vertical-align:top;white-space:normal;overflow-wrap:anywhere}thead th{background:#e8f0f6;color:#163651;print-color-adjust:exact}caption{text-align:left;font-weight:bold;padding:3pt 0}'+
   '.num,.price{text-align:right;font-variant-numeric:tabular-nums}.pivot-item{width:17%}.pivot-review{width:11%}.pivot-best{font-weight:bold}.report-note{white-space:pre-wrap}.report-summary{display:flex;gap:18pt;margin:7pt 0}.report-summary strong{display:block}.historical-variance-badge,.pricing-po-variance-alert{color:#9c2b1b;font-weight:bold}'+
-  '.print-trigger{padding:6pt 12pt;float:right;font:inherit;cursor:pointer}@media print{.print-trigger{display:none}}';
+  '.print-trigger{padding:6pt 12pt;float:right;font:inherit;background:#126566;color:#fff;border:0;border-radius:6px;cursor:pointer}@media print{.print-trigger{display:none}}';
  function render({title,sections,meta=[],now=new Date()}){
   const clean=sections.filter(section=>section?.source&&!section.source.matches('[hidden],[data-inactive]'));
   if(!clean.length)throw Error('Open a report before printing.');

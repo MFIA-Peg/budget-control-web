@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-erp>
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preliminary Pricing Reviews</title>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=5">
@@ -16,9 +16,11 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 .report-toolbar{display:flex;justify-content:space-between;gap:.75rem;flex-wrap:wrap;margin-bottom:.75rem}
 #feedback{padding:.5rem;min-height:1.25rem}.table-wrap{overflow:auto}.muted{color:#465f78}
 </style>
+
+<link rel="stylesheet" href="./erp-theme.css?v=1">
 </head>
 <body>
-<header><h1>Preliminary Pricing Reviews</h1><nav><a href="./supplier-pricing.html?view=comparisons">Comparisons</a> · <a href="./supplier-workflow.html">Workflow Inbox</a></nav></header>
+<header><h1>Preliminary Pricing Reviews</h1><nav><a href="./supplier-pricing.html?view=comparisons">Comparisons</a> <a href="./supplier-workflow.html">Workflow Inbox</a></nav></header>
 <main>
 <p class="muted">Review market prices before committing to a purchase. Preliminary approval does not issue a Vendor Purchase Order or update budget amounts.</p>
 <button id="refresh" class="secondary" type="button">Refresh</button>
@@ -26,8 +28,8 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 <div id="content"></div>
 </main>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=6"></script>
-<script src="./procurement-report-print.js?v=1"></script>
+<script src="./supplier-comparison-report.js?v=8"></script>
+<script src="./procurement-report-print.js?v=2"></script>
 <script src="./pricing-comparison-activity.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script>

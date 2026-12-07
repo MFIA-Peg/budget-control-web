@@ -9,7 +9,8 @@
   ['open-status', 'Open Comparison Status'],
   ['completed-comparisons', 'Completed Comparisons'],
   ['po-materials', 'Materials by Client Purchase Request'],
-  ['history', 'Item and Supplier History'],
+  ['history', 'Approved Item and Supplier History'],
+  ['historical-purchases', 'Historical Purchases and Price Analysis'],
   ['report', 'Current Comparison Report'],
   ['completed', 'Completed Workflow Movements']
  ];
@@ -56,7 +57,7 @@
    return [stage, link];
   }));
   const reportLinks = new Map(reports.map(([view, label]) => {
-   const link = makeLink(label, view==='open-status'?'./supplier-pricing-status.html':view==='completed'?'./supplier-workflow.html?stage=completed':pricingUrl(view), view);
+   const link = makeLink(label, view==='open-status'?'./supplier-pricing-status.html':view==='historical-purchases'?'./supplier-pricing-history.html?view=reports':view==='completed'?'./supplier-workflow.html?stage=completed':pricingUrl(view), view);
    menu.append(link);
    return [view, link];
   }));

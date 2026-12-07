@@ -1,16 +1,16 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-erp>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=5"></script>
+<script src="./supplier-pricing-navigation.js?v=6"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=5">
 <script defer src="./workspace-user-name.js?v=1"></script>
-<script src="./procurement-report-print.js?v=1"></script>
+<script src="./procurement-report-print.js?v=2"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=6"></script>
+<script src="./supplier-comparison-report.js?v=8"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -42,9 +42,11 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 #report-actions .review-submit{display:grid;gap:.65rem;justify-items:start;margin-bottom:1rem}
 [hidden]{display:none!important}
 </style>
+
+<link rel="stylesheet" href="./erp-theme.css?v=1">
 </head>
 <body>
-<header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> · <a href="./">Workspace Home</a></div></header>
+<header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
  <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
