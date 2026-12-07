@@ -40,7 +40,11 @@
 #tender-comparison-preview .report-summary{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,160px),1fr));gap:8px}
 #tender-comparison-preview .report-summary article{padding:9px 12px;border:1px solid #e0e8f0;border-radius:8px;background:#f6f9fc}
 #tender-comparison-preview .report-summary strong{display:block}
-#tender-details-preview>summary{cursor:pointer;font-weight:650;margin-bottom:12px}
+#tender-report-dialog{width:min(1500px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px)}
+#tender-report-dialog .portal-dialog__content{padding-inline:clamp(10px,1.4vw,20px)}
+#tender-report-dialog .tender-context{margin-top:12px}
+#tender-comparison-preview table{min-width:590px}
+#tender-comparison-preview .preview-terms td:nth-last-child(-n+3){white-space:pre-wrap;overflow-wrap:anywhere}
 #supplier-terms :is(select:disabled,textarea[readonly]){color:#28435f;background:#edf2f7;opacity:1}
 #tender-reissue-dialog{width:min(475px,calc(100% - 22px));padding:1rem}
 #tender-reissue-dialog form{display:grid;gap:.65rem}
@@ -420,8 +424,19 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <label id="tender-preliminary-title" hidden>Opportunity / Comparison Name<input id="title" type="text" maxlength="300"></label><select id="category-code" hidden><option value="">Materials</option></select><input id="budget-date" type="hidden">
 </div><p id="tender-preliminary-help" class="subtle" hidden>For early quoting or market research. Save supplier offers and send them for preliminary review from the comparisons list. After approval, link to a client request, keep a budget reference, or archive without linking.</p><div class="pricing-entry-actions"><button id="tender-continue" type="button">Continue to Supplier Offers</button></div></section>
 <dialog id="tender-dialog" class="portal-dialog portal-dialog--tender entry-tender-dialog" aria-labelledby="tender-dialog-title">
-<header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button><button id="tender-exit" type="button" class="secondary">Close Comparison</button></header>
-<div class="portal-dialog__content"><dl class="tender-context" aria-label="Comparison details" id="tender-context"></dl><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><div><div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="download-tender-template" class="secondary" type="button">Download Excel Template</button><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div><p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p></div></div><div class="actions pricing-entry-tools"><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div><details class="panel" id="tender-details-preview" open><summary>Comparison Preview</summary><div id="tender-comparison-preview"></div></details></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p><button id="tender-reissue" type="button" hidden>Reissue for Review</button></div></dialog>
+<header class="portal-dialog__head"><h2 id="tender-dialog-title">Supplier Offers</h2><button id="tender-close" type="button" class="secondary">Back to Details</button><button id="tender-preview-open" type="button" class="secondary">Preview Report</button><button id="tender-exit" type="button" class="secondary">Close Comparison</button></header>
+<div class="portal-dialog__content"><dl class="tender-context" aria-label="Comparison details" id="tender-context"></dl><div class="grid tender-upload"><label>Number of Approved Suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label><div><div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="download-tender-template" class="secondary" type="button">Download Excel Template</button><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div><p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p></div></div><div class="actions pricing-entry-tools"><button id="add-item" class="secondary" type="button">Add Item Manually</button><label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label><button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button></div><div id="tender-dialog-body"></div></div><div class="portal-dialog__foot" id="tender-footer"><p id="tender-feedback" class="portal-dialog__feedback" role="status"></p><button id="tender-reissue" type="button" hidden>Reissue for Review</button></div></dialog>
+<dialog id="tender-report-dialog" class="portal-dialog portal-dialog--tender" aria-labelledby="tender-report-title">
+ <header class="portal-dialog__head">
+  <h2 id="tender-report-title">Comparison Report Preview</h2>
+  <button id="tender-preview-close" type="button" class="secondary" autofocus>Back to Entry</button>
+ </header>
+ <div class="portal-dialog__content">
+  <p class="subtle">Preview of current entries. Nothing is saved or sent by opening this report.</p>
+  <dl id="tender-report-context" class="tender-context" aria-label="Comparison details"></dl>
+  <div id="tender-comparison-preview"></div>
+ </div>
+</dialog>
 <dialog id="tender-reissue-dialog" class="portal-dialog" aria-labelledby="tender-reissue-title">
  <form id="tender-reissue-form">
   <h2 id="tender-reissue-title">Reissue Returned Items</h2>
@@ -1819,7 +1834,7 @@ calculate=function(){
    if(field)field.textContent=total.count?money(value):'—';
   }
  });
- if(tenderDialog.open){void loadTenderHistory();scheduleTenderComparisonPreview();}
+ if(tenderDialog.open)void loadTenderHistory();
 };
 function addTenderTotal(parent,label,attribute,index){
  const row=document.createElement('div'),term=document.createElement('dt'),value=document.createElement('dd');
@@ -2030,6 +2045,7 @@ async function loadTenderHistory(){
  }finally{
   tenderHistoryInFlight=false;
   if(tenderDialog.open)calculate();
+  if(tenderReportDialog.open)renderTenderComparisonPreview();
  }
 }
 function resizeTenderSuppliers(count){
@@ -2061,7 +2077,6 @@ function openTenderOffers(){
  if(!tenderBaseline)rememberTender();
  renderTenderContext();
  q('#tender-commercial-lock').hidden=!numberedTender;
- q('#tender-details-preview').open=true;
  const body=q('#tender-dialog-body');
  body.append(q('#pricing-offers'),q('#pricing-approval'));
  q('#tender-footer').append(q('#save'));
@@ -2074,7 +2089,7 @@ function openTenderOffers(){
  tenderDialog.showModal();
  calculate();
 }
-function renderTenderContext(){
+function renderTenderContext(host=q('#tender-context')){
  const selectName=id=>{const field=q('#'+id);return field.value?field.selectedOptions[0]?.textContent:'';};
  const fallback=numberedTender?.context||{};
  const findName=(entries,id)=>entries.find(entry=>String(entry.id)===String(id))?.name;
@@ -2089,15 +2104,11 @@ function renderTenderContext(){
   ['Department',selectName('department-id')||findName(pricingMaster.departments,fallback.department_id)],
   ['Pricing Date',q('#date').value]
  ];
- q('#tender-context').innerHTML=values.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value||'—')+'</dd></div>').join('');
+ host.innerHTML=values.map(([label,value])=>'<div><dt>'+escape(label)+'</dt><dd>'+escape(value||'—')+'</dd></div>').join('');
 }
-let tenderPreviewTimer;
-function scheduleTenderComparisonPreview(){
- clearTimeout(tenderPreviewTimer);
- if(tenderDialog.open&&q('#tender-details-preview').open)tenderPreviewTimer=setTimeout(renderTenderComparisonPreview,150);
-}
+const tenderReportDialog=q('#tender-report-dialog');
 function renderTenderComparisonPreview(){
- if(!tenderDialog.open||!q('#tender-details-preview').open)return;
+ if(!tenderDialog.open||!tenderReportDialog.open)return;
  const renderer=SupplierComparisonReport;
  const suppliers=state.suppliers.map((supplier,i)=>({id:i,name:supplier.name||'Supplier '+(i+1)}));
  const items=tenderOriginalRows().map(row=>{
@@ -2117,14 +2128,40 @@ function renderTenderComparisonPreview(){
  const history=[...wanted].map(key=>tenderHistory.get(key)).filter(Boolean);
  const movement=renderer.historicalPriceMovement(items,history,{loadFailed:tenderHistoryFailed,idPrefix:'tender'});
  const awaitingHistory=tenderHistoryInFlight&&items.some(item=>{const code=tenderHistoryCode(item.item_code);return code&&!tenderHistoryRequested.has(code);});
+ const termsRows=suppliers.map(({id,name})=>{
+  const supplier=state.suppliers[id];
+  const offers=items.flatMap(item=>item.offers).filter(offer=>offer.supplier_id===id&&!offer.alternative_description);
+  const rates=[...new Set(offers.map(offer=>Number(offer.discount_percent||0)))];
+  const discount=rates.length===1?rates[0].toFixed(2)+'%':rates.length?'Varies by item':'—';
+  const totals=offers.filter(o=>o.line_total_sar!==null);
+  const total=totals.length?fmtReportMoney(totals.reduce((sum,o)=>sum+o.line_total_sar,0)):'—';
+  const cells=[discount,total,supplier.payment_terms,supplier.supply_terms,supplier.delivery_notes];
+  return '<tr><th scope="row">'+escape(name)+'</th>'+cells.map(value=>'<td>'+escape(value||'—')+'</td>').join('')+'</tr>';
+ }).join('');
+ const termsTitle='<h3 class="report-section-title" id="tender-preview-terms-title">Supplier Totals and Terms</h3>';
+ const terms=termsRows?termsTitle+'<div class="table-wrap" role="region" tabindex="0" aria-labelledby="tender-preview-terms-title">'+
+  '<table class="preview-terms"><thead><tr><th scope="col">Supplier</th><th scope="col">Discount</th><th scope="col">Net total (original items)</th>'+
+  '<th scope="col">Payment Terms</th><th scope="col">Delivery Terms</th><th scope="col">Delivery Notes</th></tr></thead><tbody>'+termsRows+'</tbody></table></div>':'';
  const host=q('#tender-comparison-preview');
  host.innerHTML=renderer.markup({items,suppliers,status:'Draft'},{showTerms:false,idPrefix:'tender',preview:true})+
-  (awaitingHistory?'<p class="panel-copy" role="status">Loading historical prices…</p>':movement.markup);
+  (awaitingHistory?'<p class="panel-copy" role="status">Loading historical prices…</p>':movement.markup)+terms;
  renderer.applyHistory(host,movement.lines);
  renderer.hydratePriceNotes(host);
 }
-q('#tender-details-preview').addEventListener('toggle',scheduleTenderComparisonPreview);
-tenderDialog.addEventListener('close',()=>{clearTimeout(tenderPreviewTimer);q('#tender-comparison-preview').replaceChildren();});
+q('#tender-preview-open').onclick=()=>{
+ if(!tenderDialog.open||tenderReportDialog.open)return;
+ renderTenderContext(q('#tender-report-context'));
+ tenderReportDialog.showModal();
+ renderTenderComparisonPreview();
+};
+q('#tender-preview-close').onclick=()=>tenderReportDialog.close();
+tenderReportDialog.addEventListener('close',()=>{
+ // An immediate reopen must keep the latest snapshot and focus in the report.
+ if(tenderReportDialog.open)return;
+ q('#tender-comparison-preview').replaceChildren();
+ q('#tender-report-context').replaceChildren();
+ if(tenderDialog.open)q('#tender-preview-open').focus({preventScroll:true});
+});
 function referenceSupplierTerms(name){
  const supplier=numberedTender?.sourceSuppliers.get(tenderMasterKey(name));
  return {payment_terms:supplier?.payment_terms||'',supply_terms:supplier?.supply_terms||'',
