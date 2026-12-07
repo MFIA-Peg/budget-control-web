@@ -1,0 +1,43 @@
+*{box-sizing:border-box}
+body{margin:0;font:14px/1.5 "Segoe UI",system-ui,sans-serif;color:#19324a;background:#f2f6f9}
+.gate-header,.gate-context,.gate-toolbar,.panel-heading,.actions,.gate-tabs{display:flex;flex-wrap:wrap;justify-content:space-between;align-items:center;gap:12px}
+.gate-header{background:#102a43;color:white;padding:16px}
+.eyebrow{font-size:.75rem;letter-spacing:.11em;font-weight:700}
+main{max-width:1920px;padding:20px;margin:auto}
+.gate-intro{padding:clamp(16px,3vw,32px);border-radius:10px;background:#173957;color:#fff;margin-bottom:14px;border-inline-start:5px solid #289091}
+.gate-intro h2{font-size:clamp(1.3rem,3vw,2rem);margin:4px 0}
+.gate-intro p{margin:0;color:#e0edf6}
+.gate-guide,.gate-toolbar,.gate-panel,.gate-context{border:1px solid #cbd9e4;background:white;border-radius:8px;padding:14px;margin-bottom:12px}
+.gate-guide summary{cursor:pointer;font-weight:650;color:#17555f}
+.guide-grid,.plan-fields{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,200px),1fr));gap:10px}
+.gate-toolbar label{flex:1 1 340px}
+label{display:grid;font-weight:650;gap:4px}
+input,select,textarea{min-width:0;width:100%;padding:8px;border:1px solid #cbd9e4;border-radius:6px;background:#fff;color:inherit;font:inherit}
+.gate-tabs{justify-content:flex-start;margin-bottom:12px}
+#notice{min-height:1.35em;margin:6px 0;color:#17555f;white-space:pre-wrap}
+#notice.error{color:#8c2e2e}
+h2,h3,p{margin-top:0}h2{margin-bottom:9px}
+.eyebrow,.quiet{color:#496578}.gate-header .eyebrow{color:#c7e5e5}
+.tag{display:inline-flex;background:#e6f3ef;color:#155950;padding:4px 9px;border-radius:999px;font-weight:650}
+.gate-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,175px),1fr));gap:8px}
+.gate-metrics article,.chart-block,.editor-section{border:1px solid #dce6ec;border-radius:7px;padding:12px;background:#f8fafc;min-width:0}
+.gate-metrics strong{display:block;font-size:1.2rem;color:#163f52;font-variant-numeric:tabular-nums}
+.gate-scroll{overflow:auto;max-width:100%;overscroll-behavior-inline:contain}
+table{width:100%;border-collapse:collapse;min-width:560px}th,td{padding:8px;text-align:start;vertical-align:top;border-bottom:1px solid #dde7ee}th{background:#eaf1f7}
+td.money{text-align:end;font-variant-numeric:tabular-nums}
+.editor-grid{min-width:1250px}.editor-grid td{padding:5px}.editor-grid input{min-width:90px}.editor-grid input[data-field=description]{min-width:180px}
+.chart-block{margin-bottom:16px}.chart-row{display:grid;grid-template-columns:75px 1fr;gap:8px;align-items:center;margin:6px 0}
+.bar-track{display:grid;gap:2px}
+.bar{min-height:8px;border-radius:2px;min-width:0}
+.bar.budget{background:#197d78}.bar.actual{background:#486c9b}
+.legend{display:flex;gap:12px;flex-wrap:wrap}.legend i{display:inline-block;width:12px;height:9px;margin-right:5px}
+.editor-section{margin-top:12px}.editor-section button{margin-block:4px}
+#plan-editor .actions,.panel-heading .actions{justify-content:flex-end}
+[hidden]{display:none!important}
+@media print{
+ body{background:#fff;color:#172b40}
+ body>header,.gate-intro,.gate-guide,.gate-toolbar,#notice,#portfolio,.gate-tabs,#workspace>section:not(#reports),#reports .actions{display:none!important}
+ #reports{display:block!important;border:0}main{max-width:none;padding:0}
+ table{min-width:0}thead{display:table-header-group}tr{break-inside:avoid}
+ @page{size:A4 landscape;margin:12mm}
+}
