@@ -1,0 +1,1247 @@
+<!doctype html>
+<html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; connect-src https://intacxurcibujhozrxoq.supabase.co; style-src 'unsafe-inline'; script-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Project Budgeting — Test Edition</title>
+<style>
+:root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
+#workspace,.charts .panel{min-width:0}.primary{background:#174d86;color:#fff;border-color:#174d86}.primary:hover{background:#123f71}.record-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}.record-bar p{margin:0}.record-bar #save-status{grid-column:1/-1}.kpi{padding:10px;background:#f2f7fc;border:1px solid #dce8f3;border-radius:8px}.kpi span,.kpi strong{display:block}.kpi span{font-size:.83rem;color:#405b74}.kpis{margin-block:14px}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.charts .panel{margin-bottom:0}.legend span{display:inline-block;margin-right:10px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#1f5898;margin-right:4px}.legend span+span::before{background:#00796d}svg{display:block}.report-buttons{margin:10px 0}.record-bar .actions{align-items:end}@media(max-width:760px){.record-bar,.charts{grid-template-columns:minmax(0,1fr)}}@media print{header,nav,footer,.intro,.report-buttons,#workspace>section:first-child{display:none}.layout{display:block}.panel{border:0;box-shadow:none}.kpis{display:grid;grid-template-columns:repeat(3,1fr)}main{padding:0}}#nav{padding:10px}.main-tabs,.sub{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;white-space:nowrap;padding:4px 3px 6px}.main-tabs>button,.sub>button,#nav .sub>button{width:auto;margin:0;flex:none;white-space:nowrap}.sub{border-top:1px solid #dce5ee;margin-top:3px}.cost-scroll{max-width:100%;overflow:auto;margin-top:14px;border:1px solid #d7e3f0;border-radius:8px;scrollbar-width:auto}.cost-entry,.register{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}.cost-entry td,.cost-entry th,.register td,.register th{text-align:left;vertical-align:middle;border-bottom:1px solid #dce5ee;padding:7px 9px}.cost-entry thead th,.register thead th{background:#e7f0fa;color:#173b61}.cost-entry tbody th{position:sticky;left:0;background:#f4f8fc;z-index:1;box-shadow:1px 0 #dce5ee}.cost-entry tbody th small{display:block;font-weight:400}.cost-entry td .field{position:relative;min-width:148px;display:block}.cost-entry td .field input,.cost-entry td .field select,.cost-entry td>input{min-height:38px}.cost-entry td>input{width:115px;text-align:center;border-radius:6px;border:1px solid #aabed3}.cost-entry tbody tr:nth-child(even),.register tbody tr:nth-child(even){background:#f5f8fc}.register-head,.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}.register-head{justify-content:space-between;flex-wrap:wrap}.register-head h2{margin:0}.status{display:inline-block;padding:3px 9px;border-radius:14px;font-weight:650}.status.approved{background:#dff3e6;color:#115333}.status.pending{background:#fff0d2;color:#754700}button:disabled{opacity:.55;cursor:not-allowed}.sr-only{position:absolute;top:0;left:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}@media(max-width:760px){.main-tabs>button,#nav .sub>button{font-size:.85rem;padding:7px 9px}.main-tabs{gap:5px}}@media print{#nav{display:none}} body{min-width:0}#workspace,.panel{min-width:0}.filter-grid{grid-template-columns:repeat(auto-fit,minmax(188px,1fr));margin-bottom:12px}.report-chart{border:1px solid #dce8f3;border-radius:8px;padding:12px;margin:14px 0;break-inside:avoid}.rbar{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);gap:12px;border-top:1px solid #e3edf5;padding:7px 0;align-items:center}.bar-line{display:grid;grid-template-columns:minmax(35px,1fr) auto;align-items:center;gap:8px}.bar-line small{white-space:nowrap;font-variant-numeric:tabular-nums}.bar-track{height:10px;background:#edf2f8;border-radius:4px}.bar-track span{display:block;height:10px;border-radius:4px;background:#1f5898}.bar-line.is-actual span{background:#00796d}.table th,.table td{white-space:nowrap}.order-reference-help{font-weight:400}.chart-count{margin:5px 0 0}@media(max-width:520px){.rbar{grid-template-columns:1fr;gap:3px}.filter-grid{grid-template-columns:1fr}}.order-facts{margin:16px 0 20px;padding:14px;border:1px solid #dce8f3;border-radius:8px}.order-facts .kpi strong{font-size:.96rem;overflow-wrap:anywhere}@media print{.order-facts{break-inside:avoid}}.column-scroll{max-width:100%;overflow-x:auto;padding:20px 3px 3px}.column-frame{--plot-height:196px;width:100%;min-width:calc(68px + var(--groups) * 118px);display:grid;grid-template-columns:60px minmax(0,1fr)}.column-axis{height:var(--plot-height);position:relative;text-align:right;font-size:.76rem;color:#46617c;font-variant-numeric:tabular-nums}.axis-unit{position:absolute;right:9px;top:-20px;font-weight:700}.axis-tick{position:absolute;right:9px;transform:translateY(-50%)}.column-groups{display:grid;grid-template-columns:repeat(var(--groups),minmax(0,1fr));position:relative}.column-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);border-left:1px solid #a5bed8;pointer-events:none}.column-gridline,.column-zero{position:absolute;width:100%;border-top:1px solid #deE9f2}.column-zero{border-color:#8caac9}.column-group{display:grid;grid-template-rows:var(--plot-height) auto;min-width:0;position:relative}.column-track{position:relative}.report-column{position:absolute;width:min(28%,40px);background:#1f5898;border-radius:4px 4px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report-column.estimate{right:calc(50% + 2px)}.report-column.actual{left:calc(50% + 2px);background:#00796d}.column-caption{padding:8px 4px 0;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:.83rem;font-weight:650;color:#24415e}@media print{.column-scroll{overflow:visible}.column-frame{min-width:0;--plot-height:150px}.column-caption{font-size:8pt}.report-chart{break-inside:avoid}}
+.billing-section>h3{font-size:17px;color:#163c63}.billing-section{padding:12px;border:1px solid #dce8f3;border-radius:8px}.import-preview{max-height:26rem;overflow:auto}.import-preview td,.import-preview th{white-space:normal;vertical-align:top}.import-preview td:first-child{white-space:nowrap}</style></head><body>
+<header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><span class="badge">Shared workspace</span></header>
+<main><p class="intro">Save once in the shared workspace. Access is governed by your Budget department permissions. <a href="./">Workspace Home</a></p>
+<nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="workspace"></div>
+<footer>Project Budgeting · shared records in SAR</footer></main>
+<script>
+'use strict';
+const E=id=>document.getElementById(id), M=new Intl.NumberFormat('en-SA',{minimumFractionDigits:2,maximumFractionDigits:2}), sar=v=>M.format(v)+' SAR';
+const groups={materials:'Materials Used',labor:'Direct Labor',equipment:'Rented Machinery & Equipment',services:'Logistics & Other Services',contract:'Subcontractors',assets:'Project Assets',supplies:'Tools, Safety & Consumables',billing:'Billing & Collections'};
+const projects=['Build & Operate / Monthly Rental','Industrial Construction & Fabrication','Local or Imported Supply','Technical Services'];
+let page='plan',section='register';
+
+
+const DAY=86400000, classes=['Fixed OPEX','Variable OPEX','CAPEX / investment'];
+let accessError=false, saveNotice='', scope='request', scopeValue='', detail=false;
+
+const STATUS_PO='Purchase order received',STATUS_PRE='Preliminary — awaiting purchase order';
+const documentStatus=o=>o.orderStatus||(o.po?.trim()?STATUS_PO:STATUS_PRE);
+const dashFilters={customer:'',project:'',request:''};
+const reportDates={from:'',to:''},dashDates={from:'',to:''};
+const editDates=()=>page==='reports'?reportDates:dashDates;
+const datesFor=()=>{
+  if(page!=='reports'||scope!=='request')return editDates();
+  const order=saved.find(o=>o.id===scopeValue);if(!order)return reportDates;
+  const {from,to}=budgetPeriod(order);
+  return {from:reportDates.from||from,to:reportDates.to||(from&&to&&to>=from?to:'')};
+};
+
+function lastDate(values){return values.filter(Boolean).sort().at(-1)||'';}
+function budgetPeriod(order){
+  const from=documentStatus(order)===STATUS_PO?order.poDate||'':'';
+  const expected=[],actual=[],retention=[];
+  let undated=0;
+  const plans=order.data?.plan?.billing||[], facts=order.data?.actual?.billing||[];
+  const legacy=plans.some(r=>r.kind==='Retention release'&&grossC(r)>0);
+  const add=(bucket,date)=>{if(date)bucket.push(date);else undated++;};
+  for(const r of plans){
+    if(r.kind==='Invoice'){
+      const net=grossC(r)-holdC(r)-money(n(r.advance));
+      if(net>0)add(expected,plannedDate(r));
+      if(!legacy&&holdC(r)>0)add(retention,r.retentionDue);
+    }else if(r.kind===PLAN_ADV&&grossC(r)>0)add(expected,plannedDate(r));
+    else if(r.kind==='Retention release'&&grossC(r)>0)add(retention,r.due);
+  }
+  for(const r of facts)if(isCash(r)&&grossC(r)>0){
+    if(r.date){actual.push(r.date);if(r.kind==='Retention collected')retention.push(r.date);}
+  }
+  const ledger=actualInvoiceLedger(facts);
+  for(const record of ledger.states.values())if(record.r.kind===REG&&record.held>record.retentionCash)add(retention,record.r.retentionDue);
+  const lastExpected=lastDate(expected),lastActual=lastDate(actual),lastRetention=lastDate(retention);
+  const to=lastDate([lastExpected,lastActual,lastRetention]);
+  return {from,to,lastExpected,lastActual,lastRetention,undated};
+}
+function reportOrderDetails(order){
+  const b=budgetPeriod(order),isPre=documentStatus(order)===STATUS_PRE;
+  const date=x=>x||'Not recorded';
+  const kv=(k,v)=>'<div class="kpi"><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>';
+  return '<section class="order-facts"><h3>Client Purchase Order Details</h3><div class="grid kpis">'+
+    kv(isPre?'Temporary estimate reference':'Client purchase order number',primaryRef(order)||'Not recorded')+kv('Order status',documentStatus(order))+
+    kv('Purchase order date',isPre?'Not received yet':date(order.poDate))+kv('Customer',order.customer)+kv('Project',order.project)+kv('Budget department',order.department||'Not recorded')+
+    kv('Project start',date(order.projectStart))+kv('Project end',date(order.projectEnd))+'</div>'+
+    '<h3>Budget Period</h3><div class="grid kpis">'+kv('From · order date',isPre?'Awaiting purchase order':date(b.from))+kv('To · latest known date',b.to||'No dated collections yet')+
+    kv('Last expected collection',date(b.lastExpected))+kv('Last actual collection',date(b.lastActual))+kv('Latest retention due / paid',date(b.lastRetention))+'</div>'+
+    (b.undated?'<p class="muted">Some expected collections or unpaid retention amounts have no date. The end shown is the latest known date, not necessarily the final date.</p>':'')+
+    (b.from&&b.to&&b.to<b.from?'<p class="danger">All recorded collection or retention dates precede the purchase order. Check the entered dates.</p>':'')+'</section>';
+}
+
+const UNALLOCATED='__pending_department_allocation__';
+const groupedScopes=['department','customer','project'];
+const scopeNoun={department:'departments',customer:'customers',project:'projects'};
+function executionDepartments(o){
+  return [...new Map([o.department,...['plan','actual'].flatMap(l=>costKeys.flatMap(k=>(o.data[l][k]||[]).map(r=>r.department)))]
+    .filter(v=>v?.trim()).map(v=>[norm(v),v.trim()])).entries()];
+}
+function participants(o){
+  return [...new Map([...executionDepartments(o),...(o.allocationDepartments||[]).filter(v=>v?.trim()).map(v=>[norm(v),v.trim()])]).entries()]
+    .sort((a,b)=>a[0].localeCompare(b[0]));
+}
+function allocationBp(x){
+  if(x===null||x===undefined||x==='')return null;
+  const n=Number(x),bps=Math.round(n*100);
+  return Number.isFinite(n)&&n>=0&&n<=100&&Math.abs(n*100-bps)<1e-6?bps:null;
+}
+function departmentShares(o){
+  const ds=participants(o);
+  if(ds.length===1)return [{key:ds[0][0],label:ds[0][1],bps:10000}];
+  const shares=ds.map(([key,label])=>({key,label,bps:allocationBp(o.departmentAllocation?.[key])}));
+  if(ds.length>1&&shares.every(x=>x.bps!==null)&&shares.reduce((a,x)=>a+x.bps,0)===10000)return shares;
+  return [{key:UNALLOCATED,label:'Unallocated',bps:10000}];
+}
+function departmentOptions(){
+  const active=new Map(saved.flatMap(o=>participants(o)));
+  const out=[...active.entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+  if(saved.some(o=>departmentShares(o)[0]?.key===UNALLOCATED))out.push([UNALLOCATED,'Unallocated financial amounts']);
+  return out;
+}
+function departmentPart(cents,shares,dept){
+  if(!dept)return cents;
+  const weights=shares.map(s=>s.bps);
+  return splitCents(cents,shares,weights)[shares.findIndex(s=>s.key===dept)]?.cents||0;
+}
+function allocationStatus(o){
+  const parts=participants(o);
+  if(!parts.length)return 'Add the participating departments first.';
+  if(parts.length===1)return 'This purchase order has one participating department, so it receives 100%.';
+  const sum=parts.reduce((a,[key])=>a+(allocationBp(o.departmentAllocation?.[key])||0),0);
+  return departmentShares(o)[0]?.key===UNALLOCATED?'Entered total: '+(sum/100).toFixed(2)+'%. Billing and collections remain unallocated until each department has a valid share and the total equals 100%.':'Allocated 100% across the listed departments.';
+}
+function allocationPanel(){
+  const own=new Set(executionDepartments(work).map(x=>x[0])), ds=participants(work);
+  return '<section class="panel"><h3>Department Billing &amp; Collections Allocation</h3><p class="muted">Set the shares for the entire purchase order. The same shares are used for estimated and actual billing and collections. This does not move any cost lines.</p>'+
+    '<div class="actions repeat"><label class="field">Additional participating department<input id="allocation-dept" placeholder="Department name"></label><button id="allocation-add" type="button">Add department</button></div>'+
+    (ds.length?'<div class="grid">'+ds.map(([key,label])=>'<div><label class="field">'+esc(label)+' (%)<input data-allocation="'+esc(key)+'" type="number" min="0" max="100" step="0.01" value="'+esc(ds.length===1?100:work.departmentAllocation?.[key]??'')+'"'+(ds.length===1?' readonly':'')+'></label>'+(!own.has(key)?'<button data-allocation-remove="'+esc(key)+'" class="danger" type="button">Remove '+esc(label)+'</button>':'')+'</div>').join('')+'</div>':'')+
+    '<p id="allocation-status" class="muted repeat" role="status">'+esc(allocationStatus(work))+'</p></section>';
+}
+function bindAllocation(){
+  E('allocation-add').onclick=()=>{
+    const value=E('allocation-dept').value.trim(),key=norm(value);
+    if(!key||key===UNALLOCATED||participants(work).some(([id])=>id===key)){E('allocation-status').textContent='Enter a new department name.';return;}
+    work.allocationDepartments=[...(work.allocationDepartments||[]),value];render();
+  };
+  document.querySelectorAll('[data-allocation-remove]').forEach(x=>x.onclick=()=>{
+    const key=x.dataset.allocationRemove;
+    work.allocationDepartments=(work.allocationDepartments||[]).filter(v=>norm(v)!==key);
+    if(work.departmentAllocation)delete work.departmentAllocation[key];render();
+  });
+  document.querySelectorAll('[data-allocation]').forEach(x=>x.oninput=()=>{
+    work.departmentAllocation??={};Object.defineProperty(work.departmentAllocation,x.dataset.allocation,{value:x.value,writable:true,enumerable:true,configurable:true});
+    E('allocation-status').textContent=allocationStatus(work);
+  });
+}
+function financialByDimension(){
+  const options=typeOptions(scope);
+  return options.map(([key,label])=>{
+    const orders=scope==='department'?saved:saved.filter(o=>norm(o[scope])===key);
+    return [label,analytics(orders,scope==='department'?key:'').tot];
+  });
+}
+function billingSection(tot){
+  const cash=[['Billing excl. VAT',tot.invoicePlan,tot.invoiceActual],['Advance invoices excl. VAT (tracked separately)',tot.advancePlan,tot.advanceActual],['Net collections excl. VAT',tot.expect,tot.received]];
+  const standard=['Metric','Estimated','Actual','Variance (SAR)','Variance (%)'];
+  if(!groupedScopes.includes(scope)||scopeValue)return '<section class="repeat billing-section"><h3>Billing &amp; Collections</h3>'+reportBars(cash,'Estimates vs actual transactions')+table(standard,cash.map(x=>compareLine(...x)))+'</section>';
+  const groups=financialByDimension();
+  if(!groups.length)return '<section class="repeat billing-section"><h3>Billing &amp; Collections</h3><p>No saved groups to compare.</p></section>';
+  const dimension=scope[0].toUpperCase()+scope.slice(1);
+  const fmt=v=>sar(v/100);
+  const rows=groups.map(([label,t])=>[label,fmt(t.invoicePlan),fmt(t.invoiceActual),pct(t.invoiceActual,t.invoicePlan),fmt(t.expect),fmt(t.received),pct(t.received,t.expect)]);
+  rows.push(['Total',fmt(tot.invoicePlan),fmt(tot.invoiceActual),pct(tot.invoiceActual,tot.invoicePlan),fmt(tot.expect),fmt(tot.received),pct(tot.received,tot.expect)]);
+  return '<section class="repeat billing-section"><h3>Billing &amp; Collections by '+dimension+'</h3>'+
+    reportBars(groups.map(([l,t])=>[l,t.invoicePlan,t.invoiceActual]),'Billing excl. VAT by '+scope)+
+    reportBars(groups.map(([l,t])=>[l,t.expect,t.received]),'Net collections excl. VAT by '+scope)+
+    table([dimension,'Estimated billing','Actual billing','Billing variance (%)','Expected collections','Actual collections','Collection variance (%)'],rows)+
+    '<p class="muted">Advance invoicing is tracked separately: estimated '+fmt(tot.advancePlan)+' · actual '+fmt(tot.advanceActual)+'. It is not added to regular invoices.</p></section>';
+}
+
+
+function selectedReportOrders(){
+  if(scope==='company'||groupedScopes.includes(scope)&&!scopeValue)return saved;
+  if(scope==='department')return saved.filter(o=>scopeValue===UNALLOCATED?departmentShares(o)[0]?.key===UNALLOCATED:participants(o).some(([key])=>key===scopeValue));
+  if(scope==='request')return saved.filter(o=>o.id===scopeValue);
+  return saved.filter(o=>norm(o[scope])===scopeValue);
+}
+function orderSummary(orders){
+  if(!orders.length)return '';
+  return '<section class="repeat"><h3>Client Purchase Orders Included</h3>'+table(['PO / estimate reference','Order date','Customer','Project','Budget department','Budget period start','Latest known end'],orders.map(o=>{
+    const b=budgetPeriod(o);return [requestTitle(o),o.poDate||'—',o.customer,o.project,o.department||'—',b.from||'—',b.to?(b.to+(b.undated?' *':'')):'—'];
+  }))+'<p class="muted">* Some expected collections or unpaid retention amounts have no date.</p></section>';
+}
+
+
+function inclusive(date,range=datesFor()){
+  const {from,to}=range;return Boolean(date&&(!from||date>=from)&&(!to||date<=to));
+}
+function filteredCents(part,range=datesFor()){
+  const {from,to}=range;
+  const a=from&&from>part.start?from:part.start,b=to&&to<part.last?to:part.last;
+  if(a>b)return 0;
+  const count=(start,end)=>part.pattern?workDays(start,end,part.pattern):period(start,end);
+  const n=count(part.start,part.last);
+  if(!n)return 0;
+  const before=a>part.start?count(part.start,addDays(a,-1)):0;
+  return Math.round(part.cents*count(part.start,b)/n)-Math.round(part.cents*before/n);
+}
+function dashSelection(){
+  for(const dimension of ['customer','project']){
+    const parents=dimension==='customer'?saved:saved.filter(o=>!dashFilters.customer||norm(o.customer)===dashFilters.customer);
+    if(dashFilters[dimension]&&!parents.some(o=>norm(o[dimension])===dashFilters[dimension]))dashFilters[dimension]='';
+  }
+  const matches=saved.filter(o=>(!dashFilters.customer||norm(o.customer)===dashFilters.customer)&&(!dashFilters.project||norm(o.project)===dashFilters.project));
+  if(dashFilters.request&&!matches.some(o=>o.id===dashFilters.request))dashFilters.request='';
+  return dashFilters.request?matches.filter(o=>o.id===dashFilters.request):matches;
+}
+function filterOptions(rows,key){
+  return [...new Map(rows.map(o=>[norm(o[key]),o[key]])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+}
+function dashControls(){
+  const f=dashFilters, parents=saved.filter(o=>!f.customer||norm(o.customer)===f.customer), requests=parents.filter(o=>!f.project||norm(o.project)===f.project);
+  const sel=(k,title,any,opts)=>'<label class="field">'+title+'<select id="dash-'+k+'">'+option('',any,f[k])+opts.map(([v,l])=>option(v,l,f[k])).join('')+'</select></label>';
+  return sel('customer','Customer','All customers',filterOptions(saved,'customer'))+sel('project','Project','All matching projects',filterOptions(parents,'project'))+sel('request','Purchase order / preliminary reference','All matching requests',requests.map(o=>[o.id,requestTitle(o)]))+periodFilter();
+}
+function pct(actual,plan){
+  if(plan===0)return '—';
+  return new Intl.NumberFormat('en',{signDisplay:'exceptZero',minimumFractionDigits:1,maximumFractionDigits:1}).format(100*(actual-plan)/plan)+'%';
+}
+function compareLine(label,est,act){
+  return [label,sar(est/100),sar(act/100),sar((act-est)/100),pct(act,est)];
+}
+
+function reportBars(items,caption){
+  const values=items.flatMap(x=>[x[1],x[2]]);
+  const highest=Math.max(0,...values), lowest=Math.min(0,...values);
+  const range=Math.max(100,highest-lowest), target=range/4;
+  const power=10**Math.floor(Math.log10(target));
+  const step=([1,2,2.5,5,10].find(v=>v*power>=target)||10)*power;
+  const high=Math.max(step,Math.ceil(highest/step)*step), low=Math.floor(lowest/step)*step;
+  const intervals=Math.round((high-low)/step);
+  const axisFmt=new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:2});
+  const ticks=Array.from({length:intervals+1},(_,i)=>({y:100*i/intervals,v:(high-step*i)/100}));
+  const zero=100*(high/(high-low)), y=v=>100*(high-v)/(high-low);
+  const grid=ticks.map(t=>'<div class="column-gridline" style="top:'+t.y+'%"></div>').join('')+'<div class="column-zero" style="top:'+zero+'%"></div>';
+  const bar=(value,series,label)=>'<span class="report-column '+(series==='Actual'?'actual':'estimate')+'" style="top:'+Math.min(zero,y(value))+'%;height:'+Math.abs(zero-y(value))+'%" title="'+esc(label+' · '+series+': '+sar(value/100))+'"></span>';
+  return '<section class="report-chart"><h3>'+esc(caption)+'</h3><p class="legend"><span>Estimated</span> <span>Actual</span></p>'+
+    '<div class="column-scroll" tabindex="0" aria-label="'+esc(caption)+'"><div class="column-frame" style="--groups:'+items.length+'"><div class="column-axis"><span class="axis-unit">SAR</span>'+ticks.map(t=>'<span class="axis-tick" style="top:'+t.y+'%">'+axisFmt.format(t.v)+'</span>').join('')+'</div>'+
+    '<div class="column-groups"><div class="column-grid" aria-hidden="true">'+grid+'</div>'+
+    items.map(([label,p,a])=>'<div class="column-group" role="img" aria-label="'+esc(label+'; estimated '+sar(p/100)+'; actual '+sar(a/100))+'"><div class="column-track">'+bar(p,'Estimated',label)+bar(a,'Actual',label)+'</div><div class="column-caption">'+esc(label)+'</div></div>').join('')+
+    '</div></div></div></section>';
+}
+
+function reportDetail(rows){
+  const paired=new Map();
+  for(const {order,key,r,month,lane,cents} of rows){
+    const name=r.item||r.job||'Summary';
+    const id=JSON.stringify([order.id,key,month,norm(r.department),r.class,norm(name),norm(r.unit)]);
+    const v=paired.get(id)||{label:[order.po||order.ref,month,r.department,r.class,groups[key]||overheadGroups[key],name+(r.unit?' · '+r.unit:'')],plan:0,actual:0};
+    v[lane]+=cents;paired.set(id,v);
+  }
+  return [...paired.values()].sort((a,b)=>a.label[1].localeCompare(b.label[1])||a.label[0].localeCompare(b.label[0])).map(v=>[...v.label,...compareLine('',v.plan,v.actual).slice(1)]);
+}
+
+
+function fresh(){return {orderStatus:STATUS_PO,poDate:'',advancePct:0,retentionPct:0,projectStart:'',projectEnd:'',id:uid(),ref:'EST-'+uid().replace(/-/g,'').slice(0,10).toUpperCase(),customer:'',project:'',po:'',type:'',department:'',data:{plan:{},actual:{}}};}
+function uid(){return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14);}
+let saved=[];
+let work=structuredClone(saved[0]||fresh());
+const norm=s=>String(s||'').trim().toLowerCase().replace(/\s+/g,' ');
+const money=v=>Math.round((Number(v)+Number.EPSILON)*100);
+function monthStart(d){return d?.length>=7?d.slice(0,7)+'-01':'';}
+function addMonth(d,count=1){
+  const t=new Date(d+'T00:00:00Z');if(Number.isNaN(+t))return '';
+  const day=t.getUTCDate();t.setUTCDate(1);t.setUTCMonth(t.getUTCMonth()+count);
+  const last=new Date(Date.UTC(t.getUTCFullYear(),t.getUTCMonth()+1,0)).getUTCDate();
+  t.setUTCDate(Math.min(day,last));return t.toISOString().slice(0,10);
+}
+function addDays(d,num){const t=Date.parse(d);return Number.isFinite(t)?new Date(t+num*DAY).toISOString().slice(0,10):'';}
+function segments(a,b){
+  const days=period(a,b);if(!days||days>36600)return [];
+  const result=[];for(let d=monthStart(a);d<=b;d=addMonth(d)){
+    const next=addMonth(d),end=addDays(next,-1);const start=a>d?a:d, last=b<end?b:end;
+    result.push({month:d.slice(0,7),start,last,days:period(start,last),monthDays:period(d,end)});
+  }return result;
+}
+function workDays(a,b,pattern){
+  const days=period(a,b);if(!days||days>36600)return 0;
+  const skip=pattern==='Sun–Thu'?[5,6]:pattern==='Mon–Fri'?[0,6]:[];
+  const start=new Date(a+'T00:00:00Z').getUTCDay();let result=0;
+  for(let i=0;i<days;i++)if(!skip.includes((start+i)%7))result++;
+  return result;
+}
+function splitCents(cents, parts,weights){
+  const sum=weights.reduce((a,b)=>a+b,0);if(!sum)return [];
+  let step=0,prior=0;
+  return parts.map((p,i)=>{step+=weights[i];const next=Math.round(cents*step/sum),amount=next-prior;prior=next;return {month:p.month,cents:amount};});
+}
+function ranges(key,r){
+  if(r.mode==='Monthly')return [monthStart(r.date),addDays(addMonth(monthStart(r.date)),-1)];
+  if(r.mode==='Weekly')return [r.date,addDays(r.date,6)];
+  if(['labor','equipment','contract','assets'].includes(key))return [r.start,r.end];
+  return [r.date,r.date];
+}
+function plannedDate(r){
+  if(r.kind==='Advance expected')return r.due||r.date;
+  if(r.kind==='Retention release')return r.due;
+  if(r.basis==='After invoice')return r.due||addDays(r.date,n(r.creditDays));
+  if(r.basis==='After milestone')return r.due||addDays(r.milestone,n(r.creditDays));
+  return r.due;
+}
+function record(workspace){
+  if(!workspace.customer.trim()||!workspace.project.trim()||!projects.includes(workspace.type))throw Error('Enter the customer, project and project type before saving.');
+  validTerms(workspace);
+  if(workspace.projectStart&&workspace.projectEnd&&workspace.projectEnd<workspace.projectStart)throw Error('Project end date cannot be before the start date.');
+  const orderMode=documentStatus(workspace);
+  if(orderMode===STATUS_PO&&!workspace.po.trim())throw Error('Enter the client purchase order number, or choose the preliminary status if it has not been received.');
+  if(orderMode===STATUS_PO&&!workspace.poDate&&(page==='plan'||!saved.some(o=>o.id===workspace.id)))throw Error('Enter the client purchase order date in Request Details.');
+  if(orderMode===STATUS_PRE&&workspace.poDate)throw Error('Clear the purchase order date for a preliminary budget.');
+  if(orderMode===STATUS_PRE&&workspace.po.trim())throw Error('Choose Purchase order received if there is an order number, or clear the number to keep the budget preliminary.');
+  if(!workspace.department?.trim()&&(page==='plan'||!saved.some(o=>o.id===workspace.id)))throw Error('Select or enter the budget department in Request Details before saving.');
+  if(workspace.po.trim()&&saved.some(o=>o.id!==workspace.id&&norm(o.po)===norm(workspace.po)))throw Error('This client purchase order number already exists. Open the budget with that number.');
+  for(const lane of ['plan','actual']){
+    const tx=workspace.data[lane].billing||[];
+    for(const key of Object.keys(overheadGroups)){
+      const val=workspace.rates?.[lane]?.[key];
+      if(val!==undefined&&val!==''&&(!Number.isFinite(Number(val))||Number(val)<0||Number(val)>100))throw Error('Administrative & General Costs: rates must be between 0 and 100%.');
+    }
+    if(lane==='actual'){
+      const ledger=actualInvoiceLedger(tx);
+      if(ledger.errors.length)throw Error(ledger.errors[0]);
+    }else{
+      const used=new Set();
+      for(const r of tx){
+        const ref=norm(r.invoice), amount=grossC(r);
+        if(!ref||used.has(ref)||amount<=0||!['Invoice',PLAN_ADV,'Retention release'].includes(r.kind))throw Error('Each planned invoice or legacy retention line needs a unique reference and a positive amount.');
+        used.add(ref);
+        if(r.kind==='Invoice'){
+          if(!r.date||n(r.hold)>100||money(n(r.advance))>amount-holdC(r))throw Error('Check the invoice date, retention and advance applied.');
+          const due=plannedDate(r);
+          if(due&&due<r.date)throw Error('An invoice collection date cannot precede its invoice date.');
+          if(r.retentionDue&&r.retentionDue<r.date)throw Error('Retention due date cannot be before the invoice date.');
+        }
+        if(r.kind===PLAN_ADV&&(!plannedDate(r)||r.date&&r.due&&r.due<r.date))throw Error('Check the planned advance invoice and collection dates.');
+      }
+    }
+    const actualSources=new Set();
+    for(const key of costKeys){
+      const rows=workspace.data[lane][key]||[], entries=[];
+      if(new Set(rows.map(r=>r.mode==='Detailed'?'Detailed':'Summary')).size>1)throw Error(groups[key]+': use either summary or detailed entries for the whole category, not both.');
+      for(const r of rows){
+        const [a,b]=ranges(key,r), days=period(a,b);
+        if(!r.department?.trim()||!r.class||!days||days>36600||result(key,r,lane)[0]<=0)throw Error(groups[key]+': enter the department, cost class, dates and positive cost for every row.');
+        if(r.mode==='Detailed'&&!String(r.item||r.job||'').trim())throw Error(groups[key]+': enter the description for each detailed row.');
+        if(key==='assets'&&r.mode==='Detailed'&&(n(r.allocation)>100||n(r.residual)>n(r.cost)))throw Error('Project Assets: allocation cannot exceed 100% and residual value cannot exceed purchase cost.');
+        if(key==='labor'&&r.mode==='Detailed'&&n(r.days)>days)throw Error('Direct Labor: entered workdays exceed the date range.');
+        if(lane==='actual'){
+          const source=norm(r.source);if(!source)throw Error('Actual costs: enter a posting reference for every cost.');
+          if(r.mode!=='Detailed'){if(actualSources.has(source))throw Error('Actual summary costs need unique posting references.');actualSources.add(source);}
+        }
+        for(const e of entries)if(e.d===norm(r.department)&&e.c===r.class&&a<=e.b&&e.a<=b&&(r.mode!=='Detailed'||e.mode!=='Detailed'))throw Error(groups[key]+': overlapping weekly/monthly summaries and detailed entries would double-count this department and cost class.');
+        entries.push({a,b,d:norm(r.department),c:r.class,mode:r.mode});
+      }
+    }
+  }
+  if(Object.values(workspace.departmentAllocation||{}).some(v=>v!==''&&allocationBp(v)===null))throw Error('Department shares must be between 0% and 100% with no more than two decimals.');
+  validateDetailReferences(workspace);
+  validateLinkedTerms(workspace);
+  const updated=structuredClone(workspace);updated.updatedAt=new Date().toISOString();updated.orderStatus=orderMode;updated.po=updated.po.trim();if(updated.department)updated.department=updated.department.trim();
+  return updated;
+}
+const costKeys=Object.keys(groups).filter(k=>k!=='billing');
+
+const overheadGroups={admin:'Administrative costs',finance:'Financing costs',reserve:'Contingency reserve'};
+const reportKeys=[...costKeys,...Object.keys(overheadGroups)];
+const laneCurrent=()=>page==='actual'?'actual':'plan';
+const budgetBody=o=>({customer:o.customer,project:o.project,po:o.po,type:o.type,...(o.department?.trim()?{department:o.department.trim()}:{}),...(Number(o.advancePct||0)?{advancePct:Number(o.advancePct)}:{}),...(Number(o.retentionPct||0)?{retentionPct:Number(o.retentionPct)}:{}),...(o.poDate?{poDate:o.poDate}:{}),...(o.projectStart?{projectStart:o.projectStart}:{}),...(o.projectEnd?{projectEnd:o.projectEnd}:{}),...(o.allocationDepartments?.length?{allocationDepartments:o.allocationDepartments}:{}),...(o.departmentAllocation&&Object.keys(o.departmentAllocation).length?{departmentAllocation:o.departmentAllocation}:{}),plan:o.data.plan,rates:o.rates?.plan||{}});
+const isApproved=o=>o.workflow==='approved';
+function overheadRate(o,l,k){return n(o.rates?.[l]?.[k]);}
+function lineMonths(key,r,lane){
+  const [a,b]=ranges(key,r), ps=segments(a,b), value=result(key,r,lane)[0];
+  const weights=ps.map(s=>key==='assets'&&r.mode==='Detailed'?s.days/s.monthDays:key==='labor'&&r.mode==='Detailed'&&!r.days?workDays(s.start,s.last,r.pattern||'Sun–Thu'):s.days);
+  return splitCents(money(value),ps,weights).map((o,i)=>({...o,start:ps[i].start,last:ps[i].last,pattern:key==='labor'&&r.mode==='Detailed'&&!r.days?(r.pattern||'Sun–Thu'):''}));
+}
+function costLines(order,lane){
+  const direct=[];
+  for(const key of costKeys)for(const r of order.data[lane][key]||[]) for(const part of lineMonths(key,r,lane))direct.push({order,key,r,lane,...part});
+  const base=direct.reduce((sum,row)=>sum+row.cents,0), weights=direct.map(p=>p.cents);
+  const allocated=[];
+  for(const key of Object.keys(overheadGroups)){
+    const rate=overheadRate(order,lane,key),target=money(base/100*rate/100);
+    if(!target)continue;
+    splitCents(target,direct,weights).forEach((p,i)=>{if(p.cents){
+      const d=direct[i];
+      allocated.push({order,key,lane,...p,start:d.start,last:d.last,pattern:d.pattern,r:{department:d.r.department,class:'Project overhead',item:overheadGroups[key]}});
+    }});
+  }
+  return {base,lines:[...direct,...allocated]};
+}
+function overheadTotals(){
+  const lane=laneCurrent(), base=costLines(work,lane).base;
+  let total=0;
+  for(const key of Object.keys(overheadGroups)){
+    const amount=money(base/100*overheadRate(work,lane,key)/100);
+    total+=amount;E('overhead-'+key).textContent=sar(amount/100);
+  }
+  E('overhead-base').textContent=sar(base/100);E('overhead-total').textContent=sar(total/100);
+  E('overhead-project').textContent=sar((base+total)/100);
+}
+function overheadPanel(){
+  const r=work.rates?.[laneCurrent()]||{};
+  return '<section class="panel"><h2>Administrative &amp; General Costs</h2><p class="muted">Each percentage is applied separately to the seven direct cost categories. None is applied on top of another. These are calculated allocations, not supplier payments.</p><div class="cost-scroll" tabindex="0" aria-label="Administrative and general cost rows"><table class="cost-entry"><thead><tr><th scope="col">Cost item</th><th scope="col">Rate (%)</th><th scope="col">Calculated amount</th></tr></thead><tbody>'+
+  Object.entries(overheadGroups).map(([key,title])=>'<tr><th scope="row">'+title+'</th><td><input type="number" min="0" max="100" step="any" data-rate="'+key+'" value="'+esc(r[key]??'')+'" aria-label="'+title+' rate"></td><td id="overhead-'+key+'" class="amount"></td></tr>').join('')+
+  '</tbody></table></div><div class="totals">Direct cost base: <strong id="overhead-base"></strong> · Total allocations: <strong id="overhead-total"></strong> · Total project cost: <strong id="overhead-project"></strong></div></section>';
+}
+function bindOverhead(){
+  document.querySelectorAll('[data-rate]').forEach(el=>el.oninput=()=>{work.rates??={};work.rates[laneCurrent()]??={};work.rates[laneCurrent()][el.dataset.rate]=el.value;overheadTotals();});
+  overheadTotals();
+}
+function openSaved(id,edit){
+  const target=saved.find(o=>o.id===id);if(!target)return;
+  if(work.customer&&JSON.stringify(work)!==JSON.stringify(saved.find(o=>o.id===work.id))&&!confirm('Discard unsaved changes and open this request?'))return;
+  work=structuredClone(target);readOnly=!edit;saveNotice='';go('plan');
+}
+
+function entryTable(rows,billing){
+  if(!rows.length)return '<p class="muted repeat">No lines yet.</p>';
+  const all=[...new Map(rows.flatMap(r=>fields(section,r)).map(f=>[f[0],f])).values()];
+  const head=all.map(f=>'<th scope="col">'+esc(f[1])+'</th>').join('');
+  return '<div class="cost-scroll" tabindex="0" aria-label="'+esc(groups[section])+' rows"><table class="cost-entry"><thead><tr><th scope="col">Line</th>'+head+'<th scope="col">Amount / calculation</th><th scope="col">Action</th></tr></thead><tbody>'+
+    rows.map((r,i)=>{
+      const applicable=new Set(fields(section,r).map(f=>f[0]));
+      const cells=all.map(f=>'<td>'+(applicable.has(f[0])?label(f,r[f[0]],'data-row="'+i+'"').replace('<label class="field">'+f[1],'<label class="field"><span class="sr-only">'+esc(f[1])+' · line '+(i+1)+'</span>'):'<span aria-label="Not applicable">—</span>')+'</td>').join('');
+      return '<tr><th scope="row">'+(i+1)+'<small>'+esc(billing?'Billing':r.mode)+'</small></th>'+cells+'<td id="value'+i+'" class="amount" aria-live="polite"></td><td><button class="danger" data-remove="'+i+'" aria-label="Remove line '+(i+1)+'">Remove</button></td></tr>';
+    }).join('')+'</tbody></table></div>';
+}
+
+
+function switchRecord(id){
+  if(JSON.stringify(work)!==JSON.stringify(saved.find(o=>o.id===work.id))&&(work.customer||Object.values(work.data).some(x=>Object.values(x).some(rs=>rs.length))))if(!confirm('Switch records and discard unsaved changes?')){render();return;}
+  work=structuredClone(saved.find(o=>o.id===id)||fresh());readOnly=false;saveNotice='';go(page==='actual'?'actual':'plan');
+}
+function primaryRef(o){return o.po?.trim()||(documentStatus(o)===STATUS_PRE?o.ref:'');}
+function requestTitle(o){return primaryRef(o)||'Purchase order number required';}
+function recordPanel(){
+  return '<section class="panel record-bar"><div><strong>Active request</strong><p class="muted">'+esc(requestTitle(work))+' · '+esc(liveStatus(work))+'</p></div><div class="actions">'+(saved.length?'<label class="field">Open saved request<select id="record-select"><option value="">Unsaved request</option>'+saved.map(o=>option(o.id,requestTitle(o),work.id)).join('')+'</select></label>':'')+'<button id="new-record" '+(liveCatalog?.access?.can_input?'':'disabled')+'>New request</button><button id="save-record" class="primary">Save to Supabase</button></div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Reports use records shared with your authorized departments.')+'</p></section>';
+}
+function bindRecord(){
+ E('record-select')?.addEventListener('change',e=>switchRecord(e.target.value));
+ E('new-record').onclick=()=>switchRecord('');
+ E('save-record').onclick=liveSave;
+}
+function validTerms(o){
+  const raw=[o.advancePct??0,o.retentionPct??0].map(Number);
+  if(raw.some(v=>!Number.isFinite(v)||v<0||v>100)||raw[0]+raw[1]>100)throw Error('Advance and retention must each be 0–100%, and together must not exceed 100%.');
+  return {advance:raw[0],retention:raw[1]};
+}
+const rateLabel=x=>new Intl.NumberFormat('en',{maximumFractionDigits:6}).format(x)+'%';
+function combineTerms(o,rows,advanceDate,releaseDate){
+  const rates=validTerms(o);
+  const inv=rows.map(r=>({...r})).sort((a,b)=>String(a.date).localeCompare(String(b.date)));
+  if(!inv.length||inv.some(r=>!r.date||!r.invoice?.trim()||money(n(r.gross))<=0))throw Error('Enter at least one invoice with a reference, date and positive value.');
+  const gross=inv.reduce((a,r)=>a+money(n(r.gross)),0), advance=Math.round(gross*rates.advance/100);
+  let held=0,left=advance;
+  if(advance&&!advanceDate)throw Error('Enter the expected receipt date for the advance.');
+  if(releaseDate&&releaseDate<inv.at(-1).date)throw Error('Retention release cannot precede the last planned invoice.');
+  for(const r of inv){
+    const cents=money(n(r.gross)), h=Math.round(cents*rates.retention/100),recovery=Math.min(left,cents-h);
+    left-=recovery;held+=h;
+    r.hold=rates.retention;r.advance=recovery/100;
+    const expected=plannedDate(r);
+    if(recovery&&expected&&advanceDate>expected)throw Error('The advance receipt cannot be later than a collection from which it is recovered.');
+  }
+  if(left)throw Error('The advance exceeds net invoices after rounding. Adjust the gross amounts or the budget percentages.');
+  return {inv,gross,advance,held};
+}
+function installTerms(inv,advanceDate,releaseDate){
+  const current=work.data.plan.billing||[];
+  const advances=current.filter(r=>r.kind==='Advance expected'),releases=current.filter(r=>r.kind==='Retention release');
+  if(advances.length>1||releases.length>1)throw Error('More than one advance or retention-release line exists. Reconcile those lines before applying a single budget rate.');
+  const {inv:invoices,advance}=combineTerms(work,inv,advanceDate,releaseDate);
+  const prefix=work.po?.trim()||work.ref;
+  for(const i of invoices){i.retentionDue=releaseDate||i.retentionDue||releases[0]?.due||'';}
+  if(advance)invoices.push({mode:'Detailed',invoice:advances[0]?.invoice||prefix+'-ADV',kind:'Advance expected',date:advances[0]?.date||advanceDate,due:advanceDate,gross:advance/100});
+
+  work.data.plan.billing=invoices;
+  work.budgetTermsLinked=true;
+  render();
+}
+function validateLinkedTerms(o){
+  const plan=o.data.plan.billing||[], invoices=plan.filter(r=>r.kind==='Invoice');
+  if(!invoices.length)return;
+  const {advance,retention}=validTerms(o), previous=saved.find(v=>v.id===o.id);
+  const changed=Number(o.advancePct??0)!==Number(previous?.advancePct??0)||Number(o.retentionPct??0)!==Number(previous?.retentionPct??0);
+  if(!advance&&!retention&&!o.budgetTermsLinked&&!changed)return;
+  const total=invoices.reduce((a,r)=>a+money(n(r.gross)),0), target=Math.round(total*advance/100);
+  const held=invoices.reduce((a,r)=>a+Math.round(money(n(r.gross))*retention/100),0);
+  const received=plan.filter(r=>r.kind==='Advance expected').reduce((a,r)=>a+money(n(r.gross)),0);
+  const legacy=plan.filter(r=>r.kind==='Retention release');const releases=legacy.length?legacy.reduce((a,r)=>a+grossC(r),0):invoices.reduce((a,r)=>a+holdC(r),0);
+  const recovered=invoices.reduce((a,r)=>a+money(n(r.advance)),0);
+  if(invoices.some(r=>Number(r.hold??0)!==retention)||received!==target||recovered!==target||releases!==held)
+    throw Error('Apply the budget rates in Billing & Collections before saving the planned invoice schedule.');
+}
+function plannedSchedule(){
+  const rates=(()=>{try{return validTerms(work);}catch{return {advance:NaN,retention:NaN};}})();
+  const current=work.data.plan.billing||[], existing=current.some(r=>r.kind==='Invoice');
+  const adv=current.find(r=>r.kind==='Advance expected'),rel=current.find(r=>r.kind==='Retention release');
+  const controls=F(['advanceDate','Expected advance receipt date','date'],['release','Expected retention release date (optional)','date']);
+  const dates=controls.map(f=>label(f,f[0]==='advanceDate'?(adv?.due||adv?.date):(rel?.due||current.find(x=>x.kind==='Invoice'&&x.retentionDue)?.retentionDue))).join('');
+  const gen=F(['count','Number of invoices','number'],['first','First invoice date','date'],['gross','Total invoice value excl. VAT (SAR)','number'],['days','Collection days after invoice','number']).map(f=>label(f,'')).join('');
+  const help=existing?'Applies the budget rates to the planned invoices below. It does not change issued invoices or actual receipts.':'Generate monthly invoices. Both percentages come from Request Details. The advance is recovered against the earliest planned invoices.';
+  return '<details class="row"><summary><strong>'+(existing?'Apply budget rates to planned invoices':'Generate invoice schedule')+'</strong></summary><p class="muted">'+help+'</p><p><strong>Advance: '+(Number.isFinite(rates.advance)?rateLabel(rates.advance):'Invalid rate')+' · Retention: '+(Number.isFinite(rates.retention)?rateLabel(rates.retention):'Invalid rate')+'</strong> <button id="edit-terms" type="button">Edit in Request Details</button></p><form id="schedule"><div class="grid">'+(existing?'':gen)+dates+'</div><button type="submit" class="repeat">'+(existing?'Apply budget rates':'Generate lines')+'</button><p id="schedule-status" role="status"></p></form></details>';
+}
+function bindSchedule(){
+  const f=E('schedule');if(!f)return;
+  E('edit-terms').onclick=()=>go('plan','header');
+  f.onsubmit=(e)=>{
+    e.preventDefault();
+    const v=Object.fromEntries(Array.from(f.querySelectorAll('input')).map(x=>[x.dataset.key,x.value]));
+    try{
+      const current=work.data.plan.billing||[], inv=current.filter(r=>r.kind==='Invoice');
+      if(current.some(r=>!['Invoice','Advance expected','Retention release'].includes(r.kind)))throw Error('Finish or remove unclassified rows before generating or applying rates.');
+      if(inv.length){
+        if(!confirm('Update projected invoice retention and advance recovery using the rates in Request Details? Actual entries will not change.'))return;
+        installTerms(inv,v.advanceDate,v.release);return;
+      }
+      const count=n(v.count),cents=money(n(v.gross)),delay=n(v.days);
+      if(!Number.isInteger(count)||count<1||count>120||cents<count||!v.first||!Number.isInteger(delay)||delay>3650)throw Error('Check the number of invoices (1–120), first date, total and collection days.');
+      const prefix=(work.po?.trim()||work.ref)+'-INV-';
+      const gen=Array.from({length:count},(_,i)=>{
+        const gross=Math.round(cents*(i+1)/count)-Math.round(cents*i/count),date=addMonth(v.first,i);
+        return {mode:'Detailed',invoice:prefix+(i+1),kind:'Invoice',date,basis:'After invoice',creditDays:delay,terms:delay+' days after invoice',gross:gross/100};
+      });
+      installTerms(gen,v.advanceDate,v.release);
+    }catch(err){E('schedule-status').textContent=err.message;}
+  };
+}
+
+
+
+const REG='Issued invoice', ADV='Issued advance invoice', PLAN_ADV='Advance expected';
+const isIssued=r=>r.kind===REG||r.kind===ADV;
+const isPlanInvoice=r=>r.kind==='Invoice'||r.kind===PLAN_ADV;
+const isCash=r=>['Actual receipt','Advance received','Retention collected'].includes(r.kind);
+const grossC=r=>money(n(r.gross));
+function holdC(r){return r.retentionAmount!==''&&r.retentionAmount!==undefined?money(n(r.retentionAmount)):Math.round(grossC(r)*n(r.hold)/100);}
+const EXCEL_HEADERS=[["ref", "Budget Reference"], ["lane", "Entry Type"], ["key", "Cost Category / Group"], ["lineRef", "Line Reference"], ["department", "Department"], ["class", "Cost Class"], ["item", "Description"], ["vendor", "Supplier"], ["unit", "Unit of Measure"], ["qty", "Quantity"], ["rate", "Unit Price (SAR)"], ["amount", "Amount (SAR)"], ["date", "Date"], ["updated", "Price Last Updated"], ["start", "Start Date"], ["end", "End Date"], ["pattern", "Work Calendar"], ["days", "Workday Override"], ["hours", "Hours per Workday"], ["monthly", "Monthly Rate (SAR)"], ["divisor", "Days per Monthly Rate"], ["benefits", "Benefits (%)"], ["daily", "Daily Rent (SAR)"], ["cost", "Historical Cost (SAR)"], ["life", "Useful Life (Months)"], ["residual", "Residual Value (SAR)"], ["allocation", "Project Allocation (%)"], ["terms", "Payment Terms"], ["due", "Supplier Due Date"]];
+const EXCEL_TEMPLATE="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g/COg/CWg/Ceg/Cmg/Cug/S2g/S+g1/srf25t/a6tzQFTVFT0pQ1lb3uLU2TJtM07wq95d4tdz331l73lqagKWpKmrKmste9pWnSZJrmXaG33Lvlrufe2uve0hQ0RU1JU9ZU9rq3NE2aTNO8K/SWe7d8A9Jzbx10b2kKmqKmpClrKgfdW5omTabp8qV+jssr926567m3Drq3NAVNUVPSlDWVg+4tTZMm0zTvCr3l3i13PffWQfeWpqApakqasqZy0L2ladJkmuZdobfcu+Wu59466N7SFDRFTUlT1lQOurc0TZpM07wr9JZ7t9z13FsH3VuagqaoKWnKmspB95amSZNpmneF3nLvlruee+uge0tT0BQ1JU1ZUzno3tI0aTJN867QW+7dctdzbx10b2kKmqKmpClrKgfdW5omTaZp3hV6y71b7tq90zu81Tu81zu82Tu82zu83Tu83zu84Tu84zu85Tu95zu96fsXe+tw7q2D7i1NQVPUlDRlTeWge0vTpMk0zbtCb7l3y13PvXXQvaUpaIqakqasqRx0b2maNJmmeVfoLfdu+SkF59466t7SFDRFTUlT1lSOurc0TZpM0+VL/RyXV+7dctdzbx11b2kKmqKmpClrKkfdW5omTaZp3hV6y71b7nruraPuLU1BU9SUNGVN5ah7S9OkyTTNu0JvuXfLXc+9ddS9pSloipqSpqypHHVvaZo0maZ5V+gt926567m3jrq3NAVNUVPSlDWVo+4tTZMm0zTvCr3l3i13PffWUfeWpqApakqasqZy1L2ladJkmuZdobfcu+Wu59466t7SFDRFTUlT1lSOurc0TZpM07wr9JZ7t9z13FtH3VuagqaoKWnKmspR95amSZNpmneF3nLvlrt2H7MFn7MFH7QFn7QFH7UFn7UFH7YFn7YFH7cFn7dFH7hFn7j1xd46nnvrqHtLU9AUNSVNWVM56t7SNGkyTfOu0Fvu3fKjzM69ddK9pSloipqSpqypnHRvaZo0mabLl/o5Lq/cu+Wu59466d7SFDRFTUlT1lROurc0TZpM07wr9JZ7t9z13Fsn3VuagqaoKWnKmspJ95amSZNpmneF3nLvlruee+uke0tT0BQ1JU1ZUznp3tI0aTJN867QW+7dctdzb510b2kKmqKmpClrKifdW5omTaZp3hV6y71b7nrurZPuLU1BU9SUNGVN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";
+
+const XLSX_LIMIT=6*1024*1024, XLSX_EXPANDED=18*1024*1024, ROW_LIMIT=500;
+const xmlns=(n,k)=>Array.from(n.getElementsByTagNameNS('*',k));
+function badXlsx(reason){throw Error(reason);}
+async function xlsxArchive(file){
+  if(!file||!/\.xlsx$/i.test(file.name)||!file.size||file.size>XLSX_LIMIT)badXlsx('Choose an .xlsx workbook up to 6 MB. Older .xls and macro workbooks are not supported.');
+  const a=await file.arrayBuffer(), b=new Uint8Array(a), d=new DataView(a), size=b.length;
+  const g16=o=>d.getUint16(o,true),g32=o=>d.getUint32(o,true);
+  if(size<22)badXlsx('This is not a valid Excel workbook.');
+  let end=size-22;
+  while(end>=Math.max(0,size-65557)&&(g32(end)!==0x06054b50||end+22+g16(end+20)!==size))end--;
+  if(end<Math.max(0,size-65557)||g16(end+4)||g16(end+6))badXlsx('This workbook uses an unsupported Excel archive format.');
+  const c=g16(end+10), start=g32(end+16), csize=g32(end+12);
+  if(c===0||c>2500||start+csize>end)badXlsx('The workbook archive is invalid or too large.');
+  const index=new Map(), utf8=new TextDecoder();let p=start, used=0;
+  for(let i=0;i<c;i++){
+    if(p+46>end||g32(p)!==0x02014b50)badXlsx('The workbook directory is invalid.');
+    const flag=g16(p+8),method=g16(p+10),compressed=g32(p+20),expanded=g32(p+24),length=g16(p+28),extra=g16(p+30), comment=g16(p+32),offset=g32(p+42);
+    if(p+46+length+extra+comment>end||offset+30>start||flag&1)badXlsx('Encrypted or unsupported workbook entry.');
+    const name=utf8.decode(b.subarray(p+46,p+46+length));
+    if(index.has(name)||name.includes('..')||name.startsWith('/')||name.includes(String.fromCharCode(92))||/vbaProject/i.test(name))badXlsx('Macro-enabled or invalid workbook.');
+    if(g32(offset)!==0x04034b50)badXlsx('Invalid workbook entry.');
+    const data=offset+30+g16(offset+26)+g16(offset+28);
+    if(data+compressed>start||expanded>XLSX_EXPANDED)badXlsx('The workbook entry is too large.');
+    index.set(name,{method,compressed,expanded,data});p+=46+length+extra+comment;
+  }
+  return async (name,optional=false)=>{
+    const e=index.get(name);if(!e){if(optional)return null;badXlsx('The workbook is missing the template data sheet.');}
+    used+=e.expanded;if(used>XLSX_EXPANDED)badXlsx('The workbook has too much expanded data.');
+    let raw=b.subarray(e.data,e.data+e.compressed);
+    if(e.method===8){
+      if(!globalThis.DecompressionStream)badXlsx('Use a recent Edge or Chrome to read this Excel workbook.');
+      let stream;try{stream=new Blob([raw]).stream().pipeThrough(new DecompressionStream('deflate-raw')).getReader();}catch{badXlsx('Use a recent Edge or Chrome to read this Excel workbook.');}
+      const out=new Uint8Array(e.expanded);let total=0;
+      try{for(;;){const {value,done}=await stream.read();if(done)break;if(total+value.length>out.length){await stream.cancel();badXlsx('The workbook entry exceeds its declared size.');}out.set(value,total);total+=value.length;}}
+      finally{stream.releaseLock();}
+      if(total!==out.length)badXlsx('The workbook entry size is invalid.');raw=out;
+    }else if(e.method!==0||raw.length!==e.expanded)badXlsx('Unsupported compression in this workbook.');
+    const s=utf8.decode(raw);
+    if(/<!DOCTYPE|<!ENTITY/i.test(s))badXlsx('Unsupported XML definitions in the workbook.');
+    const xml=new DOMParser().parseFromString(s,'application/xml');
+    if(xml.getElementsByTagName('parsererror').length)badXlsx('The workbook has invalid Excel XML.');
+    return xml;
+  };
+}
+function columnIndex(ref){
+  const m=/^([A-Z]{1,3})\d+$/.exec(ref||'');
+  if(!m)return -1;
+  return [...m[1]].reduce((v,k)=>v*26+k.charCodeAt(0)-64,0)-1;
+}
+function plainString(el){return xmlns(el,'t').filter(t=>t.parentElement?.localName!=='rPh').map(n=>n.textContent).join('');}
+async function readExcel(file){
+  const entry=await xlsxArchive(file), content=await entry('[Content_Types].xml');
+  if(xmlns(content,'Override').some(x=>/macroEnabled/i.test(x.getAttribute('ContentType'))))badXlsx('Macro-enabled workbooks are not supported.');
+  const wb=await entry('xl/workbook.xml'), relationships=await entry('xl/_rels/workbook.xml.rels');
+  const found=xmlns(wb,'sheet').find(s=>s.getAttribute('name')==='Data');
+  const rid=found?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||found?.getAttribute('r:id');
+  const rel=rid&&xmlns(relationships,'Relationship').find(x=>x.getAttribute('Id')===rid);
+  const target=rel?.getAttribute('Target'), path=target?.startsWith('/')?target.slice(1):'xl/'+target;
+  if(!rel||rel.getAttribute('TargetMode')==='External'||!/^xl\/worksheets\/[A-Za-z0-9_\-.]+\.xml$/.test(path||'')||path.includes('..'))badXlsx('Keep the Data sheet from the unified template.');
+  const sheet=await entry(path), strings=await entry('xl/sharedStrings.xml',true);
+  const sst=strings?xmlns(strings,'si').map(plainString):[];
+  const date1904=/^(true|1)$/i.test(xmlns(wb,'workbookPr')[0]?.getAttribute('date1904')||'');
+  const cells=(row)=>{
+    const values=new Map();const bad=[];
+    for(const cell of xmlns(row,'c')){
+      const col=columnIndex(cell.getAttribute('r')),type=cell.getAttribute('t'),v=xmlns(cell,'v')[0]?.textContent||'';
+      if(col<0||col>1000)continue;
+      if(xmlns(cell,'f').length){bad.push('Formulas are not imported. Paste their values first.');continue;}
+      if(type==='e'){bad.push('A cell contains an Excel error.');continue;}
+      const value=type==='s'?sst[Number(v)]:type==='inlineStr'?plainString(cell):v;
+      if(value!==undefined&&String(value).trim()!=='')values.set(col,{value:String(value).trim(),numeric:!type||type==='n'});
+    }return {values,bad};
+  };
+  const all=xmlns(sheet,'row');
+  const header=all.find(e=>e.getAttribute('r')==='1');
+  const h=header&&cells(header);
+  if(!h||h.bad.length||h.values.size!==EXCEL_HEADERS.length)badXlsx('Header row does not match the unified template.');
+  const keys=new Map(EXCEL_HEADERS.map(([k,v])=>[norm(v),k])), mapped=new Map();
+  for(const [c,x] of h.values){const k=keys.get(norm(x.value));if(!k||[...mapped.values()].includes(k))badXlsx('Header row must contain each original template column exactly once.');mapped.set(c,k);}
+  const rows=[];
+  for(const row of all){
+    const number=Number(row.getAttribute('r'));if(number===1)continue;
+    const {values,bad}=cells(row);if(!values.size&&!bad.length)continue;
+    if(rows.length>=ROW_LIMIT)badXlsx('Use at most 500 detail rows per workbook.');
+    const r=Object.fromEntries([...values].filter(([c])=>mapped.has(c)).map(([c,v])=>[mapped.get(c),v]));
+    if([...values.keys()].some(c=>!mapped.has(c)))bad.push('Data found outside the template columns.');
+    rows.push({number,r,bad,date1904});
+  }
+  if(!rows.length)badXlsx('No data rows were found on the Data sheet.');
+  return rows;
+}
+
+
+
+const EXCEL_ALLOWED={
+ materials:['item','vendor','unit','qty','rate','updated','terms','due'],
+ labor:['item','start','end','pattern','days','hours','monthly','divisor','benefits'],
+ equipment:['item','vendor','start','end','daily','monthly','divisor','terms','due'],
+ services:['item','unit','qty','rate'],
+ contract:['item','start','end','amount','terms','due'],
+ assets:['item','start','end','cost','life','residual','allocation'],
+ supplies:['item','vendor','unit','qty','rate','terms','due']
+};
+const EXCEL_REQ={materials:['qty','rate'],labor:['start','end','hours','monthly','divisor'],equipment:['start','end'],services:['qty','rate'],contract:['start','end','amount'],assets:['start','end','cost','life'],supplies:['qty','rate']};
+const EXCEL_NUM=new Set(['qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation']);
+const EXCEL_DATES=new Set(['date','updated','start','end','due']);
+const EXCEL_NAMES=new Map(EXCEL_HEADERS);
+const costReference=(r,l)=>norm(l==='actual'?r.source:r.lineRef);
+const detailKey=(r,l,k)=>JSON.stringify([l,costReference(r,l),r.date||r.start||'',norm(r.item||r.job),k,money(result(k,r,l)[0])]);
+function recordedRefs(workspace,orders){
+  const lookup=new Map();
+  for(const w of orders.filter(o=>o.id!==workspace.id).concat(workspace)){
+    for(const lane of ['plan','actual'])for(const key of costKeys)for(const r of w.data[lane][key]||[]){
+      if(r.mode==='Detailed'&&costReference(r,lane))lookup.set(detailKey(r,lane,key),primaryRef(w)||w.ref);
+    }
+  }
+  return lookup;
+}
+function isoExcel(x,is1904){
+  let s=x.value;
+  if(x.numeric&&/^\d+(\.\d+)?$/.test(s)){
+    const v=Math.floor(Number(s));if(!Number.isSafeInteger(v)||v<0||v>2957000)throw Error('is not a valid Excel date');
+    const base=is1904?Date.UTC(1904,0,1):v<60?Date.UTC(1899,11,31):Date.UTC(1899,11,30);
+    if(!is1904&&v===60)throw Error('Excel’s fictitious 29 February 1900 is unsupported');
+    s=new Date(base+v*86400000).toISOString().slice(0,10);
+  }else if(/^\d{4}-\d\d-\d\dT/.test(s))s=s.slice(0,10);
+  if(!/^\d{4}-\d\d-\d\d$/.test(s)||!Number.isFinite(Date.parse(s))||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)throw Error('use an Excel date or YYYY-MM-DD');
+  return s;
+}
+function costSignature(r,key){
+  const fields=['department','class',...(['labor','equipment','contract','assets'].includes(key)?[]:['date']),...EXCEL_ALLOWED[key].map(k=>k==='item'&&key==='labor'?'job':k)];
+  return JSON.stringify(fields.map(k=>EXCEL_NUM.has(k)?(r[k]===undefined||r[k]===''?'':String(Number(r[k]))):norm(r[k])));
+}
+function checkUpload(raw,workspace=work,orders=saved){
+  const good=[],errors=[],lookup=recordedRefs(workspace,orders),batch=new Map();
+  const validRef=norm(primaryRef(workspace));
+  if(!validRef)throw Error('Open a budget with its client PO number or temporary estimate reference first.');
+  const groupBy=new Map(costKeys.map(k=>[norm(groups[k]),k]));
+  for(const item of raw){
+    const {r,bad,date1904,number}=item, problems=[...bad], values={};
+    for(const [k,v] of Object.entries(r)){
+      try{
+        if(EXCEL_DATES.has(k))values[k]=isoExcel(v,date1904);
+        else if(EXCEL_NUM.has(k)){
+          if(!/^(?:\d+(?:\.\d*)?|\.\d+)(?:e[+-]?\d+)?$/i.test(v.value)||!Number.isFinite(Number(v.value))||Number(v.value)>1e12)throw Error('enter a non-negative number');
+          values[k]=String(Number(v.value));
+        }else{if(v.value.length>300)throw Error('use no more than 300 characters');values[k]=v.value;}
+      }catch(e){problems.push(EXCEL_NAMES.get(k)+': '+e.message+'.');}
+    }
+    for(const k of ['ref','lane','key','lineRef','date','item','department','class','amount']){
+      if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required.');
+    }
+    if(values.ref&&norm(values.ref)!==validRef)problems.push('Budget Reference does not match the open budget.');
+    const lane=norm(values.lane)==='budget'?'plan':norm(values.lane)==='actual'?'actual':'';
+    const key=groupBy.get(norm(values.key));
+    if(values.lane&&!lane)problems.push('Entry Type must be Budget or Actual.');
+    if(lane==='plan'&&staged(workspace))problems.push('This plan is locked. Return it to Draft before importing Budget rows.');
+    if(values.key&&!key)problems.push('Cost Category / Group must be one of the template’s seven groups.');
+    const cls=classes.find(x=>norm(x)===norm(values.class));
+    if(values.class&&!cls)problems.push('Choose a Cost Class from the template.');
+    const row={mode:'Detailed',department:values.department,class:cls,date:values.date};
+    if(lane&&values.lineRef){
+      if(lane==='actual')row.source=values.lineRef;else row.lineRef=values.lineRef;
+
+    }
+    if(key){
+      const allowed=[...new Set([...EXCEL_ALLOWED[key],'amount'])];
+      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date'].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
+      for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
+      if(lane&&values.lineRef&&values.date&&values.item&&values.amount){
+        const tag=detailKey(row,lane,key);
+        if(lookup.has(tag))problems.push('Reference, date, description, group and amount already match a saved detail in '+lookup.get(tag)+'.');
+        if(batch.has(tag))problems.push('Reference, date, description, group and amount duplicate workbook row '+batch.get(tag)+'.');
+        else batch.set(tag,number);
+      }
+      for(const k of EXCEL_REQ[key])if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
+      if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
+      if(key==='labor'&&row.pattern&&!['Sun–Thu','Mon–Fri','All days'].includes(row.pattern))problems.push('Work Calendar must be Sun–Thu, Mon–Fri or All days.');
+      if(row.start&&row.end&&(!period(row.start,row.end)||period(row.start,row.end)>36600))problems.push('End Date must not precede Start Date; use a range within 100 years.');
+      if(key==='labor'&&row.days&&n(row.days)>period(row.start,row.end))problems.push('Workday Override exceeds the date range.');
+      if(key==='assets'&&(n(row.allocation)>100||n(row.residual)>n(row.cost)))problems.push('Check Project Allocation (%) and Residual Value.');
+      const old=lane?workspace.data[lane][key]||[]:[];
+      if(old.some(x=>x.mode!=='Detailed'))problems.push('This category already uses summary entries in the open budget for this entry type.');
+      if(old.some(x=>!costReference(x,lane)&&x.mode==='Detailed'&&costSignature(x,key)===costSignature(row,key)))problems.push('This row matches an older detailed entry without a reference.');
+      const amount=result(key,row,lane||'plan')[0];
+      if(!Number.isFinite(amount)||money(amount)<=0)problems.push('The detailed line must calculate to a positive amount.');
+      if(values.amount&&money(Number(values.amount))!==money(amount))problems.push('Amount (SAR) does not match the calculated line total.');
+      if(!problems.length)good.push({number,lane,key,row,amount});
+    }
+    if(problems.length)errors.push([number,[...new Set(problems)].join(' ')]);
+  }
+  return {good,errors};
+}
+function excelPanel(){
+  const ref=primaryRef(work);
+  return '<section class="panel"><h2>Detailed Excel Import</h2><p class="muted">One .xlsx template for all seven cost categories, for Budget and Actual entries. Upload detailed costs only, not summarized costs, invoices or receipts.</p>'+
+    '<p>Open budget: <strong>'+esc(ref||'Enter the purchase order number or choose Preliminary first')+'</strong></p><div class="actions"><button id="excel-download" type="button">Download unified Excel template</button>'+
+    '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label></div>'+
+    '<p class="muted repeat">Each row must include the budget reference, entry type, line reference, date, description, category, amount, department and cost class. No rows are added if any row is invalid or repeated.</p><div id="excel-preview" aria-live="polite"></div></section>';
+}
+function downloadExcel(){
+  const data=Uint8Array.from(atob(EXCEL_TEMPLATE),c=>c.charCodeAt(0));
+  const url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');
+  a.href=url;a.download='Project-Budget-Detail-Import.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),5000);
+}
+function bindExcel(){
+  E('excel-download').onclick=downloadExcel;
+  const input=E('excel-file');
+  const target=work;
+  input.onchange=async()=>{
+    const file=input.files[0], box=E('excel-preview');
+    if(!file)return;
+    const serial=(input.dataset.selection=String(Number(input.dataset.selection||0)+1));
+    box.textContent='Reading workbook and validating rows…';
+    const active=()=>work===target&&E('excel-file')===input&&input.dataset.selection===serial;
+    let raw;
+    try{raw=await readExcel(file);if(!active())return;show(checkUpload(raw));}
+    catch(err){if(active())box.textContent=err.message;}
+    function show({good,errors}){
+      if(errors.length){
+        box.innerHTML='<p class="danger"><strong>'+errors.length+' row(s) need correction. No costs were added.</strong></p><div class="import-preview">'+table(['Excel row','Issue'],errors)+'</div>';
+        return;
+      }
+      const planned=good.filter(i=>i.lane==='plan');
+      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p><div class="import-preview">'+table(['Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({number,lane,key,row,amount})=>[number,lane==='plan'?'Budget':'Actual',row.lineRef||row.source,row.date,groups[key],row.item||row.job,sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      E('excel-import').onclick=()=>{
+        if(!active())return;
+        const check=checkUpload(raw);if(check.errors.length){show(check);return;}
+        for(const {lane,key,row} of check.good)(work.data[lane][key]??=[]).push(row);
+        saveNotice=check.good.length+' Excel row(s) added to the draft. Save to keep them.';
+        render();E('excel-preview').textContent=saveNotice;
+      };
+    }
+  };
+}
+
+function validateDetailReferences(workspace){
+  const lookup=recordedRefs({...workspace,data:{plan:{},actual:{}}},saved), inBudget=new Set();
+  for(const lane of ['plan','actual'])for(const key of costKeys)for(const row of workspace.data[lane][key]||[]){
+    if(row.mode!=='Detailed'||!costReference(row,lane))continue;
+    const tag=detailKey(row,lane,key);
+    if(lookup.has(tag)||inBudget.has(tag))throw Error('Duplicate detailed cost: reference, date, description, group and amount all match another row.');
+    inBudget.add(tag);
+  }
+}
+
+
+function actualInvoiceLedger(rows){
+  const states=new Map(),refs=new Set(),issues=[],errors=[];
+  const fail=msg=>errors.push(msg);
+  const kinds=[REG,ADV,'Actual receipt','Advance received','Retention collected','Apply advance'];
+  for(let i=0;i<rows.length;i++){
+    const r=rows[i],ref=norm(r.invoice), amount=grossC(r);
+    if(!kinds.includes(r.kind)||!ref||!r.date||(r.kind!=='Apply advance'&&amount<=0)){fail('Complete the reference, date and amount for each invoice or collection.');continue;}
+    if(refs.has(ref)){fail('Actual billing references must be unique.');continue;}
+    refs.add(ref);
+    if(isIssued(r)){
+      const held=r.kind===ADV?0:holdC(r);
+      if(r.kind===REG&&r.retentionDue&&r.retentionDue<r.date){fail('Retention due date cannot be before the invoice date.');continue;}
+      if(held>amount||Number(r.retentionAmount||0)<0){fail('Retention must be between zero and the invoice total.');continue;}
+      states.set(ref,{r,gross:amount,held,applied:0,cash:0,retentionCash:0});
+    }else issues.push({r,i});
+  }
+  const priority=r=>['Actual receipt','Advance received'].includes(r.kind)&&states.get(norm(r.link))?.r.kind===ADV?0:1;
+  issues.sort((a,b)=>a.r.date.localeCompare(b.r.date)||priority(a.r)-priority(b.r)||a.i-b.i);
+  let pool=0,unallocatedLegacy=0;
+  for(const {r} of issues){
+    const a=grossC(r),invoice=states.get(norm(r.link));
+    if(r.kind==='Advance received'&&!r.link?.trim()){unallocatedLegacy+=a;continue;}
+    if(!invoice||r.date<invoice.r.date){fail('Link each collection or advance application to an existing invoice dated on or before it.');continue;}
+    if(invoice.r.kind===ADV){
+      if(!['Actual receipt','Advance received'].includes(r.kind)||invoice.cash+a>invoice.gross){fail('Advance receipts cannot exceed the advance invoice balance.');continue;}
+      invoice.cash+=a;pool+=a;continue;
+    }
+    if(r.kind==='Advance received'){fail('An advance payment must link to an advance invoice.');continue;}
+    if(r.kind==='Retention collected'){
+      if(invoice.retentionCash+a>invoice.held){fail('Retention collections cannot exceed the amount retained.');continue;}
+      invoice.retentionCash+=a;continue;
+    }
+    const available=invoice.gross-invoice.held-invoice.applied-invoice.cash;
+    const cash=r.kind==='Apply advance'?0:a;
+    if(cash>available){fail('A collection exceeds its invoice balance after retention and previously applied advances.');continue;}
+    const apply=Math.min(pool,available-cash);
+    if(r.kind==='Apply advance'&&!apply){fail('No collected advance is available to apply to that invoice.');continue;}
+    pool-=apply;invoice.applied+=apply;invoice.cash+=cash;
+  }
+  return {states,pool,unallocatedLegacy,errors};
+}
+function plannedRetentionDate(r,legacy){
+  if(r.retentionDue)return r.retentionDue;
+  return legacy.length===1?legacy[0].due||'':'';
+}
+function billingDisplay(){
+  const rows=work.data[page].billing||[],planned=page==='plan';
+  const entries=rows.map((r,i)=>({r,i}));
+  const inv=entries.filter(({r})=>planned?isPlanInvoice(r):isIssued(r));
+  const legacy=rows.filter(r=>r.kind==='Retention release');
+  const cash=planned?[]:entries.filter(({r})=>!isIssued(r));
+  const f=(k,labelText,type,idx,value,extra='')=>label(spec(k,labelText,type),value,'data-row="'+idx+'" '+extra).replace('<label class="field">'+labelText,'<label class="field"><span class="sr-only">'+esc(labelText)+' · line '+(idx+1)+'</span>');
+  const btn=(kind,text)=>'<button type="button" data-bill-add="'+kind+'">'+text+'</button>';
+  const rem=i=>'<button type="button" data-remove="'+i+'" class="danger" aria-label="Remove line '+(i+1)+'">Remove</button>';
+  const table=(headers,body,description)=>'<div class="cost-scroll" tabindex="0" aria-label="'+description+'"><table class="cost-entry"><thead><tr>'+headers.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
+  const invBody=inv.map(({r,i})=>{
+    const advance=r.kind===PLAN_ADV||r.kind===ADV, badge=advance?'Advance invoice':'Regular invoice';
+    const retenDate=advance?'—':planned&&legacy.length?(plannedRetentionDate(r,legacy)||'Not scheduled'):f('retentionDue','Retention due date','date',i,r.retentionDue);
+    const plannedDateField=f('date','Invoice date','date',i,r.date||(advance?r.due:''));
+    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td><td>'+f('gross','Invoice total excluding VAT','number',i,r.gross)+'</td><td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td>'+retenDate+'</td><td id="net-'+i+'" class="amount"></td><td>'+rem(i)+'</td></tr>';
+  });
+  const cashBody=cash.map(({r,i})=>'<tr><th scope="row">'+(i+1)+'<small>'+esc(r.kind)+'</small></th><td>'+f('invoice','Collection reference','text',i,r.invoice)+'</td><td>'+f('link','Linked invoice reference','text',i,r.link,'list="issued-invoice-references"')+'</td><td>'+f('date','Collection date','date',i,r.date)+'</td><td>'+(r.kind==='Apply advance'?'—':f('gross','Received amount excluding VAT','number',i,r.gross))+'</td><td>'+rem(i)+'</td></tr>');
+  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date','Invoice Total (Excl. VAT)','Advance Applied','Retention Amount','Retention Due Date','Net Collectible','Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
+  const secondary=planned?
+    (legacy.length?'<p class="muted repeat">Saved retention schedule is preserved. Use Apply budget rates to move its due date into the invoice lines.</p>':'') :
+    '<section class="panel"><h3>Collections and advance applications</h3><p class="muted">Record the cash received against its invoice. Only cash received against an advance invoice can be applied to a regular invoice. Use Apply advance without cash if a regular invoice is fully settled with the advance.</p><div class="actions">'+btn('Actual receipt','Add collection')+btn('Retention collected','Add retention collection')+btn('Apply advance','Apply advance without cash')+'</div><datalist id="issued-invoice-references">'+inv.filter(({r})=>r.invoice).map(({r})=>'<option value="'+esc(r.invoice)+'"></option>').join('')+'</datalist>'+
+    (cash.length?table(['Line','Receipt Reference','Linked Invoice Reference','Receipt Date','Received Amount (Excl. VAT)','Action'],cashBody,'Collection lines'):'<p class="muted repeat">No receipts yet.</p>')+'<p class="totals" id="cash-total" aria-live="polite"></p><p class="danger" id="billing-validation" role="status"></p></section>';
+  return '<section class="panel"><h2>Billing &amp; Collections</h2><p class="muted">'+(planned?'The budget percentages drive planned advance recovery and retention. Use Apply budget rates after changing invoice values or the percentages.':'Retention amounts are entered against actual invoices. A blank amount uses the rate copied from the budget when the invoice was added.')+'</p>'+
+    '<div class="actions">'+btn(planned?'Invoice':REG,'Add regular invoice')+btn(planned?PLAN_ADV:ADV,'Add advance invoice')+'</div>'+
+    (planned&&!readOnly?plannedSchedule():'')+tableInvoice+'<div class="totals" id="billing-total" aria-live="polite"></div></section>'+secondary;
+}
+function updateBilling(){
+  const rows=work.data[page].billing||[],planned=page==='plan',ledger=planned?null:actualInvoiceLedger(rows);
+  let regular=0,advance=0,applied=0,held=0,net=0;
+  rows.forEach((r,i)=>{
+    if(!(planned?isPlanInvoice(r):isIssued(r)))return;
+    const isAdvance=r.kind===PLAN_ADV||r.kind===ADV;
+    const state=ledger?.states.get(norm(r.invoice));
+    const a=isAdvance?0:planned?money(n(r.advance)):state?.applied||0;
+    const h=isAdvance?0:planned?holdC(r):(state?.held??holdC(r));
+    const g=grossC(r),v=Math.max(0,g-a-h);
+    if(isAdvance)advance+=g;else{regular+=g;applied+=a;held+=h;net+=v;}
+    E('adv-'+i).textContent=isAdvance?'—':sar(a/100);
+    if(E('held-'+i))E('held-'+i).textContent=sar(h/100);
+    E('net-'+i).textContent=sar(v/100);
+    const hInput=document.querySelector('[data-row="'+i+'"][data-key="retentionAmount"]');
+    if(hInput)hInput.placeholder=String(h/100);
+  });
+  E('billing-total').textContent='Regular invoices: '+sar(regular/100)+' · Advance invoices: '+sar(advance/100)+' · Advance applied: '+sar(applied/100)+' · Retained: '+sar(held/100)+' · Net collectible on regular invoices: '+sar(net/100);
+  if(ledger){
+    const rc=rows.filter(isCash).reduce((a,r)=>a+grossC(r),0);
+    E('cash-total').textContent='Recorded receipts: '+sar(rc/100)+' · Collected advance still available: '+sar(ledger.pool/100)+(ledger.unallocatedLegacy?' · Older unlinked advances: '+sar(ledger.unallocatedLegacy/100):'');
+    E('billing-validation').textContent=ledger.errors[0]||'';
+  }
+}
+function bindBilling(){
+  const w=E('workspace'),rows=work.data[page].billing||[];
+  w.querySelectorAll('[data-bill-add]').forEach(b=>b.onclick=()=>{
+    const kind=b.dataset.billAdd, preset=kind==='Invoice'||kind===REG?{hold:n(work.retentionPct)}:{};
+    (work.data[page].billing??=rows).push({mode:'Detailed',kind,...preset});render();
+  });
+  w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
+  w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{
+    const r=rows[x.dataset.row];if(page==='plan'&&r.kind===PLAN_ADV&&x.dataset.key==='date'&&(!r.due||r.due===r.date))r.due=x.value;
+    r[x.dataset.key]=x.value;
+    updateBilling();
+  });
+  updateBilling();
+}
+
+
+function analytics(records,dept=''){
+  const rows=[],months=new Map(),tot={plan:0,actual:0,expect:0,received:0,invoicePlan:0,invoiceActual:0,advancePlan:0,advanceActual:0,unscheduled:0};
+  const range=datesFor(), {from,to}=range;
+  const book=(month,key,cents)=>{if(!month)return;const v=months.get(month)||{plan:0,actual:0,expect:0,received:0,invoicePlan:0,invoiceActual:0,advancePlan:0,advanceActual:0};v[key]+=cents;months.set(month,v);tot[key]+=cents;};
+  for(const order of records){
+    const shares=dept?departmentShares(order):[];
+    const pay=(date,key,cents)=>{const part=departmentPart(cents,shares,dept);if(part)book(date.slice(0,7),key,part);};
+    for(const lane of ['plan','actual']){
+      for(const part of costLines(order,lane).lines){
+        if(!dept||norm(part.r.department)===dept){
+          const cents=filteredCents(part,range);
+          if(cents){book(part.month,lane,cents);rows.push({...part,cents});}
+        }
+      }
+      if(dept&&!shares.some(s=>s.key===dept&&s.bps))continue;
+      const billing=order.data[lane].billing||[];
+      const legacyRetention=billing.some(r=>r.kind==='Retention release');
+      const expect=(date,cents)=>{if(inclusive(date,range))pay(date,'expect',cents);else if(!date)tot.unscheduled+=departmentPart(cents,shares,dept);};
+      for(const r of billing){
+        if(lane==='plan'){
+          if(r.kind==='Invoice'){
+            if(inclusive(r.date,range))pay(r.date,'invoicePlan',grossC(r));
+            expect(plannedDate(r),Math.max(0,grossC(r)-holdC(r)-money(n(r.advance))));
+            if(!legacyRetention&&holdC(r))expect(r.retentionDue,holdC(r));
+          }else if(r.kind===PLAN_ADV){
+            const issue=r.date||plannedDate(r);
+            if(inclusive(issue,range))pay(issue,'advancePlan',grossC(r));
+            expect(plannedDate(r),grossC(r));
+          }else if(r.kind==='Retention release')expect(r.due,grossC(r));
+        }else if(inclusive(r.date,range)){
+          if(isIssued(r))pay(r.date,r.kind===ADV?'advanceActual':'invoiceActual',grossC(r));
+          else if(isCash(r))pay(r.date,'received',grossC(r));
+        }
+      }
+    }
+  }
+  const keys=[...months.keys()].sort(), min=from?from.slice(0,7):keys[0],max=to?to.slice(0,7):keys.at(-1);const points=[];
+  if(min&&max&&min<=max){
+    for(let m=min+'-01',end=max+'-01';m<=end&&points.length<360;m=addMonth(m)){
+      const key=m.slice(0,7);points.push({month:key,...(months.get(key)||{plan:0,actual:0,expect:0,received:0,invoicePlan:0,invoiceActual:0})});
+    }
+    if(points.at(-1)?.month<max)return {tot,rows,points:[],overflow:true};
+  }
+  return {tot,rows,points};
+}
+const modes={request:'Request Comparison',department:'Department Comparison',customer:'Customer Comparison',project:'Project Comparison',company:'Company Comparison'};
+const typeOptions=(m)=>{
+  if(m==='request')return saved.map(r=>[r.id,requestTitle(r)]);
+  if(m==='company')return [];
+  if(m==='department')return departmentOptions();
+  const values=saved.map(o=>o[m]);
+  return [...new Map(values.filter(Boolean).map(v=>[norm(v),v])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
+};
+const option=(v,l,active)=>'<option value="'+esc(v)+'"'+(v===active?' selected':'')+'>'+esc(l)+'</option>';
+const kv=(title,value)=>'<div class="kpi"><span>'+title+'</span><strong>'+sar(value/100)+'</strong></div>';
+function kpis(t, dept){
+  return '<div class="grid kpis">'+kv('Estimated cost',t.plan)+kv('Actual cost',t.actual)+kv('Cost variance (actual − estimate)',t.actual-t.plan)+(dept?'':kv('Expected collections',t.expect)+kv('Actual collections',t.received)+kv('Collection variance (actual − expected)',t.received-t.expect)+kv('Planned invoices excl. VAT',t.invoicePlan)+kv('Issued invoices excl. VAT',t.invoiceActual))+'</div>';
+}
+function periodFilter(){
+  const {from,to}=datesFor();
+  return '<label class="field">From date<input id="filter-from" type="date" value="'+esc(from)+'"></label><label class="field">To date<input id="filter-to" type="date" value="'+esc(to)+'"></label>';
+}
+const table=(heads,items)=>'<div class="table"><table><thead><tr>'+heads.map(x=>'<th scope="col">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+items.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
+function getReport(){
+  const opts=typeOptions(scope);if(!opts.some(x=>x[0]===scopeValue))scopeValue=scope==='request'?opts[0]?.[0]||'':'';
+  const selected=selectedReportOrders();
+  return analytics(selected,scope==='department'?scopeValue:'');
+}
+
+function report(){
+  const a=getReport(),dept=scope==='department';const {tot,rows}=a;
+  const cat=reportKeys.map(k=>{const rs=rows.filter(r=>r.key===k),p=rs.filter(r=>r.lane==='plan').reduce((t,r)=>t+r.cents,0),v=rs.filter(r=>r.lane==='actual').reduce((t,r)=>t+r.cents,0);return [groups[k]||overheadGroups[k],p,v];});
+  const head=['Estimated','Actual','Variance (SAR)','Variance (%)'];
+  const button=(s)=>'<button data-scope="'+s+'" aria-pressed="'+(s===scope)+'">'+modes[s]+'</button>';
+  const {from,to}=datesFor(), selectedOrder=scope==='request'?saved.find(o=>o.id===scopeValue):null;
+  const selection=scope==='company'?'All saved requests':groupedScopes.includes(scope)&&!scopeValue?'All '+scopeNoun[scope]:typeOptions(scope).find(x=>x[0]===scopeValue)?.[1]||'No saved records';
+  const dateText=(from||'First date')+' to '+(to||'Latest date'), note=dept?'Department billing and collections use each purchase order’s saved allocation. Shared amounts without a complete allocation appear only under Unallocated, not under individual departments.':'Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include saved approved and unapproved budgets.';
+  return '<section class="panel"><h2>Reports · '+modes[scope]+'</h2><div class="actions report-buttons">'+Object.keys(modes).map(button).join('')+'</div><div class="grid repeat">'+(scope!=='company'?'<label class="field">Select '+scope+'<select id="scope-value">'+((groupedScopes.includes(scope)?option('','All '+scopeNoun[scope],scopeValue):'')+(typeOptions(scope).map(x=>option(...x,scopeValue)).join('')||(!groupedScopes.includes(scope)?'<option>None saved</option>':'')))+'</select></label>':'')+periodFilter()+'</div><div class="actions"><button id="toggle-detail" aria-pressed="'+detail+'">'+(detail?'Show summary':'Show details')+'</button><button id="print-report">Print / PDF</button><button id="clear-filters">Reset dates</button></div></section>'+
+  '<section class="panel"><h2>'+modes[scope]+'</h2><p class="muted">'+esc(selection)+(selectedOrder?.department?' · Budget department: '+esc(selectedOrder.department):'')+(selectedOrder?' · '+esc(documentStatus(selectedOrder))+(selectedOrder.projectStart||selectedOrder.projectEnd?' · Project dates: '+esc(selectedOrder.projectStart||'—')+' to '+esc(selectedOrder.projectEnd||'—'):''):'')+' · '+esc(dateText)+'</p><p class="muted">'+note+'</p>'+
+  (selectedOrder?reportOrderDetails(selectedOrder):'')+
+  (filterError()||kpis(tot,false)+billingSection(tot)+'<p class="muted">Variance = actual minus estimate. Percentage uses the estimate as its base. “—” means no estimate, so no percentage can be calculated.</p>'+
+  (tot.unscheduled?'<p class="muted">Expected receipts without a date (excluded from the date comparison): '+sar(tot.unscheduled/100)+'</p>':'')+
+  (cat.some(x=>x[1]||x[2])?reportBars(cat.filter(x=>x[1]||x[2]),'Cost comparison by category'):'<p>No cost lines match these filters.</p>')+
+  table(detail?['Request','Month','Department','Cost class','Category','Description / unit',...head]:['Cost category',...head],detail?reportDetail(rows):cat.map(x=>compareLine(...x)))+
+  (!selectedOrder?orderSummary(selectedReportOrders()):''))+'</section>';
+}
+function filterError(){const {from,to}=datesFor();return from&&to&&from>to?'<p class="danger" role="alert">From date must not follow To date.</p>':'';}
+
+
+const chartDefs=[
+  ['Estimated costs vs expected collections','plan','expect',false],['Actual costs vs actual collections','actual','received',false],['Expected vs actual collections','expect','received',false],['Planned vs actual billing excl. VAT','invoicePlan','invoiceActual',false],['Cumulative estimated costs vs expected collections','plan','expect',true],['Cumulative actual costs vs actual collections','actual','received',true]
+];
+const measure={plan:'Estimated cost',actual:'Actual cost',expect:'Expected collection',received:'Actual collection',invoicePlan:'Planned billing',invoiceActual:'Actual billing'};
+function chart([title,x,y,running],points){
+  let a=0,b=0;
+  if(!points.length)return '<section class="panel"><h3>'+title+'</h3><p class="muted">No dated transactions or estimate lines in this range.</p></section>';
+  const ps=points.map(p=>{a=running?a+p[x]:p[x];b=running?b+p[y]:p[y];return {m:p.month,a,b};}), max=Math.max(1,...ps.flatMap(p=>[p.a,p.b]));
+  const w=Math.max(260,ps.length*82), xAt=i=>i*82+29,yAt=v=>162-v/max*144;
+  const xLabels=ps.map((p,i)=>'<text x="'+xAt(i)+'" y="182" font-size="10" fill="#37536d">'+p.m+'</text>').join('');
+  const series=(key,measureKey,color)=>'<polyline points="'+ps.map((p,i)=>xAt(i)+','+yAt(p[key])).join(' ')+'" fill="none" stroke="'+color+'" stroke-width="2.5"/>'+ps.map((p,i)=>'<circle cx="'+xAt(i)+'" cy="'+yAt(p[key])+'" r="3.5" fill="'+color+'"><title>'+p.m+' · '+measure[measureKey]+': '+sar(p[key]/100)+'</title></circle>').join('');
+  const plot=running?series('a',x,'#1f5898')+series('b',y,'#00796d'):ps.map((p,i)=>{
+    const x1=xAt(i);return '<g><rect x="'+x1+'" y="'+yAt(p.a)+'" width="16" height="'+(162-yAt(p.a))+'" fill="#1f5898"><title>'+p.m+' · '+measure[x]+': '+sar(p.a/100)+'</title></rect><rect x="'+(x1+19)+'" y="'+yAt(p.b)+'" width="16" height="'+(162-yAt(p.b))+'" fill="#00796d"><title>'+p.m+' · '+measure[y]+': '+sar(p.b/100)+'</title></rect></g>';
+  }).join('');
+  return '<section class="panel"><h3>'+title+'</h3><p class="legend"><span>'+measure[x]+'</span> <span>'+measure[y]+'</span></p><div class="table"><svg width="'+w+'" height="193" role="img" aria-label="'+title+'"><line x1="0" x2="'+w+'" y1="162" y2="162" stroke="#93abc0"/>'+plot+xLabels+'</svg></div><details><summary>Chart values</summary>'+table(['Month',measure[x],measure[y]],ps.map(p=>[p.m,sar(p.a/100),sar(p.b/100)]))+'</details></section>';
+}
+function dashboard(){
+  const selected=dashSelection(), {tot,points,overflow}=analytics(selected);
+  return '<section class="panel"><h2>Dashboard</h2><div class="grid filter-grid">'+dashControls()+'</div><button id="clear-filters">Clear filters</button><p class="muted chart-count">'+selected.length+' matching '+(selected.length===1?'request':'requests')+'</p><p class="muted repeat">Dates are inclusive. Billings and collections are separate. Cumulative totals start at the first displayed date.'+(tot.unscheduled?' Undated expected receipts excluded: '+sar(tot.unscheduled/100)+'.':'')+'</p>'+kpis(tot,false)+'</section>'+
+  (filterError()||(overflow?'<section class="panel">Choose a date range no longer than 360 months.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points)).join('')+'</div>'));
+}
+function bindResults(){
+  E('filter-from').onchange=e=>{editDates().from=e.target.value;render();};E('filter-to').onchange=e=>{editDates().to=e.target.value;render();};
+  E('clear-filters').onclick=()=>{Object.assign(editDates(),{from:'',to:''});if(page==='dashboard')Object.assign(dashFilters,{customer:'',project:'',request:''});render();};
+  if(page==='reports'){
+    document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});E('scope-value')?.addEventListener('change',e=>{scopeValue=e.target.value;Object.assign(reportDates,{from:'',to:''});render();});
+    E('toggle-detail').onclick=()=>{detail=!detail;render();};E('print-report').onclick=()=>window.print();
+  }else{
+    for(const k of ['customer','project','request'])E('dash-'+k).onchange=e=>{dashFilters[k]=e.target.value;render();};
+  }
+}
+const n=(v)=>Math.max(0,Number(v)||0);
+const period=(a,b)=>{const d=(Date.parse(b)-Date.parse(a))/86400000+1;return Number.isFinite(d)&&d>0?d:0;};
+const fmt=h=>Number.isFinite(h)?String(Math.round(h*100)/100):'0';
+function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));}
+const spec=(key,label,type='text')=>[key,label,type];
+const label=([key,title,type], value, props='')=>{
+  const v=esc(value);
+  if(Array.isArray(type))return '<label class="field">'+title+'<select '+props+' data-key="'+key+'"><option value="">Select…</option>'+type.map(t=>'<option'+(t===value?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
+  return '<label class="field">'+title+'<input type="'+type+'" '+(type==='number'?'min="0" step="any" ':'')+props+' data-key="'+key+'" value="'+v+'" autocomplete="off"></label>';
+};
+const F=(...fields)=>fields.map(f=>spec(...f));
+const supplier=F(['terms','Supplier payment terms'],['due','Supplier due date','date']);
+const span=F(['start','Start date','date'],['end','End date','date']);
+const amount=spec('amount','Amount (SAR)','number');
+const qty=spec('qty','Quantity','number'), rate=spec('rate','Unit price (SAR)','number');
+function fields(key,row){
+  const d=spec('department','Executing department'), c=spec('class','Cost class',classes);
+  const br=page==='actual'?[spec('source','Posting document reference')]:[];
+  if(key==='billing')return [];
+  if(row.mode!=='Detailed')return [d,c,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
+  const cols={
+    materials:[spec('item','Item / code'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,rate,...F(['date','Purchase date','date'],['updated','Price last updated','date']),...supplier],
+    labor:[spec('job','Job description'),...span,...F(['pattern','Work calendar',['Sun–Thu','Mon–Fri','All days']],['days','Workday override (optional)','number'],['hours','Hours per workday','number'],['monthly','Monthly pay (SAR)','number'],['divisor','Payroll days per month','number'],['benefits','Employee benefits (%)','number'])],
+    equipment:[spec('item','Equipment'),spec('vendor','Supplier'),...span,...F(['daily','Contract daily rate (optional)','number'],['monthly','Monthly rent (SAR)','number'],['divisor','Days per monthly rental rate','number']),...supplier],
+    services:[spec('item','Service description'),spec('date','Service start date','date'),spec('unit','Unit of measure'),qty,rate],
+    contract:[spec('item','Subcontractor / work package'),...span,amount,...supplier],
+    assets:[spec('item','Asset reference'),...span,...F(['cost','Historical cost (SAR)','number'],['life','Useful life (months)','number'],['residual','Residual value (SAR)','number'],['allocation','Project allocation (%, blank = 100)','number'])],
+    supplies:[spec('item','Tool, PPE or consumable'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,spec('rate','Historical unit cost (SAR)','number'),spec('date','Purchase date','date'),...supplier]
+  };
+  return [d,c,...cols[key],...(['labor','equipment','contract','assets'].includes(key)?[spec('date','Document Date','date')]:[]),...br,...(page==='plan'?[spec('lineRef','Line Reference')]:[])];
+}
+function result(k,r,lane=page){
+  if(k==='billing'){
+    if(lane==='actual')return [n(r.gross),'Recorded separately as '+(r.kind||'invoice or receipt')];
+    if(r.kind==='Advance expected'||r.kind==='Retention release')return [n(r.gross),'Expected receipt · '+r.kind];
+    const held=Math.round(money(n(r.gross))*Math.min(100,n(r.hold))/100)/100;
+    return [Math.max(0,money(n(r.gross))/100-held-money(n(r.advance))/100),'Retention: '+sar(held)+' · Collection: '+(plannedDate(r)||'date pending')];
+  }
+  if(r.mode!=='Detailed')return [n(r.amount),'Summary amount'];
+  if(k==='labor'){
+    const day=n(r.divisor)?n(r.monthly)/n(r.divisor):0;
+    const days=r.days!==undefined&&r.days!==''?n(r.days):workDays(r.start,r.end,r.pattern||'Sun–Thu');return [day*days*(1+n(r.benefits)/100),days+' workdays · '+fmt(days*n(r.hours))+' work hours · '+sar(day)+' per day'];
+  }
+  if(k==='equipment'){
+    const days=period(r.start,r.end), daily=n(r.daily)||(n(r.divisor)?n(r.monthly)/n(r.divisor):0);
+    return [days*daily,days+' rental days · '+sar(daily)+' per day'];
+  }
+  if(k==='assets'){
+    const monthly=n(r.life)?Math.max(0,n(r.cost)-n(r.residual))/n(r.life):0;
+    const fraction=segments(r.start,r.end).reduce((a,b)=>a+b.days/b.monthDays,0),allocation=r.allocation===''||r.allocation===undefined?100:Math.min(100,n(r.allocation));
+    return [monthly*Math.min(n(r.life),fraction)*allocation/100,sar(monthly)+' monthly straight-line depreciation · '+fmt(fraction)+' months of project use before any cap'];
+  }
+  return [k==='contract'?n(r.amount):n(r.qty)*n(r.rate),'Project cost'];
+}
+
+function go(p,s='header'){page=p;section=s;render();}
+function nav(){
+  const major=[['plan','New Budget','register'],['actual','Enter Actuals','header'],['reports','Reports','header'],['dashboard','Dashboard','header']];
+  const tabs=major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('');
+  const subs=page==='plan'||page==='actual'?[...(page==='plan'?[['register','Budget Register']]:[]),['header','Request Details'],...Object.entries(groups).slice(0,-1),['overhead','Administrative &amp; General Costs'],['billing',groups.billing],['excel','Excel Import']]:[];
+  E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+tabs+'</div>'+(subs.length?'<div class="sub" aria-label="Entry sections">'+subs.map(([k,v])=>'<button type="button" data-page="'+page+'" data-sec="'+k+'" aria-pressed="'+(section===k)+'">'+v+'</button>').join('')+'</div>':'');
+  E('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=b.dataset.page,s=b.dataset.sec;if(p==='actual'&&p!==page)readOnly=false;go(p,s);});
+}
+function departmentChoices(){
+  const list=[...(liveCatalog?.departments||[]).map(d=>d.name),...saved.flatMap(o=>[o.department,...['plan','actual'].flatMap(l=>costKeys.flatMap(k=>(o.data[l][k]||[]).map(r=>r.department)))])];
+  return [...new Map(list.filter(Boolean).map(v=>[norm(v),v.trim()])).values()].sort((a,b)=>a.localeCompare(b));
+}
+function header(){
+  const legend=page==='plan'?'A preliminary estimate does not require a purchase request number.':'Open the same request used for the budget, then choose a cost category or record issued invoices and actual receipts.';
+  return '<section class="panel"><h2>'+(page==='plan'?'New Budget':'Enter Actuals')+' · Request Details</h2><p class="muted">'+legend+'</p><div class="grid">'+F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['poDate','Client Purchase Order Date','date'],['type','Project type',projects],['projectStart','Project Start Date','date'],['projectEnd','Project End Date','date'],['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']).map(f=>label(f,f[0]==='orderStatus'?documentStatus(work):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'')).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist></div><div class="totals"><span id="reference-label"></span> <strong id="display-reference"></strong><p id="order-reference-help" class="muted order-reference-help">Once received, enter both the client purchase order number and date. The date starts the budget period. Customer, project and department are for context and filtering only.</p><p id="billing-terms-help" class="muted">Advance and retention are calculated on planned invoice values before VAT. Actual receipts are not recalculated.</p></div></section>';
+}
+function totals(){
+  let rows=work.data[page][section]||[];
+  const byType={};rows.forEach((r,i)=>{const [v,msg]=result(section,r);let e=E('value'+i);if(e)e.textContent=sar(v)+' · '+msg;const key=section==='billing'?(page==='actual'?(r.kind||'Unclassified'):'Expected collections'):'Total';byType[key]=(byType[key]||0)+money(v);});
+  E('total').textContent=Object.entries(byType).map(([k,v])=>k+': '+sar(v/100)).join('  |  ')||'No rows yet';
+}
+function entries(){
+  const rows=work.data[page][section]||[];
+  const billing=section==='billing';
+  const mode=(m)=>m==='Detailed'?'Detailed':'Summary';
+  const modes=new Set(rows.map(r=>mode(r.mode)));
+  const canAdd=m=>!rows.length||modes.size===1&&modes.has(mode(m));
+  const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Scroll sideways to see all columns.';
+  return '<section class="panel"><h2>'+groups[section]+'</h2><p class="muted">'+msg+'</p>'+(modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':['Monthly','Weekly','Detailed'].map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>Add '+m+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<div class="totals" id="total" aria-live="polite"></div></section>';
+}
+function render(){
+  if(!liveReady)return;
+  nav();const w=E('workspace');
+  if(['reports','dashboard'].includes(page)){w.innerHTML=page==='reports'?report():dashboard();bindResults();return;}
+  if(section==='register'){
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>Add New Budget</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    E('register-new').onclick=()=>{readOnly=false;switchRecord('');};
+    bindLiveRegister();return;
+  }
+  if(section==='header'){
+    w.innerHTML=recordPanel()+selectSharedOrder()+header()+(page==='plan'?'<div id="allocation-panel">'+allocationPanel()+'</div>':'');bindRecord();bindSharedOrder();if(page==='plan')bindAllocation();
+    w.querySelectorAll('[data-key]').forEach(x=>x.oninput=()=>{work[x.dataset.key]=x.value;});
+    const orderStatus=w.querySelector('[data-key="orderStatus"]'), po=w.querySelector('[data-key="po"]'), poDate=w.querySelector('[data-key="poDate"]');
+    const syncOrder=()=>{
+      const preliminary=orderStatus.value===STATUS_PRE;po.required=!preliminary;poDate.required=!preliminary;
+      E('reference-label').textContent=preliminary?'Temporary estimate reference:':'Client purchase order reference:';
+      E('display-reference').textContent=preliminary?work.ref:(po.value.trim()||'Not entered');
+    };
+    orderStatus.addEventListener('change',()=>{
+      if(orderStatus.value===STATUS_PRE&&!saved.some(x=>x.id===work.id&&x.sharedOrderId)){
+        work.sharedOrderId=null;work.po='';work.poDate='';render();
+      }else syncOrder();
+    });po.addEventListener('input',syncOrder);syncOrder();
+    po.readOnly=true;
+    if(work.sharedOrderId||page==='actual')for(const k of ['customer','project','department'])w.querySelector('[data-key="'+k+'"]').readOnly=true;
+    if(work.version&&work.sharedOrderId)orderStatus.disabled=true;
+    if(page==='actual')w.querySelectorAll('[data-key]').forEach(x=>x.disabled=true);
+    if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
+  }else if(section==='excel'){
+    w.innerHTML=recordPanel()+excelPanel();bindRecord();bindExcel();
+  }else if(section==='billing'){
+    w.innerHTML=recordPanel()+billingDisplay();bindRecord();bindSchedule();bindBilling();
+  }else if(section==='overhead'){
+    w.innerHTML=recordPanel()+overheadPanel();bindRecord();bindOverhead();
+  }else{
+    w.innerHTML=recordPanel()+entries();bindRecord();bindSchedule();
+    const rows=work.data[page][section]||[];
+    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||''})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
+    w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
+    w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
+  }
+  if(readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work))){
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#excel-import').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
+    E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
+  }
+}
+
+const LIVE={"url": "https://intacxurcibujhozrxoq.supabase.co", "key": "sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D"}, SESSION='budget-v2-session';
+let readOnly=false, liveCatalog=null, liveBusy=false, liveReady=false, liveRefresh=null;
+function liveSession(){try{return JSON.parse(sessionStorage.getItem(SESSION));}catch{return null;}}
+async function liveRequest(path,body,token){
+  const h={'Content-Type':'application/json',apikey:LIVE.key};
+  if(token)h.Authorization='Bearer '+token;
+  const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store'});
+  let data;try{data=await r.json();}catch{}
+  if(!r.ok){const err=Error(data?.message||data?.msg||'Connection failed ('+r.status+').');err.status=r.status;throw err;}
+  return data;
+}
+async function liveToken(force=false){
+  const s=liveSession();
+  if(!s?.token||!s?.refresh)throw Error('Sign in at Workspace Home to open the shared budget workspace.');
+  if(!force&&Number(s.expires)>Date.now()+45000)return s.token;
+  if(!liveRefresh)liveRefresh=liveRequest('/auth/v1/token?grant_type=refresh_token',{refresh_token:s.refresh})
+    .then(r=>{if(!r?.access_token||!r?.refresh_token)throw Error('Sign in again at Workspace Home.');
+      sessionStorage.setItem(SESSION,JSON.stringify({token:r.access_token,refresh:r.refresh_token,expires:Date.now()+Number(r.expires_in)*1000}));return r.access_token;})
+    .finally(()=>liveRefresh=null);
+  return liveRefresh;
+}
+async function liveRpc(rpc,body){
+  const url='/rest/v1/rpc/'+rpc;
+  try{return await liveRequest(url,body,await liveToken());}
+  catch(e){if(e.status===401)return liveRequest(url,body,await liveToken(true));throw e;}
+}
+async function fetchBudgets(){
+  const all=[];let after=null;
+  do{
+    const r=await liveRpc('project_budget_list',{p_after:after,p_limit:25});
+    all.push(...(r?.records||[]));after=r?.after||null;
+  }while(after);
+  return all;
+}
+async function bootLive(){
+  try{
+    liveCatalog=await liveRpc('project_budget_catalog',{});
+    if(!liveCatalog?.access?.can_view)throw Error('This account does not have Budget access.');
+    saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());render();
+  }catch(e){E('nav').hidden=true;E('workspace').innerHTML='<section class="panel"><h2>Project Budgeting sign-in</h2><p>'+esc(e.message)+'</p><a href="./">Open Workspace Home</a></section>';}
+}
+function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:'Reviewed · awaiting approval',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
+function staged(o){return o.version&&o.workflow!=='draft';}
+async function liveSave(){
+  if(liveBusy)return;
+  const status=E('save-status'), b=E('save-record');liveBusy=true;b.disabled=true;
+  try{
+    const verified=record(work,false);
+    const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:'save',p_payload:verified});
+    work=fresh;upsertLive(fresh);saveNotice='Saved to the shared Supabase workspace.';render();
+  }catch(e){status.textContent=e.message;saveNotice=e.message;}
+  finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
+}
+function upsertLive(o){saved= o.workflow==='archived'?saved.filter(x=>x.id!==o.id):[o,...saved.filter(x=>x.id!==o.id)];}
+function registryButtons(o){
+  const acts=[];
+  if(o.workflow==='draft'&&o.mayEdit)acts.push(['submit','Submit for review']);
+  if(o.workflow==='submitted'&&o.mayReview)acts.push(['review','Complete review']);
+  if(o.workflow==='reviewed'&&o.mayApprove)acts.push(['approve','Approve &amp; lock']);
+  if(['submitted','reviewed'].includes(o.workflow)&&(o.mayReview||o.mayApprove))acts.push(['return','Return to draft']);
+  if(o.workflow==='approved'&&o.mayReopen)acts.push(['reopen','Open budget revision']);
+  if(o.workflow==='draft'&&o.mayArchive)acts.push(['archive','Archive']);
+  return acts.map(([k,label])=>'<button data-action="'+k+'" data-live-id="'+esc(o.id)+'">'+label+'</button>').join('');
+}
+function liveRegister(){
+  const rows=saved.map(o=>'<tr><th>'+esc(requestTitle(o))+'</th><td>'+esc(o.poDate||'—')+'</td><td>'+esc(o.customer)+'</td><td>'+esc(o.project)+'</td><td>'+esc(o.department)+'</td><td>'+esc(documentStatus(o))+'</td><td><span class="status '+(isApproved(o)?'approved':'pending')+'">'+liveStatus(o)+'</span></td><td><div class="actions row-actions"><button data-open-budget="'+esc(o.id)+'">Open</button>'+
+  (o.mayEdit&&o.workflow==='draft'?'<button data-edit-budget="'+esc(o.id)+'">Edit budget</button>':'')+(o.mayEdit?'<button data-actual-budget="'+esc(o.id)+'">Enter actuals</button>':'')+registryButtons(o)+'</div></td></tr>').join('');
+  return '<section class="panel"><h2>Budget Register</h2><p class="muted">Saved budgets are shared with authorized users. Submit and review the budget before final approval. An approved plan is locked; actuals can still be updated.</p><div class="cost-scroll" tabindex="0" aria-label="Budget register"><table class="register"><thead><tr><th>Client PO / estimate</th><th>Order date</th><th>Customer</th><th>Project</th><th>Department</th><th>Purchase order status</th><th>Budget status</th><th>Actions</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8">No budgets have been saved to this workspace.</td></tr>')+'</tbody></table></div><p id="register-status" role="status" class="muted">'+esc(saveNotice)+'</p></section>';
+}
+function bindLiveRegister(){
+  E('register-reload').onclick=async()=>{
+    if(liveBusy)return;liveBusy=true;
+    try{saved=await fetchBudgets();saveNotice='Shared records refreshed.';render();}
+    catch(e){E('register-status').textContent=e.message;}finally{liveBusy=false;}
+  };
+  document.querySelectorAll('[data-open-budget]').forEach(b=>b.onclick=()=>openSaved(b.dataset.openBudget,false));
+  document.querySelectorAll('[data-edit-budget]').forEach(b=>b.onclick=()=>openSaved(b.dataset.editBudget,true));
+  document.querySelectorAll('[data-actual-budget]').forEach(b=>b.onclick=()=>{openSaved(b.dataset.actualBudget,true);if(work.id===b.dataset.actualBudget)go('actual');});
+  document.querySelectorAll('[data-live-id]').forEach(b=>b.onclick=async()=>{
+    const o=saved.find(x=>x.id===b.dataset.liveId),action=b.dataset.action;
+    if(liveBusy||!o||!confirm(b.textContent.trim()+' for '+requestTitle(o)+'?'))return;liveBusy=true;b.disabled=true;
+    try{
+      const result=await liveRpc('project_budget_action',{p_id:o.id,p_version:o.version,p_action:action,p_payload:null});
+      upsertLive(result);if(work.id===o.id){work=structuredClone(result.workflow==='archived'?fresh():result);readOnly=false;}
+      saveNotice='Budget status: '+liveStatus(result);render();
+    }catch(e){E('register-status').textContent=e.message;}finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
+  });
+}
+function selectSharedOrder(){
+  const orders=liveCatalog?.orders||[];
+  return '<section class="panel"><h3>Shared client purchase order</h3><p class="muted">Choose an existing order from Shared Data. Customer, project and owning department will be copied from that order. Use Preliminary if the order has not arrived.</p><label class="field">Client purchase order<select id="live-po"'+(work.version&&work.sharedOrderId||page==='actual'?' disabled':'')+'><option value="">Choose a purchase order…</option>'+
+    orders.map(o=>option(String(o.id),o.po+' · '+o.project,String(work.sharedOrderId||''))).join('')+'</select></label></section>';
+}
+function bindSharedOrder(){
+  E('live-po')?.addEventListener('change',e=>{
+    const order=liveCatalog.orders.find(o=>String(o.id)===e.target.value);
+    if(!order)return;
+    Object.assign(work,{sharedOrderId:order.id,po:order.po,customer:order.customer,project:order.project,department:order.department,orderStatus:STATUS_PO,
+      projectStart:work.projectStart||order.project_start||'',projectEnd:work.projectEnd||order.project_end||''});render();
+  });
+}
+
+
+bootLive();
+
+</script></body></html>
