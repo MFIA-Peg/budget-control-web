@@ -182,7 +182,7 @@ function markup(report,{showTerms=true,showHistoricalPrices=true,reviewColumns=[
  const suppliers=report.suppliers||[],items=report.items||[];
  const alternateCount=items.reduce((n,item)=>n+groupAlternativeOffers(item.offers).length,0);
  const totalOffers=items.reduce((total,item)=>total+rankedReportOffers(item).length,0),totalSlots=items.length*suppliers.length,coverage=totalSlots?Math.round(totalOffers/totalSlots*100):0;
- const recs=items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),lineTotal=recs.reduce((a,x)=>a+(x.best?Number(x.best.line_total_sar||0):0),0);
+ const recs=items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),quotedTotals=recs.map(x=>availablePrice(x.best?.line_total_sar)).filter(value=>value!==null),lineTotal=quotedTotals.length?quotedTotals.reduce((a,value)=>a+value,0):null;
  return '<div class="report-head"><div class="report-meta"><strong>'+escape(report.comparison_no)+'</strong><br>'+escape(report.comparison_date)+(report.created_by_name?' · Prepared by '+escape(report.created_by_name):'')+'<br>Line items: '+items.length+' · Suppliers: '+suppliers.length+(alternateCount?' · Alternatives: '+alternateCount:'')+'</div><span class="report-status '+escape(report.status)+'">'+escape(report.status)+'</span></div>'+
  '<div class="report-summary"><article><small>Items with an original quote</small><strong>'+recs.filter(x=>x.best).length+' / '+items.length+'</strong></article><article><small>Original quote coverage</small><strong>'+totalOffers+' / '+totalSlots+' · '+coverage+'%</strong></article><article><small>Lowest original-offer total</small><strong>'+fmtReportMoney(lineTotal)+'</strong></article></div>'+
  '<h3 class="report-section-title">Net unit price by material</h3>'+reportChart(report,preview)+
@@ -224,7 +224,7 @@ function comparisonHistoryRow(item,historyByItem,loadFailed){
   : !tenderHistoryUnit(item.unit)?'Unit of measure missing'
   : previous===null?(units?'History uses a different unit':'No accessible SAR purchase history')
   : current===null?'No current supplier quote'
-  : previous<=0?'Historical average is zero'
+  : previous<=0?'Lowest historical price is zero'
   : '';
  return {previous,historicalAverage,current,change,note,alert:historicalPriceVariance(current,previous)};
 }

@@ -38,7 +38,7 @@
   const empty = value => '<p class="quiet">'+esc(value)+'</p>';
   const table = (label,cols,rows) => '<table aria-label="'+esc(label)+'"><thead><tr>'+cols.map(v=>th(v)).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>';
   const codeKey = v => String(v ?? '').trim().toLowerCase();
-  const unitKey = v => ['pc','pcs','piece','pieces','piece (pc)'].includes(codeKey(v)) ? 'piece' : codeKey(v);
+  const unitKey = v => {const key=codeKey(v).replace(/\s+/g,' ');return ['pc','pcs','piece','pieces','piece (pc)'].includes(key)?'piece':key;};
   const styles = `
     @page {
       size: A4 landscape;
@@ -50,7 +50,7 @@
     *{box-sizing:border-box}
     body{margin:0}
     .sheet{width:100%;margin:auto}
-    .masthead{padding:0 0 3mm;border-top:1.6mm solid #163c61;border-bottom:1px solid #9babb9;margin-bottom:4mm}
+    .masthead{padding:0 0 3mm;border-top:1.6mm solid #102a43;border-bottom:1px solid #9babb9;margin-bottom:4mm}
     .brand{display:flex;justify-content:space-between;gap:8mm;margin-top:3mm;color:#163c61;font-size:9pt;font-weight:bold;letter-spacing:.7pt}
     h1{margin:3mm 0 .8mm;font-size:21pt;color:#142d46;line-height:1.12}
     .subtitle{font-size:11pt;margin:0}
@@ -81,7 +81,7 @@
       body{background:#e5eaf0;padding:16px}
       .sheet{width:min(100%,1100px);background:#fff;padding:24px;box-shadow:0 4px 18px #263e5340}
       .preview-only{display:flex;justify-content:flex-end;margin:0 auto 8px;max-width:1100px}
-      .preview-only button{border:0;border-radius:5px;padding:8px 14px;background:#163c61;color:#fff;font:inherit;cursor:pointer}
+      .preview-only button{border:0;border-radius:5px;padding:8px 14px;background:#126566;color:#fff;font:inherit;cursor:pointer}
       @media (max-width:620px){body{padding:5px}.sheet{padding:12px}.metadata{grid-template-columns:repeat(2,minmax(0,1fr))}.matrix{font-size:7.5pt}.matrix th,.matrix td{padding:3px}.brand{gap:5px}}
     }
      .print-alternative-row td{background:#fff4d7}
@@ -100,8 +100,9 @@
       const best=ranked[0],lowest=num(best?.net_unit_price_sar);
       const applicable=ranked.filter(o=>num(o.net_unit_price_sar)===lowest);
       const bySupplier=new Map(ranked.map(o=>[String(o.supplier_id),o]));
-      const prior=num(historyByItem.get(codeKey(item.item_code)+'|'+unitKey(item.unit))?.average_unit_price);
-      return {item,ranked,bySupplier,best,lowest,prior,lowestNames:[...new Set(applicable.map(o=>supplierNames.get(String(o.supplier_id))||o.supplier_name).filter(Boolean))]};
+      const stored=historyByItem.get(codeKey(item.item_code)+'|'+unitKey(item.unit));
+      const prior=num(stored?.lowest_unit_price),average=num(stored?.average_unit_price);
+      return {item,ranked,bySupplier,best,lowest,prior,average,lowestNames:[...new Set(applicable.map(o=>supplierNames.get(String(o.supplier_id))||o.supplier_name).filter(Boolean))]};
     });
     const quoted=records.filter(r=>r.best).length;
     const offerCount=records.reduce((n,r)=>n+r.ranked.length,0);
@@ -149,13 +150,13 @@
     const supplemental=supplementalRows.length?section('Alternative Offers and Price Notes',
       empty('Alternative prices are benchmarked against the lowest current original quote. A dash indicates no available reference.')+
       table('Alternative Offers and Price Notes',['Original item','Supplier','Offer specification','Net unit (SAR)','Δ vs. original quote','Price note'],supplementalRows)):'';
-    const historyRows=records.map(({item,lowest,prior})=>
-      '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(prior),'num')+
+    const historyRows=records.map(({item,lowest,prior,average})=>
+      '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(average),'num')+cell(amount(prior),'num')+
       cell(amount(lowest),'num')+cell(percent(lowest,prior,true),'num')+'</tr>');
     const historical=section('Historical Price Movement',
       history==null?empty('Historical prices could not be loaded for this copy.'):
-      historyRows.length?empty('SAR per unit. Historical price is the quantity-weighted average for the same item and unit.')+
-        table('Historical Price Movement',['Item','Historical Unit Price','Lowest Tender Unit Price','Change vs. History'],historyRows):empty('No items to compare.'));
+      historyRows.length?empty('SAR per unit. The change compares the lowest current original offer with the lowest historical purchase for the same item and unit.')+
+        table('Historical Price Movement',['Item','Weighted Historical Average','Lowest Historical Price','Lowest Current Net Unit','Change vs. Lowest History'],historyRows):empty('No items to compare.'));
     const termDetails=list(detail?.suppliers),termsByName=new Map(termDetails.map(s=>[codeKey(s.name),s]));
     const termsById=new Map(termDetails.filter(s=>s.id!=null).map(s=>[String(s.id),s]));
     const termsRows=(suppliers.length?suppliers:termDetails).map(s=>{

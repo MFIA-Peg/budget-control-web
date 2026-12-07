@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="en">
+<html lang="en" data-erp>
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Historical Material Prices | Supplier Pricing</title>
 <script defer src="./workspace-user-name.js?v=1"></script>
-<script src="./procurement-report-print.js?v=1"></script>
+<script src="./procurement-report-print.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <style>
 html[data-embedded] header{display:none}html[data-embedded] main{margin:0 auto;padding:0}html[data-embedded] .hero{margin-top:0}
@@ -12,25 +12,27 @@ html[data-embedded] header{display:none}html[data-embedded] main{margin:0 auto;p
 *{box-sizing:border-box}body{margin:0}header{background:var(--navy);color:white;padding:16px max(20px,calc((100vw - 1400px)/2));display:flex;justify-content:space-between;align-items:center;gap:16px}header a{color:white;text-decoration:none;border:1px solid #ffffff55;padding:8px 12px;border-radius:8px}main{max-width:1400px;margin:24px auto;padding:0 18px}.hero,.panel,.metric{background:white;border:1px solid var(--line);border-radius:14px;box-shadow:0 8px 24px #10243a0a}.hero{padding:22px;margin-bottom:16px;background:linear-gradient(115deg,#10243a,#1b4563);color:white}.hero p{color:#c7d7e7}.nav,.actions,.filters{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.nav{margin:16px 0}.nav button{background:#e9f0f7;color:#183955}.nav button.active{background:#174f7e;color:white}.panel{padding:18px;margin-bottom:15px}.panel[hidden]{display:none}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.metrics{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin:14px 0}.metric{padding:15px}.metric small{display:block;color:var(--muted)}.metric strong{display:block;font-size:22px;margin-top:8px}label{display:grid;gap:5px;font-size:13px;color:#3e5369}input,select,button{font:inherit;padding:9px 11px;border:1px solid #b9c8d7;border-radius:8px;background:#fff;color:#17283d}button{cursor:pointer;background:#1b5b8f;color:white;border-color:#1b5b8f}button.secondary{background:#eef3f8;color:#1d3c58;border-color:#d5e0eb}button:disabled{opacity:.5;cursor:wait}.table-wrap{overflow:auto;margin-top:12px}table{width:100%;border-collapse:collapse;min-width:760px}th,td{padding:9px;border-bottom:1px solid #e4ebf2;text-align:left;vertical-align:top}th{background:#eef4f9;position:sticky;top:0}.status{padding:10px;border-radius:8px;background:#eaf1f8;margin:10px 0}.status.error{background:#fff0ef;color:#8d2925}.status.ok{background:#e8f7ee;color:#176339}.hint{color:var(--muted);font-size:13px}.inline{display:flex;gap:8px;align-items:center}.tabs{display:flex;gap:8px;margin:12px 0}.tabs button{background:#edf2f7;color:#203b56}.tabs button.active{background:#205c8e;color:white}.empty{color:#718398;padding:20px;text-align:center}.group-row{display:grid;grid-template-columns:1fr 1fr auto;gap:8px;align-items:center;padding:8px;border-bottom:1px solid var(--line)}dialog{width:min(760px,calc(100vw - 24px));border:0;border-radius:14px;padding:20px;box-shadow:0 24px 70px #10243a44}dialog::backdrop{background:#10243a99}.close-row{display:flex;justify-content:flex-end;gap:8px;margin-top:14px}
 @media(max-width:720px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start;flex-direction:column}.group-row{grid-template-columns:1fr}}
 </style>
+<link rel="stylesheet" href="./erp-theme.css?v=1">
 </head>
 <body>
 <header><div><strong>Supplier Pricing</strong><div class="hint" style="color:#c7d7e7">Historical Material Prices</div></div><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./supplier-pricing.html">Back to Supplier Pricing</a></div></header>
 <main>
 <section class="hero"><h1>Historical Material Price Register</h1><p>Import purchase history, maintain item descriptions and groups, and review average prices by item, supplier, and group.</p></section>
 <div id="status" class="status" role="status" aria-live="polite">Loading access and reference data…</div>
-<div class="metrics"><article class="metric"><small>Purchase records</small><strong id="metric-rows">—</strong></article><article class="metric"><small>Unique items</small><strong id="metric-items">—</strong></article><article class="metric"><small>Suppliers</small><strong id="metric-suppliers">—</strong></article><article class="metric"><small>Main groups</small><strong id="metric-groups">—</strong></article></div>
+<div class="metrics"><article class="metric"><small>Purchase lines</small><strong id="metric-rows">—</strong></article><article class="metric"><small>Unique items</small><strong id="metric-items">—</strong></article><article class="metric"><small>Suppliers</small><strong id="metric-suppliers">—</strong></article><article class="metric"><small>Main groups</small><strong id="metric-groups">—</strong></article></div>
 <nav class="nav" aria-label="Historical price sections"><button class="active" data-panel="import-panel">Import Data</button><button data-panel="reports-panel">Historical Reports</button><button data-panel="manage-panel">Items and Groups</button></nav>
 <section class="panel" id="import-panel"><h2>Import purchase history</h2><p class="hint">Select an Excel workbook, map its columns, review the match, then import. Re-importing the same filename and row numbers skips rows already loaded.</p><div class="grid"><label>Excel workbook<input id="file" type="file" accept=".xlsx,.xlsm"></label><label>Worksheet<select id="sheet" disabled></select></label><label>Header row<select id="header" disabled></select></label></div><div id="mapping" class="grid" style="margin-top:12px"></div><div class="actions" style="margin-top:14px"><button id="preview" class="secondary" disabled>Preview rows</button><button id="import" disabled>Import Historical Data</button></div><div id="dept-mapping" class="table-wrap" hidden></div><div id="preview-host" class="table-wrap"></div></section>
-<section class="panel" id="reports-panel" hidden><div class="actions" style="justify-content:space-between"><h2>Historical Reports</h2><div class="actions"><button id="print-historical-report" type="button" class="secondary" disabled>Print Report</button><button id="export" class="secondary">Export Current Report to Excel</button></div></div><div class="filters grid"><label>Department<select id="filter-dept"><option value="">All permitted departments</option></select></label><label>Purchase date from<input id="filter-from" type="date"></label><label>Purchase date to<input id="filter-to" type="date"></label><label>Main group<select id="filter-main"><option value="">All main groups</option></select></label><label>Sub-group<select id="filter-sub"><option value="">All sub-groups</option></select></label><label>Search item or supplier<input id="filter-search" type="search" placeholder="Enter a name or item code"></label></div><div class="actions" style="margin-top:12px"><button id="apply-filters">Apply Filters</button><button id="reset-filters" class="secondary">Reset</button></div><div class="tabs"><button class="active" data-report="items">Items</button><button data-report="suppliers">Suppliers</button><button data-report="groups">Main and Sub-groups</button><button data-report="purchases">Purchase Details</button></div><div id="report-host"></div></section>
+<section class="panel" id="reports-panel" hidden><div class="actions" style="justify-content:space-between"><h2>Historical Reports</h2><div class="actions"><button id="print-historical-report" type="button" class="secondary" disabled>Print Report</button><button id="export" class="secondary" disabled>Export Current Report to Excel</button></div></div><div class="filters grid"><label>Department<select id="filter-dept"><option value="">All permitted departments</option></select></label><label>Purchase date from<input id="filter-from" type="date"></label><label>Purchase date to<input id="filter-to" type="date"></label><label>Main group<select id="filter-main"><option value="">All main groups</option></select></label><label>Sub-group<select id="filter-sub"><option value="">All sub-groups</option></select></label><label>Search item code, description or supplier<input id="filter-search" type="search" placeholder="Enter a name or item code"></label></div><div class="actions" style="margin-top:12px"><button id="apply-filters">Apply Filters</button><button id="reset-filters" class="secondary">Reset</button></div><div class="tabs"><button class="active" data-report="items">Items</button><button data-report="suppliers">Suppliers</button><button data-report="groups">Main and Sub-groups</button><button data-report="purchases">Purchase Details</button></div><div id="report-host"></div></section>
 <section class="panel" id="manage-panel" hidden><h2>Item and group maintenance</h2><p class="hint">Item descriptions and group assignments are edited from purchase detail rows. Group names can be added, renamed, or assigned beneath a main group.</p><div class="grid"><label>Main group name<input id="group-name" maxlength="150"></label><label>Parent main group<select id="group-parent"><option value="">Create a main group</option></select></label></div><div class="actions" style="margin-top:10px"><button id="save-group">Add Group</button><button id="cancel-group" class="secondary" hidden>Cancel Edit</button></div><div id="group-list" class="table-wrap"></div></section>
 </main>
 <dialog id="edit-dialog"><form id="edit-form"><h2>Edit Historical Purchase</h2><input type="hidden" name="id"><div class="grid"><label>Item code<input name="item_code"></label><label>Item description<input name="description" required></label><label>Supplier<input name="supplier_name" required></label><label>Purchase date<input name="purchase_date" type="date" required></label><label>Purchase voucher number<input name="purchase_voucher_no"></label><label>Quantity<input name="quantity" type="number" min="0.0001" step="0.0001" required></label><label>Unit<input name="unit"></label><label>Unit price<input name="unit_price" type="number" min="0" step="0.0001" required></label><label>Currency<input name="currency" value="SAR" maxlength="6"></label><label>Main group<select name="main_group_id"></select></label><label>Sub-group<select name="sub_group_id"></select></label></div><div class="close-row"><button type="button" id="close-edit" class="secondary">Cancel</button><button type="submit">Save Changes</button></div></form></dialog>
 <script>
 'use strict';
 const embeddedHistory=new URLSearchParams(location.search).get('embedded')==='1';
-if(embeddedHistory){document.documentElement.dataset.embedded='';showPanel('reports-panel');}
+if(embeddedHistory)document.documentElement.dataset.embedded='';
+const openHistoricalReports=embeddedHistory||new URLSearchParams(location.search).get('view')==='reports';
 const API='https://intacxurcibujhozrxoq.supabase.co',KEY='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',STORE='budget-v2-session';
-let session=null,access=null,departments=[],groups=[],reportData=null,rows=[],historyRows=[],deptMap={},mapping={},workbook=null,activeSheet=null,headerNo=1,currentReport='items',groupEditId=null,renderLimit=250;
+let session=null,access=null,departments=[],groups=[],reportData=null,rows=[],historyRows=[],deptMap={},mapping={},workbook=null,activeSheet=null,headerNo=1,currentReport='items',groupEditId=null;
 const $=s=>document.querySelector(s),status=(m,k)=>{const e=$('#status');e.className='status '+(k||'');e.textContent=m};
 try{const x=JSON.parse(sessionStorage.getItem(STORE)||'null');if(x?.token)session={token:x.token,refresh:x.refresh,expires:x.expires}}catch{}
 async function rpc(name,body={}){if(!session)throw Error('Session expired. Sign in again.');if(session.expires<Date.now()+30000){const r=await fetch(API+'/auth/v1/token?grant_type=refresh_token',{method:'POST',headers:{apikey:KEY,'Content-Type':'application/json'},body:JSON.stringify({refresh_token:session.refresh})});if(!r.ok)throw Error('Session expired. Sign in again.');const t=await r.json();session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};sessionStorage.setItem(STORE,JSON.stringify(session))}const r=await fetch(API+'/rest/v1/rpc/budget_v2_'+name,{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(body)});const raw=await r.text();let d;try{d=raw?JSON.parse(raw):null}catch{}if(!r.ok)throw Error(d?.message||d?.msg||raw||'Request failed ('+r.status+').');return d}
@@ -43,7 +45,7 @@ function showPanel(id){document.querySelectorAll('main>.panel').forEach(x=>x.hid
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPanel(b.dataset.panel));
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{currentReport=b.dataset.report;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));renderReport()});
 function selectHtml(list,selected,blank){return '<option value="">'+esc(blank)+'</option>'+list.map(x=>'<option value="'+x.id+'" '+(String(x.id)===String(selected||'')?'selected':'')+'>'+esc(x.name)+'</option>').join('')}
-async function init(){if(!session){if(embeddedHistory)status('Sign in to view historical purchases.','error');else location.href='./';return}try{access=await rpc('pricing_access');if(!access?.can_enter&&!access?.can_manage&&!access?.can_approve)throw Error('You do not have access to Supplier Pricing.');const master=await rpc('pricing_master_data');departments=master.departments||[];groups=await rpc('pricing_group_data');$('#filter-dept').innerHTML='<option value="">All permitted departments</option>'+departments.map(d=>'<option value="'+d.id+'">'+esc(d.name)+'</option>').join('');refreshGroupSelects();await refreshReports();status('Ready. Import historical purchases or review the reports.','ok')}catch(e){status(e.message,'error')}}
+async function init(){if(!session){if(embeddedHistory)status('Sign in to view historical purchases.','error');else location.href='./';return}try{access=await rpc('pricing_access');if(!access?.can_enter&&!access?.can_manage&&!access?.can_approve)throw Error('You do not have access to Supplier Pricing.');const master=await rpc('pricing_master_data');departments=master.departments||[];groups=await rpc('pricing_group_data');$('#filter-dept').innerHTML='<option value="">All permitted departments</option>'+departments.map(d=>'<option value="'+d.id+'">'+esc(d.name)+'</option>').join('');refreshGroupSelects();if(openHistoricalReports)showPanel('reports-panel');await refreshReports();status('Ready. Import historical purchases or review the reports.','ok')}catch(e){status(e.message,'error')}}
 function refreshGroupSelects(){const mains=groups.filter(g=>!g.parent_group_id),subs=groups.filter(g=>g.parent_group_id);$('#group-parent').innerHTML='<option value="">Create a main group</option>'+mains.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('');$('#filter-main').innerHTML='<option value="">All main groups</option>'+mains.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('');$('#filter-sub').innerHTML='<option value="">All sub-groups</option>'+subs.map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('');const mainEdit=$('#edit-form [name=main_group_id]'),subEdit=$('#edit-form [name=sub_group_id]');mainEdit.innerHTML=selectHtml(mains,'','No main group');subEdit.innerHTML=selectHtml(subs,'','No sub-group');mainEdit.onchange=()=>{const id=mainEdit.value;subEdit.innerHTML=selectHtml(subs.filter(g=>String(g.parent_group_id)===id),'','No sub-group')};$('#group-list').innerHTML=groups.map(g=>'<div class="group-row"><span>'+esc(g.parent_group_id?(mains.find(m=>m.id===g.parent_group_id)?.name||'')+' / ':'Main group / ')+esc(g.name)+'</span><span></span><button class="secondary" type="button" data-group-edit="'+g.id+'">Edit</button></div>').join('')||'<div class="empty">No groups have been added.</div>';document.querySelectorAll('[data-group-edit]').forEach(b=>b.onclick=()=>{const g=groups.find(x=>String(x.id)===b.dataset.groupEdit);groupEditId=g.id;$('#group-name').value=g.name;$('#group-parent').value=g.parent_group_id||'';$('#save-group').textContent='Save Group Changes';$('#cancel-group').hidden=false;showPanel('manage-panel')})}
 function headerLabels(){return activeSheet.getRow(headerNo).values.slice(1).map(cellValue)}
 function renderMapping(){const headers=headerLabels();$('#mapping').innerHTML=fields.map(([key,label,required,aliases])=>{const idx=headers.findIndex(h=>aliases.some(a=>norm(h).includes(norm(a))));return '<label>'+esc(label)+(required?' *':'')+'<select data-map="'+key+'"><option value="">Not mapped</option>'+headers.map((h,i)=>'<option value="'+i+'" '+(i===idx?'selected':'')+'>'+esc(String(h||'Column '+(i+1)))+'</option>').join('')+'</select></label>'}).join('');$('#preview').disabled=false;$('#import').disabled=false}
@@ -54,43 +56,146 @@ function renderDeptMap(){const names=[...new Set(rows.map(r=>r.department_name).
 $('#preview').onclick=()=>{try{rows=rowsFromSheet();renderDeptMap();$('#preview-host').innerHTML='<p class="hint">'+rows.length+' purchase rows ready. Review the first 20 before import.</p><table><thead><tr><th>Row</th><th>Item code</th><th>Description</th><th>Supplier</th><th>Date</th><th>Voucher</th><th>Quantity</th><th>Unit price</th><th>Currency</th><th>Department</th></tr></thead><tbody>'+rows.slice(0,20).map(r=>'<tr><td>'+r.source_row+'</td><td>'+esc(r.item_code)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.supplier_name)+'</td><td>'+r.purchase_date+'</td><td>'+esc(r.purchase_voucher_no)+'</td><td>'+r.quantity+'</td><td>'+r.unit_price+'</td><td>'+esc(r.currency)+'</td><td>'+esc(r.department_name)+'</td></tr>').join('')+'</tbody></table>';status(rows.length+' rows validated for import.','ok')}catch(e){status(e.message,'error')}};
 $('#import').onclick=async()=>{try{if(!rows.length)rows=rowsFromSheet();const f=$('#file').files[0];if(!f)throw Error('Select a workbook first.');const names=[...new Set(rows.map(r=>r.department_name).filter(Boolean))];if(names.some(n=>!deptMap[n]))throw Error('Map every workbook department or choose Leave out of this import.');const importRows=rows.filter(r=>!r.department_name||deptMap[r.department_name]!=='__skip__').map(r=>({...r,department_id:r.department_name?Number(deptMap[r.department_name]):null}));if(!importRows.length)throw Error('No rows are mapped for import.');$('#import').disabled=true;let inserted=0,skipped=0;for(let i=0;i<importRows.length;i+=1000){const result=await rpc('pricing_import_history',{p_rows:importRows.slice(i,i+1000),p_source_filename:f.name});inserted+=Number(result.rows_imported||0);skipped+=Number(result.rows_skipped||0);status('Importing… '+Math.min(i+1000,importRows.length)+' of '+importRows.length,'')}await refreshReports();status('Import complete. '+inserted+' rows added; '+skipped+' duplicate rows skipped; '+(rows.length-importRows.length)+' rows left out by department mapping.','ok');rows=[]}catch(e){status(e.message,'error')}finally{$('#import').disabled=false}};
 function filters(){return{department_id:$('#filter-dept').value,from_date:$('#filter-from').value,to_date:$('#filter-to').value,main_group_id:$('#filter-main').value,sub_group_id:$('#filter-sub').value,search:$('#filter-search').value.trim()}}
-let lastHistoricalFilters=[],historyReportRequest=0;
+let lastHistoricalFilters=[],lastQuery={},historyReportRequest=0,historyLoading=false,loadingMore=false,outputBusy=false;
+const moreSize=250,exportPageSize=2000;
 function filterLabels(){
  return [['Department','dept'],['From','from'],['To','to'],['Main group','main'],['Sub-group','sub'],['Search','search']].map(([label,key])=>{
-  const control=$('#filter-'+key),value=control.tagName==='SELECT'?control.selectedOptions[0]?.textContent:control.value;
+  const control=$('#filter-'+key);
+  const value=control.value&&(control.tagName==='SELECT'?control.selectedOptions[0]?.textContent:control.value);
   return value?label+': '+value:'';
  }).filter(Boolean);
 }
+function setHistoryActions(){
+ const disabled=historyLoading||outputBusy||!reportData;
+ $('#print-historical-report').disabled=disabled;
+ $('#export').disabled=disabled;
+}
+async function detailPage(query,last,size){
+ const p_filters={...query,page_size:size,...(last?{before_date:last.purchase_date,before_id:last.id}:{})};
+ const page=await rpc('pricing_historical_rows_v2',{p_filters});
+ if(!Array.isArray(page))throw Error('Invalid purchase detail response.');
+ if(last&&page.some(row=>String(row.id)===String(last.id)))throw Error('Purchase records could not be paged safely. Reload the report.');
+ return page;
+}
 async function refreshReports(){
- const key=++historyReportRequest,query=filters(),labels=filterLabels(),print=$('#print-historical-report');
- print.disabled=true;
+ const key=++historyReportRequest,query=filters(),labels=filterLabels();
+ historyLoading=true;loadingMore=false;reportData=null;historyRows=[];
+ for(const id of ['rows','items','suppliers','groups'])$('#metric-'+id).textContent='—';
+ setHistoryActions();renderReport();
  try{
-  const [summary,all]=await Promise.all([rpc('pricing_historical_reports',{p_filters:query}),rpc('pricing_historical_rows',{p_filters:query})]);
+  if(query.from_date&&query.to_date&&query.from_date>query.to_date)throw Error('The start date must be on or before the end date.');
+  const [summary,first]=await Promise.all([rpc('pricing_historical_reports_v2',{p_filters:query}),detailPage(query,null,moreSize)]);
   if(key!==historyReportRequest)return;
-  reportData=summary;lastHistoricalFilters=labels;historyRows=Array.isArray(all)?all:[];renderLimit=250;$('#metric-rows').textContent=historyRows.length.toLocaleString();$('#metric-items').textContent=(reportData.items||[]).length.toLocaleString();$('#metric-suppliers').textContent=(reportData.suppliers||[]).length.toLocaleString();$('#metric-groups').textContent=new Set((reportData.groups||[]).map(g=>g.main_group_id).filter(Boolean)).size.toLocaleString();renderReport();
- }finally{if(key===historyReportRequest)print.disabled=!reportData;}
+  if(!summary?.metrics)throw Error('Historical reports are temporarily unavailable. Reload after the report update is installed.');
+  reportData=summary;lastQuery=query;lastHistoricalFilters=labels;historyRows=first;
+  for(const id of ['rows','items','suppliers','groups'])$('#metric-'+id).textContent=Number(summary.metrics[id]).toLocaleString();
+ }finally{
+  if(key===historyReportRequest){historyLoading=false;setHistoryActions();renderReport();}
+ }
 }
 $('#apply-filters').onclick=async()=>{try{await refreshReports();status('Report filters applied.','ok')}catch(e){status(e.message,'error')}};
-$('#reset-filters').onclick=async()=>{['filter-dept','filter-from','filter-to','filter-main','filter-sub','filter-search'].forEach(id=>$('#'+id).value='');try{await refreshReports()}catch(e){status(e.message,'error')}};
+$('#reset-filters').onclick=async()=>{['filter-dept','filter-from','filter-to','filter-main','filter-sub','filter-search'].forEach(id=>$('#'+id).value='');$('#filter-main').onchange();try{await refreshReports()}catch(e){status(e.message,'error')}};
 $('#filter-main').onchange=()=>{const parent=$('#filter-main').value;$('#filter-sub').innerHTML='<option value="">All sub-groups</option>'+groups.filter(g=>g.parent_group_id&&(!parent||String(g.parent_group_id)===parent)).map(g=>'<option value="'+g.id+'">'+esc(g.name)+'</option>').join('')};
-function fmt(n){return Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:2})}
-function fmtQuantity(n){return Number(n||0).toLocaleString(undefined,{minimumFractionDigits:2,maximumFractionDigits:4})}
-function renderReport(host=$('#report-host'),forPrint=false){if(!reportData){host.innerHTML='<div class="empty">Load a report to begin.</div>';return}const data=currentReport==='purchases'?historyRows:(reportData[currentReport]||[]);let headers=[],cells;if(currentReport==='items'){headers=['Item code','Description','Unit','Main group','Sub-group','Currency','Purchases','Total quantity','Average unit price','First purchase','Latest purchase'];cells=x=>[x.item_code,x.description,x.unit,x.main_group,x.sub_group,x.currency,x.purchase_count,fmtQuantity(x.total_quantity),fmt(x.average_unit_price),x.first_purchase_date,x.latest_purchase_date]}else if(currentReport==='suppliers'){headers=['Supplier','Currency','Purchases','Items','Total purchase value','Average unit price','First purchase','Latest purchase'];cells=x=>[x.supplier_name,x.currency,x.purchase_count,x.item_count,fmt(x.total_purchase_value),fmt(x.average_unit_price),x.first_purchase_date,x.latest_purchase_date]}else if(currentReport==='groups'){headers=['Main group','Sub-group','Currency','Purchases','Items','Average unit price','Total purchase value'];cells=x=>[x.main_group||'Unassigned',x.sub_group||'—',x.currency,x.purchase_count,x.item_count,fmt(x.average_unit_price),fmt(x.total_purchase_value)]}else{headers=['Item code','Description','Supplier','Purchase date','Voucher','Quantity','Unit','Unit price','Currency','Department','Main group','Sub-group',...(forPrint?[]:[''])];cells=x=>[x.item_code,x.description,x.supplier_name,x.purchase_date,x.purchase_voucher_no,fmtQuantity(x.quantity),x.unit,fmt(x.unit_price),x.currency,x.department_name,x.main_group,x.sub_group]}if(!data.length){host.innerHTML='<div class="empty">No historical purchase records match these filters.</div>';return}const view=currentReport==='purchases'&&!forPrint?data.slice(0,renderLimit):data;host.innerHTML='<div class="table-wrap"><table><thead><tr>'+headers.map(h=>'<th>'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+view.map(x=>'<tr>'+cells(x).map(c=>'<td>'+esc(c??'—')+'</td>').join('')+(currentReport==='purchases'&&!forPrint?'<td><button class="secondary" data-edit-row="'+esc(x.id)+'">Edit</button></td>':'')+'</tr>').join('')+'</tbody></table></div>'+(currentReport==='purchases'&&data.length>view.length?'<div class="actions"><span class="hint">Showing '+view.length+' of '+data.length+' rows.</span><button id="more-rows" class="secondary">Load More</button></div>':'');if(forPrint)return;document.querySelectorAll('[data-edit-row]').forEach(b=>b.onclick=()=>editRow(historyRows.find(x=>String(x.id)===b.dataset.editRow)));$('#more-rows')?.addEventListener('click',()=>{renderLimit+=250;renderReport()})}
-$('#print-historical-report').onclick=()=>{
- if(!reportData)return;
- const source=document.createElement('div');renderReport(source,true);
- const active=$('.tabs button.active');
- try{ProcurementReportPrint.print({title:'Historical Reports · '+active.textContent,meta:[...lastHistoricalFilters.filter(line=>!line.startsWith('Search:')||currentReport==='items'||currentReport==='purchases'),
-  ...(lastHistoricalFilters.some(line=>line.startsWith('Search:'))&&['suppliers','groups'].includes(currentReport)?['Search is not applied to this summary.']:[]),
-  ...(currentReport==='purchases'&&historyRows.length>=10000?['Showing up to 10,000 most recent matching purchases.']:[])],sections:[{source}]});}
- catch(error){status(error.message,'error');}
+const column=(title,key,kind)=>({title,key,kind});
+const reportColumns={
+ items:[column('Item code','item_code'),column('Description','description'),column('Purchase unit','unit'),column('Main group','main_group'),column('Sub-group','sub_group'),column('Currency','currency'),column('Purchase lines','purchase_count','integer'),column('Total quantity','total_quantity','qty'),column('Weighted average unit price','average_unit_price','money'),column('Lowest unit price','lowest_unit_price','money'),column('Total purchase value','total_purchase_value','money'),column('First purchase','first_purchase_date'),column('Latest purchase','latest_purchase_date')],
+ suppliers:[column('Supplier','supplier_name'),column('Currency','currency'),column('Purchase lines','purchase_count','integer'),column('Unique items','item_count','integer'),column('Total purchase value','total_purchase_value','money'),column('First purchase','first_purchase_date'),column('Latest purchase','latest_purchase_date')],
+ groups:[column('Main group','main_group'),column('Sub-group','sub_group'),column('Currency','currency'),column('Purchase lines','purchase_count','integer'),column('Unique items','item_count','integer'),column('Total purchase value','total_purchase_value','money')],
+ purchases:[column('Item code','item_code'),column('Description','description'),column('Supplier','supplier_name'),column('Purchase date','purchase_date'),column('Voucher','purchase_voucher_no'),column('Quantity','quantity','qty'),column('Purchase unit','unit'),column('Unit price','unit_price','money'),column('Currency','currency'),column('Line value','total_purchase_value','money'),column('Department','department_name'),column('Main group','main_group'),column('Sub-group','sub_group')]
 };
+const methods={
+ items:'One row per item, purchase unit and currency. Weighted average = total purchase value ÷ purchased quantity. No unit price is aggregated when the purchase unit is missing.',
+ suppliers:'One row per supplier and currency. Purchase value is the sum of quantity × unit price. Different currencies are not added together.',
+ groups:'One row per main group, sub-group and currency. Purchase value is the sum of quantity × unit price. Rows with no group are listed as Unassigned.',
+ purchases:'Individual purchase lines, with their recorded units, currency and line value.'
+};
+const reportNames={items:'Historical Purchases by Item',suppliers:'Historical Purchases by Supplier',groups:'Historical Purchases by Group',purchases:'Historical Purchase Details'};
+function reportValue(row,spec,key){
+ const value=row[spec.key];
+ if((value===null||value==='')&&spec.key==='main_group'&&key==='groups')return 'Unassigned';
+ if(value==null||value==='')return null;
+ return spec.kind?Number(value):value;
+}
+function displayValue(row,spec,key){
+ const value=reportValue(row,spec,key);
+ return value===null?'—':spec.kind?value.toLocaleString(undefined,{minimumFractionDigits:spec.kind==='integer'?0:2,maximumFractionDigits:spec.kind==='qty'?4:spec.kind==='integer'?0:2}):value;
+}
+function renderReport(host=$('#report-host'),forPrint=false,key=currentReport,data=null){
+ if(!reportData&&!data){host.innerHTML='<p class="empty">'+(historyLoading?'Loading report…':'Load a report to begin.')+'</p>';return;}
+ const purchase=key==='purchases',list=data??(purchase?historyRows:(reportData[key]||[]));
+ const edit=purchase&&!forPrint&&(access?.can_manage||access?.can_edit||access?.permissions?.can_edit);
+ const specs=reportColumns[key];
+ if(!list.length){host.innerHTML='<p class="empty">No historical purchase records match these filters.</p>';return;}
+ host.innerHTML='<p class="hint">'+esc(methods[key])+'</p><div class="table-wrap"><table><thead><tr>'+specs.map(x=>'<th scope="col">'+esc(x.title)+'</th>').join('')+(edit?'<th scope="col">Actions</th>':'')+'</tr></thead><tbody>'+
+ list.map(row=>'<tr>'+specs.map(x=>'<td'+(x.kind?' class="num"':'')+'>'+esc(displayValue(row,x,key))+'</td>').join('')+
+ (edit?'<td><button class="secondary" data-edit-row="'+esc(row.id)+'">Edit</button></td>':'')+'</tr>').join('')+'</tbody></table></div>';
+ if(forPrint)return;
+ if(purchase){
+  const total=Number(reportData.metrics.rows);
+  host.insertAdjacentHTML('beforeend','<div class="actions"><span class="hint">Showing '+list.length.toLocaleString()+' of '+total.toLocaleString()+' matching purchase lines.</span>'+
+   (list.length<total?'<button id="more-rows" class="secondary"'+(loadingMore?' disabled':'')+'>Load More</button>':'')+'</div>');
+  host.querySelector('#more-rows')?.addEventListener('click',loadMorePurchases);
+ }
+ host.querySelectorAll('[data-edit-row]').forEach(b=>b.onclick=()=>editRow(list.find(x=>String(x.id)===b.dataset.editRow)));
+}
+async function loadMorePurchases(){
+ if(loadingMore||historyLoading||!reportData)return;
+ const generation=historyReportRequest;
+ const button=$('#more-rows');if(button)button.disabled=true;
+ loadingMore=true;
+ try{
+  const next=await detailPage(lastQuery,historyRows.at(-1),moreSize);
+  if(generation!==historyReportRequest)return;
+  if(!next.length)throw Error('The matching records changed. Apply filters again for current totals.');
+  historyRows=historyRows.concat(next);
+ }catch(e){if(generation===historyReportRequest)status(e.message,'error');}
+ finally{if(generation===historyReportRequest){loadingMore=false;renderReport();}}
+}
+async function withReportOutput(action){
+ if(historyLoading||outputBusy||!reportData)return;
+ const key=currentReport,query={...lastQuery},labels=[...lastHistoricalFilters],expected=Number(reportData.metrics.rows);
+ const snapshot=reportData;
+ let data=key==='purchases'?[...historyRows]:(reportData[key]||[]);
+ outputBusy=true;setHistoryActions();
+ try{
+  while(key==='purchases'&&data.length<expected){
+   const next=await detailPage(query,data.at(-1),exportPageSize);
+   if(!next.length)break;
+   data=data.concat(next);
+   status('Preparing '+reportNames[key]+' ('+data.length.toLocaleString()+' lines)…','');
+  }
+  if(key==='purchases'&&data.length!==expected)throw Error('The matching records changed. Apply filters again before exporting or printing.');
+  if(snapshot!==reportData)throw Error('The filters changed. Export or print the currently displayed report.');
+  await action({key,data,labels});
+  status(reportNames[key]+' prepared.','ok');
+ }catch(e){status(e.message,'error');}
+ finally{outputBusy=false;setHistoryActions();}
+}
+$('#print-historical-report').onclick=()=>withReportOutput(({key,data,labels})=>{
+ const source=document.createElement('div');renderReport(source,true,key,data);
+ ProcurementReportPrint.print({title:reportNames[key],meta:labels,sections:[{source}]});
+});
 function editRow(r){if(!r)return;const f=$('#edit-form');Object.entries({id:r.id,item_code:r.item_code||'',description:r.description||'',supplier_name:r.supplier_name||'',purchase_date:r.purchase_date||'',purchase_voucher_no:r.purchase_voucher_no||'',quantity:r.quantity,unit:r.unit||'',unit_price:r.unit_price,currency:r.currency||'SAR',main_group_id:r.main_group_id||'',sub_group_id:r.sub_group_id||''}).forEach(([k,v])=>f.elements[k].value=v);$('#edit-dialog').showModal()}
 $('#close-edit').onclick=()=>$('#edit-dialog').close();
 $('#edit-form').onsubmit=async e=>{e.preventDefault();const f=e.currentTarget.elements,p={};['item_code','description','supplier_name','purchase_date','purchase_voucher_no','quantity','unit','unit_price','currency','main_group_id','sub_group_id'].forEach(k=>p[k]=f[k].value);try{await rpc('pricing_update_history_row',{p_row_id:Number(f.id.value),p_patch:p});$('#edit-dialog').close();await refreshReports();status('Historical purchase updated.','ok')}catch(err){status(err.message,'error')}};
 $('#save-group').onclick=async()=>{const name=$('#group-name').value.trim();if(!name)return status('Enter a group name.','error');try{await rpc('pricing_save_group',{p_group_id:groupEditId,p_parent_group_id:$('#group-parent').value||null,p_name:name});groupEditId=null;$('#group-name').value='';$('#group-parent').value='';$('#save-group').textContent='Add Group';$('#cancel-group').hidden=true;groups=await rpc('pricing_group_data');refreshGroupSelects();await refreshReports();status('Group saved.','ok')}catch(e){status(e.message,'error')}};
 $('#cancel-group').onclick=()=>{groupEditId=null;$('#group-name').value='';$('#group-parent').value='';$('#save-group').textContent='Add Group';$('#cancel-group').hidden=true};
-$('#export').onclick=async()=>{try{if(!reportData)await refreshReports();const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(currentReport[0].toUpperCase()+currentReport.slice(1)),items=reportData[currentReport]||[];if(currentReport==='items'){ws.addRow(['Item code','Description','Unit','Main group','Sub-group','Currency','Purchase count','Total quantity','Weighted average unit price','First purchase','Latest purchase']);items.forEach(x=>ws.addRow([x.item_code,x.description,x.unit,x.main_group,x.sub_group,x.currency,x.purchase_count,Number(x.total_quantity),Number(x.average_unit_price),x.first_purchase_date,x.latest_purchase_date]))}else if(currentReport==='suppliers'){ws.addRow(['Supplier','Currency','Purchases','Items','Total value','Weighted average unit price','First purchase','Latest purchase']);items.forEach(x=>ws.addRow([x.supplier_name,x.currency,x.purchase_count,x.item_count,Number(x.total_purchase_value),Number(x.average_unit_price),x.first_purchase_date,x.latest_purchase_date]))}else if(currentReport==='groups'){ws.addRow(['Main group','Sub-group','Currency','Purchases','Items','Weighted average unit price','Total purchase value']);items.forEach(x=>ws.addRow([x.main_group,x.sub_group,x.currency,x.purchase_count,x.item_count,Number(x.average_unit_price),Number(x.total_purchase_value)]))}else{ws.addRow(['Item code','Description','Supplier','Purchase date','Voucher','Quantity','Unit','Unit price','Currency','Department','Main group','Sub-group']);historyRows.forEach(x=>ws.addRow([x.item_code,x.description,x.supplier_name,x.purchase_date,x.purchase_voucher_no,Number(x.quantity),x.unit,Number(x.unit_price),x.currency,x.department_name,x.main_group,x.sub_group]))}ws.columns.forEach(c=>c.width=22);ws.getRow(1).eachCell((cell,index)=>{if(/price|total value|purchase value/i.test(String(cell.value)))ws.getColumn(index).numFmt='#,##0.00';});const bytes=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([bytes]));a.download='historical-material-prices-'+currentReport+'.xlsx';a.click();URL.revokeObjectURL(a.href)}catch(e){status(e.message,'error')}};
+$('#export').onclick=()=>withReportOutput(async({key,data,labels})=>{
+ const wb=new ExcelJS.Workbook(),ws=wb.addWorksheet(reportNames[key].slice(0,31)),specs=reportColumns[key];
+ ws.addRow(specs.map(x=>x.title));
+ data.forEach(row=>ws.addRow(specs.map(x=>reportValue(row,x,key))));
+ ws.views=[{state:'frozen',ySplit:1}];
+ ws.autoFilter={from:{row:1,column:1},to:{row:1,column:specs.length}};
+ specs.forEach((x,i)=>{
+  const c=ws.getColumn(i+1);c.width=x.key==='description'?42:Math.max(16,x.title.length+2);
+  if(x.kind)c.numFmt=x.kind==='qty'?'#,##0.00##':x.kind==='integer'?'#,##0':'#,##0.00';
+ });
+ const meta=wb.addWorksheet('Report criteria');meta.getColumn(1).width=90;
+ [reportNames[key],methods[key],...labels].forEach(line=>meta.addRow([line]));
+ const bytes=await wb.xlsx.writeBuffer(),a=document.createElement('a');
+ const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+ a.href=url;a.download='historical-purchases-'+key+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+});
 init();
 </script>
 </body>
