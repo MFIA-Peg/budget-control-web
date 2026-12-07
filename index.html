@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-erp><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<html lang="en" data-erp data-erp-guide="home"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Budget Controlling</title>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=2"></script>
 <style>
@@ -122,6 +122,8 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 .member-departments{flex:1 1 100%;border:1px solid #cbd5e1;border-radius:8px;padding:12px}.member-departments p{margin:4px 0 10px;color:#52657a}.member-department-row{display:grid;grid-template-columns:minmax(160px,1fr) minmax(160px,220px);align-items:center;gap:10px;padding:5px 0}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./erp-user-guide.css?v=1">
+<script defer src="./erp-user-guide.js?v=1"></script>
 
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=2"></script>
@@ -154,7 +156,8 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label>Budget role<select name="role_code"><option value="restricted">No business access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Approver</option><option value="report_viewer">Reports only</option></select></label>
 <fieldset id="member-department-access" class="member-departments"><legend>Supplier Pricing · department access</legend><p>Choose a role for each department. This grants access to shared read-only item and supplier history without prices. To view or enter actual prices for a department, also grant the separate Supplier Pricing permissions; both settings are required.</p><div id="member-department-options"></div></fieldset>
 <button>Save</button><button id="member-reset" type="button">New</button>
-</form><ul id="member-list"></ul></section>\n<section id="shared-history" hidden>
+</form><ul id="member-list"></ul></section>
+<section id="shared-history" hidden>
  <div class="shared-register-heading"><h2>Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>

@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-erp>
+<html lang="en" data-erp data-erp-guide="history">
 <head>
 <meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Historical Material Prices | Supplier Pricing</title>
@@ -13,6 +13,8 @@ html[data-embedded] header{display:none}html[data-embedded] main{margin:0 auto;p
 @media(max-width:720px){.metrics{grid-template-columns:repeat(2,minmax(0,1fr))}header{align-items:flex-start;flex-direction:column}.group-row{grid-template-columns:1fr}}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./erp-user-guide.css?v=1">
+<script defer src="./erp-user-guide.js?v=1"></script>
 </head>
 <body>
 <header><div><strong>Supplier Pricing</strong><div class="hint" style="color:#c7d7e7">Historical Material Prices</div></div><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./supplier-pricing.html">Back to Supplier Pricing</a></div></header>
@@ -41,7 +43,7 @@ function norm(x){return String(x??'').trim().toLowerCase().replace(/[^a-z0-9]/g,
 const fields=[['item_code','Item code',false,['itemcode','materialcode','materialno','partno','itemno','رقمالصنف','كودالصنف']],['description','Item description',true,['description','itemdescription','materialdescription','itemname','materialname','الوصف','وصفالصنف','اسمالصنف']],['supplier_name','Supplier',true,['supplier','suppliername','vendor','vendorname','المورد','اسمالمورد']],['purchase_date','Purchase date',true,['purchasedate','voucherdate','pvdate','date','تاريخالشراء','تاريخالسند','التاريخ']],['purchase_voucher_no','Purchase voucher number',false,['pvno','pvnumber','voucherno','voucher number','purchasenumber','رقمالسند','رقمالشراء']],['quantity','Quantity',true,['quantity','qty','purchasedquantity','الكمية']],['unit_price','Unit price',false,['unitprice','unitcost','priceperunit','purchaseprice','rate','سعرالوحدة','سعرالشراء','السعر']],['line_amount','Line purchase amount',false,['lineamount','line total','totalamount','postedamount','postedsaramount','invoiceamount','grossamount','itemmaincurrencyamount','اجماليالمبلغ','قيمةالشراء']],['currency','Currency',false,['currency','curr','العملة']],['unit','Unit',false,['unittypename','itemunittypename','itemunittype','unittype','unit','uom','measure','الوحدة']],['department_name','Department',false,['department','dept','departmentname','القسم','الادارة']],['main_group','Main group',false,['category1name','category1','maingroup','primarygroup','category','group','المجموعةالرئيسية','المجموعةالاساسية']],['sub_group','Sub-group',false,['category2name','category2','subgroup','secondarygroup','subcategory','المجموعةالفرعية']]];
 function cellValue(v){if(v&&typeof v==='object'){if(v.text)return v.text;if(v.result!==undefined)return v.result;if(v.richText)return v.richText.map(x=>x.text).join('');if(v.hyperlink)return v.text||v.hyperlink}return v}
 function asDate(v){if(v instanceof Date)return new Date(Date.UTC(v.getFullYear(),v.getMonth(),v.getDate())).toISOString().slice(0,10);if(typeof v==='number'){const d=new Date(Date.UTC(1899,11,30)+Math.round(v)*86400000);return d.toISOString().slice(0,10)}const s=String(v??'').trim();if(!s)return '';const m=s.match(/^(\d{1,2})[\/.-](\d{1,2})[\/.-](\d{2,4})$/);if(m){let a=Number(m[1]),b=Number(m[2]),y=Number(m[3]);if(y<100)y+=2000;const day=a>12?a:b>12?b:a,month=a>12?b:b>12?a:b,d=new Date(Date.UTC(y,month-1,day));return d.getUTCFullYear()===y&&d.getUTCMonth()===month-1&&d.getUTCDate()===day?d.toISOString().slice(0,10):''}const d=new Date(s);return Number.isNaN(d.valueOf())?'':d.toISOString().slice(0,10)}
-function showPanel(id){document.querySelectorAll('main>.panel').forEach(x=>x.hidden=x.id!==id);document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.panel===id))}
+function showPanel(id){document.querySelector('main').dataset.guideView=id;document.querySelectorAll('main>.panel').forEach(x=>x.hidden=x.id!==id);document.querySelectorAll('.nav button').forEach(x=>x.classList.toggle('active',x.dataset.panel===id))}
 document.querySelectorAll('.nav button').forEach(b=>b.onclick=()=>showPanel(b.dataset.panel));
 document.querySelectorAll('.tabs button').forEach(b=>b.onclick=()=>{currentReport=b.dataset.report;document.querySelectorAll('.tabs button').forEach(x=>x.classList.toggle('active',x===b));renderReport()});
 function selectHtml(list,selected,blank){return '<option value="">'+esc(blank)+'</option>'+list.map(x=>'<option value="'+x.id+'" '+(String(x.id)===String(selected||'')?'selected':'')+'>'+esc(x.name)+'</option>').join('')}

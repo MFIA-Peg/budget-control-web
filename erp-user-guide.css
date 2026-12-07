@@ -1,0 +1,10 @@
+.erp-user-guide{box-sizing:border-box;min-width:0;margin:0 0 14px;border:1px solid var(--erp-line,#cbd9e4);border-radius:8px;background:#fff;color:#183149}
+.erp-user-guide>summary{padding:9px 13px;cursor:pointer;font:650 14px/1.45 "Segoe UI",system-ui,sans-serif;color:#17555f}
+.erp-user-guide>summary:hover{background:#f1f7f8}
+.erp-user-guide__body{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:10px;padding:0 12px 12px}
+html[data-erp] .erp-user-guide__body>section{min-width:0;margin:0;padding:10px 13px;border:1px solid #dce6ec;border-radius:6px;background:#f7fafc;box-shadow:none}
+html[data-erp] .erp-user-guide__body h2{margin:0 0 4px;font-size:14px;line-height:1.4}
+.erp-user-guide__body ol{margin:0;padding-inline-start:1.35rem;text-align:start;font-size:13px}
+.erp-user-guide__body li+li{margin-top:.27rem}
+@media(max-width:680px){.erp-user-guide__body{grid-template-columns:1fr}}
+@media print{.erp-user-guide{display:none!important}}
