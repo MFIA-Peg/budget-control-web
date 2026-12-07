@@ -79,7 +79,7 @@ const workflowNav=SupplierPricingNavigation.mount(tabs,stage=>{
 });
 const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
-const stageOrder=['creator','project','purchasing','finance','issue','completed'];
+const stageOrder=['project','purchasing','finance','issue','completed'];
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
 let preliminaryInbox=[],preliminaryInboxError=false;
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
@@ -502,7 +502,7 @@ const decisionLabels={
  issue:{issue:'Confirm Vendor Purchase Order Issued',return:'Return Supplier Difference'}
 };
 function renderReportActions(lines){
- const heading=node('h3',lines[0].stage==='completed'?'Workflow History':lines[0].stage==='creator'?'Returned Items Only':'Review and Decisions');
+ const heading=node('h3',lines[0].stage==='completed'?'Workflow History':'Review and Decisions');
  heading.className='report-section-title';
  reportActions.replaceChildren(heading,...lines.map(renderLine));
 }
@@ -607,13 +607,17 @@ function renderLine(line){
  return card;
 }
 function selectInboxStage(requested,updateUrl){
+ if(requested==='creator'){
+  location.replace('./supplier-pricing.html?view=comparisons');
+  return;
+ }
  activeStage=stageOrder.includes(requested)?requested:allowedStages[0]||null;
  if(updateUrl){
   const url=new URL(location.href);
   url.searchParams.set('stage',activeStage);
   if(url.href!==location.href)history.pushState({},'',url);
  }
- workflowNav.setCurrent(activeStage==='creator'?'comparisons':activeStage);
+ workflowNav.setCurrent(activeStage);
  panels.replaceChildren();
  if(!activeStage){panels.append(node('p','No workflow stages are assigned to this account.'));return;}
  const section=node('section');
@@ -660,22 +664,17 @@ function selectInboxStage(requested,updateUrl){
   section.append(early);
  }
  const comparisons=new Map();
- const target=new URLSearchParams(location.search).get('comparison');
- const filterComparison=activeStage==='creator'&&/^[1-9]\d{0,17}$/.test(target||'')?target:null;
- if(filterComparison){
-  const all=node('a','Show All Returned Items');all.href='./supplier-workflow.html?stage=creator';section.append(all);
- }
  for(const line of inboxLines){
-  if(line.stage!==activeStage||(filterComparison&&String(line.comparison_id)!==filterComparison))continue;
-  const groupKey=String(line.comparison_id)+(activeStage!=='creator'&&line.revision_id?':'+line.revision_id:'');
+  if(line.stage!==activeStage)continue;
+  const groupKey=String(line.comparison_id)+(line.revision_id?':'+line.revision_id:'');
   if(!comparisons.has(groupKey))comparisons.set(groupKey,[]);
   comparisons.get(groupKey).push(line);
  }
  const issuance=activeStage==='issue';
  const groups=[...comparisons.values()].flatMap(lines=>issuance?supplierGroups(lines,approvedIssuanceOffer):[{rows:lines}]);
  if(activeStage!=='completed'){
-  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act&&(!filterComparison||String(line.comparison_id)===filterComparison)&&(!issuance||approvedIssuanceOffer(line)?.supplier?.trim()));
-  const count=issuance?groups.filter(group=>group.supplier&&group.rows.some(line=>line.can_act)).length:new Set(actionable.map(line=>line.comparison_id+':'+(activeStage==='creator'?'':line.revision_id||''))).size+preliminary.length;
+  const actionable=inboxLines.filter(line=>line.stage===activeStage&&line.can_act&&(!issuance||approvedIssuanceOffer(line)?.supplier?.trim()));
+  const count=issuance?groups.filter(group=>group.supplier&&group.rows.some(line=>line.can_act)).length:new Set(actionable.map(line=>line.comparison_id+':'+(line.revision_id||''))).size+preliminary.length;
   const summary=node('p',count+(issuance?(count===1?' supplier group':' supplier groups'):' comparisons')+' awaiting your action · '+actionable.length+(actionable.length===1?' purchasing item':' purchasing items'));
   summary.setAttribute('role','status');section.append(summary);
  }
@@ -683,16 +682,10 @@ function selectInboxStage(requested,updateUrl){
   const lines=entry.rows;
   const group=node('article'),header=node('div'),open=node('button',issuance?'Open Supplier Report':'Open Comparison Report');
   header.className='stage-heading';open.type='button';
-  const number=activeStage==='creator'?lines[0].comparison:workflowComparisonLabel(lines[0]);
+  const number=workflowComparisonLabel(lines[0]);
   const heading=node('h3',issuance?issuanceTitle(number,entry.supplier):number);
   header.append(heading);
-  if(activeStage==='creator'){
-   if(lines.some(line=>line.can_act)){
-    const edit=node('a','Edit Returned Items');
-    edit.href='./returned-comparison-revision.html?comparison='+encodeURIComponent(lines[0].comparison_id);
-    header.append(edit);
-   }
-  }else if(!issuance||entry.supplier){
+  if(!issuance||entry.supplier){
    open.onclick=()=>openComparison(lines,open,issuance?entry:null);
    header.append(open);
   }

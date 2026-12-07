@@ -40,7 +40,7 @@
   $('original').textContent=showOriginal?'Back to Revision':'View Original Returned Items';
   $('reissue').disabled=busy||included===0;
   $('replacement').hidden=!draft||!editing||omitted<1;
-  $('omitted').textContent=showOriginal?'Original returned items as captured before revision.':omitted?omitted+(omitted===1?' removed line':' removed lines')+' not included in this revision. Unreplaced lines remain in Returned Items.':'';
+  $('omitted').textContent=showOriginal?'Original returned items as captured before revision.':omitted?omitted+(omitted===1?' removed line':' removed lines')+' not included in this revision. Unreplaced lines remain in All Comparisons.':'';
  }
  function openData(result){
   data=result;rows=copy(data.rows);editing=false;showOriginal=false;baseline=JSON.stringify(rows);
@@ -328,7 +328,10 @@
  }
  $('regroup').onclick=()=>{if(editing&&!busy)render();};
  $('report-view').onclick=()=>void leave(()=>{editing=false;rows=copy(data.rows);baseline=JSON.stringify(rows);render();});
- $('edit').onclick=()=>{if(busy)return;editing=true;$('feedback').textContent='';render();};
+ function openOriginalTender(){
+  if(!busy&&data?.status==='draft')location.href='./supplier-pricing.html?view=comparisons&revise='+encodeURIComponent(comparison);
+ }
+ $('edit').onclick=openOriginalTender;
  $('save').onclick=()=>{persist().catch(error=>{$('feedback').textContent=error.message;});};
  $('replacement').onclick=()=>{
   const row=rows.find(x=>!x.included);if(!row||!editing)return;
@@ -341,18 +344,7 @@
  };
  $('back').onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();leave(()=>{location.href=$('back').href;});};
  $('items-form').onsubmit=event=>event.preventDefault();
- $('reissue').onclick=()=>{
-  if(busy||!data)return;
-  if(editing&&!$('items-form').reportValidity())return;
-  const included=rows.filter(row=>row.included);
-  if(!included.length||included.some(x=>!x.offers.length)){$('feedback').textContent='Every included item needs at least one supplier quote.';return;}
-  $('send-summary').textContent=labelNumber(data.number)+' will send '+included.length+(included.length===1?' returned item':' returned items')+' to the first review stage.';
-  $('first-stage').textContent=data.stage==='project'?'Project Manager Reviewer':'Purchasing Manager Reviewer';
-  $('reviewer').replaceChildren(new Option('Select a reviewer',''),...data.recipients.map(x=>new Option(x.name,x.id)));
-  $('send-feedback').textContent=data.recipients.length?'':'No eligible reviewer. Check the request or department assignment.';
-  $('send').disabled=!data.recipients.length;$('revision-note').value='';
-  $('reissue-dialog').showModal();
- };
+ $('reissue').onclick=openOriginalTender;
  $('cancel-send').onclick=()=>{if(!busy)$('reissue-dialog').close();};
  $('reissue-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  $('reissue-form').onsubmit=async event=>{
@@ -363,13 +355,13 @@
   }catch(error){$('send-feedback').textContent=error.message;}
  };
  async function init(){
-  if(!valid(comparison))throw Error('Choose a comparison from Returned Items.');
+  if(!valid(comparison))throw Error('Choose a comparison from All Comparisons.');
   const requested=qs.get('revision');if(requested!==null&&!valid(requested))throw Error('This revision link is invalid.');
   const result=await call(requested?'read':'open',requested?{p_revision_id:requested}:{});
   openData(result);$('feedback').textContent='';
   if(qs.get('edit')==='1'){
    const url=new URL(location.href);url.searchParams.delete('edit');history.replaceState(null,'',url);
-   if(data.status==='draft'){editing=true;render();}
+   if(data.status==='draft'){openOriginalTender();return;}
   }
   void loadReportHeader().catch(()=>{});
   catalog=await rpc('tender_catalog').catch(()=>({items:[],suppliers:[]}));lists();
