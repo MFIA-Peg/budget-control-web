@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en" data-erp>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Budget Control Gate</title>
+<link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./budget-gate.css?v=1">
+<script defer src="./budget-gate.js?v=1"></script>
+</head>
+<body>
+<header class="gate-header"><div><div class="eyebrow">POWER ENERGY GULF · PROJECT CONTROLS</div><h1>Budget Control Gate</h1></div><nav aria-label="Related workspaces"><a href="./">Workspace Home</a><a href="./supplier-pricing.html?view=comparisons">Supplier Pricing</a></nav></header>
+<main>
+ <section class="gate-intro">
+  <p class="eyebrow">PROJECT FINANCIAL CONTROL</p><h2>Manage the budget before costs drift.</h2>
+  <p>Track approved plans, actual costs, forecast to complete, purchasing awards and cash in separate views.</p>
+ </section>
+ <details class="gate-guide"><summary>User Guide / <span lang="ar" dir="rtl">إرشادات الاستخدام</span></summary>
+  <div class="guide-grid"><p>Choose a client request. Create a Budget or Remaining Forecast draft, then send it to the assigned Project Manager and Finance. Supplier Pricing is a read-only reference. Approved plans stay locked.</p><p lang="ar" dir="rtl">اختر طلب شراء العميل، ثم أنشئ مسودة موازنة أو توقع إكمال. بعد الحفظ أرسلها إلى مدير المشروع ثم المالية. تعرض البوابة بيانات التسعير للقراءة فقط، ولا تسمح بتعديل النسخ المعتمدة.</p></div>
+ </details>
+ <section class="gate-toolbar" aria-label="Request selection">
+  <label>Client Purchase Request<select id="request"><option value="">Select a request</option></select></label>
+  <div class="actions"><button type="button" id="refresh">Refresh</button><button type="button" id="demo">Try isolated demo</button></div>
+ </section>
+ <p id="notice" role="status" aria-live="polite"></p>
+ <section id="portfolio" class="gate-panel" hidden><h2>Authorized Request Portfolio</h2><p class="quiet">Current approved budgets only. Requests without an approved budget are shown separately, not counted as zero.</p><div id="portfolio-data"></div></section>
+ <section id="workspace" hidden>
+  <div class="gate-context"><div><span class="eyebrow" id="request-ref"></span><h2 id="project"></h2><p id="customer"></p></div><span class="tag" id="scope"></span></div>
+  <nav class="gate-tabs" aria-label="Budget areas">
+   <button type="button" data-view="overview" aria-pressed="true">Overview</button>
+   <button type="button" data-view="plans" aria-pressed="false">Budget &amp; Forecast</button>
+   <button type="button" data-view="pricing" aria-pressed="false">Pricing Link</button>
+   <button type="button" data-view="transactions" aria-pressed="false">Transactions</button>
+   <button type="button" data-view="cash" aria-pressed="false">Billing &amp; Cash</button>
+   <button type="button" data-view="reports" aria-pressed="false">Reports</button>
+  </nav>
+  <section id="overview" class="gate-panel">
+   <h2>Control summary <small>(SAR)</small></h2><div id="metrics" class="gate-metrics"></div>
+   <p id="metric-note" class="quiet"></p>
+   <h3>Monthly approved budget vs. actual</h3><div id="chart"></div>
+   <h3>Department control</h3><div id="departments"></div>
+  </section>
+  <section id="plans" class="gate-panel" hidden>
+   <div class="panel-heading"><h2>Budget &amp; Remaining Forecast</h2><div class="actions"><button id="new-budget" type="button" class="primary">New Budget Version</button><button id="new-forecast" type="button">New Forecast</button></div></div>
+   <p class="quiet">Only approved plans feed the control summary. Forecasts use a fixed reporting cut-off. A draft can be saved without sending it.</p>
+   <div id="versions"></div><div id="plan-editor"></div>
+  </section>
+  <section id="pricing" class="gate-panel" hidden>
+   <div class="panel-heading"><h2>Supplier Pricing Link</h2><a href="./supplier-pricing.html?view=po-materials">Open Pricing Materials Report</a></div>
+   <p id="pricing-note" class="quiet"></p><div id="pricing-grid"></div>
+  </section>
+  <section id="transactions" class="gate-panel" hidden>
+   <div class="panel-heading"><h2>Independent Transaction Register</h2></div>
+   <p class="quiet">Record costs and cash movements separately. Each source reference and line is checked for duplication. The old Budget portal is not used for transactions here.</p>
+   <div id="transaction-entry"></div>
+   <div id="transaction-register"></div>
+  </section>
+  <section id="cash" class="gate-panel" hidden><h2>Billing &amp; Cash</h2><p class="quiet">Planned billing, issued invoices, receipt allocations and payments use their own dates. Billing is not cash collected.</p><div id="cash-grid"></div></section>
+  <section id="reports" class="gate-panel" hidden><div class="panel-heading"><h2>Budget Control Report</h2><div class="actions"><button type="button" id="export">Export Summary CSV</button><button type="button" id="print">Print Report / PDF</button></div></div>
+   <p class="quiet">Shows approved versions and imported actuals for the selected request. Unapproved drafts and pricing awards never inflate actuals or commitments.</p>
+   <div id="report-data"></div>
+  </section>
+ </section>
+</main>
+</body></html>
