@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="en" data-erp>
+<html lang="en" data-erp data-erp-guide="workflow">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -44,6 +44,8 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 </style>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./erp-user-guide.css?v=1">
+<script defer src="./erp-user-guide.js?v=1"></script>
 </head>
 <body>
 <header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
@@ -620,6 +622,7 @@ function selectInboxStage(requested,updateUrl){
   if(url.href!==location.href)history.pushState({},'',url);
  }
  workflowNav.setCurrent(activeStage);
+ document.querySelector('main').dataset.guideView=activeStage||'';
  panels.replaceChildren();
  if(!activeStage){panels.append(node('p','No workflow stages are assigned to this account.'));return;}
  const section=node('section');
