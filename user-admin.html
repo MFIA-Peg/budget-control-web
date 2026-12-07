@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="admin" dir="ltr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>User Administration | Budget Control</title>
+<title>User Administration | Project Budgeting</title>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#16283f;font:15px system-ui}header{background:#10273e;color:#fff;padding:20px max(22px,calc((100vw - 1180px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}main{max-width:1180px;margin:22px auto;padding:0 16px}section,.card{background:#fff;border:1px solid #d9e3ef;border-radius:14px;padding:18px;margin-bottom:14px}h1,h2,h3{margin:0 0 12px}button,input,select{font:inherit;padding:9px 11px;border:1px solid #aebed0;border-radius:7px}button{background:#15517b;color:#fff;cursor:pointer}button.secondary{background:#edf3fa;color:#183653}button.danger{background:#9b2c2c}button:disabled{opacity:.5}label{display:grid;gap:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.muted{color:#61758b}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:850px}th,td{padding:9px;border-bottom:1px solid #e0e7ef;text-align:start;vertical-align:middle}th{background:#eef4fb}.dept-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}.dept{border:1px solid #d5e0eb;border-radius:9px;padding:10px}.caps{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.caps label{display:flex;align-items:center;gap:5px;font-size:13px}.caps input{padding:0}.status{padding:10px;border-radius:8px;background:#eff5fc;margin-bottom:12px}.status.error{background:#fff0f0;color:#8e2020}.status.ok{background:#eaf8f1;color:#17623d}dialog{width:min(900px,calc(100vw - 24px));max-height:90vh;overflow:auto;border:1px solid #cbd5e1;border-radius:14px;padding:20px}dialog::backdrop{background:#10273e99}.hint{background:#f3f7fc;padding:10px;border-radius:8px}.inline{display:flex;align-items:center;gap:8px}.inline input{width:auto} [hidden]{display:none!important}
 
@@ -34,7 +34,7 @@
 </div>
 </div></section>
 <section class="form-step"><h3>2. Portal access</h3><p class="muted">Select the portals this user may open. Permissions are configured separately for each selected portal.</p>
-<div class="portal-checks"><label class="inline"><input type="checkbox" name="budget"> Budget Control</label><label class="inline"><input type="checkbox" name="pricing"> <span id="pricing-access-label">Supplier Pricing</span></label></div>
+<div class="portal-checks"><label class="inline"><input type="checkbox" name="budget"> Project Budgeting</label><label class="inline"><input type="checkbox" name="pricing"> <span id="pricing-access-label">Supplier Pricing</span></label></div>
 </section>
 <section class="form-step" aria-labelledby="edit-permissions-title">
 <h3 id="edit-permissions-title">3. Permissions</h3>
@@ -59,10 +59,10 @@
  </div>
 </div>
 <div id="portal-panels" class="portal-panels two">
-<section class="portal-card" id="budget-panel"><h3>Budget Control</h3>
-<p id="budget-off" class="muted" hidden>Enable Budget Control under Portal access to edit these permissions.</p>
-<details class="permission-group" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments this user may access in Budget Control.</p><div id="budget-dept-choices" class="dept-choices"></div></div></details>
-<details class="permission-group" open><summary>Budget Control Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="budget_role"><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Final approver</option><option value="report_viewer">View and reports</option></select></label><div id="budget-dept-permissions" class="dept-permissions"></div></div></details>
+<section class="portal-card" id="budget-panel"><h3>Project Budgeting</h3>
+<p id="budget-off" class="muted" hidden>Enable Project Budgeting under Portal access to edit these permissions.</p>
+<details class="permission-group" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments this user may access in Project Budgeting.</p><div id="budget-dept-choices" class="dept-choices"></div></div></details>
+<details class="permission-group" open><summary>Project Budgeting Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="budget_role"><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Final approver</option><option value="report_viewer">View and reports</option></select></label><div id="budget-dept-permissions" class="dept-permissions"></div></div></details>
 </section>
 <section class="portal-card" id="pricing-panel"><h3>Supplier Pricing</h3>
 <p id="pricing-off" class="muted" hidden>Enable Supplier Pricing under Portal access to edit these permissions.</p>
@@ -206,7 +206,7 @@ function userRowAction(label,icon,style,name,handler){
  button.onclick=()=>handler(button);
  return button;
 }
-async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Budget Control':'',u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
+async function load(){users=await rpc('members');const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Project Budgeting':'',u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
  const name=u.username||u.display_name||u.email;
  actions.append(userRowAction('Edit user','edit','secondary',name,()=>openEdit(u,cfg)));
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
@@ -384,7 +384,7 @@ const scopedWorkflowRoles=new Map([
  }],
  ['po_issuer',{
   optionsKey:'departments',rpc:issuerRpc,
-  note:'Tick each department where this user may issue Vendor Purchase Orders. Changes are applied when you save. Budget Control access is separate.'
+  note:'Tick each department where this user may issue Vendor Purchase Orders. Changes are applied when you save. Project Budgeting access is separate.'
  }]
 ]);
 const pricingWorkflowRoles=new Map([
@@ -469,7 +469,7 @@ function syncWorkflowRole(applyPreset){
  }
  const note=$('#new-workflow-note');
  note.hidden=workflow==='custom';
- note.textContent=technical?'Supplier Pricing technical review uses the assigned Client Purchase Requests. You can enable Budget Control and its department permissions separately.':scope?.note||pricingWorkflow?.note||'';
+ note.textContent=technical?'Supplier Pricing technical review uses the assigned Client Purchase Requests. You can enable Project Budgeting and its department permissions separately.':scope?.note||pricingWorkflow?.note||'';
  $('#new-workflow-assignment').hidden=!scope;
  if(scope){
   void loadNewWorkflowScopes();
@@ -534,10 +534,10 @@ $('#form').onsubmit=async event=>{
   if(scope&&!selected.size&&!issuerOriginal.size)throw Error('Select at least one Vendor PO Issuer department.');
   const existingWithoutPortals=!creating&&!editing.budget_portal&&!editing.pricing_portal;
   if(!budget&&!pricing&&!scope&&!technical&&!account.system&&!existingWithoutPortals&&!editing?.project_manager)throw Error('Select at least one portal.');
-  if(budget&&role==='restricted'&&!account.system)throw Error('Select a Budget Control workflow role.');
+  if(budget&&role==='restricted'&&!account.system)throw Error('Select a Project Budgeting workflow role.');
   const budgetAssignments=budget?collectPortal('budget'):[];
   const pricingAssignments=pricing?collectPortal('pricing'):[];
-  if(budget&&!account.system&&!budgetAssignments.length)throw Error('Select at least one Budget Control department.');
+  if(budget&&!account.system&&!budgetAssignments.length)throw Error('Select at least one Project Budgeting department.');
   if(pricing&&!account.system&&!pricingAssignments.length)throw Error('Select at least one Supplier Pricing department.');
   if(scope?.alsoPricing&&!onlyPricingDataEntry(pricingAssignments))throw Error('Select Data Entry departments with Add or Edit access and without review or approval.');
   if(pricingWorkflow&&(!pricing||!pricingAssignments.every(x=>x.role_code===pricingWorkflow.role)))
