@@ -33,8 +33,10 @@
 
 /* Compact item names without sacrificing the quantity or supplier columns. */
 @media screen{
- .report-pivot :is(th,td).pivot-item{width:clamp(7rem,13vw,10.5rem);min-width:clamp(7rem,13vw,10.5rem);max-width:clamp(7rem,13vw,10.5rem);white-space:normal;overflow-wrap:anywhere}
+ table.report-pivot,#report-content table.report-pivot,#tender-comparison-preview table.report-pivot{width:max-content;min-width:0;max-width:none;margin-inline:auto}
+ .report-pivot :is(th,td).pivot-item{width:clamp(9.5rem,16vw,13rem);min-width:clamp(9.5rem,16vw,13rem);max-width:clamp(9.5rem,16vw,13rem);white-space:normal;overflow-wrap:anywhere}
 }
-.report-pivot :is(th,td).pivot-quantity{
- text-align:center!important;white-space:nowrap;min-inline-size:6ch;font-variant-numeric:tabular-nums;padding-inline:.45rem;
+:is(.report-pivot,#report-content .report-pivot) :is(th,td).pivot-quantity{
+ text-align:center!important;white-space:nowrap;min-inline-size:4ch;inline-size:5ch;font-variant-numeric:tabular-nums;padding-inline:.3rem;
 }
+.report-pivot .pivot-item-code{font-variant-numeric:tabular-nums;color:#3b526a}

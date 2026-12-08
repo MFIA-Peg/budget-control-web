@@ -10,7 +10,7 @@
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=11"></script>
+<script src="./supplier-comparison-report.js?v=12"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -29,7 +29,8 @@ button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-blo
 #comparison-dialog .dialog-heading{position:sticky;top:0;z-index:3;background:white;padding:1rem;border-bottom:1px solid #d3dfeb}
 #report-content,#report-actions{padding-inline:1rem}
 #report-actions.is-review{background:#f4f8fc;border-bottom:1px solid #d3dfeb;padding-block:.9rem;margin-bottom:1rem}
-#review-decisions-heading{scroll-margin-top:7rem}
+#review-decisions-heading,#report-history-title{scroll-margin-top:7rem}
+.workflow-revised-qty{width:9ch;text-align:center}
 #report-actions article{background:#f9fbfd}
 #report-actions form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:start}
 #report-actions form label:has(textarea),#report-actions .decision-actions,#report-actions fieldset{grid-column:1/-1}
@@ -46,7 +47,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 </style>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=2">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=3">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 </head>
@@ -54,7 +55,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 <header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
- <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
+ <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-history-jump" type="button" hidden>Historical Price Movement</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
  <p id="comparison-feedback" role="status"></p><div id="report-content"></div><div id="report-actions"></div>
 </dialog>
 <dialog id="review-routing" aria-labelledby="review-routing-title">
@@ -159,6 +160,8 @@ printWorkflowReport.onclick=()=>{
  }catch(error){byId('comparison-feedback').textContent=error.message;}
 };
 const comparisonFeedback=byId('comparison-feedback');
+const historyJump=byId('report-history-jump');
+historyJump.onclick=()=>byId('report-history-title')?.focus();
 const reportContent=byId('report-content');
 const reportActions=byId('report-actions');
 let reportRequest=0, workflowDraft=null, decisionWrites=0;
@@ -280,7 +283,7 @@ async function openComparison(lines,button,issuanceGroup=null){
  button.disabled=true;
  byId('comparison-title').textContent=issuanceGroup?issuanceTitle(workflowComparisonLabel(lines[0]),issuanceGroup.supplier):workflowComparisonLabel(lines[0]);
  comparisonFeedback.textContent='Loading comparison report…';
- reportPrintStage=null;printWorkflowReport.disabled=true;
+ reportPrintStage=null;printWorkflowReport.disabled=true;historyJump.hidden=true;
  const actionJump=byId('report-actions-jump');
  actionJump.hidden=!(stage==='completed'||reviewing||lines.some(line=>line.can_act));
  actionJump.textContent=stage==='completed'?'View Workflow History':stage==='issue'?'View Issuance Actions':'Review Decisions';
@@ -301,11 +304,13 @@ async function openComparison(lines,button,issuanceGroup=null){
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   const full=!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
-  const report=technical?restrictedReport(lines,!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}):null):
+  let partialTechnicalReport=false;
+  const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
+  const report=technical?restrictedReport(lines,blindReport):
    full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
   if(request!==reportRequest)return;
   if(!issuanceGroup)byId('comparison-title').textContent=report.title||report.comparison_no;
-  comparisonFeedback.textContent='';
+  comparisonFeedback.textContent=partialTechnicalReport?'Showing the assigned items only; the full technical report could not be loaded.':'';
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical});
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
   if(!issuer&&!isRevision&&!technical){
@@ -322,6 +327,8 @@ async function openComparison(lines,button,issuanceGroup=null){
    if(request!==reportRequest)return;
    if(history.status==='fulfilled'){
     reportContent.insertAdjacentHTML('beforeend',history.value.markup);
+    const title=byId('report-history-title');
+    if(title){title.tabIndex=-1;historyJump.hidden=false;}
    }
    if(terms.value){
     const meta=reportContent.querySelector('.report-meta');
@@ -366,6 +373,7 @@ function reviewSummary(cell,label,comment){
 }
 function renderReviewGrid(lines,columns){
  const draft=[];
+ const technical=lines[0].stage==='project';
  const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title';
  heading.id='review-decisions-heading';heading.tabIndex=-1;
  const grid=table(['Item','Unit','Quantity','Revised Quantity',...columns.map(({label})=>label)],
@@ -392,7 +400,17 @@ function renderReviewGrid(lines,columns){
     else if(stage==='project'&&firstStage==='purchasing')reviewSummary(cell,'Not required · Direct to Purchasing');
     continue;
    }
-   const choices=line.offers.filter(offer=>offer.unit_price!=null).map(offer=>[String(offer.id),displayOffer(line,offer)]);
+   const quantityCell=row.cells[3];
+   let quantityInput=null,unbindQuantity=null;
+   const key=line.item_id+':'+line.version+':';
+   if(technical){
+    quantityInput=node('input');quantityInput.type='number';quantityInput.min='0.001';quantityInput.max='999999999999.999';quantityInput.step='0.001';
+    quantityInput.className='workflow-revised-qty';quantityInput.value=String(line.quantity);
+    quantityInput.setAttribute('aria-label','Revised quantity for line '+line.line);
+    quantityCell.replaceChildren(quantityInput);
+    unbindQuantity=workflowDraft?.bind(key+'qty',quantityInput);
+   }
+   const choices=line.offers.filter(offer=>offer.unit_price!=null).map(offer=>[String(offer.id),(technical?'Accept ':'')+displayOffer(line,offer)]);
    const selection=select('Select a decision',[['return','Return for Revision'],['cancel','Cancel Item'],...choices]);
    cell.replaceChildren();
    selection.required=false;
@@ -406,24 +424,29 @@ function renderReviewGrid(lines,columns){
     offerPrice.replaceChildren(...(offer?[workflowOfferPrice(offer,line.stage!=='project')]:[]));
    });
    cell.append(selection,offerPrice,comment);
-   const key=line.item_id+':'+line.version+':';
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
-   draft.push({line,cell,selection,comment,unbind(){unbindChoice?.();unbindNote?.();}});
+   draft.push({line,cell,quantityCell,quantityInput,selection,comment,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();}});
   }
  }
  const controls=node('div');controls.className='review-submit';
  const status=node('p');status.setAttribute('role','status');
- const send=node('button',lines[0].stage==='finance'?'Send Financial Decisions':'Send Decisions');
+ const send=node('button',technical?'Send Technical Decisions':lines[0].stage==='finance'?'Send Financial Decisions':'Send Decisions');
  send.type='button';send.disabled=!draft.length;
  const stage=lines[0].stage;
- controls.append(send,status);reportActions.replaceChildren(heading,grid,controls);
+ controls.append(send,status);
+ const instructions=technical?node('p',draft.length?'Choose Accept Offer A, B, or another available offer, or return/cancel the item. A revised quantity is saved only when you accept an offer and send it to Purchasing.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):null;
+ reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
   const decisions=draft.filter(item=>!item.sent&&item.selection.value);
   if(!decisions.length){status.textContent='Select at least one item decision.';return;}
   const missing=decisions.find(item=>!item.comment.value.trim());
   if(missing){status.textContent='Add a comment for line '+missing.line.line+'.';missing.comment.focus();return;}
   const approved=decisions.filter(item=>!['return','cancel'].includes(item.selection.value));
+  const unselectedQty=draft.find(item=>!item.sent&&item.quantityInput&&Number(item.quantityInput.value)!==Number(item.line.quantity)&&!item.selection.value);
+  if(unselectedQty){status.textContent='Select an offer for the revised quantity on line '+unselectedQty.line.line+'.';unselectedQty.selection.focus();return;}
+  const invalidQty=approved.find(item=>item.quantityInput&&(!item.quantityInput.value||!item.quantityInput.checkValidity()));
+  if(invalidQty){status.textContent='Enter a positive quantity with up to three decimal places for line '+invalidQty.line.line+'.';invalidQty.quantityInput.focus();return;}
   if(!approved.length){await applyReviewDecisions(decisions,null,null,send,status);return;}
   const issuing=stage==='finance';
   routingContext={decisions,approved,send,status,issuing};
@@ -497,7 +520,7 @@ routingForm.onsubmit=async event=>{
 async function applyReviewDecisions(decisions,destination,recipient,send,status){
  if(send.disabled)return;
  send.disabled=true;++decisionWrites;status.textContent='Saving item decisions…';
- for(const item of decisions){item.selection.disabled=true;item.comment.disabled=true;}
+ for(const item of decisions){item.selection.disabled=true;item.comment.disabled=true;if(item.quantityInput)item.quantityInput.disabled=true;}
  const results=[];
  try{
   for(const item of decisions){
@@ -507,12 +530,16 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
    const picking=action==='accept';
    const label=action==='return'?'Returned for revision':action==='cancel'?'Cancelled':selection.selectedOptions[0]?.textContent;
    try{
-    await rpc('line_advance_for_review',{
-     p_item_id:line.item_id,p_version:line.version,p_action:action,
-     p_comment:comment.value.trim(),p_offer_id:picking?selection.value:null,
-     p_recipient:picking?recipient:null,p_destination:picking?destination:null
-    });
+    const args={p_item_id:line.item_id,p_version:line.version,p_comment:comment.value.trim(),
+     p_offer_id:picking?selection.value:null,p_recipient:picking?recipient:null,p_destination:picking?destination:null};
+    const adjusted=picking&&item.quantityInput&&Number(item.quantityInput.value)!==Number(line.quantity);
+    if(adjusted)await rpc('line_approve_with_quantity',{...args,p_quantity:Number(item.quantityInput.value)});
+    else await rpc('line_advance_for_review',{...args,p_action:action});
     item.sent=true;item.unbind();reviewSummary(cell,label,comment.value.trim());
+    if(item.quantityInput){
+     const savedQuantity=adjusted?item.quantityInput.value:line.quantity;
+     item.quantityCell.textContent=Number(savedQuantity)===Number(line.original_quantity??line.quantity)?'—':SupplierComparisonReport.formatReportQuantity(savedQuantity);
+    }
    }catch(error){results.push('Line '+line.line+': '+error.message);}
   }
   const saved=decisions.filter(item=>item.sent).length;
@@ -520,7 +547,7 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
   if(saved)await refresh().catch(error=>{feedback.textContent='Decisions saved. '+error.message;});
  }finally{
   --decisionWrites;
-  for(const item of decisions)if(!item.sent){item.selection.disabled=false;item.comment.disabled=false;}
+  for(const item of decisions)if(!item.sent){item.selection.disabled=false;item.comment.disabled=false;if(item.quantityInput)item.quantityInput.disabled=false;}
   send.disabled=!reportActions.querySelector('.pivot-review select:not(:disabled)');
  }
 }
@@ -710,7 +737,7 @@ function selectInboxStage(requested,updateUrl){
  }
  for(const entry of groups){
   const lines=entry.rows;
-  const group=node('article'),header=node('div'),open=node('button',issuance?'Open Supplier Report':'Open Comparison Report');
+  const group=node('article'),header=node('div'),open=node('button',issuance?'Open Supplier Report':activeStage==='project'&&lines.some(line=>line.can_act)?'Open Technical Review':'Open Comparison Report');
   header.className='stage-heading';open.type='button';
   const number=workflowComparisonLabel(lines[0]);
   const heading=node('h3',issuance?issuanceTitle(number,entry.supplier):number);

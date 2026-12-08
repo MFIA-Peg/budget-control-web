@@ -176,7 +176,9 @@ function renderReportOfferMatrix(suppliers,recs,idPrefix='report'){
   const alternates=groupAlternativeOffers(item.offers).map(({name,offers},position)=>
    '<tr class="pivot-alternative-row"><th scope="row" class="pivot-item"><span class="pivot-alternative-tag">Alternative '+(position+1)+'</span> <strong>'+escape(name)+'</strong>'+
    '<small>Alternative to '+escape(item.description||item.item_code||'original item')+'</small></th>'+quantity+cells(offers)+'</tr>').join('');
-  return '<tr><th scope="row" class="pivot-item"><strong>'+escape(item.description||item.item_code||'—')+'</strong></th>'+quantity+cells(offers)+'</tr>'+alternates;
+  const code=String(item.item_code??'').trim(),name=String(item.description??'').trim();
+  const itemLabel=(code&&name&&code!==name?'<span class="pivot-item-code">'+escape(code)+'</span> · ':'')+escape(name||code||'—');
+  return '<tr><th scope="row" class="pivot-item"><strong>'+itemLabel+'</strong></th>'+quantity+cells(offers)+'</tr>'+alternates;
  }).join('');
  const {totals,lowest}=supplierTotals(suppliers,recs.map(({item})=>item));
  const footer=suppliers.map(({id})=>{

@@ -120,8 +120,10 @@
       const metricsCells=group.map(()=>'<th scope="col">Net unit<br>price</th><th scope="col">Net<br>total</th><th scope="col">Δ vs. lowest<br>original</th>').join('');
       const rows=records.map(r=>{
         const {item,bySupplier,lowest}=r;
-        const sub=[item.item_code,item.unit].filter(Boolean).join(' · ');
-        const description='<th scope="row"><strong>'+text(item.description||item.item_code)+'</strong>'+
+        const sub=item.unit;
+        const code=String(item.item_code??'').trim(),name=String(item.description??'').trim();
+        const itemLabel=(code&&name&&code!==name?code+' · ':'')+(name||code);
+        const description='<th scope="row"><strong>'+text(itemLabel)+'</strong>'+
           (sub?'<small>'+esc(sub)+'</small>':'')+
           varianceBadge(lowest,r.prior)+'</th>';
         const offers=group.map(s=>{

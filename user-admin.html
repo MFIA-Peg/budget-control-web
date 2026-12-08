@@ -19,11 +19,12 @@
 .sim-heading{justify-content:space-between}.sim-tag{display:inline-block;color:#21547e;background:#edf3fa;border:1px solid #bfd0e5;border-radius:999px;padding:3px 10px;font-size:.75rem;font-weight:750;letter-spacing:.04em}
 .sim-heading h2{margin:5px 0 0}.sim-steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0}.sim-steps li{border:1px solid #d9e3ef;border-radius:6px;padding:4px 8px}.sim-steps li[aria-current]{background:#15517b;color:#fff;border-color:#15517b}.sim-footer{margin:12px 0}.sim-line-actions select,.sim-line-actions textarea{width:100%;min-width:180px;margin-bottom:5px}.sim-line-actions label{display:inline-grid;margin:0 6px 4px 0;font-size:.8rem}.sim-line-actions input{width:100px}.sim-line-actions~td small,#training-sim-rows td small{display:block;color:#61758b}
 #training-sim-issue{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}#training-sim-rows ul{margin:0;padding-inline-start:16px}#training-sim-events{max-height:230px;overflow:auto;margin:0;padding-inline-start:30px}#training-sim-events li{margin-bottom:4px}
+.sim-revised-qty{max-width:11ch;text-align:center}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=2">
-<script src="./supplier-comparison-report.js?v=11"></script>
+<link rel="stylesheet" href="./pricing-compact-table.css?v=3">
+<script src="./supplier-comparison-report.js?v=12"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 
@@ -749,15 +750,23 @@ const trainingSim=(()=>{
   if(sim.stage==='issue')return item.accepted.finance?.offer?.name||'—';
   return 'Awaiting decision';
  }
- function reviewFields(cell,item){
+ function reviewFields(cell,item,quantityCell){
   const decision=labeledControl(el('select'),'Decision for item '+item.line);
   decision.add(new Option('Select a decision',''));
   decision.add(new Option('Return for Revision','return'));
   decision.add(new Option('Cancel Item','cancel'));
-  for(const offer of item.offers)decision.add(new Option(displayOffer(item,offer),String(offer.id)));
+  for(const offer of item.offers)decision.add(new Option((sim.stage==='project'?'Accept ':'')+displayOffer(item,offer),String(offer.id)));
   const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
   comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
-  cell.append(decision,comment);return {decision,comment};
+  cell.append(decision,comment);
+  let revisedQty=null;
+  if(sim.stage==='project'){
+   revisedQty=labeledControl(el('input'),'Revised quantity for item '+item.line);
+   revisedQty.type='number';revisedQty.min='0.001';revisedQty.max='999999999999.999';revisedQty.step='0.001';
+   revisedQty.value=String(item.quantity);revisedQty.className='sim-revised-qty';
+   quantityCell.replaceChildren(revisedQty);
+  }
+  return {decision,comment,revisedQty};
  }
  function creatorFields(cell,item){
   const qty=labeledControl(el('input'),'Quantity for item '+item.line);
@@ -777,11 +786,12 @@ const trainingSim=(()=>{
   const supplierMap=new Map();
   for(const item of scope)for(const offer of item.offers)supplierMap.set(String(offer.id),displayOffer(item,offer));
   const suppliers=[...supplierMap].map(([id,name])=>({id,name}));
-  const items=scope.map(item=>({...item,item_code:String(item.id),offers:item.offers.map(offer=>({
+  const items=scope.map(item=>({...item,item_code:item.item_code||item.code||null,offers:item.offers.map(offer=>({
    supplier_id:String(offer.id),net_unit_price_sar:offer.price,line_total_sar:Math.round((offer.price*item.quantity+Number.EPSILON)*100)/100
   }))}));
-  const history=scope.map(item=>({item_code:String(item.id),unit_key:item.unit,lowest_unit_price:item.history_low,average_unit_price:item.history_avg}));
-  prices.innerHTML=report.reportChart({items,suppliers})+report.offerMatrix({items,suppliers},'practice')+report.historicalPriceMovement(items,history,{suppliers,idPrefix:'practice'}).markup;
+  const historyItems=items.map(item=>({...item,item_code:item.item_code||'practice-'+item.id}));
+  const history=historyItems.map(item=>({item_code:item.item_code,unit_key:item.unit,lowest_unit_price:item.history_low,average_unit_price:item.history_avg}));
+  prices.innerHTML=report.reportChart({items,suppliers})+report.offerMatrix({items,suppliers},'practice')+report.historicalPriceMovement(historyItems,history,{suppliers,idPrefix:'practice'}).markup;
   const table=el('table'),thead=el('thead'),hr=el('tr'),body=el('tbody');
   const columns=stage==='creator'?['#','Item','Unit','Quantity','Edit quantity and prices / SAR']
    :reviewing?['#','Item','Unit','Quantity','Revised quantity',...review.map(s=>labels[s]+(s==='finance'?' Approval':' Recommendation'))]
@@ -791,14 +801,14 @@ const trainingSim=(()=>{
   thead.append(hr);table.append(thead,body);
   const fields=new Map();
   for(const item of scope){
-   const row=el('tr');body.append(row);addLine(row,item.line);addLine(row,item.description);addLine(row,item.unit);
+   const row=el('tr');body.append(row);addLine(row,item.line);addLine(row,[item.item_code||item.code,item.description].filter(Boolean).join(' · '));addLine(row,item.unit);
    addLine(row,reviewing?item.initialQuantity:item.quantity);
    if(reviewing){
-    addLine(row,Number(item.quantity)===Number(item.initialQuantity)?'—':item.quantity);
+    const quantityCell=addLine(row,Number(item.quantity)===Number(item.initialQuantity)?'—':item.quantity);
     for(const role of review){
      const cell=addLine(row);cell.className='sim-line-actions';
      const record=item.accepted[role];
-     if(role===stage&&item.status==='active'&&!record)fields.set(item.id,reviewFields(cell,item));
+     if(role===stage&&item.status==='active'&&!record)fields.set(item.id,reviewFields(cell,item,quantityCell));
      else if(record&&(stage!=='project'||role==='project'))cell.textContent=(record.outcome||displayOffer(item,record.offer))+' · '+(stage==='project'?'Decision saved':record.comment);
      else cell.textContent='—';
     }
@@ -863,30 +873,34 @@ const trainingSim=(()=>{
    }else if(stage==='creator'){
     for(const item of activeRows()){
      const {qty,prices}=fields.get(item.id);
-     item.quantity=Number(qty.value);item.offers.forEach((offer,i)=>offer.price=Number(prices[i].value));
+     item.quantity=Number(qty.value);if(item.round===1)item.initialQuantity=item.quantity;item.offers.forEach((offer,i)=>offer.price=Number(prices[i].value));
      sim.events.push('Item '+item.line+' · '+labels.creator+': Sent to '+labels[next]+' (round '+item.round+')');
     }
    }else if(reviewing){
     const selected=phasePending(stage).filter(item=>{
-     const {decision,comment}=fields.get(item.id);
-     return decision.value||comment.value.trim();
+     const {decision,comment,revisedQty}=fields.get(item.id);
+     return decision.value||comment.value.trim()||(revisedQty&&Number(revisedQty.value)!==Number(item.quantity));
     });
     if(!selected.length){reviewFeedback.textContent='Select a decision for at least one item.';return;}
     for(const item of selected){
-     const {decision,comment}=fields.get(item.id);
+     const {decision,comment,revisedQty}=fields.get(item.id);
+     if(decision.value&&!['return','cancel'].includes(decision.value)&&revisedQty&&(!revisedQty.value||!revisedQty.checkValidity())){
+      reviewFeedback.textContent='Enter a positive quantity with up to three decimal places for item '+item.line+'.';revisedQty.focus();return;
+     }
      if(!decision.value||!comment.value.trim()||(!['return','cancel'].includes(decision.value)&&!item.offers.some(o=>String(o.id)===decision.value))){
       reviewFeedback.textContent='Select a decision and add a comment for item '+item.line+'.';
       (decision.value?comment:decision).focus();return;
      }
     }
     for(const item of selected){
-     const {decision,comment}=fields.get(item.id),note=comment.value.trim();
+     const {decision,comment,revisedQty}=fields.get(item.id),note=comment.value.trim();
      if(['return','cancel'].includes(decision.value)){
       const returning=decision.value==='return',outcome=returning?'Returned for revision':'Cancelled';
       item.status=returning?'returned':'cancelled';item.accepted[stage]={outcome,comment:note};
       sim.events.push('Item '+item.line+' · '+labels[stage]+': '+outcome+' · '+note);continue;
      }
      const offer=item.offers.find(o=>String(o.id)===decision.value);
+     if(revisedQty)item.quantity=Number(revisedQty.value);
      item.accepted[stage]={offer,comment:note};
      sim.events.push('Item '+item.line+' · '+labels[stage]+': '+(stage==='finance'?'Approved ':'Accepted ')+displayOffer(item,offer)+' · '+note);
     }
@@ -900,7 +914,7 @@ const trainingSim=(()=>{
   reviewNext.onclick=()=>{
    if(!reviewing||reviewNext.disabled)return;
    const pending=phasePending(stage);
-   if(pending.some(item=>{const f=fields.get(item.id);return f.decision.value||f.comment.value.trim();})){
+   if(pending.some(item=>{const f=fields.get(item.id);return f.decision.value||f.comment.value.trim()||(f.revisedQty&&Number(f.revisedQty.value)!==Number(item.quantity));})){
     reviewFeedback.textContent='Save or clear the unsaved decisions before continuing.';return;
    }
    if(pending.length&&!confirm('Continue with the saved decisions? '+pending.length+' undecided item(s) will be left unprocessed in this practice only.'))return;
