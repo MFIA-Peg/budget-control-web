@@ -50,7 +50,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
-<link rel="stylesheet" href="./pricing-review-section.css?v=4">
+<link rel="stylesheet" href="./pricing-review-section.css?v=5">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
 </head>
@@ -425,11 +425,15 @@ function renderReviewGrid(lines,columns){
    }):null;
    if(note){note.classList.add('pricing-creator-note');row.cells[0].append(document.createTextNode(' '),note);}
   }
+  const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
+  const cycle=line.history.slice(cycleStart+1);
+  const firstStage=line.history[cycleStart]?.next_stage||line.history.find(entry=>entry.action==='sent'&&!entry.stage)?.next_stage;
+  const purchasingDecision=line.stage==='finance'?cycle.findLast(entry=>entry.stage==='purchasing'&&['accept','return','cancel'].includes(entry.action)):null;
+  const previousOffer=purchasingDecision?.action==='accept'&&purchasingDecision.next_stage==='finance'&&purchasingDecision.recommended_offer_id!=null
+   ?line.offers.find(offer=>String(offer.id)===String(purchasingDecision.recommended_offer_id)):null;
   for(const [column,{stage,label}] of columns.entries()){
    const cell=row.cells[3+column];cell.classList.add('pivot-review');
-   const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
-   const firstStage=line.history[cycleStart]?.next_stage||line.history.find(entry=>entry.action==='sent'&&!entry.stage)?.next_stage;
-   const event=line.history.slice(cycleStart+1).findLast(entry=>entry.stage===stage&&['accept','return','cancel'].includes(entry.action));
+   const event=cycle.findLast(entry=>entry.stage===stage&&['accept','return','cancel'].includes(entry.action));
    if(stage!==line.stage||!line.can_act){
     if(event){
      const offer=line.offers.find(entry=>String(entry.id)===String(event.recommended_offer_id));
@@ -462,7 +466,12 @@ function renderReviewGrid(lines,columns){
     offerPrice.hidden=!offer;
     offerPrice.replaceChildren(...(offer?[workflowOfferPrice(offer,line.stage!=='project')]:[]));
    });
-   cell.append(selection,offerPrice,comment);
+   if(previousOffer?.supplier){
+    const top=node('div'),badge=node('div');top.className='review-choice-row';badge.className='review-prior-selection';
+    badge.append(node('small','Purchasing selection'),node('strong',previousOffer.supplier));
+    top.append(badge,selection);cell.append(top);
+   }else cell.append(selection);
+   cell.append(comment,offerPrice);
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
    draft.push({line,cell,quantityCell,quantityInput,selection,comment,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();}});

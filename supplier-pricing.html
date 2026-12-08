@@ -2768,7 +2768,7 @@ function pricingDecisionTable(lines){
 }
 function pricingLineEditor(items,onUpdate){
  const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
- for(const h of ['Line','Item','Quantity','Decision','Comment']){const th=pricingNode('th',h);th.scope='col';head.append(th);}
+ for(const h of ['Line','Item','Quantity','Decision and Comment']){const th=pricingNode('th',h);th.scope='col';head.append(th);}
  const body=table.createTBody();
  const controls=items.map((item,i)=>{
   const row=body.insertRow(),line=item.line_no??i+1;
@@ -2777,9 +2777,10 @@ function pricingLineEditor(items,onUpdate){
   row.insertCell().textContent=[item.quantity,item.unit].filter(x=>x!=null).join(' ');
   const select=pricingNode('select');select.setAttribute('aria-label','Decision for line '+line);
   for(const [v,t] of [['','Choose a decision'],['accepted','Accept'],['rejected','Reject'],['returned','Return for Revision']])select.add(new Option(t,v));
-  row.insertCell().append(select);
+  const decisionCell=row.insertCell();decisionCell.style.minInlineSize='12rem';
+  decisionCell.append(select);
   const note=pricingNode('textarea');note.setAttribute('aria-label','Comment for line '+line);note.rows=2;note.maxLength=1000;
-  row.insertCell().append(note);
+  note.style.marginBlockStart='.35rem';decisionCell.append(note);
   select.onchange=()=>{note.required=select.value==='rejected'||select.value==='returned';onUpdate();};
   note.oninput=onUpdate;
   return {id:String(item.id),select,note};
