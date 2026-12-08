@@ -3,7 +3,7 @@
   'use strict';
   const esc = v => String(v ?? '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const num = v => v != null && v !== '' && Number.isFinite(Number(v)) ? Number(v) : null;
-  const sar = new Intl.NumberFormat('en-SA', {minimumFractionDigits:2,maximumFractionDigits:2});
+  const sar = new Intl.NumberFormat('en-SA', {minimumFractionDigits:2,maximumFractionDigits:2,useGrouping:false});
   const amount = v => num(v) == null ? '—' : sar.format(num(v));
   const percent = (value, baseline, signed = false) => {
     if (value == null || baseline == null) return '—';
@@ -68,7 +68,7 @@
     th,td{border:1px solid #b7c3d0;text-align:left;padding:1.25mm 1.55mm;vertical-align:top;overflow-wrap:anywhere;white-space:pre-wrap}
     thead th{background:#eaf0f6;color:#142d46;font-size:8.4pt}
     .matrix{font-size:8pt}
-    .matrix .supplier{text-align:center}
+    .matrix .supplier,.matrix .num,.matrix thead tr:last-child th{text-align:center;font-variant-numeric:tabular-nums}.matrix .supplier,.matrix thead th{white-space:normal;overflow-wrap:anywhere}
     .matrix .item-col{width:24%}.matrix .lowest-col{width:16%}
     .matrix small{display:block;color:#4c5d6e;font-size:7.8pt}
     .num{text-align:right;font-variant-numeric:tabular-nums}
@@ -117,7 +117,7 @@
     for(let offset=0;offset<suppliers.length&&records.length;offset+=3){
       const group=suppliers.slice(offset,offset+3);
       const header=group.map(s=>'<th scope="colgroup" colspan="3" class="supplier">'+text(s.name)+'</th>').join('');
-      const metricsCells=group.map(()=>th('Net Unit','num')+th('Net Total','num')+th('Δ vs. Low','num')).join('');
+      const metricsCells=group.map(()=>'<th scope="col">Net unit<br>price</th><th scope="col">Net<br>total</th><th scope="col">Δ vs. lowest<br>original</th>').join('');
       const rows=records.map(r=>{
         const {item,bySupplier,lowest}=r;
         const sub=[item.item_code,[item.quantity,item.unit].filter(v=>v!=null&&v!=='').join(' ')].filter(Boolean).join(' · ');
@@ -134,10 +134,10 @@
       const totals='<tfoot><tr><th scope="row">Grand total · original items</th>'+group.map(({id})=>{
         const t=aggregate.totals.get(String(id));
         const diff=t.complete&&aggregate.lowest!=null?Math.round((t.total-aggregate.lowest)*100)/100:null;
-        const delta=diff==null?'—':(diff>0?'+':'')+amount(diff)+' SAR'+(aggregate.lowest>0||diff===0?' · '+percent(t.total,aggregate.lowest):'');
+        const delta=diff==null?'—':(diff>0?'+':'')+amount(diff)+(aggregate.lowest>0||diff===0?' · '+percent(t.total,aggregate.lowest):'');
         return cell(t.count+' / '+items.length,'num')+cell(t.total==null?'—':amount(t.total)+(t.complete?'':' · Partial'),'num')+cell(delta,'num');
       }).join('')+'</tr></tfoot>';
-      matrices.push(section('Lowest Net Offer by Item'+(suppliers.length>3?' · '+(group.length===1?'Supplier '+(offset+1):'Suppliers '+(offset+1)+'–'+(offset+group.length))+' of '+suppliers.length:''),
+      matrices.push(section('Lowest Net Offer by Item / SAR'+(suppliers.length>3?' · '+(group.length===1?'Supplier '+(offset+1):'Suppliers '+(offset+1)+'–'+(offset+group.length))+' of '+suppliers.length:''),
         empty('Prices in SAR. Grand totals compare the same original items against the lowest complete supplier quote. Partial quotes and alternatives are not ranked.')+
         '<table class="matrix"><colgroup><col class="item-col"></colgroup>'+group.map(()=>'<colgroup span="3"></colgroup>').join('')+
         '<thead><tr><th rowspan="2" scope="col">Item / Quantity</th>'+header+
@@ -158,7 +158,7 @@
     const historyRows=records.map(({item,lowest,prior,average,lowestNames})=>
       '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(average),'num')+
       cell(amount(lowest),'num')+cell(lowestNames.join(', '))+cell(percent(lowest,prior,true),'num')+'</tr>');
-    const historical=section('Historical Price Movement',
+    const historical=section('Historical Price Movement / SAR',
       history==null?empty('Historical prices could not be loaded for this copy.'):
       historyRows.length?empty('SAR per unit. The change compares the lowest current original offer with the lowest historical purchase for the same item and unit.')+
         table('Historical Price Movement',['Item','Weighted Historical Average','Lowest Current Net Unit','Lowest-priced supplier','Change vs. Lowest History'],historyRows):empty('No items to compare.'));

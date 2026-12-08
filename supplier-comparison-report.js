@@ -2,6 +2,8 @@
 function escape(value){return String(value??'').replace(/[&<>"']/g,char=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[char]));}
 function money(value){return Number(value||0).toLocaleString('en-US',{minimumFractionDigits:2,maximumFractionDigits:2})+' SAR';}
 function fmtReportMoney(value){return value===null||value===undefined||!Number.isFinite(Number(value))?'—':money(Number(value))}
+const priceAmount=new Intl.NumberFormat('en-US',{useGrouping:false,minimumFractionDigits:2,maximumFractionDigits:2});
+function fmtReportAmount(value){return value===null||value===undefined||value===''||!Number.isFinite(Number(value))?'—':priceAmount.format(Number(value));}
 function wrapChartMaterial(label,maxWidth){
  const canvas=document.createElement('canvas');
  const context=canvas.getContext('2d');
@@ -36,10 +38,11 @@ function reportChart(report,preview=false){
  if(!pricedItems.length)return '<p class="panel-copy">No supplier prices have been saved. Continue editing the draft, enter a unit price, then select Save &amp; Close.</p>';
  const maximum=pricedItems.reduce((highest,item)=>(item.offers||[]).reduce((amount,offer)=>Math.max(amount,offer.alternative_description?0:(valueFor(offer)??0)),highest),0);
  const spacing=34,groupWidth=Math.max(168,suppliers.length*spacing+28);
- const left=66,right=14,top=24,baseline=196,width=left+pricedItems.length*groupWidth+right;
+ const left=74,right=24,top=24,baseline=196,width=left+pricedItems.length*groupWidth+right;
  const labels=pricedItems.map(item=>String(item.description||'Unnamed material').trim()||'Unnamed material');
- const wrapped=labels.map(label=>wrapChartMaterial(label,groupWidth-22));
- const height=baseline+28+Math.max(...wrapped.map(lines=>lines.length))*16;
+ const labelWidth=Math.min(132,groupWidth-30), labelY=baseline+17;
+ const wrapped=labels.map(label=>wrapChartMaterial(label,labelWidth));
+ const height=labelY+Math.ceil((labelWidth+17*Math.max(...wrapped.map(lines=>lines.length)))*Math.SQRT1_2)+16;
  const rawStep=maximum>0?maximum/4:1;
  const magnitude=10**Math.floor(Math.log10(rawStep));
  const step=Math.max(.01,( [1,2,2.5,5,10].find(scale=>scale>=rawStep/magnitude)||10)*magnitude);
@@ -64,7 +67,7 @@ function reportChart(report,preview=false){
    return '<g class="chart-series"><title>'+tip+'</title>'+mark+'</g>';
   }).join('');
   const caption=wrapped[i].map((line,n)=>'<tspan x="'+center+'" dy="'+(n?16:0)+'">'+escape(line)+'</tspan>').join('');
-  return bars+'<text x="'+center+'" y="'+(baseline+20)+'" class="chart-material" text-anchor="middle"><title>'+escape(label)+'</title>'+caption+'</text>';
+  return bars+'<text x="'+center+'" y="'+labelY+'" transform="rotate(-45 '+center+' '+labelY+')" class="chart-material" text-anchor="end"><title>'+escape(label)+'</title>'+caption+'</text>';
  }).join('');
  const legend=suppliers.map((supplier,i)=>'<li><span aria-hidden="true" class="chart-swatch" style="background:'+colors[i]+'"></span>'+escape(supplier.name)+'</li>').join('');
  return '<figure class="comparison-chart"><div class="report-chart-wrap" tabindex="0" role="region" aria-label="Supplier price chart">'+
@@ -97,7 +100,7 @@ function reportPriceDeviation(price,baseline){
  return baseline>0?(100*(price-baseline)/baseline).toFixed(2)+'%':'—';
 }
 function reportPriceMarkup(price,note){
- const value=fmtReportMoney(price);
+ const value=fmtReportAmount(price);
  return note?'<span data-supplier-price-note="'+escape(note)+'" title="'+escape(note)+'">'+value+'</span>':value;
 }
 function hydratePriceNotes(host){
@@ -150,18 +153,18 @@ function offerMatrixCells(bySupplier,lowest,suppliers){
  return suppliers.map(({id})=>{
   const offer=bySupplier.get(String(id)),price=availablePrice(offer?.net_unit_price_sar);
   const emphasis=price!==null&&price===lowest?' pivot-best':'';
-  return '<td class="num pivot-group-start'+emphasis+'">'+reportPriceMarkup(price,offer?.price_note)+'</td>'+
-   '<td class="num'+emphasis+'">'+fmtReportMoney(availablePrice(offer?.line_total_sar))+'</td>'+
-   '<td class="num'+emphasis+'">'+reportPriceDeviation(price,lowest)+'</td>';
+  return '<td class="num pivot-value pivot-group-start'+emphasis+'">'+reportPriceMarkup(price,offer?.price_note)+'</td>'+
+   '<td class="num pivot-value'+emphasis+'">'+fmtReportAmount(availablePrice(offer?.line_total_sar))+'</td>'+
+   '<td class="num pivot-value'+emphasis+'">'+reportPriceDeviation(price,lowest)+'</td>';
  }).join('');
 }
 function renderReportOfferMatrix(suppliers,recs,idPrefix='report'){
  const pivotId=escape(idPrefix+'-pivot-title');
- const title='<h3 id="'+pivotId+'" class="report-section-title">Lowest net offer by item</h3>';
+ const title='<h3 id="'+pivotId+'" class="report-section-title">Lowest net offer by item / SAR</h3>';
  if(!suppliers.length||!recs.length)return title+'<p class="panel-copy">No items or suppliers to compare.</p>';
  const heading=suppliers.map(supplier=>'<th scope="colgroup" colspan="3" class="pivot-supplier pivot-group-start">'+escape(supplier.name)+'</th>').join('');
- const metrics=suppliers.map(()=>'<th scope="col" class="pivot-metric pivot-group-start">Net unit price</th>'+
-  '<th scope="col" class="pivot-metric">Net total</th><th scope="col" class="pivot-metric">Δ vs. lowest original</th>').join('');
+ const metrics=suppliers.map(()=>'<th scope="col" class="pivot-metric pivot-group-start">Net unit <span class="price-heading-line">price</span></th>'+
+  '<th scope="col" class="pivot-metric">Net <span class="price-heading-line">total</span></th><th scope="col" class="pivot-metric">Δ vs. lowest <span class="price-heading-line">original</span></th>').join('');
  const rows=recs.map(({item,offers,best})=>{
   const lowest=best?Number(best.net_unit_price_sar):null;
   const cells=offers=>offerMatrixCells(new Map(offers.map(o=>[String(o.supplier_id),o])),lowest,suppliers);
@@ -174,10 +177,10 @@ function renderReportOfferMatrix(suppliers,recs,idPrefix='report'){
  const footer=suppliers.map(({id})=>{
   const t=totals.get(String(id)),best=t.complete&&lowest===t.total;
   const diff=t.complete&&lowest!==null?Math.round((t.total-lowest)*100)/100:null;
-  const delta=diff===null?'—':(diff>0?'+':'')+money(diff)+(lowest>0||diff===0?'<small>'+reportPriceDeviation(t.total,lowest)+'</small>':'');
-  return '<td class="num pivot-group-start">'+t.count+' / '+recs.length+'</td>'+
-   '<td class="num'+(best?' pivot-best':'')+'"><strong>'+fmtReportMoney(t.total)+'</strong>'+(t.count&&!t.complete?'<small>Partial quote</small>':'')+'</td>'+
-   '<td class="num'+(best?' pivot-best':'')+'">'+delta+'</td>';
+  const delta=diff===null?'—':(diff>0?'+':'')+fmtReportAmount(diff)+(lowest>0||diff===0?'<small>'+reportPriceDeviation(t.total,lowest)+'</small>':'');
+  return '<td class="num pivot-value pivot-group-start">'+t.count+' / '+recs.length+'</td>'+
+   '<td class="num pivot-value'+(best?' pivot-best':'')+'"><strong>'+fmtReportAmount(t.total)+'</strong>'+(t.count&&!t.complete?'<small>Partial quote</small>':'')+'</td>'+
+   '<td class="num pivot-value'+(best?' pivot-best':'')+'">'+delta+'</td>';
  }).join('');
  return title+'<p class="panel-copy">Totals cover original items only. The total variance is against the lowest complete supplier quote. Partial quotes and alternatives are not ranked in the totals.</p>'+
   '<div class="table-wrap" role="region" aria-labelledby="'+pivotId+'" tabindex="0">'+
@@ -242,7 +245,7 @@ async function renderHistoricalPriceMovement(items,loadRows,options={}){
 }
 function historicalPriceMovement(items,history,{loadFailed=false,idPrefix='report',suppliers=[]}={}){
  const titleId=escape(idPrefix+'-history-title');
- const heading='<h3 class="report-section-title" id="'+titleId+'">Historical price movement</h3>';
+ const heading='<h3 class="report-section-title" id="'+titleId+'">Historical price movement / SAR</h3>';
  const historyByItem=new Map();
  for(const row of history){
   const code=tenderHistoryCode(row.item_code);
@@ -254,12 +257,12 @@ function historicalPriceMovement(items,history,{loadFailed=false,idPrefix='repor
   const {historicalAverage,current,change,note,alert}=lines[index];
   const names=lowestSupplierNames(rankedReportOffers(item),suppliers);
   return '<tr><th scope="row">'+escape(item.description||item.item_code||'—')+
-   '</th><td class="num">'+fmtReportMoney(historicalAverage)+'</td><td class="num">'+fmtReportMoney(current)+'</td><td>'+escape(names.join(', ')||'—')+'</td><td class="num">'+
+   '</th><td class="num pivot-value">'+fmtReportAmount(historicalAverage)+'</td><td class="num pivot-value">'+fmtReportAmount(current)+'</td><td>'+escape(names.join(', ')||'—')+'</td><td class="num">'+
    (change?(historicalPriceBadge(alert)||escape(change)):escape(note))+'</td></tr>';
  }).join('');
  return {lines,markup:heading+
   '<p class="panel-copy">Changes compare the lowest current quote with the lowest recorded SAR purchase for the same item code and unit. Changes over 20% are highlighted.</p>'+
-  '<div class="table-wrap"><table aria-labelledby="'+titleId+'"><thead><tr><th>Item</th><th>Historical weighted average</th><th>Lowest tender net unit price</th><th>Lowest-priced supplier</th><th>Change vs. history / Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'};
+  '<div class="table-wrap"><table class="price-history-table" aria-labelledby="'+titleId+'"><thead><tr><th>Item</th><th class="pivot-metric">Historical <span class="price-heading-line">weighted avg.</span></th><th class="pivot-metric">Lowest net <span class="price-heading-line">unit price</span></th><th>Lowest-priced supplier</th><th>Change vs. history / Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'};
 }
-globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,historicalPriceMovement,loadComparisonHistoricalPrices,supplierTotals,lowestSupplierNames,blindOfferLabel,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers};
+globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,historicalPriceMovement,loadComparisonHistoricalPrices,supplierTotals,lowestSupplierNames,blindOfferLabel,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers,fmtReportAmount,reportChart,offerMatrix:(report,idPrefix)=>renderReportOfferMatrix(report.suppliers,report.items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),idPrefix)};
 })();

@@ -21,6 +21,9 @@
 #training-sim-issue{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}#training-sim-rows ul{margin:0;padding-inline-start:16px}#training-sim-events{max-height:230px;overflow:auto;margin:0;padding-inline-start:30px}#training-sim-events li{margin-bottom:4px}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=1">
+<script src="./supplier-comparison-report.js?v=10"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 
@@ -51,7 +54,7 @@
 <dialog id="training-sim-dialog" aria-labelledby="training-sim-title">
  <div class="actions sim-heading">
   <div><span class="sim-tag">TRAINING SIMULATION</span><h2 id="training-sim-title">Practice all pricing roles</h2></div>
-  <button type="button" id="training-sim-close" class="secondary">Close simulator</button>
+  <div class="actions"><a href="./supplier-pricing.html?view=comparisons" id="training-sim-back" hidden>Back to Comparisons</a><button type="button" id="training-sim-close" class="secondary">Close simulator</button></div>
  </div>
  <p class="muted">You stay signed in as yourself. This simulation advances one screen through every role. Nothing here is sent to a reviewer, changed in the team queue or issued as a real order.</p>
  <p id="training-sim-status" role="status" aria-live="polite"></p>
@@ -70,12 +73,15 @@
    <h3 id="training-sim-stage" tabindex="-1"></h3>
    <p id="training-sim-instructions" class="muted"></p>
    <form id="training-sim-stage-form">
+    <div id="training-sim-prices"></div>
+    <h3 id="training-sim-decisions-title" hidden>Decisions and Recommendations</h3>
     <div id="training-sim-rows" class="table-wrap"></div>
     <div id="training-sim-issue"></div>
     <div class="actions sim-footer">
      <button type="submit" id="training-sim-advance"></button>
      <button type="button" id="training-sim-retry" class="secondary" hidden>Revise and resubmit returns</button>
-     <button type="button" id="training-sim-reset" class="secondary">Reset exercise</button>
+     <button type="button" id="training-sim-reset" class="secondary">Restart Exercise</button>
+     <button type="button" id="training-sim-delete-session" class="danger" hidden>Delete Practice Session</button>
     </div>
    </form>
    <details class="permission-group" id="training-sim-history" hidden>
@@ -653,6 +659,8 @@ async function initTrainingDemo(){
  const refresh=async()=>{renderTrainingDemo(await rpc('training_demo'));};
  try{await refresh();}catch(error){feedback.textContent=error.message;return;}
  create.disabled=false;remove.disabled=false;
+ const requested=new URL(location.href).searchParams.get('practiceComparison');
+ if(/^[1-9]\d{0,17}$/.test(requested||'')&&trainingDemo?.active)trainingSim.open(requested);
  async function run(action){
   if(trainingDemoBusy)return;
   const creating=action==='create', dept=Number(department.value);
@@ -673,24 +681,26 @@ const trainingSim=(()=>{
  const dialog=$('#training-sim-dialog'), content=$('#training-sim-content'), exercise=$('#training-sim-exercise'),
   start=$('#training-sim-start'), stageForm=$('#training-sim-stage-form'), path=$('#training-sim-path'),
   close=$('#training-sim-close'), reset=$('#training-sim-reset'), retry=$('#training-sim-retry'),
-  advance=$('#training-sim-advance'), rows=$('#training-sim-rows'), issue=$('#training-sim-issue'),
-  heading=$('#training-sim-stage'), steps=$('#training-sim-steps'), status=$('#training-sim-status');
+  advance=$('#training-sim-advance'), deleteSession=$('#training-sim-delete-session'),rows=$('#training-sim-rows'), issue=$('#training-sim-issue'),
+  heading=$('#training-sim-stage'), steps=$('#training-sim-steps'), status=$('#training-sim-status'), prices=$('#training-sim-prices');
  const labels={creator:'Creator',project:'Project Manager',purchasing:'Purchasing Manager',finance:'Finance Manager',issue:'Vendor PO Issuer',done:'Exercise complete'};
- const currency=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR',maximumFractionDigits:2});
+ const report=SupplierComparisonReport;
  const el=(tag,value)=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;return e;};
- const money=value=>value!=null&&Number.isFinite(Number(value))?currency.format(value):'—';
+ const money=report.fmtReportAmount;
  let data=null,sim=null,loadId=0;
  const setStatus=value=>{status.textContent=value;};
  const activeRows=()=>sim.items.filter(item=>item.status==='active');
  const returns=()=>sim.items.filter(item=>item.status==='returned');
- const displayOffer=(item,offer)=>sim.stage==='project'?'Offer '+String.fromCharCode(65+item.offers.indexOf(offer)):offer.name;
+ const displayOffer=(item,offer)=>sim.stage==='project'?report.blindOfferLabel(item.offers.indexOf(offer)+1):offer.name;
  function initialView(){
-  sim=null;start.hidden=false;exercise.hidden=true;rows.replaceChildren();issue.replaceChildren();setStatus('');
+  sim=null;start.hidden=false;exercise.hidden=true;rows.replaceChildren();prices.replaceChildren();issue.replaceChildren();setStatus('');
  }
- function open(){
+ function open(requested=null){
   if(!trainingDemo?.active||!isSystemAdministrator())return;
+  const id=typeof requested==='string'?requested:null;
+  $('#training-sim-back').hidden=!id;
   dialog.showModal();
-  if(data&&sim)return;
+  if(!id&&data&&sim)return;
   const req=++loadId;
   content.hidden=true;
   setStatus('Loading the demo comparison data…');
@@ -698,50 +708,43 @@ const trainingSim=(()=>{
    if(req!==loadId||!dialog.open)return;
    if(!Array.isArray(result?.scenarios)||!result.scenarios.length)throw Error('No demo comparison scenarios are available.');
    data=result;content.hidden=false;initialView();
+   if(id){
+    const scenario=data.scenarios.find(s=>String(s.id)===id);
+    if(!scenario||!/^DEMO-/.test(data.order||'')){content.hidden=true;throw Error('This comparison is not part of the active demo.');}
+    path.value=isTechnical(scenario)?'technical':'direct';
+    begin(path.value,scenario);
+   }
   }).catch(err=>{if(req===loadId&&dialog.open)setStatus(err.message||'The demo could not be loaded.');});
  }
  function invalidate(){
   ++loadId;data=null;initialView();content.hidden=true;
   if(dialog.open)dialog.close();
  }
- function chooseScenario(mode){
-  const technical=s=>s.route==='technical'||s.path==='technical'||/technical review/i.test(s.title||'');
-  return data.scenarios.find(s=>(mode==='technical')===technical(s))||data.scenarios[0];
- }
- start.addEventListener('submit',e=>{
-  e.preventDefault();if(!data)return;
-  const mode=path.value,scenario=chooseScenario(mode);
-  if(!scenario.items?.length){setStatus('This scenario contains no pricing items.');return;}
+ const isTechnical=s=>s.route==='technical'||s.path==='technical'||/technical review/i.test(s.title||'');
+ function chooseScenario(mode){return data.scenarios.find(s=>(mode==='technical')===isTechnical(s));}
+ function begin(mode,scenario){
+  if(!scenario?.items?.length){setStatus('This scenario contains no pricing items.');return;}
   const flow=mode==='technical'?['creator','project','purchasing','finance','issue','done']:['creator','purchasing','finance','issue','done'];
-  sim={mode,flow,scenario,stage:'creator',events:[],items:scenario.items.map(item=>({...item,offers:(item.offers||[]).map(offer=>({...offer})),status:'active',accepted:{},round:1}))};
+  sim={mode,flow,scenario,stage:'creator',events:[],items:scenario.items.map(item=>({...item,initialQuantity:item.quantity,offers:(item.offers||[]).map(offer=>({...offer})),status:'active',accepted:{},round:1}))};
   start.hidden=true;exercise.hidden=false;draw();
- });
+ }
+ start.addEventListener('submit',e=>{e.preventDefault();if(data)begin(path.value,chooseScenario(path.value));});
  function addLine(row,value){const cell=el('td',value);row.append(cell);return cell;}
  function labeledControl(control,label){control.setAttribute('aria-label',label);return control;}
  function displayItemStatus(item){
   if(item.status==='returned')return 'Returned to creator';
   if(item.status==='issued')return item.po;
+  if(item.status==='cancelled')return 'Cancelled';
   if(sim.stage==='creator')return 'Ready to send';
-  if(sim.stage==='issue')return item.accepted.finance?.name||'—';
+  if(sim.stage==='issue')return item.accepted.finance?.offer?.name||'—';
   return 'Awaiting decision';
- }
- function historyCell(cell,item){
-  const trail=Object.entries(item.accepted);
-  if(!trail.length){cell.textContent='—';return;}
-  const list=el('ul');
-  for(const [stage,record] of trail){
-   const label=stage==='project'||sim.stage==='project'
-    ?'Offer '+String.fromCharCode(65+item.offers.findIndex(o=>o.id===record.id))
-    :record.name;
-   list.append(el('li',labels[stage]+': '+label+' · '+record.comment));
-  }
-  cell.append(list);
  }
  function reviewFields(cell,item){
   const decision=labeledControl(el('select'),'Decision for item '+item.line);
   decision.required=true;decision.add(new Option('Select a decision',''));
-  for(const offer of item.offers)decision.add(new Option((sim.stage==='finance'?'Approve':'Accept')+' · '+displayOffer(item,offer)+' · '+money(offer.price),String(offer.id)));
-  decision.add(new Option('Reject and return','return'));
+  decision.add(new Option('Return for Revision','return'));
+  decision.add(new Option('Cancel Item','cancel'));
+  for(const offer of item.offers)decision.add(new Option(displayOffer(item,offer),String(offer.id)));
   const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
   comment.required=true;comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
   cell.append(decision,comment);return {decision,comment};
@@ -752,36 +755,54 @@ const trainingSim=(()=>{
   const inputs={qty,prices:[]};
   const qLabel=el('label','Quantity');qLabel.append(qty);cell.append(qLabel);
   for(const [index,offer] of item.offers.entries()){
-   const label=el('label',offer.name+' (SAR)'),input=labeledControl(el('input'),'Price '+(index+1)+' for item '+item.line);
-   input.type='number';input.required=true;input.min='0';input.step='0.01';input.value=String(offer.price);
+   const label=el('label',offer.name),input=labeledControl(el('input'),'Price '+(index+1)+' for item '+item.line);
+   input.type='number';input.required=true;input.min='0';input.step='0.01';input.value=money(offer.price);
    label.append(input);cell.append(label);inputs.prices.push(input);
   }
   return inputs;
  }
  function renderTable(){
+  const stage=sim.stage,review=sim.flow.filter(s=>['project','purchasing','finance'].includes(s));
+  const reviewing=review.includes(stage),scope=sim.items.filter(item=>stage!=='creator'||item.status==='active');
+  const supplierMap=new Map();
+  for(const item of scope)for(const offer of item.offers)supplierMap.set(String(offer.id),displayOffer(item,offer));
+  const suppliers=[...supplierMap].map(([id,name])=>({id,name}));
+  const items=scope.map(item=>({...item,item_code:String(item.id),offers:item.offers.map(offer=>({
+   supplier_id:String(offer.id),net_unit_price_sar:offer.price,line_total_sar:Math.round((offer.price*item.quantity+Number.EPSILON)*100)/100
+  }))}));
+  const history=scope.map(item=>({item_code:String(item.id),unit_key:item.unit,lowest_unit_price:item.history_low,average_unit_price:item.history_avg}));
+  prices.innerHTML=report.reportChart({items,suppliers})+report.offerMatrix({items,suppliers},'practice')+report.historicalPriceMovement(items,history,{suppliers,idPrefix:'practice'}).markup;
   const table=el('table'),thead=el('thead'),hr=el('tr'),body=el('tbody');
-  for(const name of ['#','Item / unit','Historical cost','Offers / unit','Prior decisions','Decision / status']){
-   const h=el('th',name);h.scope='col';hr.append(h);
-  }
+  const columns=stage==='creator'?['#','Item','Unit','Quantity','Edit quantity and prices / SAR']
+   :reviewing?['#','Item','Unit','Quantity','Revised quantity',...review.map(s=>labels[s]+(s==='finance'?' Approval':' Recommendation'))]
+   :['#','Item','Unit','Quantity','Status'];
+  $('#training-sim-decisions-title').hidden=!reviewing;
+  for(const name of columns){const h=el('th',name);h.scope='col';hr.append(h);}
   thead.append(hr);table.append(thead,body);
   const fields=new Map();
-  for(const item of sim.items){
-   const row=el('tr');body.append(row);addLine(row,item.line);
-   const desc=addLine(row,item.description);desc.append(el('small',item.quantity+' '+item.unit));
-   const costs=addLine(row);costs.append(el('div','Low: '+money(item.history_low)),el('div','Average: '+money(item.history_avg)));
-   const prices=addLine(row);for(const offer of item.offers)prices.append(el('div',displayOffer(item,offer)+': '+money(offer.price)));
-   historyCell(addLine(row),item);
-   const actions=addLine(row);actions.className='sim-line-actions';
-   if(item.status!=='active'||['issue','done'].includes(sim.stage))actions.textContent=displayItemStatus(item);
-   else if(sim.stage==='creator')fields.set(item.id,creatorFields(actions,item));
-   else fields.set(item.id,reviewFields(actions,item));
+  for(const item of scope){
+   const row=el('tr');body.append(row);addLine(row,item.line);addLine(row,item.description);addLine(row,item.unit);
+   addLine(row,reviewing?item.initialQuantity:item.quantity);
+   if(reviewing){
+    addLine(row,Number(item.quantity)===Number(item.initialQuantity)?'—':item.quantity);
+    for(const role of review){
+     const cell=addLine(row);cell.className='sim-line-actions';
+     const record=item.accepted[role];
+     if(role===stage&&item.status==='active')fields.set(item.id,reviewFields(cell,item));
+     else if(record&&stage!=='project')cell.textContent=(record.outcome||displayOffer(item,record.offer))+' · '+record.comment;
+     else cell.textContent='—';
+    }
+   }else if(stage==='creator'){
+    const cell=addLine(row);cell.className='sim-line-actions';
+    fields.set(item.id,creatorFields(cell,item));
+   }else addLine(row,displayItemStatus(item));
   }
   rows.replaceChildren(table);return fields;
  }
  function issueFields(){
   const suppliers=new Map();
   for(const item of activeRows()){
-   const name=item.accepted.finance.name;
+   const name=item.accepted.finance.offer.name;
    if(!suppliers.has(name))suppliers.set(name,[]);
    suppliers.get(name).push(item);
   }
@@ -803,13 +824,14 @@ const trainingSim=(()=>{
   $('#training-sim-instructions').textContent=stage==='creator'?'Adjust quantity or prices if needed, then send the items to the first reviewer in the selected path.'
    :stage==='issue'?'Record a fictional order reference beginning with DEMO- for each approved supplier.'
    :stage==='done'?(returns().length?'Practice the return loop by revising only the rejected items. Completed items are preserved.':'All items in this exercise have been completed.')
-   :'Choose an offer to '+(stage==='finance'?'approve':'accept')+' or reject and return for each pending item, and enter a comment.';
+   :'Choose an offer, return the item for revision, or cancel the item. Add a comment for each pending item.';
   steps.replaceChildren(...sim.flow.map(s=>{const li=el('li',labels[s]);if(s===stage)li.setAttribute('aria-current','step');return li;}));
   const fields=renderTable();issue.replaceChildren();const issued=stage==='issue'?issueFields():[];
-  advance.hidden=stage==='done';retry.hidden=stage!=='done'||!returns().length;
+  advance.hidden=stage==='done';deleteSession.hidden=stage!=='done';retry.hidden=stage!=='done'||!returns().length;
   advance.textContent=stage==='issue'?'Record simulated issuance':stage==='creator'?'Send to '+labels[next]:'Save decisions and continue';
   $('#training-sim-events').replaceChildren(...sim.events.map(text=>el('li',text)));
-  $('#training-sim-history').hidden=!sim.events.length;
+  $('#training-sim-history').hidden=!sim.events.length||stage==='project';
+  if(stage==='project')$('#training-sim-events').replaceChildren();
   stageForm.onsubmit=e=>{
    e.preventDefault();
    if(stage==='done')return;
@@ -825,15 +847,19 @@ const trainingSim=(()=>{
     const pending=activeRows();
     for(const item of pending){
      const {decision,comment}=fields.get(item.id);
-     if(!comment.value.trim()||(decision.value!=='return'&&!item.offers.some(o=>String(o.id)===decision.value))){
+     if(!comment.value.trim()||(!['return','cancel'].includes(decision.value)&&!item.offers.some(o=>String(o.id)===decision.value))){
       setStatus('Select a decision and add a comment for item '+item.line+'.');comment.focus();return;
      }
     }
     for(const item of pending){
      const {decision,comment}=fields.get(item.id),note=comment.value.trim();
-     if(decision.value==='return'){item.status='returned';sim.events.push('Item '+item.line+' · '+labels[stage]+': Rejected and returned · '+note);continue;}
+     if(['return','cancel'].includes(decision.value)){
+      const returning=decision.value==='return',outcome=returning?'Returned for revision':'Cancelled';
+      item.status=returning?'returned':'cancelled';item.accepted[stage]={outcome,comment:note};
+      sim.events.push('Item '+item.line+' · '+labels[stage]+': '+outcome+' · '+note);continue;
+     }
      const offer=item.offers.find(o=>String(o.id)===decision.value);
-     item.accepted[stage]={...offer,comment:note};
+     item.accepted[stage]={offer,comment:note};
      sim.events.push('Item '+item.line+' · '+labels[stage]+': '+(stage==='finance'?'Approved ':'Accepted ')+displayOffer(item,offer)+' · '+note);
     }
    }
@@ -846,7 +872,17 @@ const trainingSim=(()=>{
   for(const item of returns()){item.status='active';item.accepted={};item.round++;}
   sim.stage='creator';setStatus('Only returned items are active in this round.');draw();
  };
- reset.onclick=()=>{if(confirm('Reset all decisions in this practice exercise?'))initialView();};
+ reset.onclick=()=>{
+  if(!sim||!confirm('Restart this comparison from Creator and clear the practice decisions and edits?'))return;
+  const {mode,scenario}=sim;
+  setStatus('Practice restarted from the Creator stage.');
+  begin(mode,scenario);
+ };
+ deleteSession.onclick=()=>{
+  if(sim?.stage!=='done'||!confirm('Delete this practice session and its simulated decisions? The shared demo and real comparisons will remain unchanged.'))return;
+  invalidate();
+  $('#training-demo-feedback').textContent='Practice session deleted. The shared demo is still available for a new exercise.';
+ };
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{++loadId;});
  return {open,invalidate};
