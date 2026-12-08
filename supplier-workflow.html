@@ -50,7 +50,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
-<link rel="stylesheet" href="./pricing-review-section.css?v=6">
+<link rel="stylesheet" href="./pricing-review-section.css?v=7">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
 </head>
@@ -419,6 +419,7 @@ function renderReviewGrid(lines,columns){
  grid.setAttribute('role','region');
  grid.setAttribute('aria-labelledby',heading.id);
  for(const row of grid.querySelectorAll('tr'))for(const index of [1,2])row.cells[index]?.classList.add('review-measure');
+ for(const row of grid.querySelectorAll('tr'))row.cells[0].classList.add('review-item-col');
  const reviewHead=grid.querySelector('thead').rows[0];
  if(showDelivery)reviewHead.cells[3].classList.add('review-delivery-col');
  for(const [index,{stage,label}] of columns.entries()){

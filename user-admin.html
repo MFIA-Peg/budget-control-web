@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
-<link rel="stylesheet" href="./pricing-review-section.css?v=6">
+<link rel="stylesheet" href="./pricing-review-section.css?v=7">
 <script src="./supplier-comparison-report.js?v=14"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
@@ -852,7 +852,10 @@ const trainingSim=(()=>{
     fields.set(item.id,creatorFields(cell,item));
    }else addLine(row,displayItemStatus(item));
   }
-  if(reviewing)for(const row of table.rows)for(const index of [2,3])row.cells[index]?.classList.add('review-measure');
+  if(reviewing)for(const row of table.rows){
+   row.cells[1]?.classList.add('review-item-col');
+   for(const index of [2,3])row.cells[index]?.classList.add('review-measure');
+  }
   rows.replaceChildren(table);return fields;
  }
  function issueFields(){
