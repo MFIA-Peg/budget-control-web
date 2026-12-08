@@ -358,16 +358,18 @@ function renderReviewGrid(lines,columns){
    const cell=row.querySelector('[data-review-stage="'+stage+'"]');
    if(!cell)continue;
    const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
+   const firstStage=line.history[cycleStart]?.next_stage||line.history.find(entry=>entry.action==='sent'&&!entry.stage)?.next_stage;
    const event=line.history.slice(cycleStart+1).findLast(entry=>entry.stage===stage&&['accept','return'].includes(entry.action));
    if(stage!==line.stage||!line.can_act){
     if(event){
      const offer=line.offers.find(entry=>String(entry.id)===String(event.recommended_offer_id));
      reviewSummary(cell,event.action==='return'?'Rejected and returned':offer?workflowOfferLabel(offer):'Accepted',event.comment);
     }else if(stage===line.stage)reviewSummary(cell,'Assigned to another reviewer');
+    else if(stage==='project'&&firstStage==='purchasing')reviewSummary(cell,'Not required · Direct to Purchasing');
     continue;
    }
    const choices=line.offers.filter(offer=>offer.unit_price!=null).map(offer=>[String(offer.id),workflowOfferLabel(offer,{price:true,unit:line.unit})]);
-   const selection=select('Select a decision',[...choices,['return','Reject and Return']]);
+   const selection=select('Select a decision',[...choices.map(([id,name])=>[id,(stage==='finance'?'Approve · ':'Accept · ')+name]),['return','Reject and Return']]);
    selection.required=false;
    selection.setAttribute('aria-label',label+' for line '+line.line);
    const comment=node('textarea');comment.rows=2;comment.maxLength=2000;comment.placeholder='Comment';
@@ -405,7 +407,7 @@ function renderReviewGrid(lines,columns){
   routingContext={decisions,approved,send,status,issuing};
   const destinations=issuing?
    [['issue','Vendor Purchase Order Issuance']]:stage==='project'?
-   [['purchasing','Purchasing Manager'],['finance','Finance Manager']]:[['finance','Finance Manager']];
+   [['purchasing','Purchasing Manager']]:[['finance','Finance Manager']];
   routingTitle.textContent=issuing?'Send Approved Items for Vendor PO Issuance':'Send for Review or Approval';
   const supplierPreview=byId('review-routing-suppliers');
   supplierPreview.hidden=!issuing;
@@ -447,7 +449,7 @@ async function loadRoutingRecipients(){
   setRecipientOptions(routingRecipient,people,ctx.issuing);
   routingStatus.textContent=people.length?'':ctx.issuing
    ?'No eligible Vendor PO Issuer is available for all selected items. Select fewer items or check issuer permissions.'
-   :'No common recipient is available for these items. Select fewer items or another destination.';
+   :'No common recipient is available for these items. Select fewer items or check permissions for the required next stage.';
  }catch(error){if(request===routingLookup&&routingDialog.open)routingStatus.textContent=error.message;}
 }
 routingDestination.onchange=loadRoutingRecipients;
