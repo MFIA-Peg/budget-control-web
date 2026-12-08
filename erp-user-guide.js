@@ -192,7 +192,9 @@
   const tender=document.getElementById('tender-dialog');
   if(tender){
    const formBox=buildBox(()=>tender.classList.contains('revision-mode')?'revisionEntry':'entry');
-   tender.querySelector('.portal-dialog__content')?.prepend(formBox.details);
+   const guideHost=tender.querySelector('#entry-workspace-guide');
+   if(guideHost)guideHost.append(formBox.details);
+   else tender.querySelector('.portal-dialog__content')?.prepend(formBox.details);
    new MutationObserver(()=>{if(tender.open){formBox.details.open=false;formBox.render();}})
     .observe(tender,{attributes:true,attributeFilter:['open']});
   }

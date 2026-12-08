@@ -1,0 +1,65 @@
+#report-review-dialog {
+  box-sizing: border-box;
+  width: min(508px, calc(100vw - 32px));
+  max-width: none;
+  max-height: calc(100dvh - 32px);
+  overflow: auto;
+  color: #172638;
+  background: #fff;
+  border: 1px solid #d4dde7;
+  border-radius: 10px;
+}
+#report-review-dialog #report-review-form { padding: 15px 14px 14px; }
+#report-review-dialog h2 {
+  margin: 0 0 22px;
+  font-size: 20px;
+  line-height: 1.25;
+}
+#report-review-form label {
+  display: block;
+  margin: 0 0 6px;
+  color: #27394b;
+  font-size: .875rem;
+  font-weight: 650;
+}
+#report-review-form :is(select, textarea) {
+  display: block;
+  width: 100%;
+  margin: 0 0 14px;
+  box-sizing: border-box;
+  border-color: #bdcbd9;
+  background: #fff;
+  color: #172638;
+}
+#report-review-form select {
+  min-height: 42px;
+  appearance: auto;
+}
+#report-review-form select:disabled { background: #f4f7fa; color: #506275; }
+#report-route-options { margin: 0 0 12px; }
+#report-route-options summary {
+  width: fit-content;
+  cursor: pointer;
+  color: #40617a;
+  font-size: .8125rem;
+}
+#report-route-options[open] label { margin-top: 10px; }
+#report-review-feedback {
+  margin: 0 0 12px;
+  color: #4d6074;
+  font-size: .8125rem;
+}
+#report-review-feedback:empty { display: none; }
+#report-review-form .review-route-actions {
+  display: flex;
+  justify-content: flex-start;
+  gap: 10px;
+  margin-top: 18px;
+}
+#report-review-form .review-route-actions button { min-width: 76px; }
+#report-review-confirm:not(:disabled) {
+  background: #126566;
+  border-color: #126566;
+  color: #fff;
+}
+#report-review-confirm:not(:disabled):hover { background: #0c5152; }
