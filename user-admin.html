@@ -754,8 +754,14 @@ const trainingSim=(()=>{
   return 'Awaiting decision';
  }
  function reviewFields(cell,item,quantityCell){
+  const suggestion=sim.stage==='project'?null:report.rankedReportOffers({
+   offers:item.offers.filter(offer=>offer.id!=null&&!offer.alternative_key).map(offer=>({
+    id:offer.id,net_unit_price_sar:offer.price,alternative_description:offer.alternative_description
+   }))
+  })[0];
+  const suggestedId=suggestion?String(suggestion.id):'';
   const decision=labeledControl(el('select'),'Decision for item '+item.line);
-  decision.add(new Option('Select a decision',''));
+  decision.add(new Option(suggestedId?'Leave undecided':'Select a decision',''));
   if(sim.stage==='project'){
    decision.add(new Option('Confirmed','confirm'));
    decision.add(new Option('Cancel Item','cancel'));
@@ -765,6 +771,7 @@ const trainingSim=(()=>{
    decision.add(new Option('Cancel Item','cancel'));
    for(const offer of item.offers)decision.add(new Option(displayOffer(item,offer),String(offer.id)));
   }
+  decision.value=suggestedId;
   const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
   comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
   const previousOffer=sim.stage==='finance'?item.accepted.purchasing?.offer:null;
@@ -781,7 +788,7 @@ const trainingSim=(()=>{
    revisedQty.value=String(item.quantity);revisedQty.className='sim-revised-qty';
    quantityCell.replaceChildren(revisedQty);
   }
-  return {decision,comment,revisedQty};
+  return {decision,comment,revisedQty,suggestedId};
  }
  function creatorFields(cell,item){
   const qty=labeledControl(el('input'),'Quantity for item '+item.line);
@@ -879,7 +886,7 @@ const trainingSim=(()=>{
    :stage==='issue'?'Record a fictional order reference beginning with DEMO- for each approved supplier.'
    :stage==='done'?(returns().length?'Practice the return loop by revising only the rejected items. Completed items are preserved.':'Practice is complete. The table shows issued, cancelled, and unprocessed items.')
    :stage==='project'?'Confirm, cancel, or return items for repricing. Revise quantities when confirming. Purchasing chooses the supplier.'
-   :'Choose and comment on one or more items. Save only those decisions, then continue with the saved items or decide the remaining items.';
+   :'The lowest net original offer is selected by default. Save to keep it, change it with a reason, or choose Leave undecided to skip the item.';
   steps.replaceChildren(...sim.flow.map(s=>{const li=el('li',labels[s]);if(s===stage)li.setAttribute('aria-current','step');return li;}));
   const fields=renderTable();issue.replaceChildren();const issued=stage==='issue'?issueFields():[];
   advance.hidden=stage==='done'||reviewing;deleteSession.hidden=stage!=='done';retry.hidden=stage!=='done'||!returns().length;
@@ -905,18 +912,19 @@ const trainingSim=(()=>{
     });
     if(!selected.length){reviewFeedback.textContent='Select a decision for at least one item.';return;}
     for(const item of selected){
-     const {decision,comment,revisedQty}=fields.get(item.id);
+     const {decision,comment,revisedQty,suggestedId}=fields.get(item.id);
      if(decision.value&&!['return','cancel'].includes(decision.value)&&revisedQty&&(!revisedQty.value||!revisedQty.checkValidity())){
       reviewFeedback.textContent='Enter a positive quantity with up to three decimal places for item '+item.line+'.';revisedQty.focus();return;
      }
      const valid=['return','cancel'].includes(decision.value)||(stage==='project'?decision.value==='confirm':item.offers.some(o=>String(o.id)===decision.value));
-     if(!valid||!comment.value.trim()){
+     if(!valid||(!comment.value.trim()&&decision.value!==suggestedId)){
       reviewFeedback.textContent='Select a decision and add a comment for item '+item.line+'.';
       (decision.value?comment:decision).focus();return;
      }
     }
     for(const item of selected){
-     const {decision,comment,revisedQty}=fields.get(item.id),note=comment.value.trim();
+     const {decision,comment,revisedQty,suggestedId}=fields.get(item.id),note=
+      comment.value.trim()||(decision.value===suggestedId?'System suggestion accepted: lowest net unit price for the original item.':'');
      if(['return','cancel'].includes(decision.value)){
       const returning=decision.value==='return',outcome=returning?(stage==='project'?'Returned for repricing':'Returned for revision'):'Cancelled';
       item.status=returning?'returned':'cancelled';item.accepted[stage]={outcome,comment:note};
