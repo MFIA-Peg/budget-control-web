@@ -49,3 +49,18 @@
  margin: .75rem 0 0;
 }
 .pricing-review-section .pricing-review-footer p { margin: 0; }
+
+.pricing-review-section .pricing-creator-comments {
+ margin-block-start: .4rem;
+ font-size: .82rem;
+ color: var(--erp-muted, #486279);
+}
+.pricing-review-section .pricing-creator-comments ul {
+ margin: .15rem 0 0;
+ padding-inline-start: 1.05rem;
+}
+.pricing-review-section .pricing-creator-comments li {
+ margin-block: .15rem;
+ white-space: pre-wrap;
+ overflow-wrap: anywhere;
+}
