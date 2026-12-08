@@ -1064,13 +1064,15 @@ const reportReviewFeedback=q('#report-review-feedback');
 const reportReviewConfirm=q('#report-review-confirm');
 const reportReviewCancel=q('#report-review-cancel');
 const reviewDestinations={project:'Project Manager · Reviewer',purchasing:'Purchasing Manager · Reviewer',finance:'Finance Manager'};
+const standardPaths={project:'Technical review: Project Manager → Purchasing → Finance',purchasing:'Direct review: Purchasing Manager → Finance'};
 let reportRecipients=[],sendingReport=false,recipientRequest=0,reviewComparisonId=null,reviewIsPreliminary=false,reportRouteDraft=null;
 function renderReportRecipients(options){
- reportRecipients=(options.recipients||[]).filter(person=>reviewDestinations[person.role]);
+ const destinations=options.preliminary?reviewDestinations:standardPaths;
+ reportRecipients=(options.recipients||[]).filter(person=>Object.hasOwn(destinations,person.role));
  reportReviewList.replaceChildren();
- for(const [role,heading] of Object.entries(reviewDestinations)){
+ for(const [role,heading] of Object.entries(destinations)){
   const people=reportRecipients.filter(person=>person.role===role);
-  if(!people.length&&(options.preliminary||role!=='project'))continue;
+  if(!people.length&&options.preliminary)continue;
   const group=document.createElement('fieldset'),legend=document.createElement('legend');
   legend.textContent=heading;group.append(legend);
   for(const person of people){
@@ -1080,7 +1082,7 @@ function renderReportRecipients(options){
   }
   if(!people.length){
    const note=document.createElement('p');note.className='panel-copy';
-   note.textContent=options.project_assignment_status==='unassigned'
+   note.textContent=role==='purchasing'?'No eligible Purchasing Manager is available in this department.':options.project_assignment_status==='unassigned'
     ?'No Project Manager is assigned. Edit this Client Purchase Request and save a Project Manager.'
     :'The assigned Project Manager is not eligible for this technical review. Check the role and request assignment.';
    group.append(note);
