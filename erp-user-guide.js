@@ -5,12 +5,34 @@
   home: guide('Workspace', 'مساحة العمل',
    ['Sign in, then open the workspace you need. Modules appear according to your permissions.','سجّل الدخول، ثم افتح مساحة العمل التي تحتاجها. تظهر الوحدات بحسب صلاحياتك.'],
    ['Use Workspace Home to return to the module list.','اضغط «Workspace Home» للعودة إلى قائمة الوحدات.']),
-  budget: guide('Budget Control', 'الرقابة على الموازنة',
-   ['Select the client request, project or department first. Use the relevant tab for budget, costs, billing or collections.','اختر طلب العميل أو المشروع أو القسم أولًا، ثم افتح تبويب الموازنة أو التكاليف أو الفوترة أو التحصيل.'],
-   ['Keep planned and actual entries separate. Check the dates and applied filters before reading the totals.','افصل المخطط عن الفعلي. تأكد من التواريخ والفلاتر قبل قراءة المجاميع.']),
-  budgetReport: guide('Budget and financial reports','تقارير الموازنة والمالية',
-   ['Set the filters and date range. Check whether the report is showing planned or actual amounts.','حدّد الفلاتر والفترة، وتأكد هل التقرير يعرض مبالغ مخططة أم فعلية.'],
-   ['Review the source request or project before comparing totals. Export or print from the report when available.','راجع الطلب أو المشروع قبل مقارنة المجاميع. استخدم التصدير أو الطباعة من التقرير عند توفرهما.']),
+  budgetDashboard: guide('Dashboard','لوحة المعلومات',
+   ['Filter by Customer, Project and Client Purchase Order, then set the date range. Clear filters shows all requests available to you.','صفِّ حسب العميل والمشروع وأمر شراء العميل، ثم حدّد الفترة. يعرض «Clear filters» كل الطلبات المتاحة لك.'],
+   ['Read billing and collections separately. Cumulative charts start at the first displayed date; open Chart values to see monthly figures.','اقرأ الفوترة والتحصيل بشكل منفصل. تبدأ الرسوم التراكمية من أول تاريخ معروض؛ افتح «Chart values» لعرض الأرقام الشهرية.']),
+  budgetReports: guide('Budget Reports','تقارير الموازنة',
+   ['Choose Request, Department, Customer, Project or Company. Check the date filters, then use Show details or Print / PDF.','اختر التقرير حسب الطلب أو القسم أو العميل أو المشروع أو الشركة. راجع الفترة، ثم استخدم «Show details» أو «Print / PDF».'],
+   ['Variance equals actual minus estimate. No percentage is shown without an estimate. Shared billing and collections without a complete department allocation appear under Unallocated.','الانحراف هو الفعلي ناقص التقديري. لا تظهر نسبة دون تقدير. تظهر الفوترة والتحصيلات المشتركة غير الموزعة بالكامل تحت «Unallocated».']),
+  budgetRegister: guide('Budget Register','سجل الموازنات',
+   ['Open the budget by client PO or temporary estimate reference. Check Budget status before choosing an available action.','افتح الموازنة برقم أمر شراء العميل أو المرجع المؤقت. راجع «Budget status» قبل اختيار الإجراء المتاح.']),
+  budgetPlan: guide('Request Details · Budget','بيانات الطلب · الموازنة',
+   ['Select the order from Shared Data. If it has not arrived, use Preliminary and keep the temporary reference until the order is received.','اختر أمر الشراء من البيانات المشتركة. إذا لم يصدر بعد، اختر «Preliminary» واستخدم المرجع المؤقت حتى استلامه.'],
+   ['Enter project dates, advance and retention rates, and any billing and collection allocation across departments. Then enter the estimated costs.','أدخل تواريخ المشروع ونسبتي الدفعة المقدمة والاحتجاز، ووزّع الفوترة والتحصيل بين الأقسام عند الحاجة، ثم أدخل التكاليف التقديرية.']),
+  budgetActual: guide('Request Details · Actuals','بيانات الطلب · الفعلي',
+   ['Use Open saved request to select the budget for the same client PO. Then choose a cost category or Billing & Collections.','اختر موازنة أمر الشراء نفسه من «Open saved request»، ثم افتح فئة تكلفة أو «Billing & Collections».']),
+  budgetPlanBilling: guide('Planned Billing & Collections','الفوترة والتحصيل المخططان',
+   ['Enter planned invoices and expected collection dates. Use the invoice schedule generator when needed.','أدخل الفواتير المخططة وتواريخ التحصيل المتوقعة. استخدم مولّد جدول الفواتير عند الحاجة.'],
+   ['After changing planned amounts or rates in Request Details, use Apply budget rates to recalculate advance deductions, retention and net collectible amounts.','بعد تعديل مبالغ الفواتير أو النسب في «Request Details»، استخدم «Apply budget rates» لإعادة احتساب خصم الدفعة المقدمة والاحتجاز وصافي التحصيل.']),
+  budgetActualBilling: guide('Actual Billing & Collections','الفوترة والتحصيل الفعليان',
+   ['Record each issued invoice and its collections separately, using the invoice reference to link each receipt.','سجّل كل فاتورة صادرة وتحصيلاتها بشكل منفصل، واربط كل تحصيل بمرجع الفاتورة.'],
+   ['Record the advance invoice and its receipt before applying that advance to a regular invoice. Record retention collections separately when received.','سجّل فاتورة الدفعة المقدمة وتحصيلها قبل تسوية أي جزء منها على فاتورة عادية. سجّل تحصيل الاحتجاز منفصلًا عند استلامه.']),
+  budgetPlanOverhead: guide('Administrative & General Costs · Budget','التكاليف الإدارية والعامة · الموازنة',
+   ['Review the direct-cost base and enter estimated rates for applicable overhead categories. Do not repeat those costs in the direct-cost lines.','راجع أساس التكاليف المباشرة وأدخل النسب التقديرية للفئات العامة المنطبقة. لا تكرر تلك التكاليف في البنود المباشرة.']),
+  budgetActualOverhead: guide('Administrative & General Costs · Actuals','التكاليف الإدارية والعامة · الفعلي',
+   ['Enter the rates for the actual view. They apply to the actual direct-cost base and are calculated allocations, not supplier payments.','أدخل نسب العرض الفعلي. تُطبّق على أساس التكاليف المباشرة الفعلية وتُحسب كتوزيعات، وليست مدفوعات للموردين.']),
+  budgetExcel: guide('Excel Import','استيراد Excel',
+   ['Download the category workbook. Fill only the relevant sheets and match the Budget Reference to the open request. Set Entry Type to Budget or Actual as needed.','نزّل قالب الفئات واملأ الأوراق المطلوبة فقط. طابق «Budget Reference» مع الطلب المفتوح وحدّد «Budget» أو «Actual» لكل سطر.'],
+   ['Check the preview and fix any duplicates or errors. Import the rows into the open request, then use Save to Supabase if you have editing access.','راجع المعاينة وعالج الأخطاء والتكرار. استورد الصفوف إلى الطلب المفتوح، ثم استخدم «Save to Supabase» إذا كانت لديك صلاحية التعديل.']),
+  budgetSignIn: guide('Budget Access','الدخول إلى الموازنات',
+   ['Open Workspace Home and sign in with an account that has Project Budgeting access.','افتح «Workspace Home» وسجّل الدخول بحساب لديه صلاحية الدخول إلى «Project Budgeting».']),
   shared: guide('Shared Data','البيانات المشتركة',
    ['Open the relevant register and look up the record before adding a new one. Inactive records may already exist.','افتح السجل المطلوب وابحث عن السجل قبل إضافة واحد جديد؛ قد يكون موجودًا وغير نشط.'],
    ['Verify item codes and names together. Changes to shared records can appear in more than one workspace.','طابق كود الصنف واسمه معًا. قد تنعكس تغييرات البيانات المشتركة على أكثر من مساحة عمل.']),
@@ -51,8 +73,15 @@
    ['Preview the rows and confirm department mappings before importing.','اعرض معاينة الصفوف وأكّد ربط الأقسام قبل الاستيراد.']),
   historyGroups: guide('Items and Groups','الأصناف والمجموعات',
    ['Choose a main group before assigning a sub-group. Search for existing records before creating a group.','اختر المجموعة الرئيسية قبل تعيين مجموعة فرعية، وابحث عن السجلات الموجودة قبل إنشاء مجموعة.']),
+  preliminaryList: guide('Preliminary Pricing Reviews','مراجعات التسعير المبدئي',
+   ['Filter the list by status and open a comparison report to read the pricing. Actions depend on your assignment and the current status.','صفِّ القائمة حسب الحالة وافتح تقرير المقارنة للاطلاع على الأسعار. تظهر الإجراءات حسب إسناد المقارنة وحالتها.']),
+  preliminaryRead: guide('Preliminary Pricing Report','تقرير التسعير المبدئي',
+   ['Review the quoted items and status. If no decision controls appear, use this screen to read the report and track progress.','راجع البنود المسعّرة والحالة. إذا لم تظهر أزرار القرار، استخدم الشاشة للاطلاع على التقرير ومتابعة المرحلة.']),
+  preliminaryReopen: guide('Reopen Preliminary Pricing','إعادة فتح التسعير المبدئي',
+   ['Use Reopen when the preliminary pricing is needed again. Then choose whether to link it or keep it as a historical reference.','اختر «Reopen» إذا احتجت إلى التسعير مجددًا، ثم قرّر ربطه أو إبقاءه مرجعًا تاريخيًا.']),
+  preliminaryReview: guide('Preliminary Review','مراجعة التسعير المبدئي',
+   ['Review the quoted items, record your decision and explain any return. Approval at this stage does not authorize a purchase.','راجع البنود المسعّرة وسجّل قرارك وسبب الإرجاع إن وجد. الاعتماد المبدئي لا يجيز الشراء.']),
   preliminary: guide('Preliminary Pricing','التسعير المبدئي',
-   ['Open the report to review initial prices. If you are the assigned reviewer, record the review decision.','افتح التقرير لمراجعة الأسعار الأولية. سجّل قرار المراجعة إذا كانت المقارنة مسندة إليك.'],
    ['After preliminary approval, choose a client request, a budget reference, or archive without linking. Only a client request can start the normal purchase-approval route.','بعد الاعتماد المبدئي، اختر الربط بطلب عميل أو مرجع موازنة أو الأرشفة دون ربط. يبدأ مسار اعتماد الشراء المعتاد فقط بالربط بطلب عميل.']),
   project: guide('Project Manager Review','مراجعة مدير المشروع',
    ['Open an assigned comparison and review each item’s specifications, including alternatives. Supplier identities may be hidden.','افتح مقارنة مسندة إليك وراجع مواصفات كل صنف والبدائل. قد تكون أسماء الموردين مخفية.'],
@@ -66,6 +95,8 @@
   issue: guide('Vendor Purchase Order Issuance','إصدار أوامر شراء الموردين',
    ['Open the assigned comparison and supplier group. Verify that the items and supplier match the financial approval.','افتح المقارنة ومجموعة المورد المسندة إليك، وتحقق من مطابقة البنود والمورد للاعتماد المالي.'],
    ['Record the actual Vendor PO reference once issued in your purchasing process. Recording it here does not send it to the supplier.','سجّل مرجع أمر شراء المورد بعد إصداره فعليًا في نظام الشراء. تسجيله هنا لا يرسله للمورد.']),
+  workflowAccess: guide('Workflow Access','صلاحيات سير العمل',
+   ['Only stages assigned to your account are actionable. Return to Workspace Home to open one of your available workspaces.','يمكنك تنفيذ الإجراءات في المراحل المسندة إلى حسابك فقط. ارجع إلى «Workspace Home» لفتح وحدة متاحة لك.']),
   movements: guide('Completed Workflow Movements','إجراءات سير العمل المكتملة',
    ['Review the recorded completed movements. This report is an activity record, not a list of pending approvals.','راجع إجراءات سير العمل المنجزة. هذا سجل إجراءات، وليس قائمة اعتمادات معلّقة.']),
   revision: guide('Returned Revision Report','تقرير النسخة المرتجعة',
@@ -75,6 +106,41 @@
    ['Select the user’s workspaces, roles and permitted departments, then save. Grant only the access required.','حدّد مساحات العمل والأدوار والأقسام المسموحة للمستخدم، ثم احفظ. امنح الصلاحيات اللازمة فقط.'],
    ['Use the temporary password or reset only for the intended account. The user changes it at the next sign-in.','استخدم كلمة المرور المؤقتة أو إعادة التعيين للحساب المقصود فقط. يغيّرها المستخدم عند دخوله التالي.'])
  };
+ const budgetCostNames={
+  materials:['Materials Used','المواد المستخدمة'],labor:['Direct Labor','العمالة المباشرة'],
+  equipment:['Rented Machinery & Equipment','الآلات والمعدات المستأجرة'],services:['Logistics & Other Services','الخدمات اللوجستية والأخرى'],
+  contract:['Subcontractors','مقاولو الباطن'],assets:['Project Assets','أصول المشروع'],
+  supplies:['Tools, Safety & Consumables','الأدوات والسلامة والمستهلكات']
+ };
+ const budgetRegisterSteps={
+  add:['Use Add New Budget to begin. Save to Supabase creates a draft; it does not send the draft for review.','ابدأ من «Add New Budget». يحفظ «Save to Supabase» المسودة ولا يرسلها للمراجعة.'],
+  submit:['When a saved draft is ready, use Submit for review.','بعد اكتمال المسودة المحفوظة، اضغط «Submit for review».'],
+  review:['Open a submitted budget, review the costs and billing schedule, then choose Complete review or Return to draft.','افتح الموازنة المرسلة، وراجع التكاليف وجدول الفوترة، ثم اختر «Complete review» أو «Return to draft».'],
+  approve:['After review, use Approve & lock to lock the plan, or Return to draft if it needs correction. Actuals remain separate.','بعد المراجعة، اختر «Approve & lock» لقفل المخطط، أو «Return to draft» للتصحيح. تبقى البيانات الفعلية منفصلة.'],
+  return:['Use Return to draft if the budget needs correction before continuing.','إذا احتاجت الموازنة إلى تصحيح قبل المتابعة، اختر «Return to draft».'],
+  reopen:['Use Open budget revision to revise an approved plan through the workflow.','لتعديل المخطط المعتمد ضمن مسار العمل، اختر «Open budget revision».']
+ };
+ function guideData(key){
+  const [view,section,flags]=key.split(':');
+  if(view==='budgetRegister'){
+   const base=pages.budgetRegister;
+   const permissions=(section||'').split(',');
+   return {...base,steps:base.steps.concat(permissions.filter(k=>!(k==='return'&&(permissions.includes('review')||permissions.includes('approve')))).map(k=>budgetRegisterSteps[k]).filter(Boolean))};
+  }
+  if(view==='budgetCost'&&budgetCostNames[section]){
+   const [en,ar]=budgetCostNames[section], actual=flags?.startsWith('actual');
+   const locked=flags?.endsWith('-locked');
+   return guide(en+(actual?' · Actuals':' · Budget'),ar+(actual?' · الفعلي':' · الموازنة'),
+    actual?['Use posted amounts and the department that incurred the cost.','استخدم المبالغ الفعلية المسجلة والقسم الذي تحمل التكلفة.']:['Use estimated amounts and the department that will incur the cost.','استخدم المبالغ التقديرية والقسم الذي سيتحمل التكلفة.'],
+    ...(locked?[]:[['For this cost category and entry type, use summary (Monthly or Weekly) or Detailed, not both. Save to Supabase when done.','لهذه الفئة ونوع الإدخال، اختر الملخص الشهري أو الأسبوعي أو الإدخال التفصيلي، ولا تخلط بينهما. احفظ عبر «Save to Supabase» بعد الانتهاء.']]),
+    ...(locked?[['This view is read-only. Check Budget Register for actions available to you.','هذا العرض للقراءة فقط. راجع «Budget Register» لمعرفة الإجراءات المتاحة لك.']]:[]));
+  }
+  if(key.endsWith('-locked')){
+   const base=pages[key.slice(0,-7)];
+   if(base)return {...base,steps:[['This view is read-only. Check Budget Register for actions available to you.','هذا العرض للقراءة فقط. راجع «Budget Register» لمعرفة الإجراءات المتاحة لك.'],...(['budgetActual','budgetExcel'].includes(key.slice(0,-7))?base.steps.slice(0,1):[])]};
+  }
+  return pages[key]||pages.home;
+ }
  const buildBox=pageKey=>{
   const details=document.createElement('details');
   details.className='erp-user-guide';
@@ -87,7 +153,7 @@
   const render=()=>{
    const key=pageKey();if(previous===key)return;
    previous=key;
-   const data=pages[key]||pages.home;
+   const data=guideData(key);
    content.replaceChildren(...[0,1].map(i=>{
     const section=document.createElement('section');section.lang=i?'ar':'en';section.dir=i?'rtl':'ltr';
     const heading=document.createElement('h2');heading.textContent=i?data.ar:data.en;
@@ -107,14 +173,15 @@
    if(kind==='home'){
     if(!view||view==='module-hub')return 'home';
     if(view==='shared-data')return 'shared';
-    if(['dashboard','order-analysis','closed-orders','cash','project-actuals','project-plans'].includes(view))return 'budgetReport';
-    return 'budget';
+    return 'home';
    }
+   if(kind==='projectBudget')return view||'budgetSignIn';
+   if(kind==='preliminary')return view||'preliminaryList';
    if(kind==='pricing')return ({'sent-comparisons':'sent',intake:'entry',offers:'entry',approval:'entry',
     report:'report','completed-comparisons':'archive','po-materials':'materials',history:'approvedHistory',
     'po-issuance':'issue','review-queue':'purchasing','final-queue':'finance','system-administration':'admin'})[view]||'comparisons';
    if(kind==='history')return ({'reports-panel':'historyReports','manage-panel':'historyGroups'})[view]||'historyImport';
-   if(kind==='workflow')return ({creator:'revision',project:'project',purchasing:'purchasing',finance:'finance',issue:'issue',completed:'movements'})[view]||'comparisons';
+   if(kind==='workflow')return ({creator:'revision',project:'project',purchasing:'purchasing',finance:'finance',issue:'issue',completed:'movements',restricted:'workflowAccess','issuer-permissions':'admin'})[view]||'comparisons';
    return kind;
   };
   const pageBox=buildBox(pageKey);

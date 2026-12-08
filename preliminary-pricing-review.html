@@ -18,8 +18,8 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 </style>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./erp-user-guide.css?v=1">
-<script defer src="./erp-user-guide.js?v=1"></script>
+<link rel="stylesheet" href="./erp-user-guide.css?v=2">
+<script defer src="./erp-user-guide.js?v=2"></script>
 </head>
 <body>
 <header><h1>Preliminary Pricing Reviews</h1><nav><a href="./supplier-pricing.html?view=comparisons">Comparisons</a> <a href="./supplier-workflow.html">Workflow Inbox</a></nav></header>
@@ -80,6 +80,7 @@ function pick(label,placeholder,values,name,submit,emptyMessage,action,draftFiel
  return group;
 }
 function renderQueue(allRows){
+ document.querySelector('main').dataset.guideView='preliminaryList';
  // Client Purchase Request links enter the normal comparison list. Budget references
  // and historical pricing remain here because they never enter that workflow.
  const rows=allRows.filter(row=>row.state!=='linked');
@@ -125,6 +126,7 @@ function renderQueue(allRows){
  tools.append(searchLabel,filterLabel,print);wrap.append(table);section.append(heading,tools,count,wrap);content.append(section);draw();
 }
 function renderDetail(d,id){
+ document.querySelector('main').dataset.guideView=d.can_decide?'preliminaryReview':d.can_dispose?'preliminary':d.can_reopen?'preliminaryReopen':'preliminaryRead';
  const top=element('section');top.append(button('Back to Preliminary Reviews',()=>leaveDetail(()=>go(null)),true),
   element('h2',[d.number,d.title].filter(Boolean).join(' · ')),element('p',labels[d.state]));
  if(d.note)top.append(element('p','Review comment: '+d.note));
