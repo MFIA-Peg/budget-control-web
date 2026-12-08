@@ -8,9 +8,9 @@
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=12"></script>
+<script src="./supplier-comparison-report.js?v=13"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="./supplier-pricing-print.js?v=11" defer></script>
+<script src="./supplier-pricing-print.js?v=12" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
@@ -378,7 +378,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 @media print{.pricing-line-review fieldset{display:none!important}}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=3">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=4">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 
@@ -1541,7 +1541,7 @@ async function exportReportXlsx(){
   const args={p_comparison_id:id};
   const [r,detail]=await Promise.all([rpc('pricing_get_report',args),rpc('pricing_report_details',args).catch(()=>null)]);
   const history=await loadComparisonHistoricalPrices(r.items).catch(()=>null);
-  const movement=SupplierComparisonReport.historicalPriceMovement(r.items,history||[],{loadFailed:history===null}).lines;
+  const movement=SupplierComparisonReport.historicalPriceRows(r.items,history,{loadFailed:history===null,suppliers:r.suppliers});
   const supplierName=new Map(r.suppliers.map(s=>[String(s.id),s.name]));
   const offerName=o=>supplierName.get(String(o?.supplier_id))||o?.supplier_name||'';
   const numeric=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
@@ -1566,17 +1566,20 @@ async function exportReportXlsx(){
   const ws=wb.addWorksheet('Original Offers');
   header(ws,['Item Code','Item','Quantity','Unit',...r.suppliers.flatMap(s=>['Gross Unit','Discount %','Net Unit','Net Total','Price Note'].map(label=>s.name+' · '+label))]);
   const historySheet=wb.addWorksheet('Historical Price Movement');
-  header(historySheet,['Item Code','Item','Unit','Weighted Historical Average','Lowest Current Net Unit','Lowest-priced Supplier','Change vs. Lowest History','Status']);
-  for(let index=0;index<r.items.length;index++){
-   const i=r.items[index],ranked=rankedReportOffers(i),best=ranked[0],lowest=numeric(best?.net_unit_price_sar);
+  header(historySheet,['Item Code','Item','Unit','Weighted Historical Average','Lowest Current Net Unit','Lowest-priced Supplier','Change vs. Lowest History','Status','Historical Reference']);
+  for(const i of r.items){
+   const ranked=rankedReportOffers(i);
    const offers=r.suppliers.flatMap(s=>{
     const o=ranked.find(x=>String(x.supplier_id)===String(s.id));
     return [numeric(o?.gross_unit_price_sar),numeric(o?.discount_percent),numeric(o?.net_unit_price_sar),numeric(o?.line_total_sar),o?.price_note||''];
    });
-   const tied=[...new Set(ranked.filter(o=>numeric(o.net_unit_price_sar)===lowest).map(offerName).filter(Boolean))].join(', ');
    ws.addRow([i.item_code||'',i.description,numeric(i.quantity),i.unit,...offers]);
-   const h=movement[index];
-   historySheet.addRow([i.item_code||'',i.description,i.unit,h.historicalAverage,h.current,tied,h.previous>0&&h.current!==null?(h.current-h.previous)/h.previous:null,h.note||'']);
+  }
+  for(const h of movement){
+   const {item,alternative,index}=h;
+   const reference=alternative?[item.item_code,item.description].filter(Boolean).join(' · '):'Original item';
+   historySheet.addRow([alternative?'':item.item_code||'',alternative?'Alternative '+index+': '+alternative:item.description,
+    item.unit,h.historicalAverage,h.current,h.names.join(', '),h.delta,h.note||(h.alert?'Over 20% vs. history':''),reference]);
   }
   const aggregate=SupplierComparisonReport.supplierTotals(r.suppliers,r.items);
   const totalsRows=[['Grand total · original items',t=>t.total],['Quote coverage',t=>t.count+' / '+r.items.length],
@@ -1591,6 +1594,7 @@ async function exportReportXlsx(){
   historySheet.columns.forEach(c=>c.width=26);
   for(let col=4;col<=5;col++)historySheet.getColumn(col).numFmt='#,##0.00';
   historySheet.getColumn(7).numFmt='0.00%';
+  historySheet.getColumn(9).width=42;
   if(detail?.suppliers?.length){
    const terms=wb.addWorksheet('Supplier Terms');
    header(terms,['Supplier','Payment Terms','Delivery Terms','Delivery Notes','Quote File']);
