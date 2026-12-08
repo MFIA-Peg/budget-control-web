@@ -18,7 +18,7 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 </style>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=4">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=5">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 </head>
@@ -150,6 +150,10 @@ function renderDetail(d,id){
  SupplierComparisonReport.hydratePriceNotes(reportHost);
  if(d.blind)reportHost.prepend(element('p','Supplier identities, quote notes and terms are hidden during technical review.'));
  prices.append(toolbar,reportHost);content.append(prices);
+ rpc('comparison_project_context',{p_comparison_id:id}).then(context=>{
+  if(reportHost.isConnected)SupplierComparisonReport.setProjectContext(reportHost,context);
+ }).catch(()=>{});
+
  if(Array.isArray(d.history))SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],async()=>d.history,{suppliers:report.suppliers}).then(history=>{
   if(!reportHost.isConnected)return;
   reportHost.insertAdjacentHTML('beforeend',history.markup);

@@ -128,7 +128,7 @@
         const offers=group.map(s=>{
           const o=bySupplier.get(String(s.id)),price=num(o?.net_unit_price_sar);
           const cls=price!=null&&price===lowest?'num best':'num';
-          return cell(amount(price),cls)+cell(amount(o?.line_total_sar),cls)+cell(percent(price,lowest),cls);
+          return cell(amount(price),cls)+'<td class="'+cls+'">'+globalThis.SupplierComparisonReport.quoteDiscountLineMarkup(o)+'</td>'+cell(percent(price,lowest),cls);
         }).join('');
         return '<tr>'+description+cell(globalThis.SupplierComparisonReport.formatReportQuantity(item.quantity),'num')+offers+'</tr>';
       }).join('');
