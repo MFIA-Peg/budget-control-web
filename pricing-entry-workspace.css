@@ -1,0 +1,147 @@
+/* A desktop-first work surface for repeated quote entry. Reports are unaffected. */
+#pricing-intake.intake-panel{max-width:1120px;border-radius:12px;overflow:hidden}
+#pricing-intake .pricing-entry-heading{align-items:center;background:#f2f7f9}
+#pricing-intake .pricing-entry-heading h2{margin:0;font-size:clamp(1.2rem,2vw,1.55rem)}
+#pricing-intake .entry-intro{margin:.28rem 0 0;color:#4b657a}
+#pricing-intake .pricing-entry-fields{gap:1.1rem;padding-block:1.35rem}
+#pricing-intake .entry-derived{color:#526980;font-size:.76rem;font-weight:400}
+#pricing-intake .pricing-entry-actions{background:#fff}
+#pricing-intake #tender-preliminary-help{padding-inline:1.35rem}
+.entry-step-label{display:block;color:#236362;font-size:.71rem;font-weight:750;letter-spacing:.07em;text-transform:uppercase}
+
+#tender-dialog.entry-tender-dialog[open]{
+ display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+ width:calc(100vw - 24px);height:calc(100dvh - 24px);max-height:none;
+ overflow:hidden;border-radius:12px;background:#f2f6f8;
+}
+#tender-dialog.entry-tender-dialog .portal-dialog__head{
+ position:relative;inset:auto;display:flex;align-items:center;justify-content:space-between;
+ padding:.6rem clamp(.7rem,1.5vw,1.25rem);background:#fff;z-index:4;
+}
+#tender-dialog .entry-heading h2{font-size:clamp(1.12rem,2vw,1.3rem);margin:0}
+#tender-dialog .entry-actions{display:flex;align-items:center;flex-wrap:wrap;gap:.42rem}
+#tender-dialog .entry-toolbar{
+ display:flex;justify-content:space-between;align-items:center;flex-wrap:wrap;gap:.45rem 1rem;
+ padding:.45rem clamp(.7rem,1.5vw,1.25rem);background:#eaf2f6;border-bottom:1px solid #cbdbe4;
+}
+#tender-dialog .entry-tabs{display:flex;gap:.45rem;align-items:center;flex-wrap:wrap}
+#tender-dialog .entry-tabs button{margin:0;min-height:36px}
+#tender-dialog .entry-tabs [aria-pressed=true]{border-color:#126566}
+#tender-dialog .entry-count{color:#435c70;font-size:.81rem;font-weight:650}
+#tender-dialog.entry-tender-dialog .portal-dialog__content{
+ padding:.7rem clamp(.7rem,1.5vw,1.25rem);overflow:auto;min-block-size:0;
+}
+#tender-dialog .tender-context{
+ display:flex;align-items:stretch;flex-wrap:wrap;gap:.4rem;
+ margin:0 0 .7rem;min-width:0;
+}
+#tender-dialog .tender-context>div{padding:.32rem .55rem;background:#fff;flex:1 1 8rem;min-width:0}
+#tender-dialog .tender-context dt{font-size:.68rem}
+#tender-dialog .tender-context dd{font-size:.82rem;line-height:1.25}
+#tender-dialog .tender-upload{display:flex;align-items:start;flex-wrap:wrap;gap:.6rem .9rem;margin:0;padding:.58rem .7rem}
+#tender-dialog .entry-supplier-count{font-weight:650}
+#tender-dialog #tender-supplier-count{width:5rem;min-height:38px;margin:0}
+#tender-dialog .tender-import{flex:1 1 14rem;min-width:0;margin:0}
+#tender-dialog .tender-import summary{width:fit-content;cursor:pointer;color:#254b61;font-weight:650;padding:.48rem .58rem}
+#tender-dialog .tender-import[open] summary{margin-bottom:.38rem}
+#tender-dialog .tender-excel-field{align-items:end}
+#tender-dialog.revision-mode .tender-import{display:none}
+#tender-dialog .pricing-entry-tools{margin:.55rem 0;gap:.45rem;align-items:end}
+#tender-dialog .pricing-entry-tools label{max-width:26rem}
+#tender-dialog .entry-tab-panel{min-width:0}
+#tender-dialog .entry-tab-panel[hidden]{display:none!important}
+#tender-dialog #tender-dialog-body .panel{margin:.4rem 0;padding:.65rem .8rem;background:#fff}
+#tender-dialog #tender-dialog-body .table-wrap{max-height:min(62dvh,50rem);overscroll-behavior:contain;scroll-padding:5rem 0 1rem}
+#tender-dialog .offer-table th{top:0}
+#tender-dialog .offer-table .entry-supplier-subheader th{top:var(--entry-header-height,50px)!important}
+#tender-dialog.entry-tender-dialog .offer-table{
+ --line-width:2.4rem;--code-width:clamp(6rem,8.4vw,8.5rem);--description-min:clamp(9.5rem,17vw,16rem);
+ --unit-width:3.7rem;--quantity-width:4.4rem;
+}
+#tender-dialog .entry-col-description{width:var(--description-min)}
+#tender-dialog.entry-tender-dialog .offer-table :is(th,td){padding:.43rem .46rem;font-size:.79rem}
+#tender-dialog.entry-tender-dialog .offer-table input:not([type=checkbox]),
+#tender-dialog.entry-tender-dialog .offer-table textarea{font-size:.85rem;min-height:36px}
+#tender-dialog .offer-table textarea.item-description-input{resize:vertical}
+#tender-dialog .offer-table tbody .entry-pinned-code,
+#tender-dialog .offer-table tbody .entry-pinned-item,
+#tender-dialog .offer-table tbody .entry-pinned-line{background:#fff}
+#tender-dialog .offer-table tbody tr:nth-child(even) :is(.entry-pinned-line,.entry-pinned-code,.entry-pinned-item){background:#f7f9fc}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr:focus-within :is(.entry-pinned-line,.entry-pinned-code,.entry-pinned-item){background:#ecf4ff}
+#tender-dialog.entry-tender-dialog .offer-table tbody tr.entry-alternative :is(.entry-pinned-line,.entry-pinned-code,.entry-pinned-item){background:#fff5df}
+#tender-dialog .offer-table .entry-pinned-item{position:sticky;left:calc(var(--line-width) + var(--code-width));z-index:2;box-shadow:2px 0 0 #c7d8e4}
+#tender-dialog .offer-table thead .entry-pinned-item{z-index:4}
+@media (min-width:761px){
+ #tender-dialog .offer-table .entry-pinned-line{position:sticky;left:0;z-index:2}
+ #tender-dialog .offer-table .entry-pinned-code{position:sticky;left:var(--line-width);z-index:2}
+ #tender-dialog .offer-table thead :is(.entry-pinned-line,.entry-pinned-code){z-index:4}
+}
+#tender-dialog #supplier-terms{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,20rem),1fr));gap:.75rem}
+#tender-dialog #supplier-terms>div{padding:.8rem;background:#f8fafc;border:1px solid #d8e4ed}
+#tender-dialog .portal-dialog__foot{position:relative;inset:auto;z-index:4;padding:.48rem clamp(.7rem,1.5vw,1.25rem);background:#fff}
+#tender-dialog .portal-dialog__foot .portal-dialog__feedback:not(:empty){margin:.2rem auto .2rem 0}
+#tender-dialog .entry-grid-tip{margin:0 0 .45rem;color:#4c6376;font-size:.76rem}
+@media(max-width:760px){
+ #tender-dialog.entry-tender-dialog[open]{width:calc(100vw - 8px);height:calc(100dvh - 8px);border-radius:9px}
+ #tender-dialog .offer-table .entry-pinned-item{left:0}
+ #tender-dialog .entry-count{font-size:.74rem}
+ #tender-dialog .tender-context>div{flex-basis:6rem}
+ #tender-dialog .entry-actions button,#tender-dialog .entry-tabs button{font-size:.78rem;padding:.4rem .55rem}
+ #tender-dialog.entry-tender-dialog .offer-table :is(input:not([type=checkbox]),textarea){min-height:40px}
+}
+/* Keep the working form above the fold rather than repeating dashboard artwork. */
+main.workspace[data-guide-view="intake"]>.workspace-hero{display:none}
+main.workspace[data-guide-view="intake"] #pricing-intake{margin-block-start:.8rem}
+#tender-dialog .entry-work-controls{
+ display:flex;flex-wrap:wrap;align-items:center;gap:.5rem .8rem;margin:.45rem 0 .65rem;
+ padding:.5rem .6rem;background:#fff;border:1px solid #d6e3eb;border-radius:9px;
+}
+#tender-dialog.entry-tender-dialog .entry-work-controls .tender-upload{padding:0;border:0;background:transparent;align-items:center;gap:.45rem;flex:0 1 auto}
+#tender-dialog .entry-work-controls .entry-supplier-count{display:flex;align-items:center;gap:.38rem}
+#tender-dialog .entry-work-controls #tender-supplier-count{width:3.3rem}
+#tender-dialog .entry-work-controls .tender-import{flex:0 1 auto}
+#tender-dialog .entry-work-controls .tender-import[open]{flex-basis:100%}
+#tender-dialog.entry-tender-dialog .entry-work-controls .pricing-entry-tools{flex:1 1 22rem;margin:0;align-items:center}
+#tender-dialog.entry-tender-dialog .entry-work-controls .entry-catalog-field{display:flex;align-items:center;gap:.45rem;font-size:.76rem;flex:1 1 11rem}
+#tender-dialog .entry-work-controls .entry-catalog-field .portal-dropdown{flex:1 1 auto;min-width:0}
+#tender-dialog #entry-workspace-guide{margin-block:.6rem 0}
+@media (max-width:760px){
+ #tender-dialog .entry-work-controls .entry-catalog-field{display:grid!important}
+ #tender-dialog .entry-work-controls .pricing-entry-tools button{flex:0 1 auto}
+ #tender-dialog .entry-work-controls .tender-import summary{padding-inline:.25rem}
+}
+#tender-dialog.entry-tender-dialog .offer-table .entry-add-alternative{
+ padding:.18rem .35rem;min-height:27px;white-space:nowrap;font-size:.69rem;
+}
+#tender-dialog.entry-tender-dialog .offer-table textarea.item-description-input{line-height:1.28;min-height:3.5rem}
+#tender-dialog #supplier-terms .entry-quote-discount-controls{text-align:start}
+#tender-dialog #supplier-terms .entry-quote-discount-controls .entry-discount-condition input[role=switch]{
+ box-sizing:border-box;min-height:1.25rem;max-height:1.25rem;min-block-size:1.25rem;max-block-size:1.25rem;
+}
+@media(max-width:510px){
+ #tender-dialog.entry-tender-dialog .portal-dialog__head{display:grid;gap:.38rem}
+ #tender-dialog .entry-actions{display:grid;width:100%;grid-template-columns:repeat(3,minmax(0,1fr));gap:.25rem}
+ #tender-dialog .entry-actions button:not([hidden]){white-space:normal;line-height:1.15;min-height:34px}
+ #tender-dialog .entry-toolbar{gap:.3rem;padding-block:.32rem}
+ #tender-dialog .entry-tabs{gap:.25rem}
+ #tender-dialog .entry-tabs button{min-height:33px}
+ #tender-dialog .entry-count{display:none}
+ #tender-dialog .tender-context{gap:.25rem;margin-bottom:.45rem}
+ #tender-dialog .tender-context>div{padding:.25rem .36rem}
+ #tender-dialog .tender-context dt{font-size:.63rem}
+ #tender-dialog .entry-work-controls{padding:.38rem}
+ #tender-dialog .entry-work-controls .tender-upload{flex-basis:100%;justify-content:space-between;gap:.3rem}
+ #tender-dialog .entry-work-controls .entry-supplier-count{font-size:.75rem}
+ #tender-dialog .entry-work-controls .tender-import summary{font-size:.75rem}
+ #tender-dialog.entry-tender-dialog .entry-work-controls .pricing-entry-tools{display:grid;grid-template-columns:1fr 1fr;gap:.32rem;width:100%}
+ #tender-dialog .entry-work-controls .entry-catalog-field{grid-row:1;grid-column:1/-1;max-width:none}
+}
+#tender-dialog .entry-context-details{margin:0 0 .5rem}
+#tender-dialog .entry-context-details>summary{display:none}
+@media(max-width:510px){
+ #tender-dialog .entry-context-details>summary{display:list-item;cursor:pointer;padding:.36rem .45rem;border:1px solid #d6e3eb;border-radius:6px;background:white;font-size:.76rem;font-weight:650;color:#294b61}
+ #tender-dialog .entry-context-details .tender-context{margin-top:.35rem}
+}
+#tender-dialog.entry-tender-dialog .offer-table :is(textarea.item-description-input,textarea[data-alternative-description]){
+ width:100%;min-width:0;max-width:100%;box-sizing:border-box;
+}

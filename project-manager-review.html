@@ -6,6 +6,7 @@
 <title>Project Manager Review</title>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script src="./supplier-comparison-report.js?v=14"></script>
+<script src="./pricing-queue-context.js?v=1"></script>
 <style>
 :root{font:15px system-ui,sans-serif;color:#182a3e;background:#f0f4f8}
 body{margin:0}
@@ -165,19 +166,28 @@ async function start(){
   else id('purchase-request-list').textContent=orders.reason.message;
   if(comparisons.status==='rejected')throw comparisons.reason;
   const rows=comparisons.value,container=id('comparison-list');
+  const getProjectContext=PricingQueueContext.create(comparisonId=>rpc('comparison_project_context',{p_comparison_id:comparisonId},false));
   if(!rows.length)container.textContent='No comparisons are awaiting review for your assigned requests.';
   else{
-   const body=makeTable(container,['Comparison','Project','Date','']);
+   const body=makeTable(container,['Comparison','Project','Customer','Client Purchase Request','Date','']);
    for(const comparison of rows){
     const row=body.insertRow();
     row.insertCell().textContent=comparison.number;
-    row.insertCell().textContent=comparison.project;
+    const project=row.insertCell(),customer=row.insertCell(),request=row.insertCell();
+    project.textContent=comparison.project||'—';
+    customer.textContent=request.textContent='—';
+    void getProjectContext(comparison.id).then(context=>{
+     if(!row.isConnected||!context)return;
+     project.textContent=context.project||comparison.project||'—';
+     customer.textContent=context.customer||'—';
+     request.textContent=context.client_request||'—';
+    });
     row.insertCell().textContent=comparison.date;
     const review=element('a','Open Technical Review');review.className='primary';
     review.href=decisionHref(comparison.id);
     row.insertCell().append(review,' ',action('View Report (Read Only)',async()=>{
      const args={p_comparison_id:comparison.id};
-     const [report,projectContext]=await Promise.all([rpc('report',args),rpc('comparison_project_context',args,false).catch(()=>null)]);
+     const [report,projectContext]=await Promise.all([rpc('report',args),getProjectContext(comparison.id)]);
      await renderReport(report,comparison.id,projectContext||{project:comparison.project});showMessage('');
     }));
    }
