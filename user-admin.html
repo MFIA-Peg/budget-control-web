@@ -22,8 +22,8 @@
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=1">
-<script src="./supplier-comparison-report.js?v=10"></script>
+<link rel="stylesheet" href="./pricing-compact-table.css?v=2">
+<script src="./supplier-comparison-report.js?v=11"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 
@@ -832,6 +832,8 @@ const trainingSim=(()=>{
   const reviewProgress=$('#training-sim-review-progress'),reviewFeedback=$('#training-sim-review-feedback'),
    reviewNext=$('#training-sim-next-decisions'),reviewSave=$('#training-sim-save-decisions'),jump=$('#training-sim-jump');
   const title=$('#training-sim-decisions-title');
+  if(reviewing)rows.after(prices);
+  else title.before(prices);
   jump.hidden=!reviewing;jump.onclick=()=>title.focus();
   $('#training-sim-review-tools').hidden=!reviewing;
   reviewProgress.textContent='';reviewFeedback.textContent='';

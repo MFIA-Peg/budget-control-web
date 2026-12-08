@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project Manager Review</title>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
-<script src="./supplier-comparison-report.js?v=10"></script>
+<script src="./supplier-comparison-report.js?v=11"></script>
 <style>
 :root{font:15px system-ui,sans-serif;color:#182a3e;background:#f0f4f8}
 body{margin:0}
@@ -28,10 +28,10 @@ td:nth-child(2){white-space:normal;min-width:12rem}
 [hidden]{display:none!important}
 </style>
 <script defer src="./workspace-user-name.js?v=1"></script>
-<script src="./procurement-report-print.js?v=3"></script>
+<script src="./procurement-report-print.js?v=4"></script>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=1">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=2">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 </head>
@@ -50,6 +50,7 @@ td:nth-child(2){white-space:normal;min-width:12rem}
 </section>
 <section id="report" hidden>
  <button id="report-back" type="button">Back to Comparisons</button>
+ <a id="review-technical-decisions" class="secondary" href="./supplier-workflow.html?stage=project">Review Decisions</a>
  <button id="print-technical-report" type="button">Print Report</button>
  <h2 id="report-heading"></h2>
  <div id="report-content" class="table-wrap" tabindex="0"></div>
@@ -107,7 +108,11 @@ function action(label,handler){
  return button;
 }
 const moneyFormat=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR',maximumFractionDigits:2});
-function renderReport(report){
+function decisionHref(comparisonId){
+ return './supplier-workflow.html?stage=project&comparison='+encodeURIComponent(comparisonId);
+}
+function renderReport(report,comparisonId){
+ id('review-technical-decisions').href=decisionHref(comparisonId);
  id('report-heading').textContent=report.number+' · '+report.date;
  const container=id('report-content');
  const renderer=SupplierComparisonReport;
@@ -157,8 +162,10 @@ async function start(){
     row.insertCell().textContent=comparison.number;
     row.insertCell().textContent=comparison.project;
     row.insertCell().textContent=comparison.date;
-    row.insertCell().append(action('View Comparison',async()=>{
-     renderReport(await rpc('report',{p_comparison_id:comparison.id}));showMessage('');
+    const review=element('a','Review Decisions');
+    review.href=decisionHref(comparison.id);
+    row.insertCell().append(review,' ',action('View Report',async()=>{
+     renderReport(await rpc('report',{p_comparison_id:comparison.id}),comparison.id);showMessage('');
     }));
    }
   }
