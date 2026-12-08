@@ -48,7 +48,10 @@
 
     function close() {
       win.clearTimeout(dismissTimer);
-      if (active) active.removeAttribute('aria-describedby');
+      if (active) {
+        active.removeAttribute('aria-describedby');
+        if (active.hasAttribute('aria-expanded')) active.setAttribute('aria-expanded','false');
+      }
       active = null;
       pinned = false;
       tooltip.hidden = true;
@@ -66,6 +69,7 @@
       tooltip.textContent = note;
       tooltip.hidden = false;
       button.setAttribute('aria-describedby', tooltip.id);
+      if (button.hasAttribute('aria-expanded')) button.setAttribute('aria-expanded','true');
       position();
     }
 
@@ -89,17 +93,23 @@
     doc.addEventListener('pointerdown', event => {
       if (active && !active.contains(event.target) && !tooltip.contains(event.target)) close();
     }, true);
+    doc.addEventListener('close', event => { if (active && event.target.contains(active)) close(); }, true);
     win.addEventListener('resize', position);
     win.addEventListener('scroll', position, true);
 
     const state = {
-      bind(button, note) {
-        button.addEventListener('pointerenter', event => {
-          if (event.pointerType !== 'touch' && (!pinned || button === active)) show(button, note);
-        });
-        button.addEventListener('pointerleave', () => leave(button));
-        button.addEventListener('focus', () => show(button, note));
-        button.addEventListener('blur', () => { if (active === button) close(); });
+      bind(button, note, clickOnly = false) {
+        if (!clickOnly) {
+          button.addEventListener('pointerenter', event => {
+            if (event.pointerType !== 'touch' && (!pinned || button === active)) show(button, note);
+          });
+          button.addEventListener('pointerleave', () => leave(button));
+          button.addEventListener('focus', () => show(button, note));
+          button.addEventListener('blur', () => { if (active === button) close(); });
+        } else {
+          button.setAttribute('aria-expanded','false');
+          button.setAttribute('aria-controls',tooltip.id);
+        }
         button.addEventListener('click', event => {
           event.stopPropagation();
           if (active === button && pinned) close();
@@ -123,9 +133,9 @@
     const indicator = document.createElement('span');
     indicator.className = 'supplier-price-note-indicator';
     indicator.setAttribute('aria-hidden', 'true');
-    indicator.textContent = 'i';
+    indicator.textContent = options.indicator || 'i';
     button.append(indicator);
-    widgetState(document).bind(button, note);
+    widgetState(document).bind(button, note, options.clickOnly === true);
     return button;
   }
 

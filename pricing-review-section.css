@@ -49,3 +49,5 @@
  margin: .75rem 0 0;
 }
 .pricing-review-section .pricing-review-footer p { margin: 0; }
+
+.pricing-review-section .pricing-creator-note{margin-inline-start:.28rem;vertical-align:middle}

@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
-<script src="./supplier-price-note.js?v=1"></script>
+<script src="./supplier-price-note.js?v=2"></script>
 <script src="./supplier-comparison-report.js?v=13"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -48,9 +48,9 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=4">
-<link rel="stylesheet" href="./pricing-review-section.css?v=2">
+<link rel="stylesheet" href="./pricing-review-section.css?v=4">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
-<script defer src="./erp-user-guide.js?v=2"></script>
+<script defer src="./erp-user-guide.js?v=3"></script>
 </head>
 <body>
 <header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
@@ -383,13 +383,15 @@ function renderReviewGrid(lines,columns){
  grid.setAttribute('role','region');
  grid.setAttribute('aria-labelledby',heading.id);
  for(const row of grid.querySelectorAll('tr'))for(const index of [1,2,3])row.cells[index]?.classList.add('review-measure');
- const displayOffer=(line,offer)=>{
-  if(line.stage!=='project')return workflowOfferLabel(offer);
-  const alias=SupplierComparisonReport.blindOfferLabel(/^Supplier (\d+)$/.exec(offer.supplier)?.[1]);
-  return alias+(offer.alternative_description?' · Alternative: '+offer.alternative_description:'');
- };
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
+  if(technical&&Array.isArray(line.creator_comments)&&line.creator_comments.length){
+   const comments=line.creator_comments.filter(comment=>typeof comment==='string'&&comment.trim());
+   const note=comments.length?SupplierPriceNote.create('Creator Notes\n'+comments.map(comment=>'• '+comment).join('\n'),{
+    label:'Creator notes for line '+line.line,indicator:'▤',clickOnly:true
+   }):null;
+   if(note){note.classList.add('pricing-creator-note');row.cells[0].append(document.createTextNode(' '),note);}
+  }
   for(const [column,{stage,label}] of columns.entries()){
    const cell=row.cells[4+column];cell.classList.add('pivot-review');
    const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
@@ -398,7 +400,7 @@ function renderReviewGrid(lines,columns){
    if(stage!==line.stage||!line.can_act){
     if(event){
      const offer=line.offers.find(entry=>String(entry.id)===String(event.recommended_offer_id));
-     reviewSummary(cell,event.action==='return'?'Rejected and returned':event.action==='cancel'?'Cancelled':offer?displayOffer(line,offer):'Accepted',line.stage==='project'?null:event.comment);
+     reviewSummary(cell,event.action==='return'?'Rejected and returned':event.action==='cancel'?'Cancelled':stage==='project'?'Confirmed':offer?workflowOfferLabel(offer):'Accepted',line.stage==='project'?null:event.comment);
     }else if(stage===line.stage)reviewSummary(cell,'Assigned to another reviewer');
     else if(stage==='project'&&firstStage==='purchasing')reviewSummary(cell,'Not required · Direct to Purchasing');
     continue;
@@ -413,8 +415,9 @@ function renderReviewGrid(lines,columns){
     quantityCell.replaceChildren(quantityInput);
     unbindQuantity=workflowDraft?.bind(key+'qty',quantityInput);
    }
-   const choices=line.offers.filter(offer=>offer.unit_price!=null).map(offer=>[String(offer.id),(technical?'Accept ':'')+displayOffer(line,offer)]);
-   const selection=select('Select a decision',[['return','Return for Revision'],['cancel','Cancel Item'],...choices]);
+   const choices=technical?[['confirm','Confirmed'],['cancel','Cancel Item'],['return','Return for Repricing']]:
+    [['return','Return for Revision'],['cancel','Cancel Item'],...line.offers.filter(offer=>offer.unit_price!=null).map(offer=>[String(offer.id),workflowOfferLabel(offer)])];
+   const selection=select('Select a decision',choices);
    cell.replaceChildren();
    selection.required=false;
    selection.setAttribute('aria-label',label+' for line '+line.line);
@@ -422,7 +425,7 @@ function renderReviewGrid(lines,columns){
    comment.setAttribute('aria-label','Comment for line '+line.line);
    const offerPrice=node('span');offerPrice.className='workflow-offer-price';offerPrice.hidden=true;
    selection.addEventListener('change',()=>{
-    const offer=line.offers.find(entry=>String(entry.id)===selection.value);
+    const offer=technical?null:line.offers.find(entry=>String(entry.id)===selection.value);
     offerPrice.hidden=!offer;
     offerPrice.replaceChildren(...(offer?[workflowOfferPrice(offer,line.stage!=='project')]:[]));
    });
@@ -438,7 +441,7 @@ function renderReviewGrid(lines,columns){
  send.type='button';send.className='primary';send.disabled=!draft.length;
  const stage=lines[0].stage;
  controls.append(send,status);
- const instructions=technical?node('p',draft.length?'Choose Accept Offer A, B, or another available offer, or return/cancel the item. A revised quantity is saved only when you accept an offer and send it to Purchasing.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):null;
+ const instructions=technical?node('p',draft.length?'Confirm, cancel, or return the item for repricing. You can revise the quantity when confirming. Purchasing chooses the supplier.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):null;
  if(instructions)instructions.className='pricing-review-copy';
  reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
@@ -448,7 +451,7 @@ function renderReviewGrid(lines,columns){
   if(missing){status.textContent='Add a comment for line '+missing.line.line+'.';missing.comment.focus();return;}
   const approved=decisions.filter(item=>!['return','cancel'].includes(item.selection.value));
   const unselectedQty=draft.find(item=>!item.sent&&item.quantityInput&&Number(item.quantityInput.value)!==Number(item.line.quantity)&&!item.selection.value);
-  if(unselectedQty){status.textContent='Select an offer for the revised quantity on line '+unselectedQty.line.line+'.';unselectedQty.selection.focus();return;}
+  if(unselectedQty){status.textContent='Select a decision for the revised quantity on line '+unselectedQty.line.line+'.';unselectedQty.selection.focus();return;}
   const invalidQty=approved.find(item=>item.quantityInput&&(!item.quantityInput.value||!item.quantityInput.checkValidity()));
   if(invalidQty){status.textContent='Enter a positive quantity with up to three decimal places for line '+invalidQty.line.line+'.';invalidQty.quantityInput.focus();return;}
   if(!approved.length){await applyReviewDecisions(decisions,null,null,send,status);return;}
@@ -532,10 +535,10 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
    const {line,cell,selection,comment}=item;
    const action=['return','cancel'].includes(selection.value)?selection.value:'accept';
    const picking=action==='accept';
-   const label=action==='return'?'Returned for revision':action==='cancel'?'Cancelled':selection.selectedOptions[0]?.textContent;
+   const label=action==='return'?(line.stage==='project'?'Returned for repricing':'Returned for revision'):action==='cancel'?'Cancelled':selection.selectedOptions[0]?.textContent;
    try{
     const args={p_item_id:line.item_id,p_version:line.version,p_comment:comment.value.trim(),
-     p_offer_id:picking?selection.value:null,p_recipient:picking?recipient:null,p_destination:picking?destination:null};
+     p_offer_id:picking&&line.stage!=='project'?selection.value:null,p_recipient:picking?recipient:null,p_destination:picking?destination:null};
     const adjusted=picking&&item.quantityInput&&Number(item.quantityInput.value)!==Number(line.quantity);
     if(adjusted)await rpc('line_approve_with_quantity',{...args,p_quantity:Number(item.quantityInput.value)});
     else await rpc('line_advance_for_review',{...args,p_action:action});
@@ -556,7 +559,7 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
  }
 }
 const decisionLabels={
- project:{accept:'Recommend to Purchasing Manager',return:'Reject and Return'},
+ project:{accept:'Confirm and Send to Purchasing',cancel:'Cancel Item',return:'Return for Repricing'},
  purchasing:{accept:'Recommend to Finance Manager',return:'Reject and Return'},
  finance:{accept:'Approve and Send to PO Issuer',return:'Reject and Return'},
  issue:{issue:'Confirm Vendor Purchase Order Issued',return:'Return Supplier Difference'}
@@ -620,7 +623,7 @@ function renderLine(line){
   control.append(recipientStatus);form.append(control);
   recipient.addEventListener('focus',loadRecipients);
  }
- const choosing=['project','purchasing','finance'].includes(line.stage);
+ const choosing=['purchasing','finance'].includes(line.stage);
  const chosen=select('Select a quoted offer',offers.filter(offer=>offer.unit_price!=null).map(offer=>[offer.id,workflowOfferLabel(offer,{price:true,unit:line.unit})]));
  chosen.required=false;
  if(choosing)form.append(field(line.stage==='finance'?'Approved supplier offer':'Recommended offer',chosen));
@@ -648,7 +651,7 @@ function renderLine(line){
   const needsRecipient=!!nextStage&&action==='accept';
   if(needsRecipient&&!recipient.value){void loadRecipients();recipient.focus();status.textContent='Select the user who will receive this line.';return;}
   const recipientName=needsRecipient?recipient.selectedOptions[0]?.textContent:'';
-  const validation=action==='accept'&&!chosen.value?'Select a quoted offer.':
+  const validation=action==='accept'&&choosing&&!chosen.value?'Select a quoted offer.':
    action==='issue'&&!reference.value.trim()?'Enter the Vendor Purchase Order reference.':
    !comment.value.trim()?'Enter a recommendation or reason.':'';
   if(validation){status.textContent=validation;return;}
@@ -656,7 +659,7 @@ function renderLine(line){
   try{
    const next=await rpc('line_advance_to',{
     p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),p_recipient:needsRecipient?recipient.value:null,
-    p_offer_id:action==='accept'?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null
+    p_offer_id:action==='accept'&&choosing?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null
    });
    for(const detach of unbind)detach?.();
    form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
