@@ -102,7 +102,13 @@
 .entry-supplier-totals>div:not(.entry-discount-field){display:flex;justify-content:space-between;gap:8px;font-size:13px}
 .entry-supplier-totals .entry-quote-discount-controls{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,10rem),1fr));gap:.45rem .65rem;margin-inline-start:0}
 .entry-supplier-totals .entry-quote-discount-controls label{display:grid;gap:.25rem;min-width:0}
-.entry-supplier-totals .entry-quote-discount-controls :is(input,select){width:100%;box-sizing:border-box}
+.entry-supplier-totals .entry-quote-discount-controls input[type=number]{width:100%;box-sizing:border-box}
+#tender-dialog #supplier-terms .entry-quote-discount-controls label.entry-discount-condition{display:flex;align-items:center;gap:.4rem;align-self:center}
+#tender-dialog #supplier-terms .entry-quote-discount-controls .entry-discount-condition input[role=switch]{appearance:none;position:relative;width:2.35rem;height:1.25rem;min-width:2.35rem;padding:0;margin:0;flex:none;border:1px solid #526b85;border-radius:1rem;background:#647990;cursor:pointer}
+#tender-dialog #supplier-terms .entry-quote-discount-controls input[role=switch]::after{content:"";position:absolute;top:.11rem;left:.12rem;width:.9rem;height:.9rem;border-radius:50%;background:white}
+#tender-dialog #supplier-terms .entry-quote-discount-controls input[role=switch]:checked{background:#126566;border-color:#126566}
+#tender-dialog #supplier-terms .entry-quote-discount-controls input[role=switch]:checked::after{left:calc(100% - 1.02rem)}
+#tender-dialog #supplier-terms .entry-quote-discount-controls input[role=switch]:disabled{opacity:.6;cursor:not-allowed}
 .entry-supplier-totals .entry-quote-discount-controls small{grid-column:1/-1}
 
 .entry-supplier-totals dd{margin:0;font-variant-numeric:tabular-nums;font-weight:650;text-align:right}
@@ -2107,14 +2113,19 @@ render=function(){
   const quoteAmountLabel=document.createElement('label');quoteAmountLabel.textContent='Additional quote discount (SAR)';
   const quoteAmount=document.createElement('input');quoteAmount.type='number';quoteAmount.min='0';quoteAmount.max='9999999999999.99';quoteAmount.step='0.01';
   quoteAmount.value=supplier.quote_discount_sar??'';quoteAmount.placeholder='0.00';
-  const quoteModeLabel=document.createElement('label');quoteModeLabel.textContent='Quote discount condition';
-  const quoteMode=document.createElement('select');
-  quoteMode.add(new Option('Select a condition',''));
-  quoteMode.add(new Option('Applies to awarded items (proportional)','proportional'));
-  quoteMode.add(new Option('Full quote only','full_quote_only'));
-  quoteMode.value=quoteDiscountModes.has(supplier.quote_discount_mode)?supplier.quote_discount_mode:'';
-  quoteAmountLabel.append(quoteAmount);quoteModeLabel.append(quoteMode);
-  const quoteControls=document.createElement('dd');quoteControls.className='entry-quote-discount-controls';quoteControls.append(quoteAmountLabel,quoteModeLabel);
+  const quoteModeLabel=document.createElement('label');quoteModeLabel.className='entry-discount-condition';
+  const quoteMode=document.createElement('input');quoteMode.type='checkbox';quoteMode.setAttribute('role','switch');
+  quoteMode.checked=supplier.quote_discount_mode!=='proportional';
+  const conditionHelp=document.createElement('small');conditionHelp.id='quote-discount-condition-'+index;
+  quoteMode.setAttribute('aria-describedby',conditionHelp.id);
+  quoteModeLabel.append(quoteMode,document.createTextNode('Full quote only'));
+  const syncQuoteCondition=()=>{
+   supplier.quote_discount_mode=quoteMode.checked?'full_quote_only':'proportional';
+   conditionHelp.textContent=quoteMode.checked?'No quote discount on a partial award.':'Discount applies proportionally to awarded items.';
+  };
+  if(!supplier.quoteDiscountUnavailable)syncQuoteCondition();
+  quoteAmountLabel.append(quoteAmount);
+  const quoteControls=document.createElement('dd');quoteControls.className='entry-quote-discount-controls';quoteControls.append(quoteAmountLabel,quoteModeLabel,conditionHelp);
   const quoteRow=document.createElement('div');quoteRow.className='entry-discount-field';
   const quoteTitle=document.createElement('dt');quoteTitle.textContent='Supplier quote discount';quoteRow.append(quoteTitle,quoteControls);totals.append(quoteRow);
   const quoteDisabled=!!numberedTender||!!supplier.quoteDiscountUnavailable;
@@ -2126,7 +2137,7 @@ render=function(){
    quoteControls.append(notice);
   }
   quoteAmount.oninput=()=>{supplier.quote_discount_sar=quoteAmount.value;supplier.quoteDiscountInvalid=!quoteAmount.checkValidity();calculate();renderTenderComparisonPreview();};
-  quoteMode.onchange=()=>{supplier.quote_discount_mode=quoteMode.value||null;calculate();renderTenderComparisonPreview();};
+  quoteMode.onchange=()=>{syncQuoteCondition();calculate();renderTenderComparisonPreview();};
   addTenderTotal(totals,numberedTender?'Revision subtotal before quote discount':'Net offer if quote discount applies','data-tender-net',index);
   card.prepend(heading,totals);
   discount.oninput=()=>{
