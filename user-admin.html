@@ -23,9 +23,9 @@
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=4">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=5">
 <link rel="stylesheet" href="./pricing-review-section.css?v=2">
-<script src="./supplier-comparison-report.js?v=13"></script>
+<script src="./supplier-comparison-report.js?v=14"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
 
@@ -803,7 +803,7 @@ const trainingSim=(()=>{
   prices.innerHTML=report.reportChart({items,suppliers})+report.offerMatrix({items,suppliers},'practice')+report.historicalPriceMovement(historyItems,history,{suppliers,idPrefix:'practice'}).markup;
   const table=el('table'),thead=el('thead'),hr=el('tr'),body=el('tbody');
   const columns=stage==='creator'?['#','Item','Unit','Quantity','Edit quantity and prices / SAR']
-   :reviewing?['#','Item','Unit','Quantity','Revised quantity',...review.map(s=>labels[s]+(s==='finance'?' Approval':' Recommendation'))]
+   :reviewing?['#','Item','Unit','Quantity',...review.map(s=>labels[s]+(s==='finance'?' Approval':' Recommendation'))]
    :['#','Item','Unit','Quantity','Status'];
   $('#training-sim-decisions-title').hidden=!reviewing;
   for(const name of columns){const h=el('th',name);h.scope='col';hr.append(h);}
@@ -811,9 +811,8 @@ const trainingSim=(()=>{
   const fields=new Map();
   for(const item of scope){
    const row=el('tr');body.append(row);addLine(row,item.line);addLine(row,[item.item_code||item.code,item.description].filter(Boolean).join(' · '));addLine(row,item.unit);
-   addLine(row,reviewing?item.initialQuantity:item.quantity);
+   const quantityCell=addLine(row,item.quantity);
    if(reviewing){
-    const quantityCell=addLine(row,Number(item.quantity)===Number(item.initialQuantity)?'—':item.quantity);
     for(const role of review){
      const cell=addLine(row);cell.className='sim-line-actions';
      const record=item.accepted[role];
@@ -826,7 +825,7 @@ const trainingSim=(()=>{
     fields.set(item.id,creatorFields(cell,item));
    }else addLine(row,displayItemStatus(item));
   }
-  if(reviewing)for(const row of table.rows)for(const index of [2,3,4])row.cells[index]?.classList.add('review-measure');
+  if(reviewing)for(const row of table.rows)for(const index of [2,3])row.cells[index]?.classList.add('review-measure');
   rows.replaceChildren(table);return fields;
  }
  function issueFields(){

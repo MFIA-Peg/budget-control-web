@@ -43,3 +43,5 @@
 .price-history-table tbody tr.history-alternative-row > :is(th,td){background:#fff6e2}
 .price-history-table tbody tr.history-alternative-row > th{border-inline-start:3px solid #ad7600}
 .price-history-table .history-alternative-row small{font-weight:400;color:#52657d}
+
+.report-pivot td.pivot-value small{display:block;white-space:normal;color:#52657d;font-size:.74rem;font-weight:400}

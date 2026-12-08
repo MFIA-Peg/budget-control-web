@@ -10,7 +10,7 @@
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=2"></script>
-<script src="./supplier-comparison-report.js?v=13"></script>
+<script src="./supplier-comparison-report.js?v=14"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
@@ -47,7 +47,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 </style>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=4">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=5">
 <link rel="stylesheet" href="./pricing-review-section.css?v=4">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
@@ -265,12 +265,14 @@ function restrictedReport(lines,blind=null){
   ]))).values()];
  const items=blind?.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
   id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total,
-  alternative_key:offer.alternative_key,alternative_description:offer.alternative_description
+  alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
+  quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar
  }))}))||lines.map(line=>({
   id:line.item_id,line_no:line.line,item_code:line.code,description:line.description,quantity:line.quantity,unit:line.unit,
   offers:line.offers.map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
-   line_total_sar:offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100,
+   line_total_sar:offer.line_total??(offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100),
+   quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar,
    alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
    price_note:line.stage==='project'?null:offer.price_note
   }))
@@ -303,14 +305,18 @@ async function openComparison(lines,button,issuanceGroup=null){
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   const full=!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
+  const contextPromise=rpc('comparison_project_context',{p_comparison_id:id}).catch(()=>null);
   let partialTechnicalReport=false;
   const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
   const report=technical?restrictedReport(lines,blindReport):
    full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
+  const projectContext=await contextPromise;
   if(request!==reportRequest)return;
+  report.project_context=projectContext;
   if(!issuanceGroup)byId('comparison-title').textContent=report.title||report.comparison_no;
   comparisonFeedback.textContent=partialTechnicalReport?'Showing the assigned items only; the full technical report could not be loaded.':'';
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical});
+  if(issuer)renderIssuerDiscountTotals(lines);
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
   if(!issuer&&!isRevision&&!technical){
    const activity=PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args));
@@ -332,7 +338,7 @@ async function openComparison(lines,button,issuanceGroup=null){
    if(terms.value){
     const meta=reportContent.querySelector('.report-meta');
     for(const [label,value] of terms.value.metadata){
-     if(value)meta?.append(node('br'),label+' · '+value);
+     if(value&&(!projectContext||label==='Budget treatment'))meta?.append(node('br'),label+' · '+value);
     }
     reportContent.append(...terms.value.sections);
    }else if(full&&terms.status==='rejected')reportContent.append(node('p','Supplier quote attachments could not be loaded.'));
@@ -375,14 +381,13 @@ function renderReviewGrid(lines,columns){
  const technical=lines[0].stage==='project';
  const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title pricing-review-heading';
  heading.id='review-decisions-heading';heading.tabIndex=-1;
- const grid=table(['Item','Unit','Quantity','Revised Quantity',...columns.map(({label})=>label)],
-  lines.map(line=>[[line.code,line.description].filter(Boolean).join(' · '),line.unit,line.original_quantity??line.quantity,
-   line.original_quantity!=null&&Number(line.quantity)!==Number(line.original_quantity)?line.quantity:'—',...columns.map(()=>'—')]));
+ const grid=table(['Item','Unit','Quantity',...columns.map(({label})=>label)],
+  lines.map(line=>[[line.code,line.description].filter(Boolean).join(' · '),line.unit,line.quantity,...columns.map(()=>'—')]));
  grid.classList.add('workflow-decision-grid','pricing-review-table');
  grid.tabIndex=0;
  grid.setAttribute('role','region');
  grid.setAttribute('aria-labelledby',heading.id);
- for(const row of grid.querySelectorAll('tr'))for(const index of [1,2,3])row.cells[index]?.classList.add('review-measure');
+ for(const row of grid.querySelectorAll('tr'))for(const index of [1,2])row.cells[index]?.classList.add('review-measure');
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
   if(technical&&Array.isArray(line.creator_comments)&&line.creator_comments.length){
@@ -393,7 +398,7 @@ function renderReviewGrid(lines,columns){
    if(note){note.classList.add('pricing-creator-note');row.cells[0].append(document.createTextNode(' '),note);}
   }
   for(const [column,{stage,label}] of columns.entries()){
-   const cell=row.cells[4+column];cell.classList.add('pivot-review');
+   const cell=row.cells[3+column];cell.classList.add('pivot-review');
    const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
    const firstStage=line.history[cycleStart]?.next_stage||line.history.find(entry=>entry.action==='sent'&&!entry.stage)?.next_stage;
    const event=line.history.slice(cycleStart+1).findLast(entry=>entry.stage===stage&&['accept','return','cancel'].includes(entry.action));
@@ -405,7 +410,7 @@ function renderReviewGrid(lines,columns){
     else if(stage==='project'&&firstStage==='purchasing')reviewSummary(cell,'Not required · Direct to Purchasing');
     continue;
    }
-   const quantityCell=row.cells[3];
+   const quantityCell=row.cells[2];
    let quantityInput=null,unbindQuantity=null;
    const key=line.item_id+':'+line.version+':';
    if(technical){
@@ -542,14 +547,18 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
     const adjusted=picking&&item.quantityInput&&Number(item.quantityInput.value)!==Number(line.quantity);
     if(adjusted)await rpc('line_approve_with_quantity',{...args,p_quantity:Number(item.quantityInput.value)});
     else await rpc('line_advance_for_review',{...args,p_action:action});
-    item.sent=true;item.unbind();reviewSummary(cell,label,comment.value.trim());
+    item.sent=true;item.quantityWasAdjusted=!!adjusted;item.unbind();reviewSummary(cell,label,comment.value.trim());
     if(item.quantityInput){
      const savedQuantity=adjusted?item.quantityInput.value:line.quantity;
-     item.quantityCell.textContent=Number(savedQuantity)===Number(line.original_quantity??line.quantity)?'—':SupplierComparisonReport.formatReportQuantity(savedQuantity);
+     item.quantityCell.textContent=SupplierComparisonReport.formatReportQuantity(savedQuantity);
     }
    }catch(error){results.push('Line '+line.line+': '+error.message);}
   }
   const saved=decisions.filter(item=>item.sent).length;
+  if(decisions.some(item=>item.sent&&item.quantityWasAdjusted)){
+   printWorkflowReport.disabled=true;historyJump.hidden=true;
+   reportContent.replaceChildren(node('p','Quantities updated. Reopen the comparison to display or print the recalculated totals.'));
+  }
   status.textContent=[saved+' of '+decisions.length+' decisions saved.',...results].join(' ');
   if(saved)await refresh().catch(error=>{feedback.textContent='Decisions saved. '+error.message;});
  }finally{
@@ -564,12 +573,52 @@ const decisionLabels={
  finance:{accept:'Approve and Send to PO Issuer',return:'Reject and Return'},
  issue:{issue:'Confirm Vendor Purchase Order Issued',return:'Return Supplier Difference'}
 };
+function renderIssuerDiscountTotals(lines){
+ const moneyRows=lines.map(line=>approvedIssuanceOffer(line)).filter(Boolean);
+ if(!moneyRows.some(o=>o.quote_discount_available))return;
+ const cents=value=>Math.round(Number(value||0)*100);
+ const addCol=prop=>moneyRows.reduce((sum,offer)=>sum+cents(offer[prop]),0)/100;
+ const heading=node('h3','Approved Supplier Order / SAR');heading.className='report-section-title';
+ const note=node('p',moneyRows.some(offer=>offer.requires_group_issue)?
+  'The full-quote discount applies only when all eligible items are recorded together under one Vendor Purchase Order.':
+  'Only the supplier discount allowed for the awarded items is included here.');
+ const sums=table(['Before quote discount','Applied quote discount','Net approved total'],
+  [[money.format(addCol('line_total_before_quote_discount')),money.format(addCol('quote_discount_allocated_sar')),money.format(addCol('line_total'))]]);
+ reportContent.append(heading,note,sums);
+}
+function renderFullDiscountOrder(lines){
+ const panel=node('article'),form=node('form'),status=node('p');
+ status.setAttribute('role','status');
+ const anchor=lines.find(line=>line.can_act);
+ panel.append(node('h3','Record Full-Quote Discount Order'),
+  node('p','Record one existing Vendor Purchase Order reference for all '+lines.length+' approved lines in this supplier offer.'));
+ if(!anchor||lines.some(line=>!line.can_act)){
+  panel.append(node('p','All lines must be assigned to the same authorized issuer.'));return panel;
+ }
+ const reference=node('input');reference.required=true;reference.maxLength=100;
+ const comment=node('textarea');comment.required=true;comment.maxLength=2000;
+ const submit=node('button','Record Complete Supplier Order');submit.type='submit';submit.className='primary';
+ form.append(field('Issued Vendor Purchase Order Reference',reference),field('Comment',comment),submit);
+ panel.append(form,status);
+ form.onsubmit=async event=>{
+  event.preventDefault();if(submit.disabled)return;
+  submit.disabled=true;++decisionWrites;
+  try{
+   const count=await rpc('issue_full_discount_group',{p_item_id:anchor.item_id,p_po_reference:reference.value.trim(),p_comment:comment.value.trim()});
+   form.remove();status.textContent=count+' lines recorded under one Vendor Purchase Order.';
+   await refresh().catch(error=>{feedback.textContent='Vendor Purchase Order recorded. '+error.message;});
+  }catch(error){status.textContent=error.message;}
+  finally{--decisionWrites;submit.disabled=false;}
+ };
+ return panel;
+}
 function renderReportActions(lines){
  const heading=node('h3',lines[0].stage==='completed'?'Workflow History':'Review and Decisions');
  heading.className='report-section-title';
- reportActions.replaceChildren(heading,...lines.map(renderLine));
+ const grouped=lines.filter(line=>line.stage==='issue'&&approvedIssuanceOffer(line)?.requires_group_issue);
+ reportActions.replaceChildren(heading,...(grouped.length?[renderFullDiscountOrder(grouped)]:[]),...lines.map(line=>renderLine(line,grouped.includes(line))));
 }
-function renderLine(line){
+function renderLine(line,grouped=false){
  const card=node('article');
  card.append(node('h3','Line '+line.line),node('p',[line.code,line.description,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
  const offers=line.offers;
@@ -627,13 +676,14 @@ function renderLine(line){
  const chosen=select('Select a quoted offer',offers.filter(offer=>offer.unit_price!=null).map(offer=>[offer.id,workflowOfferLabel(offer,{price:true,unit:line.unit})]));
  chosen.required=false;
  if(choosing)form.append(field(line.stage==='finance'?'Approved supplier offer':'Recommended offer',chosen));
- if(line.stage==='issue'){
+ if(line.stage==='issue'&&!grouped){
   reference.maxLength=100;form.append(field('Issued Vendor Purchase Order Reference',reference));
  }
  comment.required=true;comment.maxLength=2000;comment.rows=3;
  form.append(field(choosing?'Recommendation or reason for rejection':'Comment',comment));
  const controls=node('div');controls.className='decision-actions';
  for(const [value,label] of Object.entries(decisionLabels[line.stage])){
+  if(grouped&&value==='issue')continue;
   const button=node('button',label);
   button.type='submit';button.value=value;controls.append(button);
  }

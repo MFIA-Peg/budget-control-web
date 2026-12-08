@@ -128,18 +128,18 @@
         const offers=group.map(s=>{
           const o=bySupplier.get(String(s.id)),price=num(o?.net_unit_price_sar);
           const cls=price!=null&&price===lowest?'num best':'num';
-          return cell(amount(price),cls)+cell(amount(o?.line_total_sar),cls)+cell(percent(price,lowest),cls);
+          return cell(amount(price),cls)+'<td class="'+cls+'">'+globalThis.SupplierComparisonReport.quoteDiscountLineMarkup(o)+'</td>'+cell(percent(price,lowest),cls);
         }).join('');
         return '<tr>'+description+cell(globalThis.SupplierComparisonReport.formatReportQuantity(item.quantity),'num')+offers+'</tr>';
       }).join('');
-      const totals='<tfoot><tr><th scope="row">Grand total · original items</th><td></td>'+group.map(({id})=>{
-        const t=aggregate.totals.get(String(id));
-        const diff=t.complete&&aggregate.lowest!=null?Math.round((t.total-aggregate.lowest)*100)/100:null;
-        const delta=diff==null?'—':(diff>0?'+':'')+amount(diff)+(aggregate.lowest>0||diff===0?' · '+percent(t.total,aggregate.lowest):'');
-        return cell(t.count+' / '+items.length,'num')+cell(t.total==null?'—':amount(t.total)+(t.complete?'':' · Partial'),'num')+cell(delta,'num');
-      }).join('')+'</tr></tfoot>';
+      const totals='<tfoot>'+globalThis.SupplierComparisonReport.supplierTotalRows(aggregate,items.length).map(({label,cells})=>
+        '<tr><th scope="row">'+esc(label)+'</th><td></td>'+group.map(({id})=>{
+          const c=cells.get(String(id));
+          const delta=c.delta===null?'—':(c.delta>0?'+':'')+amount(c.delta)+(c.percent&&c.percent!=='—'?' · '+c.percent:'');
+          return cell(c.count,'num')+cell(amount(c.amount),c.best?'num best':'num')+cell(delta,c.best?'num best':'num');
+        }).join('')+'</tr>').join('')+'</tfoot>';
       matrices.push(section('Lowest Net Offer by Item / SAR'+(suppliers.length>3?' · '+(group.length===1?'Supplier '+(offset+1):'Suppliers '+(offset+1)+'–'+(offset+group.length))+' of '+suppliers.length:''),
-        empty('Prices in SAR. Grand totals compare the same original items against the lowest complete supplier quote. Partial quotes and alternatives are not ranked.')+
+        empty(globalThis.SupplierComparisonReport.supplierTotalNote)+
         '<table class="matrix"><colgroup><col class="item-col"><col class="qty-col"></colgroup>'+group.map(()=>'<colgroup span="3"></colgroup>').join('')+
         '<thead><tr><th rowspan="2" scope="col">Item</th><th rowspan="2" scope="col">Qty</th>'+header+
         '</tr><tr>'+metricsCells+'</tr></thead><tbody>'+rows+'</tbody>'+totals+'</table>',offset?'break':''));

@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Project Manager Review</title>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
-<script src="./supplier-comparison-report.js?v=13"></script>
+<script src="./supplier-comparison-report.js?v=14"></script>
 <style>
 :root{font:15px system-ui,sans-serif;color:#182a3e;background:#f0f4f8}
 body{margin:0}
@@ -31,7 +31,7 @@ td:nth-child(2){white-space:normal;min-width:12rem}
 <script src="./procurement-report-print.js?v=4"></script>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pricing-compact-table.css?v=4">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=5">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
 </head>
@@ -113,18 +113,19 @@ id('technical-history-jump').onclick=()=>id('technical-report-history-title')?.f
 function decisionHref(comparisonId){
  return './supplier-workflow.html?stage=project&comparison='+encodeURIComponent(comparisonId);
 }
-async function renderReport(report,comparisonId){
+async function renderReport(report,comparisonId,projectContext){
  const current=++reportVersion;
  id('technical-history-jump').hidden=true;
  id('review-technical-decisions').href=decisionHref(comparisonId);
  id('report-heading').textContent=report.number+' · '+report.date;
  const container=id('report-content');
  const renderer=SupplierComparisonReport;
- const model={comparison_no:report.number,comparison_date:report.date,status:'Technical Review',
+ const model={comparison_no:report.number,comparison_date:report.date,status:'Technical Review',project_context:projectContext,
   suppliers:report.suppliers.map((_,index)=>({id:index+1,name:renderer.blindOfferLabel(index+1)})),
   items:report.items.map(item=>({...item,offers:item.offers.map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total,
-   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description
+   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
+   quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar
   }))}))};
  container.innerHTML=renderer.markup(model,{showTerms:false,idPrefix:'technical-report'});
  id('comparisons').hidden=true;id('report').hidden=false;
@@ -175,7 +176,9 @@ async function start(){
     const review=element('a','Open Technical Review');review.className='primary';
     review.href=decisionHref(comparison.id);
     row.insertCell().append(review,' ',action('View Report (Read Only)',async()=>{
-     await renderReport(await rpc('report',{p_comparison_id:comparison.id}),comparison.id);showMessage('');
+     const args={p_comparison_id:comparison.id};
+     const [report,projectContext]=await Promise.all([rpc('report',args),rpc('comparison_project_context',args,false).catch(()=>null)]);
+     await renderReport(report,comparison.id,projectContext||{project:comparison.project});showMessage('');
     }));
    }
   }
