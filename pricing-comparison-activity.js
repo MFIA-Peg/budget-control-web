@@ -1,9 +1,9 @@
 (() => {
  const when=new Intl.DateTimeFormat('en-GB',{day:'2-digit',month:'short',year:'numeric',hour:'2-digit',minute:'2-digit',hourCycle:'h23',timeZone:'Asia/Riyadh'});
- const stages={project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Vendor PO Issuance',creator:'Creator',completed:'Completed'};
+ const stages={project:'Project Manager Review',purchasing:'Purchasing Review',finance:'Finance Approval',issue:'Vendor PO Issuance',creator:'Creator',completed:'Completed',cancelled:'Cancelled'};
  const labels={
   sent:'Sent for review',accept:'Accepted',accepted:'Accepted',reject:'Rejected',rejected:'Rejected',
-  return:'Returned for changes',returned:'Returned for changes',resubmit:'Revised and resubmitted',
+  cancel:'Cancelled item',return:'Returned for changes',returned:'Returned for changes',resubmit:'Revised and resubmitted',
   issue:'Recorded Vendor PO issuance',issued:'Recorded Vendor PO issuance',approved:'Approved',submitted:'Submitted for review',
   created:'Updated comparison details or offers',pricing_creator_closed_rejected:'Closed as rejected',
   preliminary_review_send:'Sent for preliminary review',preliminary_review_approve:'Approved preliminary pricing',

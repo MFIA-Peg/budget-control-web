@@ -55,18 +55,14 @@
 .report-status.approved{background:#e6f7f2;color:#138170}
 .report-status.submitted{background:#fff6e7;color:#a76c10}
 
-/* Keep quote columns compact so reviewers can compare prices alongside decisions. */
-#report-content .report-pivot:has(.pivot-review) th,
-#report-content .report-pivot:has(.pivot-review) td{padding:6px 7px;font-size:.8rem}
-#report-content .report-pivot:has(.pivot-review) .pivot-supplier{min-width:0}
-#report-content .report-pivot:has(.pivot-review) .pivot-metric{min-width:58px;max-width:85px;font-size:.72rem}
-#report-content .report-pivot:has(.pivot-review) .pivot-lowest-suppliers{position:static;min-width:90px;max-width:140px}
-#report-content .report-pivot .pivot-review{min-width:166px;max-width:210px;white-space:normal;text-align:start;vertical-align:top}
-#report-content .pivot-review select,#report-content .pivot-review textarea{display:block;width:100%;min-width:0;max-width:100%;font-size:inherit;padding:.35rem .4rem}
-#report-content .pivot-review textarea{margin-top:.4rem;resize:vertical}
-#report-content .pivot-review p{margin:.3rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
-#report-content .review-locked{background:#f5f8fc}
-
+.report-pivot tfoot :is(th,td){background:#eaf2fb;border-top:2px solid #a3bcd5}
+.report-pivot tfoot small{display:block;font-weight:500}
+.workflow-decision-grid th{vertical-align:bottom}
+.workflow-decision-grid .pivot-review{min-width:175px;text-align:start;vertical-align:top;white-space:normal}
+.workflow-decision-grid .pivot-review :is(select,textarea){display:block;width:100%;box-sizing:border-box;min-width:0;font-size:inherit;padding:.35rem .4rem}
+.workflow-decision-grid .pivot-review textarea{margin-top:.4rem;resize:vertical}
+.workflow-decision-grid .pivot-review p{margin:.3rem 0 0;white-space:pre-wrap;overflow-wrap:anywhere}
+.workflow-decision-grid .review-locked{background:#f5f8fc}
 /* Alternatives are full rows beneath their original item. */
 .report-pivot .pivot-alternative-row :is(th,td){background:#fff5d9;color:#4c3a13}
 .report-pivot .pivot-alternative-row th.pivot-item{border-inline-start:3px solid #ad7600;white-space:normal}

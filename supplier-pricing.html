@@ -8,9 +8,9 @@
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=2"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=8"></script>
+<script src="./supplier-comparison-report.js?v=9"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="./supplier-pricing-print.js?v=7" defer></script>
+<script src="./supplier-pricing-print.js?v=8" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
@@ -65,6 +65,7 @@
 .report-pivot .pivot-metric{min-width:82px;white-space:normal}
 .historical-variance-badge{display:inline-block;width:fit-content;max-width:100%;vertical-align:middle;margin:3px 0 0;padding:2px 5px;border:1px solid #c99d5c;border-radius:4px;background:#fff5de;color:#643705;font-size:.78rem;font-weight:700;line-height:1.25;white-space:normal}
 .historical-variance-badge[hidden]{display:none!important}
+.report-pivot tfoot :is(th,td){background:#eaf2fb;border-top:2px solid #a3bcd5}.report-pivot tfoot small{display:block}
 .report-pivot .pivot-best{color:#146b57;background:#edf8f4;font-weight:650}
 .report-pivot .pivot-lowest-suppliers{min-width:135px;max-width:230px;border-left:1px solid var(--line);text-align:left;white-space:normal;overflow-wrap:anywhere}
 .report-pivot thead .pivot-lowest-suppliers{background:#eaf2fb}
@@ -467,7 +468,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 </section>
 <section class="panel approval-panel" id="pricing-approval" data-pricing-view="approval"><span class="panel-kicker">03 · Terms and governance</span><h2>Supplier Totals and Terms</h2><p class="subtle">Credit Facility means the supplier's payment terms, for example: 30 days from invoice date. Discount is entered as a percentage for each offer and item.</p><p id="tender-commercial-lock" hidden class="subtle">Payment terms, delivery terms, notes and quote files are from the original comparison. They are read-only here because they can also apply to approved items. Discounts below apply only to the items in this revision.</p><div id="supplier-terms" class="grid"></div><label style="margin-top:12px">Comparison Notes<textarea id="notes" rows="3"></textarea></label><div class="actions" style="margin-top:12px"><button id="save" type="button">Save Draft</button></div></section>
 </main>
-<script src="./pricing-comparison-activity.js?v=1"></script>
+<script src="./pricing-comparison-activity.js?v=2"></script>
 <script>
 'use strict';
 const pricingNavigation=document.querySelector('.workflow-nav');
@@ -1176,10 +1177,9 @@ async function openReport(id,returnView='comparisons'){
   host.dataset.reportId=id;
   host.dataset.returnView=returnView;
   showReport(r);
-  const historicalMovement=await SupplierComparisonReport.renderHistoricalPriceMovement(r.items||[],()=>rpc('pricing_comparison_history',{p_comparison_id:id}));
+  const historicalMovement=await SupplierComparisonReport.renderHistoricalPriceMovement(r.items||[],()=>rpc('pricing_comparison_history',{p_comparison_id:id}),{suppliers:r.suppliers});
   if(request!==reportRequest||!host.dataset.reportId)return;
   host.insertAdjacentHTML('beforeend',historicalMovement.markup);
-   SupplierComparisonReport.applyHistory(host,historicalMovement.lines);
   const detail=await detailsPromise;
   if(request!==reportRequest||!host.dataset.reportId)return;
   if(detail.loadError)throw Error(detail.loadError);
@@ -1304,7 +1304,8 @@ const sentProgressStages=[
  ['purchasing','Purchasing Manager Review','in purchasing review'],
  ['finance','Finance Manager Approval','awaiting finance approval'],
  ['issue','Awaiting Vendor PO Issuance','awaiting Vendor PO'],
- ['completed','Vendor PO Issued','issued']
+ ['completed','Vendor PO Issued','issued'],
+ ['cancelled','Cancelled','cancelled']
 ];
 function sentLineProgress(c){
  return sentProgressStages.flatMap(([stage,label,summary])=>{
@@ -1542,14 +1543,13 @@ async function exportReportXlsx(){
    ['Comparison No.',r.comparison_no],['Pricing Date',r.comparison_date],['Status',r.status],
    ['Client Purchase Request',order?.order_number||order?.code],['Customer',lookup(pricingMaster.customers,detail?.customer_id)?.name],
    ['Project',r.project_name||lookup(pricingMaster.projects,detail?.project_id)?.name],['Department',lookup(pricingMaster.departments,detail?.department_id)?.name],
-   ['Currency','SAR'],['Reviewer',r.reviewed_by_name],['Review decision',r.review_decision],['Review recommendation',r.review_recommendation],
-   ['Final approver',r.final_decided_by_name],['Final decision',r.final_decision],['Decision reason',r.final_decision_reason]
+   ['Currency','SAR']
   ])meta.addRow(values);
   meta.getColumn(1).width=28;meta.getColumn(2).width=50;
   const ws=wb.addWorksheet('Original Offers');
-  header(ws,['Item Code','Item','Quantity','Unit',...r.suppliers.flatMap(s=>['Gross Unit','Discount %','Net Unit','Net Total','Price Note'].map(label=>s.name+' · '+label)),'Lowest-priced Suppliers','Selected Supplier','Selected Alternative']);
+  header(ws,['Item Code','Item','Quantity','Unit',...r.suppliers.flatMap(s=>['Gross Unit','Discount %','Net Unit','Net Total','Price Note'].map(label=>s.name+' · '+label))]);
   const historySheet=wb.addWorksheet('Historical Price Movement');
-  header(historySheet,['Item Code','Item','Unit','Weighted Historical Average','Lowest Historical Price','Lowest Current Net Unit','Change vs. Lowest History','Status']);
+  header(historySheet,['Item Code','Item','Unit','Weighted Historical Average','Lowest Current Net Unit','Lowest-priced Supplier','Change vs. Lowest History','Status']);
   for(let index=0;index<r.items.length;index++){
    const i=r.items[index],ranked=rankedReportOffers(i),best=ranked[0],lowest=numeric(best?.net_unit_price_sar);
    const offers=r.suppliers.flatMap(s=>{
@@ -1557,17 +1557,22 @@ async function exportReportXlsx(){
     return [numeric(o?.gross_unit_price_sar),numeric(o?.discount_percent),numeric(o?.net_unit_price_sar),numeric(o?.line_total_sar),o?.price_note||''];
    });
    const tied=[...new Set(ranked.filter(o=>numeric(o.net_unit_price_sar)===lowest).map(offerName).filter(Boolean))].join(', ');
-   const selected=i.offers.find(o=>i.selected_offer_id!=null&&String(o.id??o.offer_id)===String(i.selected_offer_id))||
-    ranked.find(o=>i.selected_supplier_id!=null&&String(o.supplier_id)===String(i.selected_supplier_id));
-   ws.addRow([i.item_code||'',i.description,numeric(i.quantity),i.unit,...offers,tied,offerName(selected),selected?.alternative_description||'']);
+   ws.addRow([i.item_code||'',i.description,numeric(i.quantity),i.unit,...offers]);
    const h=movement[index];
-   historySheet.addRow([i.item_code||'',i.description,i.unit,h.historicalAverage,h.previous,h.current,h.previous>0&&h.current!==null?(h.current-h.previous)/h.previous:null,h.note||'']);
+   historySheet.addRow([i.item_code||'',i.description,i.unit,h.historicalAverage,h.current,tied,h.previous>0&&h.current!==null?(h.current-h.previous)/h.previous:null,h.note||'']);
+  }
+  const aggregate=SupplierComparisonReport.supplierTotals(r.suppliers,r.items);
+  const totalsRows=[['Grand total · original items',t=>t.total],['Quote coverage',t=>t.count+' / '+r.items.length],
+   ['Difference vs lowest complete quote',t=>t.complete&&aggregate.lowest!=null?t.total-aggregate.lowest:null]];
+  for(const [label,value] of totalsRows){
+   const row=ws.addRow(['',label,'','',...r.suppliers.flatMap(({id})=>['','','',value(aggregate.totals.get(String(id))),''])]);
+   row.font={bold:true};
   }
   ws.columns.forEach(c=>c.width=22);
   ws.views=[{state:'frozen',xSplit:2,ySplit:1}];
   for(let index=0;index<r.suppliers.length;index++)for(let metric=0;metric<4;metric++)ws.getColumn(5+5*index+metric).numFmt='#,##0.00';
   historySheet.columns.forEach(c=>c.width=26);
-  for(let col=4;col<=6;col++)historySheet.getColumn(col).numFmt='#,##0.00';
+  for(let col=4;col<=5;col++)historySheet.getColumn(col).numFmt='#,##0.00';
   historySheet.getColumn(7).numFmt='0.00%';
   if(detail?.suppliers?.length){
    const terms=wb.addWorksheet('Supplier Terms');
@@ -1578,7 +1583,7 @@ async function exportReportXlsx(){
   const alternates=r.items.flatMap(i=>i.offers.filter(o=>o.alternative_description).map(o=>({i,o})));
   if(alternates.length){
    const sheet=wb.addWorksheet('Alternative Offers');
-   header(sheet,['Original Item Code','Original Item','Supplier','Alternative Specification','Net Unit','Lowest Current Original Net','Δ vs. Current Original','Price Note','Selected']);
+   header(sheet,['Original Item Code','Original Item','Supplier','Alternative Specification','Net Unit','Lowest Current Original Net','Δ vs. Current Original','Price Note']);
    for(const {i,o} of alternates){
     const current=numeric(rankedReportOffers(i)[0]?.net_unit_price_sar),net=numeric(o.net_unit_price_sar);
     sheet.addRow([i.item_code||'',i.description,offerName(o),o.alternative_description,net,current,net!==null&&current>0?(net-current)/current:null,o.price_note||'',i.selected_offer_id!=null&&String(i.selected_offer_id)===String(o.id??o.offer_id)?'Yes':'']);
@@ -2176,7 +2181,7 @@ function renderTenderComparisonPreview(){
  });
  const wanted=new Set(items.map(item=>tenderHistoryCode(item.item_code)+'|'+tenderHistoryUnit(item.unit)));
  const history=[...wanted].map(key=>tenderHistory.get(key)).filter(Boolean);
- const movement=renderer.historicalPriceMovement(items,history,{loadFailed:tenderHistoryFailed,idPrefix:'tender'});
+ const movement=renderer.historicalPriceMovement(items,history,{loadFailed:tenderHistoryFailed,idPrefix:'tender',suppliers});
  const awaitingHistory=tenderHistoryInFlight&&items.some(item=>{const code=tenderHistoryCode(item.item_code);return code&&!tenderHistoryRequested.has(code);});
  const termsRows=suppliers.map(({id,name})=>{
   const supplier=state.suppliers[id];
@@ -2195,7 +2200,6 @@ function renderTenderComparisonPreview(){
  const host=q('#tender-comparison-preview');
  host.innerHTML=renderer.markup({items,suppliers,status:'Draft'},{showTerms:false,idPrefix:'tender',preview:true})+
   (awaitingHistory?'<p class="panel-copy" role="status">Loading historical prices…</p>':movement.markup)+terms;
- renderer.applyHistory(host,movement.lines);
  renderer.hydratePriceNotes(host);
 }
 q('#tender-preview-open').onclick=()=>{

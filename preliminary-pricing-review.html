@@ -2,7 +2,7 @@
 <html lang="en" data-erp data-erp-guide="preliminary">
 <head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Preliminary Pricing Reviews</title>
-<link rel="stylesheet" href="./supplier-comparison-report.css?v=5">
+<link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <style>
 :root{color:#172b42;background:#f4f7fb;font:16px system-ui,sans-serif}body{margin:0}
 main,header{max-width:1700px;margin:auto;padding:16px 24px}header{display:flex;gap:1rem;align-items:center;justify-content:space-between;flex-wrap:wrap}
@@ -30,7 +30,7 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 <div id="content"></div>
 </main>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=8"></script>
+<script src="./supplier-comparison-report.js?v=9"></script>
 <script src="./procurement-report-print.js?v=2"></script>
 <script src="./pricing-comparison-activity.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
@@ -135,6 +135,7 @@ function renderDetail(d,id){
  content.append(top);
  const prices=element('section'),toolbar=element('div'),reportHost=element('div');
  const report={...d.report,status:labels[d.state]||d.state};
+ if(d.blind)report.suppliers=report.suppliers.map((supplier,index)=>({...supplier,name:SupplierComparisonReport.blindOfferLabel(index+1)}));
  toolbar.className='report-toolbar';reportHost.id='report-content';
  toolbar.append(element('h2','Comparison Report'),button('Print Comparison Report',()=>ProcurementReportPrint.print({
   title:'Supplier Comparison Report',meta:[d.number,report.status,d.blind?'Technical review · supplier identities hidden':''].filter(Boolean),
@@ -144,10 +145,9 @@ function renderDetail(d,id){
  SupplierComparisonReport.hydratePriceNotes(reportHost);
  if(d.blind)reportHost.prepend(element('p','Supplier identities, quote notes and terms are hidden during technical review.'));
  prices.append(toolbar,reportHost);content.append(prices);
- if(Array.isArray(d.history))SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],async()=>d.history).then(history=>{
+ if(Array.isArray(d.history))SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],async()=>d.history,{suppliers:report.suppliers}).then(history=>{
   if(!reportHost.isConnected)return;
   reportHost.insertAdjacentHTML('beforeend',history.markup);
-  SupplierComparisonReport.applyHistory(reportHost,history.lines);
  });
  if(!d.can_reopen&&!d.can_decide&&!d.can_dispose&&!(d.can_manage&&d.state==='in_review'))return;
  const controls=element('section'),actionStatus=element('p');
