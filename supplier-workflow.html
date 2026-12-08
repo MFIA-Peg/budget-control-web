@@ -11,10 +11,12 @@
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=2"></script>
 <script src="./supplier-comparison-report.js?v=14"></script>
+<script src="./pricing-queue-context.js?v=1"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
 header a{color:white}.stage-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
+.technical-queue-heading{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .8rem}.technical-queue-heading h3{margin-bottom:0}.technical-queue-heading span{font-size:.875rem;color:#465c72;overflow-wrap:anywhere}
 main{max-width:1120px;margin:2rem auto;padding-inline:1rem}
 article,section{background:white;border:1px solid #d3dfeb;border-radius:12px;padding:1rem;margin-block:1rem}
 h1,h2,h3{margin-block:.2rem .6rem}
@@ -108,6 +110,20 @@ async function rpc(operation,args={}){
  if(!response.ok){const error=await response.json();throw Error(error.message||'Request failed.');}
  const body=await response.text();
  return body?JSON.parse(body):null;
+}
+const getTechnicalQueueContext=PricingQueueContext.create(comparisonId=>rpc('comparison_project_context',{p_comparison_id:comparisonId}));
+function technicalQueueHeading(heading,comparisonId){
+ const group=node('div');
+ group.className='technical-queue-heading';
+ const details=node('span');
+ details.hidden=true;
+ group.append(heading,details);
+ void getTechnicalQueueContext(comparisonId).then(context=>{
+  if(!details.isConnected)return;
+  details.textContent=PricingQueueContext.summary(context);
+  details.hidden=!details.textContent;
+ });
+ return group;
 }
 function node(tag,text){
  const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;
@@ -305,7 +321,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   const full=!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
-  const contextPromise=rpc('comparison_project_context',{p_comparison_id:id}).catch(()=>null);
+  const contextPromise=technical?getTechnicalQueueContext(id):rpc('comparison_project_context',{p_comparison_id:id}).catch(()=>null);
   let partialTechnicalReport=false;
   const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
   const report=technical?restrictedReport(lines,blindReport):
@@ -772,7 +788,8 @@ function selectInboxStage(requested,updateUrl){
    const item=node('div'),open=node('a','Open Comparison Report');
    item.className='stage-heading';
    open.href='./preliminary-pricing-review.html?id='+encodeURIComponent(row.id);
-   item.append(node('strong',row.number),node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);
+   const number=node('strong',row.number);
+   item.append(activeStage==='project'?technicalQueueHeading(number,row.id):number,node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);
    early.append(item);
   }
   section.append(early);
@@ -798,7 +815,7 @@ function selectInboxStage(requested,updateUrl){
   header.className='stage-heading';open.type='button';
   const number=workflowComparisonLabel(lines[0]);
   const heading=node('h3',issuance?issuanceTitle(number,entry.supplier):number);
-  header.append(heading);
+  header.append(activeStage==='project'?technicalQueueHeading(heading,lines[0].comparison_id):heading);
   if(!issuance||entry.supplier){
    open.onclick=()=>openComparison(lines,open,issuance?entry:null);
    if(activeStage==='project'&&lines.some(line=>line.can_act))open.dataset.reviewComparison=String(lines[0].comparison_id);
