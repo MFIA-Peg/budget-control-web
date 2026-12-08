@@ -11,12 +11,12 @@
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=2"></script>
 <script src="./supplier-comparison-report.js?v=14"></script>
-<script src="./pricing-queue-context.js?v=1"></script>
+<script src="./pricing-queue-context.js?v=2"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
 header{padding:1rem max(1rem,calc((100vw - 1120px)/2));background:#142f49;color:#fff;display:flex;align-items:center;justify-content:space-between;gap:1rem}
 header a{color:white}.stage-heading{display:flex;align-items:center;justify-content:space-between;gap:1rem}
-.technical-queue-heading{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .8rem}.technical-queue-heading h3{margin-bottom:0}.technical-queue-heading span{font-size:.875rem;color:#465c72;overflow-wrap:anywhere}
+.pricing-queue-heading{min-width:0;display:flex;flex-wrap:wrap;align-items:baseline;gap:.3rem .8rem}.pricing-queue-heading h3{margin-bottom:0}
 main{max-width:1120px;margin:2rem auto;padding-inline:1rem}
 article,section{background:white;border:1px solid #d3dfeb;border-radius:12px;padding:1rem;margin-block:1rem}
 h1,h2,h3{margin-block:.2rem .6rem}
@@ -111,18 +111,12 @@ async function rpc(operation,args={}){
  const body=await response.text();
  return body?JSON.parse(body):null;
 }
-const getTechnicalQueueContext=PricingQueueContext.create(comparisonId=>rpc('comparison_project_context',{p_comparison_id:comparisonId}));
-function technicalQueueHeading(heading,comparisonId){
+const getQueueContext=PricingQueueContext.create(comparisonId=>rpc('comparison_project_context',{p_comparison_id:comparisonId}));
+function queueHeading(heading,comparisonId){
  const group=node('div');
- group.className='technical-queue-heading';
- const details=node('span');
- details.hidden=true;
- group.append(heading,details);
- void getTechnicalQueueContext(comparisonId).then(context=>{
-  if(!details.isConnected)return;
-  details.textContent=PricingQueueContext.summary(context);
-  details.hidden=!details.textContent;
- });
+ group.className='pricing-queue-heading';
+ group.append(heading);
+ PricingQueueContext.append(group,getQueueContext,comparisonId);
  return group;
 }
 function node(tag,text){
@@ -223,7 +217,7 @@ async function quoteAttachment(path){
   const link=node('a','Open file');link.href=url;link.target='_blank';link.rel='noopener noreferrer';return link;
  }catch{return 'Attachment unavailable';}
 }
-async function reportTerms(id){
+async function reportTerms(id,{includeFiles=true,supplierNames=null}={}){
  const [details,master]=await Promise.all([
   rpc('report_details',{p_comparison_id:id}),
   rpc('master_data').catch(()=>({}))
@@ -236,11 +230,13 @@ async function reportTerms(id){
   ['Client Purchase Request',lookup(master.orders,details.order_id,'code')],
   ['Budget treatment',details.budget_mapping_mode||'Awaiting Finance Manager decision']
  ];
- const rows=await Promise.all(details.suppliers.map(async supplier=>[
-  supplier.name,supplier.supply_terms||'—',supplier.payment_terms||'—',supplier.delivery_notes||'—',await quoteAttachment(supplier.quote_attachment_path)
+ const visibleSuppliers=details.suppliers.filter(supplier=>!supplierNames||supplierNames.has(supplier.name));
+ const rows=await Promise.all(visibleSuppliers.map(async supplier=>[
+  supplier.name,supplier.supply_terms||'—',supplier.payment_terms||'—',supplier.delivery_notes||'—',
+  ...(includeFiles?[await quoteAttachment(supplier.quote_attachment_path)]:[])
  ]));
- const title=node('h3','Supplier quote attachments and terms');title.className='report-section-title';
- return {metadata,sections:[title,table(['Supplier','Supply Terms','Payment Terms','Delivery Notes','Quote File'],rows)]};
+ const title=node('h3',includeFiles?'Supplier quote attachments and terms':'Supplier quote terms');title.className='report-section-title';
+ return {metadata,sections:[title,table(['Supplier','Supply Terms','Payment Terms','Delivery Notes',...(includeFiles?['Quote File']:[])],rows)]};
 }
 function workflowOfferLabel(offer,{price=false,unit=''}={}){
  const specification=String(offer.alternative_description??'').trim();
@@ -321,20 +317,36 @@ async function openComparison(lines,button,issuanceGroup=null){
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   const full=!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
-  const contextPromise=technical?getTechnicalQueueContext(id):rpc('comparison_project_context',{p_comparison_id:id}).catch(()=>null);
+  const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
   const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
   const report=technical?restrictedReport(lines,blindReport):
    full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
+  // A report RPC may also contain original items that did not reach this stage.
+  // Use the route inbox's item IDs, not row numbers, descriptions, or offer rank.
+  const stageItems=new Set(lines.map(line=>String(line.item_id)));
+  let scopedReview=false;
+  if(reviewing){
+   const original=report.items||[];
+   report.items=original.filter(item=>item.id!=null&&stageItems.has(String(item.id)));
+   scopedReview=report.items.length!==original.length;
+   if(scopedReview){
+    const offeredSuppliers=new Set(report.items.flatMap(item=>(item.offers||[])
+     .filter(offer=>offer.net_unit_price_sar!=null).map(offer=>String(offer.supplier_id))));
+    report.suppliers=(report.suppliers||[]).filter(supplier=>offeredSuppliers.has(String(supplier.id)));
+    report.notes=null; // Free-text original notes may reference items outside this stage.
+   }
+  }
   const projectContext=await contextPromise;
   if(request!==reportRequest)return;
   report.project_context=projectContext;
   if(!issuanceGroup)byId('comparison-title').textContent=report.title||report.comparison_no;
   comparisonFeedback.textContent=partialTechnicalReport?'Showing the assigned items only; the full technical report could not be loaded.':'';
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical});
+  if(scopedReview)reportContent.querySelector('.report-head')?.after(node('p','This report and its totals cover only items at this review stage.'));
   if(issuer)renderIssuerDiscountTotals(lines);
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
-  if(!issuer&&!isRevision&&!technical){
+  if(!issuer&&!isRevision&&!technical&&!scopedReview){
    const activity=PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args));
    activity.id='workflow-comparison-activity';
    (reviewing?reportActions:reportContent).after(activity);
@@ -343,7 +355,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   if(full||technical){
    const [history,terms]=await Promise.allSettled([
     SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],()=>rpc('comparison_history',{p_comparison_id:id}),{suppliers:report.suppliers}),
-    full?reportTerms(id):null
+    full?reportTerms(id,{includeFiles:!scopedReview,supplierNames:scopedReview?new Set(report.suppliers.map(s=>s.name)):null}):null
    ]);
    if(request!==reportRequest)return;
    if(history.status==='fulfilled'){
@@ -789,7 +801,7 @@ function selectInboxStage(requested,updateUrl){
    item.className='stage-heading';
    open.href='./preliminary-pricing-review.html?id='+encodeURIComponent(row.id);
    const number=node('strong',row.number);
-   item.append(activeStage==='project'?technicalQueueHeading(number,row.id):number,node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);
+   item.append(queueHeading(number,row.id),node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);
    early.append(item);
   }
   section.append(early);
@@ -815,7 +827,7 @@ function selectInboxStage(requested,updateUrl){
   header.className='stage-heading';open.type='button';
   const number=workflowComparisonLabel(lines[0]);
   const heading=node('h3',issuance?issuanceTitle(number,entry.supplier):number);
-  header.append(activeStage==='project'?technicalQueueHeading(heading,lines[0].comparison_id):heading);
+  header.append(queueHeading(heading,lines[0].comparison_id));
   if(!issuance||entry.supplier){
    open.onclick=()=>openComparison(lines,open,issuance?entry:null);
    if(activeStage==='project'&&lines.some(line=>line.can_act))open.dataset.reviewComparison=String(lines[0].comparison_id);
@@ -841,6 +853,7 @@ function selectInboxStage(requested,updateUrl){
  }
 }
 function renderStageTabs(roles,lines){
+ getQueueContext.clear();
  inboxLines=lines;
  allowedStages=stageOrder.filter(stage=>roles.includes(stage)||lines.some(line=>line.stage===stage)||preliminaryInbox.some(row=>row.assigned_to_me&&row.review_stage===stage));
  workflowNav.update({
