@@ -6,11 +6,11 @@
 <script src="./supplier-pricing-navigation.js?v=6"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
-<script src="./procurement-report-print.js?v=2"></script>
+<script src="./procurement-report-print.js?v=3"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=9"></script>
+<script src="./supplier-comparison-report.js?v=10"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="./supplier-pricing-print.js?v=8" defer></script>
+<script src="./supplier-pricing-print.js?v=9" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
@@ -155,8 +155,8 @@
 #tender-dialog.entry-tender-dialog .offer-table{
  --line-width:34px;--code-width:clamp(92px,8.6vw,150px);--description-min:clamp(132px,13vw,232px);
  --unit-width:clamp(55px,5.2vw,88px);--quantity-width:clamp(52px,4.4vw,76px);
- --history-width:clamp(68px,5.6vw,104px);--price-width:clamp(62px,5.4vw,95px);
- --total-width:clamp(64px,5.6vw,105px);--variance-width:clamp(72px,6vw,116px);
+ --history-width:calc(9ch + 1rem);--price-width:calc(9ch + 1rem);
+ --total-width:calc(9ch + 1rem);--variance-width:calc(9ch + 1rem);
  --actions-width:clamp(56px,5vw,78px);
  width:100%;table-layout:fixed;
  min-width:calc(var(--line-width) + var(--code-width) + var(--description-min) + var(--unit-width) + var(--quantity-width) + var(--history-width) + var(--actions-width) + var(--supplier-count,1) * (var(--price-width) + var(--total-width) + var(--variance-width)));
@@ -378,6 +378,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 @media print{.pricing-line-review fieldset{display:none!important}}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./pricing-compact-table.css?v=1">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 
@@ -410,7 +411,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 <section id="admin" data-pricing-view="system-administration" class="panel admin-panel" hidden><h2>Supplier Pricing Permissions</h2><p class="subtle">Create the authentication account in Supabase first, then grant access here.</p><form id="member-form" class="grid"><label>Email<input name="email" type="email" required></label><label>Status<select name="active"><option value="true">Active</option><option value="false">Suspended</option></select></label><div class="permission-checks"><label><input type="checkbox" name="can_enter"> Enter pricing</label><label><input type="checkbox" name="can_read"> Monitor / read</label><label><input type="checkbox" name="can_review"> Review</label><label><input type="checkbox" name="can_add"> Add</label><label><input type="checkbox" name="can_edit"> Edit</label><label><input type="checkbox" name="can_delete"> Delete</label><label><input type="checkbox" name="can_approve"> Approve</label></div><button type="submit">Save User Permissions</button></form><div id="member-list"></div><h3>Comparisons Awaiting Approval</h3><div id="pending-reviews"></div></section>
 <section class="panel" id="pricing-history" data-pricing-view="history"><span class="panel-kicker">Historical intelligence</span><div class="panel-heading"><h2>Item and Supplier History</h2><div class="actions"><button id="load-history" class="secondary" type="button">Load Historical Reports</button><button id="export-history" class="secondary" type="button">Export History XLSX</button><button id="print-history" class="secondary" type="button">Print History / PDF</button></div></div><div id="history-reports"></div></section><section class="portal-summary" data-pricing-view="comparisons"><h2>Supplier Pricing dashboard</h2><div class="portal-summary-grid"><div class="portal-summary-value"><span>Active comparisons</span><strong id="overview-comparisons">—</strong></div><div class="portal-summary-value"><span>Draft comparisons</span><strong id="overview-drafts">—</strong></div><div class="portal-summary-value"><span>In workflow</span><strong id="overview-approved">—</strong></div></div></section><section class="panel history-panel" id="comparison-records" data-pricing-view="comparisons"><span class="panel-kicker">Workspace records</span><div class="panel-heading"><h2>My Comparisons</h2><div class="actions"><a href="./preliminary-pricing-review.html">Preliminary Reviews and Archive</a><button id="refresh-comparisons" class="secondary" type="button">Refresh</button><button id="close-comparisons" class="secondary" type="button">Close</button></div></div><div class="actions comparison-status-tools"><label>Comparison Status <select id="comparison-status-filter"><option value="">All</option><option value="draft">Draft</option><option value="in_progress">In Progress</option><option value="incomplete">Incomplete</option><option value="completed">Completed</option></select></label><small id="comparison-status-count" role="status"></small></div><div id="my-comparisons"></div></section>
 <section class="panel" id="completed-comparisons-panel" data-pricing-view="completed-comparisons" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Archive</span><h2>Completed Comparisons</h2></div><div class="actions"><button id="print-completed-comparisons" type="button" class="secondary">Print Report</button><button id="refresh-completed-comparisons" type="button" class="secondary">Refresh</button></div></div><p class="subtle">Finally approved and closed rejected comparisons. Approved Vendor Purchase Orders still to issue are handled in Vendor Purchase Order Issuance.</p><label>Outcome <select id="completed-status-filter"><option value="">All</option><option value="approved">Approved</option><option value="rejected">Rejected</option></select></label><p id="completed-comparisons-status" role="status"></p><div id="completed-comparisons-list" class="table-wrap"></div></section><section class="panel" id="po-materials-panel" data-pricing-view="po-materials" data-inactive><div class="panel-heading"><div><span class="panel-kicker">Client Purchase Request report</span><h2>Materials by Client Purchase Request</h2></div><div class="actions"><button id="print-po-materials" type="button" class="secondary" disabled>Print Report</button><button id="refresh-po-materials" type="button" class="secondary">Refresh</button></div></div><label>Client Purchase Request <select id="po-materials-order"><option value="">Select a Client Purchase Request</option></select></label><p id="po-materials-status" role="status"></p><h3>In Pricing</h3><p class="subtle">Best net quote per material and comparison. Rejected items are excluded once purchasing has forwarded the submission for approval.</p><div id="po-materials-in-pricing" class="table-wrap"></div><h3>Approved Only</h3><p class="subtle">Approved supplier awards only. Issuing the Vendor Purchase Order is a separate action.</p><div id="po-materials-approved" class="table-wrap"></div></section>
-<section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><button id="print-report" class="secondary" type="button">Print Comparison Report</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
+<section class="panel" id="report-panel" data-pricing-view="report" hidden><div class="panel-heading"><div><span class="panel-kicker">Supplier decision report</span><h2 id="report-title">Comparison Report</h2></div><div class="actions"><a id="practice-demo-report" class="workflow-button" hidden>Practice All Roles</a><button id="print-report" class="secondary" type="button">Print Comparison Report</button><button id="export-report" class="secondary" type="button">Export XLSX</button><button id="close-report" class="secondary" type="button">Close Report</button></div></div><div id="report-content"></div></section>
 <dialog id="report-review-dialog" class="portal-dialog" aria-labelledby="report-review-title">
  <form id="report-review-form">
   <h2 id="report-review-title">Send for Review</h2>
@@ -453,7 +454,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
   <div class="actions"><button id="tender-reissue-send" type="submit">Reissue and Send</button><button id="tender-reissue-cancel" type="button">Cancel</button></div>
  </form>
 </dialog>
-<section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2 id="items-and-offers-heading">Items and Offers</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><p class="offer-scroll-hint">Scroll sideways to see more suppliers.</p><div class="table-wrap" role="region" tabindex="0" aria-labelledby="items-and-offers-heading"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
+<section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2 id="items-and-offers-heading">Items and Offers / SAR</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><p class="offer-scroll-hint">Scroll sideways to see more suppliers.</p><div class="table-wrap" role="region" tabindex="0" aria-labelledby="items-and-offers-heading"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
 <section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
  <p class="panel-copy">Price rankings compare suppliers only when they quote every request line. Payment terms are shown separately as a cash-flow consideration.</p>
@@ -824,7 +825,7 @@ tenderExcelRemove.onclick=()=>{
 };
 async function persistTenderDraft(){try{if((!tenderIsPreliminary()&&!q('#order-id').value)||!q('#date').value)throw Error(tenderIsPreliminary()?'Select a pricing date.':'Select a Client Purchase Request and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={offer_variant_schema:2,comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),payment_terms:s.payment_terms||null,confirm_master_new:s.confirm_master_new===true})),items:state.items.map(item=>{const tr=tenderOriginalRows().find(row=>row.dataset.id===item.id);return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,confirm_master_new:item.confirm_master_new===true,offers:readSupplierQuotes(tr,true).map(({supplier_index,...offer})=>({...offer,supplier_name:state.suppliers[supplier_index].name.trim()})),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const method=tenderIsPreliminary()?'pricing_save_preliminary':tenderSavedPreliminary?'pricing_link_preliminary':'pricing_save_tender';const result=await rpc(method,{p_payload:payload});savedId=result.id;tenderSavedPreliminary=!!result.is_preliminary;q('#tender-request-type').disabled=!tenderSavedPreliminary;q('#tender-number').value=result.comparison_no;await loadMyComparisons();message(result.is_preliminary?'Preliminary comparison '+result.comparison_no+' saved. Use Send for Review in the comparisons list.':'Draft '+result.comparison_no+' saved. Use Send for Review in the comparisons list.','ok');return result;}catch(e){message(e.message,'error');return null;}}q('#save').onclick=()=>save();q('#date').value=new Date().toISOString().slice(0,10);
 
-const {fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation}=SupplierComparisonReport;
+const {fmtReportMoney,fmtReportAmount,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation}=SupplierComparisonReport;
 function showReport(report){
  q('#report-title').textContent=report.title||'Comparison Report';
  q('#report-content').innerHTML=SupplierComparisonReport.markup(report);
@@ -885,6 +886,16 @@ function comparisonItemStatus(c){
  };
  panel.addEventListener('toggle',panel.refreshItemStatuses);
  return panel;
+}
+let demoIds=new Set();
+function demoPracticeUrl(id){return './user-admin.html?practiceComparison='+encodeURIComponent(String(id));}
+async function loadDemoPracticeIds(access){
+ demoIds=new Set();
+ if(!access.can_manage&&!access.pricing_admin&&!access.workflow_supervisor)return;
+ try{
+  const data=await rpc('training_simulator');
+  if(/^DEMO-/.test(data?.order||''))demoIds=new Set((data.scenarios||[]).map(s=>String(s.id)));
+ }catch{/* Other authorized pricing users do not have the admin-only simulator. */}
 }
 let comparisonList=[],comparisonActions={},comparisonSnapshot='',comparisonRefresh=null;
 async function loadMyComparisons(){
@@ -966,6 +977,10 @@ function renderComparisonList(){
   }
   const view=document.createElement('button');view.type='button';view.textContent='View Report';view.className='secondary';
   view.onclick=()=>openReport(c.id);rowActions.append(view);
+  if(demoIds.has(String(c.id))){
+   const practice=document.createElement('a');practice.href=demoPracticeUrl(c.id);
+   practice.className='workflow-button';practice.textContent='Practice All Roles';rowActions.append(practice);
+  }
   if(c.status==='line_workflow'&&c.created_by_current_user&&(permissions.can_edit||permissions.can_add)&&Number(c.item_stage_counts?.returned||c.item_stage_counts?.creator)>0){
    const revision=document.createElement('button');revision.type='button';revision.textContent='Re-review / Reissue';revision.className='secondary';
    revision.onclick=()=>openReturnedInTender(c.id,revision);rowActions.append(revision);
@@ -1176,6 +1191,8 @@ async function openReport(id,returnView='comparisons'){
   if(request!==reportRequest)return;
   host.dataset.reportId=id;
   host.dataset.returnView=returnView;
+  const practice=q('#practice-demo-report');practice.hidden=!demoIds.has(String(id));
+  if(practice.hidden)practice.removeAttribute('href');else practice.href=demoPracticeUrl(id);
   showReport(r);
   const historicalMovement=await SupplierComparisonReport.renderHistoricalPriceMovement(r.items||[],()=>rpc('pricing_comparison_history',{p_comparison_id:id}),{suppliers:r.suppliers});
   if(request!==reportRequest||!host.dataset.reportId)return;
@@ -1247,7 +1264,7 @@ async function initializePricing(){
   window.setInterval(refreshVisiblePricingQueues,30000);
  }
  if(permissions.can_read){
-  await loadPricingMaster().catch(error=>message(error.message,'error'));
+  await Promise.all([loadPricingMaster().catch(error=>message(error.message,'error')),loadDemoPracticeIds(access)]);
   if(visiblePricingView==='intake'&&!tenderBaseline)rememberTender();
   await loadMyComparisons().catch(error=>message(error.message,'error'));
   const revisionUrl=new URL(location.href),revisionTarget=revisionUrl.searchParams.get('revise');
@@ -1820,7 +1837,7 @@ function updateTenderAlternativeRows(row,item){
    const net=tenderNet(alternate,index);
    const total=alternate.querySelector('[data-alternative-total="'+index+'"]');
    const line=net===null||qty===null?null:tenderRounded(net*qty);
-   total.textContent=line===null?'—':fmtReportMoney(line);
+   total.textContent=fmtReportAmount(line);
    const target=alternate.querySelector('[data-alternative-delta="'+index+'"]');
    target.textContent=alternativeDeviation(net,lowest);
    target.title=lowest===null?'No valid current original price':'Lowest current original net: '+fmtReportMoney(lowest);
@@ -1853,7 +1870,7 @@ calculate=function(){
   const averageCell=row.querySelector('[data-tender-average]');
   if(averageCell){
    const pending=itemCode&&tenderHistoryInFlight&&!tenderHistoryRequested.has(itemCode);
-   averageCell.textContent=Number.isFinite(average)?fmtReportMoney(average):pending?'…':'—';
+   averageCell.textContent=Number.isFinite(average)?fmtReportAmount(average):pending?'…':'—';
    averageCell.title=Number.isFinite(average)
     ? history.purchase_count+' historical purchase lines in SAR for this unit'
     : itemCode&&tenderHistoryFailed?'Historical prices could not be loaded':itemCode?'No matching SAR purchase history available for this unit':'Select or enter an item code';
@@ -1866,7 +1883,7 @@ calculate=function(){
    const net=Math.round((Number(gross)*(1-discount/100)+Number.EPSILON)*100)/100;
    const grossLine=Math.round((Number(gross)*qty+Number.EPSILON)*100)/100;
    totals[i].gross+=grossLine;
-   row.querySelector('[data-total="'+i+'"]').textContent=money(grossLine);
+   row.querySelector('[data-total="'+i+'"]').textContent=fmtReportAmount(grossLine);
    totals[i].net+=Math.round(net*qty*100)/100;
    totals[i].count++;
    return net;
@@ -1921,15 +1938,17 @@ render=function(){
  table.style.setProperty('--supplier-count',state.suppliers.length);
  const supplierHeaders=[...header.querySelectorAll('[colspan="4"]')];
  header.insertBefore(header.cells[4],header.cells[3]);
- const historyHeader=document.createElement('th');historyHeader.className='entry-history-heading';historyHeader.textContent='Historical average';
+ const historyHeader=document.createElement('th');historyHeader.className='entry-history-heading tender-price-heading';historyHeader.innerHTML='Historical<span class="price-heading-line">average</span>';
  header.insertBefore(historyHeader,header.cells[5]);
  const subheader=q('#head').insertRow();subheader.className='entry-supplier-subheader';
  for(const cell of header.cells)if(!supplierHeaders.includes(cell))cell.rowSpan=2;
  for(const cell of Array.from(header.cells).slice(-3,-1))cell.classList.add('tender-hidden-column');
  supplierHeaders.forEach((cell,index)=>{
   cell.colSpan=3;
-  for(const label of ['Unit price','Line total','Net % vs lowest']){
-   const th=document.createElement('th');th.textContent=label;th.scope='col';subheader.append(th);
+  for(const [first,second] of [['Unit','price'],['Line','total'],['Net % vs.','lowest']]){
+   const th=document.createElement('th'),line=document.createElement('span');
+   line.className='price-heading-line';line.textContent=second;th.append(first+' ',line);
+   th.className='tender-price-heading';th.scope='col';subheader.append(th);
   }
   const supplier=state.suppliers[index];
   const picker=makeTenderSelect(pricingMaster.suppliers||[],supplier.name,'Supplier '+(index+1));

@@ -1,0 +1,24 @@
+/* Reserve a six-digit amount plus decimal point and cents; larger values may expand. */
+.report-pivot :is(th.pivot-metric,td.pivot-value),
+.price-history-table :is(th.pivot-metric,td.pivot-value),
+#pricing-offers :is(th.tender-price-heading,td.tender-price-value){
+ min-inline-size:calc(9ch + .8rem);inline-size:calc(9ch + .8rem);
+ padding-inline:.4rem;text-align:center!important;font-variant-numeric:tabular-nums;
+}
+.report-pivot td.pivot-value,.price-history-table td.pivot-value{white-space:nowrap}
+.report-pivot th.pivot-metric,.price-history-table th.pivot-metric,
+.report-pivot th.pivot-supplier,#pricing-offers th.tender-price-heading{
+ text-align:center!important;vertical-align:middle;white-space:normal!important;
+ overflow-wrap:anywhere;line-height:1.15;
+}
+:is(.report-pivot,.price-history-table,#pricing-offers) .price-heading-line{display:block}
+.report-pivot th.pivot-supplier{min-inline-size:0}
+#pricing-offers td.tender-price-value input[data-price]{min-width:0;width:100%;max-width:none;text-align:center;font-variant-numeric:tabular-nums}
+#pricing-offers td.tender-price-value{white-space:nowrap}
+@media print{
+ .report-pivot :is(th.pivot-metric,td.pivot-value),.price-history-table :is(th.pivot-metric,td.pivot-value){min-inline-size:0;inline-size:auto}
+}
+#tender-dialog #pricing-offers .offer-table col:is(.entry-col-price,.entry-col-total,.entry-col-variance,.entry-col-history){width:calc(9ch + 1rem)}
+#tender-dialog #pricing-offers .offer-table td:is([data-total],[data-tender-average],[data-tender-delta],[data-alternative-total],[data-alternative-delta]){text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
+#training-sim-prices .table-wrap{overflow:auto}
+#training-sim-prices .report-pivot .pivot-item{position:static}
