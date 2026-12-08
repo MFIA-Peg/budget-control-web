@@ -80,7 +80,8 @@
     <div class="actions sim-footer">
      <button type="submit" id="training-sim-advance"></button>
      <button type="button" id="training-sim-retry" class="secondary" hidden>Revise and resubmit returns</button>
-     <button type="button" id="training-sim-reset" class="secondary">Reset exercise</button>
+     <button type="button" id="training-sim-reset" class="secondary">Restart Exercise</button>
+     <button type="button" id="training-sim-delete-session" class="danger" hidden>Delete Practice Session</button>
     </div>
    </form>
    <details class="permission-group" id="training-sim-history" hidden>
@@ -680,7 +681,7 @@ const trainingSim=(()=>{
  const dialog=$('#training-sim-dialog'), content=$('#training-sim-content'), exercise=$('#training-sim-exercise'),
   start=$('#training-sim-start'), stageForm=$('#training-sim-stage-form'), path=$('#training-sim-path'),
   close=$('#training-sim-close'), reset=$('#training-sim-reset'), retry=$('#training-sim-retry'),
-  advance=$('#training-sim-advance'), rows=$('#training-sim-rows'), issue=$('#training-sim-issue'),
+  advance=$('#training-sim-advance'), deleteSession=$('#training-sim-delete-session'),rows=$('#training-sim-rows'), issue=$('#training-sim-issue'),
   heading=$('#training-sim-stage'), steps=$('#training-sim-steps'), status=$('#training-sim-status'), prices=$('#training-sim-prices');
  const labels={creator:'Creator',project:'Project Manager',purchasing:'Purchasing Manager',finance:'Finance Manager',issue:'Vendor PO Issuer',done:'Exercise complete'};
  const report=SupplierComparisonReport;
@@ -826,7 +827,7 @@ const trainingSim=(()=>{
    :'Choose an offer, return the item for revision, or cancel the item. Add a comment for each pending item.';
   steps.replaceChildren(...sim.flow.map(s=>{const li=el('li',labels[s]);if(s===stage)li.setAttribute('aria-current','step');return li;}));
   const fields=renderTable();issue.replaceChildren();const issued=stage==='issue'?issueFields():[];
-  advance.hidden=stage==='done';retry.hidden=stage!=='done'||!returns().length;
+  advance.hidden=stage==='done';deleteSession.hidden=stage!=='done';retry.hidden=stage!=='done'||!returns().length;
   advance.textContent=stage==='issue'?'Record simulated issuance':stage==='creator'?'Send to '+labels[next]:'Save decisions and continue';
   $('#training-sim-events').replaceChildren(...sim.events.map(text=>el('li',text)));
   $('#training-sim-history').hidden=!sim.events.length||stage==='project';
@@ -871,7 +872,17 @@ const trainingSim=(()=>{
   for(const item of returns()){item.status='active';item.accepted={};item.round++;}
   sim.stage='creator';setStatus('Only returned items are active in this round.');draw();
  };
- reset.onclick=()=>{if(confirm('Reset all decisions in this practice exercise?'))initialView();};
+ reset.onclick=()=>{
+  if(!sim||!confirm('Restart this comparison from Creator and clear the practice decisions and edits?'))return;
+  const {mode,scenario}=sim;
+  setStatus('Practice restarted from the Creator stage.');
+  begin(mode,scenario);
+ };
+ deleteSession.onclick=()=>{
+  if(sim?.stage!=='done'||!confirm('Delete this practice session and its simulated decisions? The shared demo and real comparisons will remain unchanged.'))return;
+  invalidate();
+  $('#training-demo-feedback').textContent='Practice session deleted. The shared demo is still available for a new exercise.';
+ };
  close.onclick=()=>dialog.close();
  dialog.addEventListener('close',()=>{++loadId;});
  return {open,invalidate};
