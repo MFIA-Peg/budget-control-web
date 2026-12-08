@@ -38,10 +38,11 @@ function reportChart(report,preview=false){
  if(!pricedItems.length)return '<p class="panel-copy">No supplier prices have been saved. Continue editing the draft, enter a unit price, then select Save &amp; Close.</p>';
  const maximum=pricedItems.reduce((highest,item)=>(item.offers||[]).reduce((amount,offer)=>Math.max(amount,offer.alternative_description?0:(valueFor(offer)??0)),highest),0);
  const spacing=34,groupWidth=Math.max(168,suppliers.length*spacing+28);
- const left=66,right=14,top=24,baseline=196,width=left+pricedItems.length*groupWidth+right;
+ const left=74,right=24,top=24,baseline=196,width=left+pricedItems.length*groupWidth+right;
  const labels=pricedItems.map(item=>String(item.description||'Unnamed material').trim()||'Unnamed material');
- const wrapped=labels.map(label=>wrapChartMaterial(label,groupWidth-22));
- const height=baseline+28+Math.max(...wrapped.map(lines=>lines.length))*16;
+ const labelWidth=Math.min(132,groupWidth-30), labelY=baseline+17;
+ const wrapped=labels.map(label=>wrapChartMaterial(label,labelWidth));
+ const height=labelY+Math.ceil((labelWidth+17*Math.max(...wrapped.map(lines=>lines.length)))*Math.SQRT1_2)+16;
  const rawStep=maximum>0?maximum/4:1;
  const magnitude=10**Math.floor(Math.log10(rawStep));
  const step=Math.max(.01,( [1,2,2.5,5,10].find(scale=>scale>=rawStep/magnitude)||10)*magnitude);
@@ -66,7 +67,7 @@ function reportChart(report,preview=false){
    return '<g class="chart-series"><title>'+tip+'</title>'+mark+'</g>';
   }).join('');
   const caption=wrapped[i].map((line,n)=>'<tspan x="'+center+'" dy="'+(n?16:0)+'">'+escape(line)+'</tspan>').join('');
-  return bars+'<text x="'+center+'" y="'+(baseline+20)+'" class="chart-material" text-anchor="middle"><title>'+escape(label)+'</title>'+caption+'</text>';
+  return bars+'<text x="'+center+'" y="'+labelY+'" transform="rotate(-45 '+center+' '+labelY+')" class="chart-material" text-anchor="end"><title>'+escape(label)+'</title>'+caption+'</text>';
  }).join('');
  const legend=suppliers.map((supplier,i)=>'<li><span aria-hidden="true" class="chart-swatch" style="background:'+colors[i]+'"></span>'+escape(supplier.name)+'</li>').join('');
  return '<figure class="comparison-chart"><div class="report-chart-wrap" tabindex="0" role="region" aria-label="Supplier price chart">'+
@@ -263,5 +264,5 @@ function historicalPriceMovement(items,history,{loadFailed=false,idPrefix='repor
   '<p class="panel-copy">Changes compare the lowest current quote with the lowest recorded SAR purchase for the same item code and unit. Changes over 20% are highlighted.</p>'+
   '<div class="table-wrap"><table class="price-history-table" aria-labelledby="'+titleId+'"><thead><tr><th>Item</th><th class="pivot-metric">Historical <span class="price-heading-line">weighted avg.</span></th><th class="pivot-metric">Lowest net <span class="price-heading-line">unit price</span></th><th>Lowest-priced supplier</th><th>Change vs. history / Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'};
 }
-globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,historicalPriceMovement,loadComparisonHistoricalPrices,supplierTotals,lowestSupplierNames,blindOfferLabel,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers,fmtReportAmount,offerMatrix:(report,idPrefix)=>renderReportOfferMatrix(report.suppliers,report.items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),idPrefix)};
+globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,historicalPriceMovement,loadComparisonHistoricalPrices,supplierTotals,lowestSupplierNames,blindOfferLabel,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers,fmtReportAmount,reportChart,offerMatrix:(report,idPrefix)=>renderReportOfferMatrix(report.suppliers,report.items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),idPrefix)};
 })();

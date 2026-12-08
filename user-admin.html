@@ -770,7 +770,7 @@ const trainingSim=(()=>{
    supplier_id:String(offer.id),net_unit_price_sar:offer.price,line_total_sar:Math.round((offer.price*item.quantity+Number.EPSILON)*100)/100
   }))}));
   const history=scope.map(item=>({item_code:String(item.id),unit_key:item.unit,lowest_unit_price:item.history_low,average_unit_price:item.history_avg}));
-  prices.innerHTML=report.offerMatrix({items,suppliers},'practice')+report.historicalPriceMovement(items,history,{suppliers,idPrefix:'practice'}).markup;
+  prices.innerHTML=report.reportChart({items,suppliers})+report.offerMatrix({items,suppliers},'practice')+report.historicalPriceMovement(items,history,{suppliers,idPrefix:'practice'}).markup;
   const table=el('table'),thead=el('thead'),hr=el('tr'),body=el('tbody');
   const columns=stage==='creator'?['#','Item','Unit','Quantity','Edit quantity and prices / SAR']
    :reviewing?['#','Item','Unit','Quantity','Revised quantity',...review.map(s=>labels[s]+(s==='finance'?' Approval':' Recommendation'))]

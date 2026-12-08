@@ -22,3 +22,11 @@
 #tender-dialog #pricing-offers .offer-table td:is([data-total],[data-tender-average],[data-tender-delta],[data-alternative-total],[data-alternative-delta]){text-align:center;font-variant-numeric:tabular-nums;white-space:nowrap}
 #training-sim-prices .table-wrap{overflow:auto}
 #training-sim-prices .report-pivot .pivot-item{position:static}
+#training-sim-prices .comparison-chart{margin:0 0 1rem}
+#training-sim-prices .report-chart-wrap{overflow:auto}
+#training-sim-prices .report-chart-wrap svg{width:100%;min-width:var(--chart-min-width);height:auto}
+#training-sim-prices .chart-grid{stroke:#e0e9f2}
+#training-sim-prices .chart-baseline{stroke:#aebed0}
+#training-sim-prices .chart-axis,#training-sim-prices .chart-material{font-size:12px;fill:#263e59}
+#training-sim-prices .chart-legend{display:flex;flex-wrap:wrap;gap:.6rem 1rem;list-style:none;padding:0}
+#training-sim-prices .chart-swatch{display:inline-block;width:.65rem;height:.65rem;margin-inline-end:.3rem}
