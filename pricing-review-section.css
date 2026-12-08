@@ -80,6 +80,53 @@
  color: #486279;
 }
 
-.pricing-review-section :is(.pivot-review,.sim-line-actions):has(.review-choice-row) {
- min-inline-size: 15rem;
+
+
+/* Fixed decision widths keep long recommendations from squeezing item details. */
+.pricing-review-section .pricing-review-table table:has(.review-decision-col) {
+ table-layout: fixed;
+ min-inline-size: 44rem;
+}
+.pricing-review-section .pricing-review-table table:has(.review-delivery-col) {
+ min-inline-size: 49rem;
+}
+.pricing-review-section .pricing-review-table .review-decision-col {
+ box-sizing: border-box;
+ inline-size: 8.5rem;
+ min-inline-size: 0;
+ padding-inline: .45rem;
+ font-size: .79rem;
+ white-space: normal;
+ overflow-wrap: anywhere;
+}
+.pricing-review-section .pricing-review-table th.review-decision-col {
+ font-size: .72rem;
+ line-height: 1.3;
+}
+.pricing-review-section .pricing-review-table table:has(.review-choice-row) .review-finance-col {
+ inline-size: 12.5rem;
+}
+.pricing-review-section .pricing-review-table th.review-measure { inline-size: 4.25rem; }
+.pricing-review-section .pricing-review-table th.review-delivery-col { inline-size: 10.25rem; }
+.pricing-review-section .pricing-review-table th.review-line-col { inline-size: 2.5rem; }
+.pricing-review-section .pricing-review-table .review-decision-col :is(select,textarea) {
+ box-sizing: border-box;
+ inline-size: 100%;
+ min-inline-size: 0;
+ min-width: 0;
+ max-inline-size: 100%;
+ font-size: inherit;
+}
+.pricing-review-section .review-choice-row {
+ display: grid;
+ grid-template-columns: minmax(0, .8fr) minmax(0, 1fr);
+ gap: .3rem;
+}
+.pricing-review-section .review-prior-selection {
+ max-inline-size: none;
+ padding: .2rem .3rem;
+}
+.pricing-review-section .pricing-review-table .review-decision-col textarea {
+ margin-top: .3rem;
+ resize: vertical;
 }

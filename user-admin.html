@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
-<link rel="stylesheet" href="./pricing-review-section.css?v=5">
+<link rel="stylesheet" href="./pricing-review-section.css?v=6">
 <script src="./supplier-comparison-report.js?v=14"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
@@ -829,6 +829,15 @@ const trainingSim=(()=>{
    :['#','Item','Unit','Quantity','Status'];
   $('#training-sim-decisions-title').hidden=!reviewing;
   for(const name of columns){const h=el('th',name);h.scope='col';hr.append(h);}
+  if(reviewing){
+   hr.cells[0].classList.add('review-line-col');
+   if(showDelivery)hr.cells[4].classList.add('review-delivery-col');
+   for(const [index,role] of review.entries()){
+    const h=hr.cells[(showDelivery?5:4)+index];
+    h.classList.add('review-decision-col','review-'+role+'-col');
+    h.replaceChildren(labels[role],el('br'),role==='finance'?'Approval':'Recommendation');
+   }
+  }
   thead.append(hr);table.append(thead,body);
   const fields=new Map();
   for(const item of scope){
@@ -837,7 +846,7 @@ const trainingSim=(()=>{
    const deliveryCell=showDelivery?addLine(row,item.requiredDeliveryDate||'—'):null;
    if(reviewing){
     for(const role of review){
-     const cell=addLine(row);cell.className='sim-line-actions';
+     const cell=addLine(row);cell.className='sim-line-actions review-decision-col review-'+role+'-col';
      const record=item.accepted[role];
      if(role===stage&&item.status==='active'&&!record)fields.set(item.id,reviewFields(cell,item,quantityCell,deliveryCell));
      else if(record&&(stage!=='project'||role==='project'))cell.textContent=(record.outcome||displayOffer(item,record.offer))+' · '+(stage==='project'?'Decision saved':record.comment);
