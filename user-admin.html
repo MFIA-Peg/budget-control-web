@@ -21,7 +21,26 @@
 <script defer src="./erp-user-guide.js?v=2"></script>
 
 <header><div><h1>User and Permissions Administration</h1><div>Separate portal — Finance Manager / System Administrator only</div></div><div class="actions"><button class="secondary" id="back">Back to Portals</button><button id="logout" class="secondary">Sign out</button></div></header>
-<main><div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Portals</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<main>
+<section id="training-demo" hidden aria-labelledby="training-demo-title">
+ <h2 id="training-demo-title">Training Demo</h2>
+ <p class="muted">A fictional package for Project Budgeting, Supplier Pricing and Vendor PO Issuance. The selected department’s existing permissions apply. No user permissions are changed.</p>
+ <div class="actions" id="training-demo-create-row">
+  <label>Training department <select id="training-demo-department"><option value="">Select a department</option></select></label>
+  <button id="training-demo-create" type="button">Create Demo Data</button>
+ </div>
+ <div id="training-demo-active" hidden>
+  <p id="training-demo-reference"></p>
+  <ol>
+   <li>Open Project Budgeting and filter Dashboard to the demo client PO. Compare planned and actual costs, invoices and collections. Submit the draft from Budget Register.</li>
+   <li>In Supplier Pricing, open the demo comparison. Review both offers, then send it through the available review and approval stages. Assign a Project Manager to the demo client request first when needed.</li>
+   <li>Use a fictional reference starting with DEMO at issuance. Do not send an actual purchase order, upload attachments or add new master records during this exercise. Use the demo filters or remove the demo before relying on unfiltered totals.</li>
+  </ol>
+  <button id="training-demo-delete" class="danger" type="button">Delete Demo Data</button>
+ </div>
+ <p id="training-demo-feedback" role="status" aria-live="polite"></p>
+</section>
+<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Portals</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
 <dialog id="editor"><form id="form">
 <h2 id="form-title">Add user</h2>
 <p class="hint new-only">A temporary password is generated automatically. The user must replace it at first sign-in.</p>
@@ -572,5 +591,37 @@ $('#form').onsubmit=async event=>{
  try{await load();msg(creating?'User account and permissions created.':'Permissions saved.','ok');}
  catch(error){msg('User saved. Reload the user list to see the update. '+error.message,'ok');}
 };
-init();
+let trainingDemo=null,trainingDemoBusy=false;
+function renderTrainingDemo(state){
+ trainingDemo=state;
+ $('#training-demo-create-row').hidden=state.active;
+ $('#training-demo-active').hidden=!state.active;
+ if(state.active)$('#training-demo-reference').textContent='Department: '+state.department+' · Client PO: '+state.order+' · Comparison: '+(state.comparison||'open Supplier Pricing and filter by client PO');
+}
+async function initTrainingDemo(){
+ if(!isSystemAdministrator())return;
+ const panel=$('#training-demo'),feedback=$('#training-demo-feedback');
+ const department=$('#training-demo-department'),create=$('#training-demo-create'),remove=$('#training-demo-delete');
+ panel.hidden=false;create.disabled=true;remove.disabled=true;
+ for(const d of departments)department.append(new Option(d.department_name,d.department_id));
+ const refresh=async()=>{renderTrainingDemo(await rpc('training_demo'));};
+ try{await refresh();}catch(error){feedback.textContent=error.message;return;}
+ create.disabled=false;remove.disabled=false;
+ async function run(action){
+  if(trainingDemoBusy)return;
+  const creating=action==='create', dept=Number(department.value);
+  if(creating&&!dept){feedback.textContent='Choose a training department first.';department.focus();return;}
+  if(!creating&&!confirm('Permanently delete this demo package, its demo comparison workflow and its budget history? Normal records are not selected.'))return;
+  trainingDemoBusy=true;create.disabled=true;remove.disabled=true;
+  feedback.textContent=creating?'Creating the training package…':'Removing the training package…';
+  try{
+   const state=await rpc('training_demo',{p_action:action,p_department:creating?dept:null,p_batch:creating?null:trainingDemo.token});
+   renderTrainingDemo(state);
+   feedback.textContent=creating?'Demo data is ready. The administrator who created it can send the draft to the assigned reviewers.':'Demo data was deleted.';
+  }catch(error){feedback.textContent=error.message;try{await refresh();}catch{}}
+  finally{trainingDemoBusy=false;create.disabled=false;remove.disabled=false;}
+ }
+ create.onclick=()=>run('create');remove.onclick=()=>run('delete');
+}
+init().then(initTrainingDemo);
 </script></html>
