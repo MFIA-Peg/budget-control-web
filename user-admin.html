@@ -24,6 +24,7 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=3">
+<link rel="stylesheet" href="./pricing-review-section.css?v=1">
 <script src="./supplier-comparison-report.js?v=12"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
@@ -76,14 +77,16 @@
    <button type="button" id="training-sim-jump" class="secondary" hidden>Go to Item Decisions</button>
    <form id="training-sim-stage-form">
     <div id="training-sim-prices"></div>
-    <h3 id="training-sim-decisions-title" tabindex="-1" hidden>Decisions and Recommendations</h3>
-    <div id="training-sim-review-tools" class="actions" hidden>
-     <p id="training-sim-review-progress" role="status"></p>
-     <button type="submit" id="training-sim-save-decisions">Save Selected Decisions</button>
-     <button type="button" id="training-sim-next-decisions" class="secondary" disabled>Continue with Saved Decisions</button>
+    <div id="training-sim-review-panel">
+     <h3 id="training-sim-decisions-title" class="pricing-review-heading" tabindex="-1" hidden>Decisions and Recommendations</h3>
+     <div id="training-sim-rows" class="table-wrap"></div>
+     <div id="training-sim-review-tools" class="actions pricing-review-footer" hidden>
+      <p id="training-sim-review-progress" role="status"></p>
+      <button type="submit" id="training-sim-save-decisions">Save Selected Decisions</button>
+      <button type="button" id="training-sim-next-decisions" class="secondary" disabled>Continue with Saved Decisions</button>
+     </div>
+     <p id="training-sim-review-feedback" class="muted" role="status"></p>
     </div>
-    <p id="training-sim-review-feedback" class="muted" role="status"></p>
-    <div id="training-sim-rows" class="table-wrap"></div>
     <div id="training-sim-issue"></div>
     <div class="actions sim-footer">
      <button type="submit" id="training-sim-advance"></button>
@@ -817,6 +820,7 @@ const trainingSim=(()=>{
     fields.set(item.id,creatorFields(cell,item));
    }else addLine(row,displayItemStatus(item));
   }
+  if(reviewing)for(const row of table.rows)for(const index of [2,3,4])row.cells[index]?.classList.add('review-measure');
   rows.replaceChildren(table);return fields;
  }
  function issueFields(){
@@ -842,9 +846,14 @@ const trainingSim=(()=>{
   const reviewProgress=$('#training-sim-review-progress'),reviewFeedback=$('#training-sim-review-feedback'),
    reviewNext=$('#training-sim-next-decisions'),reviewSave=$('#training-sim-save-decisions'),jump=$('#training-sim-jump');
   const title=$('#training-sim-decisions-title');
-  if(reviewing)rows.after(prices);
-  else title.before(prices);
-  jump.hidden=!reviewing;jump.onclick=()=>title.focus();
+  $('#training-sim-review-panel').classList.toggle('pricing-review-section',reviewing);
+  rows.classList.toggle('pricing-review-table',reviewing);
+  if(reviewing){
+   rows.tabIndex=0;rows.setAttribute('role','region');rows.setAttribute('aria-labelledby',title.id);
+  }else{
+   rows.removeAttribute('tabindex');rows.removeAttribute('role');rows.removeAttribute('aria-labelledby');
+  }
+  jump.hidden=!reviewing;jump.onclick=()=>{title.focus({preventScroll:true});title.scrollIntoView({block:'start'});};
   $('#training-sim-review-tools').hidden=!reviewing;
   reviewProgress.textContent='';reviewFeedback.textContent='';
   if(reviewing){

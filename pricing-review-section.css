@@ -1,0 +1,52 @@
+/* Shared Decisions and Recommendations panel for real reviews and practice. */
+.pricing-review-section {
+ margin: 1rem 0;
+ padding: clamp(.75rem, 1.4vw, 1.1rem);
+ min-inline-size: 0;
+ background: var(--erp-paper, #fff);
+ border: 1px solid var(--erp-line, #cbd9e4);
+ border-radius: var(--erp-radius, 8px);
+ color: var(--erp-ink, #183149);
+}
+.pricing-review-section .pricing-review-heading {
+ color: var(--erp-ink, #183149);
+ font-size: 1rem;
+ margin: 0 0 .55rem;
+ scroll-margin-block-start: 8rem;
+}
+.pricing-review-section .pricing-review-copy {
+ margin: 0 0 .75rem;
+ color: var(--erp-muted, #486279);
+}
+.pricing-review-section .pricing-review-table {
+ overflow: auto;
+ max-inline-size: 100%;
+ border: 1px solid var(--erp-line, #cbd9e4);
+ border-radius: var(--erp-radius, 8px);
+}
+.pricing-review-section .pricing-review-table table {
+ width: 100%;
+ min-inline-size: 46rem;
+ margin: 0;
+ border-collapse: separate;
+ border-spacing: 0;
+}
+.pricing-review-section .pricing-review-table th {
+ white-space: normal;
+ vertical-align: middle;
+ background: var(--erp-soft, #eaf1f7);
+}
+.pricing-review-section .pricing-review-table tbody td { vertical-align: top; }
+.pricing-review-section .pricing-review-table .review-measure {
+ text-align: center;
+ white-space: nowrap;
+ font-variant-numeric: tabular-nums;
+}
+.pricing-review-section .pricing-review-footer {
+ display: flex;
+ flex-wrap: wrap;
+ align-items: center;
+ gap: .5rem .75rem;
+ margin: .75rem 0 0;
+}
+.pricing-review-section .pricing-review-footer p { margin: 0; }
