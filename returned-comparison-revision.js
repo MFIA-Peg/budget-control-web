@@ -115,11 +115,10 @@
    const list=n('ol');for(const row of returns)list.append(n('li','Line '+row.line+' · '+row.return_note));
    host.append(heading,list);
   }
-  if(!editing&&report.items.length)renderer.renderHistoricalPriceMovement(report.items,()=>renderer.loadComparisonHistoricalPrices(report.items,rpc))
+  if(!editing&&report.items.length)renderer.renderHistoricalPriceMovement(report.items,()=>renderer.loadComparisonHistoricalPrices(report.items,rpc),{suppliers:report.suppliers})
    .then(result=>{
     if(generation!==reportGeneration||editing)return;
     host.insertAdjacentHTML('beforeend',result.markup);
-    renderer.applyHistory(host,result.lines);
    }).catch(()=>{});
  }
  function scheduleMetrics(){
