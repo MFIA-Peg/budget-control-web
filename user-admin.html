@@ -72,9 +72,16 @@
    <ol id="training-sim-steps" class="sim-steps" aria-label="Simulated workflow stages"></ol>
    <h3 id="training-sim-stage" tabindex="-1"></h3>
    <p id="training-sim-instructions" class="muted"></p>
+   <button type="button" id="training-sim-jump" class="secondary" hidden>Go to Item Decisions</button>
    <form id="training-sim-stage-form">
     <div id="training-sim-prices"></div>
-    <h3 id="training-sim-decisions-title" hidden>Decisions and Recommendations</h3>
+    <h3 id="training-sim-decisions-title" tabindex="-1" hidden>Decisions and Recommendations</h3>
+    <div id="training-sim-review-tools" class="actions" hidden>
+     <p id="training-sim-review-progress" role="status"></p>
+     <button type="submit" id="training-sim-save-decisions">Save Selected Decisions</button>
+     <button type="button" id="training-sim-next-decisions" class="secondary" disabled>Continue with Saved Decisions</button>
+    </div>
+    <p id="training-sim-review-feedback" class="muted" role="status"></p>
     <div id="training-sim-rows" class="table-wrap"></div>
     <div id="training-sim-issue"></div>
     <div class="actions sim-footer">
@@ -690,6 +697,8 @@ const trainingSim=(()=>{
  let data=null,sim=null,loadId=0;
  const setStatus=value=>{status.textContent=value;};
  const activeRows=()=>sim.items.filter(item=>item.status==='active');
+ const reviewStages=['project','purchasing','finance'];
+ const phasePending=stage=>activeRows().filter(item=>!item.accepted[stage]);
  const returns=()=>sim.items.filter(item=>item.status==='returned');
  const displayOffer=(item,offer)=>sim.stage==='project'?report.blindOfferLabel(item.offers.indexOf(offer)+1):offer.name;
  function initialView(){
@@ -735,18 +744,19 @@ const trainingSim=(()=>{
   if(item.status==='returned')return 'Returned to creator';
   if(item.status==='issued')return item.po;
   if(item.status==='cancelled')return 'Cancelled';
+  if(item.status==='deferred')return 'Not processed in this practice';
   if(sim.stage==='creator')return 'Ready to send';
   if(sim.stage==='issue')return item.accepted.finance?.offer?.name||'—';
   return 'Awaiting decision';
  }
  function reviewFields(cell,item){
   const decision=labeledControl(el('select'),'Decision for item '+item.line);
-  decision.required=true;decision.add(new Option('Select a decision',''));
+  decision.add(new Option('Select a decision',''));
   decision.add(new Option('Return for Revision','return'));
   decision.add(new Option('Cancel Item','cancel'));
   for(const offer of item.offers)decision.add(new Option(displayOffer(item,offer),String(offer.id)));
   const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
-  comment.required=true;comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
+  comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
   cell.append(decision,comment);return {decision,comment};
  }
  function creatorFields(cell,item){
@@ -788,8 +798,8 @@ const trainingSim=(()=>{
     for(const role of review){
      const cell=addLine(row);cell.className='sim-line-actions';
      const record=item.accepted[role];
-     if(role===stage&&item.status==='active')fields.set(item.id,reviewFields(cell,item));
-     else if(record&&stage!=='project')cell.textContent=(record.outcome||displayOffer(item,record.offer))+' · '+record.comment;
+     if(role===stage&&item.status==='active'&&!record)fields.set(item.id,reviewFields(cell,item));
+     else if(record&&(stage!=='project'||role==='project'))cell.textContent=(record.outcome||displayOffer(item,record.offer))+' · '+(stage==='project'?'Decision saved':record.comment);
      else cell.textContent='—';
     }
    }else if(stage==='creator'){
@@ -818,16 +828,27 @@ const trainingSim=(()=>{
   sim.stage=activeRows().length?sim.flow[sim.flow.indexOf(sim.stage)+1]:'done';
  }
  function draw(){
-  const stage=sim.stage,next=sim.flow[sim.flow.indexOf(stage)+1];
+  const stage=sim.stage,next=sim.flow[sim.flow.indexOf(stage)+1],reviewing=reviewStages.includes(stage);
+  const reviewProgress=$('#training-sim-review-progress'),reviewFeedback=$('#training-sim-review-feedback'),
+   reviewNext=$('#training-sim-next-decisions'),reviewSave=$('#training-sim-save-decisions'),jump=$('#training-sim-jump');
+  const title=$('#training-sim-decisions-title');
+  jump.hidden=!reviewing;jump.onclick=()=>title.focus();
+  $('#training-sim-review-tools').hidden=!reviewing;
+  reviewProgress.textContent='';reviewFeedback.textContent='';
+  if(reviewing){
+   const saved=sim.items.filter(item=>item.accepted[stage]).length;
+   reviewProgress.textContent=saved+' saved · '+phasePending(stage).length+' pending';
+   reviewNext.disabled=saved===0;reviewSave.disabled=phasePending(stage).length===0;
+  }
   $('#training-sim-context').textContent=data.order+' · '+sim.scenario.number+' · '+sim.items.length+' items from the demo';
   heading.textContent=stage==='done'?labels.done:'Practice as '+labels[stage];
   $('#training-sim-instructions').textContent=stage==='creator'?'Adjust quantity or prices if needed, then send the items to the first reviewer in the selected path.'
    :stage==='issue'?'Record a fictional order reference beginning with DEMO- for each approved supplier.'
-   :stage==='done'?(returns().length?'Practice the return loop by revising only the rejected items. Completed items are preserved.':'All items in this exercise have been completed.')
-   :'Choose an offer, return the item for revision, or cancel the item. Add a comment for each pending item.';
+   :stage==='done'?(returns().length?'Practice the return loop by revising only the rejected items. Completed items are preserved.':'Practice is complete. The table shows issued, cancelled, and unprocessed items.')
+   :'Choose and comment on one or more items. Save only those decisions, then continue with the saved items or decide the remaining items.';
   steps.replaceChildren(...sim.flow.map(s=>{const li=el('li',labels[s]);if(s===stage)li.setAttribute('aria-current','step');return li;}));
   const fields=renderTable();issue.replaceChildren();const issued=stage==='issue'?issueFields():[];
-  advance.hidden=stage==='done';deleteSession.hidden=stage!=='done';retry.hidden=stage!=='done'||!returns().length;
+  advance.hidden=stage==='done'||reviewing;deleteSession.hidden=stage!=='done';retry.hidden=stage!=='done'||!returns().length;
   advance.textContent=stage==='issue'?'Record simulated issuance':stage==='creator'?'Send to '+labels[next]:'Save decisions and continue';
   $('#training-sim-events').replaceChildren(...sim.events.map(text=>el('li',text)));
   $('#training-sim-history').hidden=!sim.events.length||stage==='project';
@@ -843,15 +864,20 @@ const trainingSim=(()=>{
      item.quantity=Number(qty.value);item.offers.forEach((offer,i)=>offer.price=Number(prices[i].value));
      sim.events.push('Item '+item.line+' · '+labels.creator+': Sent to '+labels[next]+' (round '+item.round+')');
     }
-   }else{
-    const pending=activeRows();
-    for(const item of pending){
+   }else if(reviewing){
+    const selected=phasePending(stage).filter(item=>{
      const {decision,comment}=fields.get(item.id);
-     if(!comment.value.trim()||(!['return','cancel'].includes(decision.value)&&!item.offers.some(o=>String(o.id)===decision.value))){
-      setStatus('Select a decision and add a comment for item '+item.line+'.');comment.focus();return;
+     return decision.value||comment.value.trim();
+    });
+    if(!selected.length){reviewFeedback.textContent='Select a decision for at least one item.';return;}
+    for(const item of selected){
+     const {decision,comment}=fields.get(item.id);
+     if(!decision.value||!comment.value.trim()||(!['return','cancel'].includes(decision.value)&&!item.offers.some(o=>String(o.id)===decision.value))){
+      reviewFeedback.textContent='Select a decision and add a comment for item '+item.line+'.';
+      (decision.value?comment:decision).focus();return;
      }
     }
-    for(const item of pending){
+    for(const item of selected){
      const {decision,comment}=fields.get(item.id),note=comment.value.trim();
      if(['return','cancel'].includes(decision.value)){
       const returning=decision.value==='return',outcome=returning?'Returned for revision':'Cancelled';
@@ -862,8 +888,22 @@ const trainingSim=(()=>{
      item.accepted[stage]={offer,comment:note};
      sim.events.push('Item '+item.line+' · '+labels[stage]+': '+(stage==='finance'?'Approved ':'Accepted ')+displayOffer(item,offer)+' · '+note);
     }
+    draw();
+    $('#training-sim-review-feedback').textContent=selected.length+' decision(s) saved in this practice.';
+    $('#training-sim-next-decisions').focus();
+    return;
    }
    nextStage();setStatus(stage==='issue'?'Simulated issuance recorded. No orders were sent.':'Simulation advanced.');draw();
+  };
+  reviewNext.onclick=()=>{
+   if(!reviewing||reviewNext.disabled)return;
+   const pending=phasePending(stage);
+   if(pending.some(item=>{const f=fields.get(item.id);return f.decision.value||f.comment.value.trim();})){
+    reviewFeedback.textContent='Save or clear the unsaved decisions before continuing.';return;
+   }
+   if(pending.length&&!confirm('Continue with the saved decisions? '+pending.length+' undecided item(s) will be left unprocessed in this practice only.'))return;
+   for(const item of pending)item.status='deferred';
+   nextStage();setStatus('Simulation advanced with the saved decisions.');draw();
   };
   heading.focus();
  }
