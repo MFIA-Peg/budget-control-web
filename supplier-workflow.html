@@ -28,8 +28,8 @@ button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-blo
 #comparison-dialog::backdrop{background:#142f4966}
 #comparison-dialog .dialog-heading{position:sticky;top:0;z-index:3;background:white;padding:1rem;border-bottom:1px solid #d3dfeb}
 #report-content,#report-actions{padding-inline:1rem}
-#report-actions.is-review{background:#f4f8fc;border-bottom:1px solid #d3dfeb;padding-block:.9rem;margin-bottom:1rem}
-#review-decisions-heading,#report-history-title{scroll-margin-top:7rem}
+#report-actions.pricing-review-section{margin-inline:1rem}
+#report-history-title{scroll-margin-top:7rem}
 .workflow-revised-qty{width:9ch;text-align:center}
 #report-actions article{background:#f9fbfd}
 #report-actions form{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,220px),1fr));align-items:start}
@@ -42,12 +42,13 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 #review-routing{width:min(480px,calc(100% - 24px));border:1px solid #cbd8e7;border-radius:12px;padding:16px;color:inherit}
 #review-routing::backdrop{background:#142f4966}
 #review-routing form{display:grid;gap:.7rem}
-#report-actions .review-submit{display:grid;gap:.65rem;justify-items:start;margin-bottom:1rem}
+
 [hidden]{display:none!important}
 </style>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=3">
+<link rel="stylesheet" href="./pricing-review-section.css?v=1">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
 </head>
@@ -174,7 +175,7 @@ byId('comparison-close').onclick=requestComparisonClose;
 comparisonDialog.addEventListener('cancel',event=>{event.preventDefault();requestComparisonClose();});
 byId('report-actions-jump').onclick=()=>{
  const heading=byId('review-decisions-heading');
- if(heading)heading.focus();
+ if(heading){heading.focus({preventScroll:true});heading.scrollIntoView({block:'start'});}
  else reportActions.scrollIntoView();
 };
 comparisonDialog.addEventListener('close',()=>{++reportRequest;workflowDraft?.dispose();workflowDraft=null;});
@@ -288,9 +289,7 @@ async function openComparison(lines,button,issuanceGroup=null){
  actionJump.hidden=!(stage==='completed'||reviewing||lines.some(line=>line.can_act));
  actionJump.textContent=stage==='completed'?'View Workflow History':stage==='issue'?'View Issuance Actions':'Review Decisions';
  reportContent.replaceChildren();reportActions.replaceChildren();byId('workflow-comparison-activity')?.remove();
- reportActions.classList.toggle('is-review',reviewing);
- if(reviewing)reportContent.before(reportActions);
- else reportContent.after(reportActions);
+ reportActions.classList.toggle('pricing-review-section',reviewing);
  comparisonDialog.showModal();
  comparisonDialog.scrollTop=0;
  try{
@@ -316,7 +315,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   if(!issuer&&!isRevision&&!technical){
    const activity=PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args));
    activity.id='workflow-comparison-activity';
-   reportContent.after(activity);
+   (reviewing?reportActions:reportContent).after(activity);
   }
   if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
   if(full||technical){
@@ -374,12 +373,16 @@ function reviewSummary(cell,label,comment){
 function renderReviewGrid(lines,columns){
  const draft=[];
  const technical=lines[0].stage==='project';
- const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title';
+ const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title pricing-review-heading';
  heading.id='review-decisions-heading';heading.tabIndex=-1;
  const grid=table(['Item','Unit','Quantity','Revised Quantity',...columns.map(({label})=>label)],
   lines.map(line=>[[line.code,line.description].filter(Boolean).join(' · '),line.unit,line.original_quantity??line.quantity,
    line.original_quantity!=null&&Number(line.quantity)!==Number(line.original_quantity)?line.quantity:'—',...columns.map(()=>'—')]));
- grid.classList.add('workflow-decision-grid');
+ grid.classList.add('workflow-decision-grid','pricing-review-table');
+ grid.tabIndex=0;
+ grid.setAttribute('role','region');
+ grid.setAttribute('aria-labelledby',heading.id);
+ for(const row of grid.querySelectorAll('tr'))for(const index of [1,2,3])row.cells[index]?.classList.add('review-measure');
  const displayOffer=(line,offer)=>{
   if(line.stage!=='project')return workflowOfferLabel(offer);
   const alias=SupplierComparisonReport.blindOfferLabel(/^Supplier (\d+)$/.exec(offer.supplier)?.[1]);
@@ -429,13 +432,14 @@ function renderReviewGrid(lines,columns){
    draft.push({line,cell,quantityCell,quantityInput,selection,comment,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();}});
   }
  }
- const controls=node('div');controls.className='review-submit';
+ const controls=node('div');controls.className='review-submit pricing-review-footer';
  const status=node('p');status.setAttribute('role','status');
  const send=node('button',technical?'Send Technical Decisions':lines[0].stage==='finance'?'Send Financial Decisions':'Send Decisions');
- send.type='button';send.disabled=!draft.length;
+ send.type='button';send.className='primary';send.disabled=!draft.length;
  const stage=lines[0].stage;
  controls.append(send,status);
  const instructions=technical?node('p',draft.length?'Choose Accept Offer A, B, or another available offer, or return/cancel the item. A revised quantity is saved only when you accept an offer and send it to Purchasing.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):null;
+ if(instructions)instructions.className='pricing-review-copy';
  reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
   const decisions=draft.filter(item=>!item.sent&&item.selection.value);
