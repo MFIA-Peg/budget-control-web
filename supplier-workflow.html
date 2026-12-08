@@ -107,7 +107,7 @@ async function rpc(operation,args={}){
  const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+operation,{
   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)
  });
- if(!response.ok){const error=await response.json();throw Error(error.message||'Request failed.');}
+ if(!response.ok){const error=await response.json();throw Object.assign(Error(error.message||'Request failed.'),{code:error.code});}
  const body=await response.text();
  return body?JSON.parse(body):null;
 }
@@ -409,8 +409,11 @@ function renderReviewGrid(lines,columns){
  const technical=lines[0].stage==='project';
  const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title pricing-review-heading';
  heading.id='review-decisions-heading';heading.tabIndex=-1;
- const grid=table(['Item','Unit','Quantity',...columns.map(({label})=>label)],
-  lines.map(line=>[[line.code,line.description].filter(Boolean).join(' · '),line.unit,line.quantity,...columns.map(()=>'—')]));
+ const showDelivery=technical||lines.some(line=>line.required_delivery_date);
+ const decisionIndex=showDelivery?4:3;
+ const grid=table(['Item','Unit','Quantity',...(showDelivery?['Required Delivery Date']:[]),...columns.map(({label})=>label)],
+  lines.map(line=>[[line.code,line.description].filter(Boolean).join(' · '),line.unit,line.quantity,
+   ...(showDelivery?[line.required_delivery_date||'—']:[]),...columns.map(()=>'—')]));
  grid.classList.add('workflow-decision-grid','pricing-review-table');
  grid.tabIndex=0;
  grid.setAttribute('role','region');
@@ -418,6 +421,16 @@ function renderReviewGrid(lines,columns){
  for(const row of grid.querySelectorAll('tr'))for(const index of [1,2])row.cells[index]?.classList.add('review-measure');
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
+  let delivery=null,unbindDelivery=null;
+  const deliveryCell=showDelivery?row.cells[3]:null;
+  if(technical&&line.can_act){
+   delivery=node('input');delivery.type='date';delivery.min='1900-01-01';delivery.max='9999-12-31';
+   delivery.style.minInlineSize='9rem';
+   delivery.value=line.required_delivery_date||'';
+   delivery.setAttribute('aria-label','Required delivery date for line '+line.line);
+   deliveryCell.replaceChildren(delivery);
+   unbindDelivery=workflowDraft?.bind(line.item_id+':'+line.version+':delivery',delivery);
+  }
   if(technical&&Array.isArray(line.creator_comments)&&line.creator_comments.length){
    const comments=line.creator_comments.filter(comment=>typeof comment==='string'&&comment.trim());
    const note=comments.length?SupplierPriceNote.create('Creator Notes\n'+comments.map(comment=>'• '+comment).join('\n'),{
@@ -432,7 +445,7 @@ function renderReviewGrid(lines,columns){
   const previousOffer=purchasingDecision?.action==='accept'&&purchasingDecision.next_stage==='finance'&&purchasingDecision.recommended_offer_id!=null
    ?line.offers.find(offer=>String(offer.id)===String(purchasingDecision.recommended_offer_id)):null;
   for(const [column,{stage,label}] of columns.entries()){
-   const cell=row.cells[3+column];cell.classList.add('pivot-review');
+   const cell=row.cells[decisionIndex+column];cell.classList.add('pivot-review');
    const event=cycle.findLast(entry=>entry.stage===stage&&['accept','return','cancel'].includes(entry.action));
    if(stage!==line.stage||!line.can_act){
     if(event){
@@ -474,7 +487,7 @@ function renderReviewGrid(lines,columns){
    cell.append(comment,offerPrice);
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
-   draft.push({line,cell,quantityCell,quantityInput,selection,comment,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();}});
+   draft.push({line,cell,quantityCell,quantityInput,deliveryCell,delivery,selection,comment,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();unbindDelivery?.();}});
   }
  }
  const controls=node('div');controls.className='review-submit pricing-review-footer';
@@ -483,7 +496,7 @@ function renderReviewGrid(lines,columns){
  send.type='button';send.className='primary';send.disabled=!draft.length;
  const stage=lines[0].stage;
  controls.append(send,status);
- const instructions=technical?node('p',draft.length?'Confirm, cancel, or return the item for repricing. You can revise the quantity when confirming. Purchasing chooses the supplier.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):null;
+ const instructions=technical?node('p',draft.length?'Confirm, cancel, or return the item for repricing. When confirming, you can revise the quantity and enter the required delivery date. Purchasing chooses the supplier.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):null;
  if(instructions)instructions.className='pricing-review-copy';
  reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
@@ -494,6 +507,8 @@ function renderReviewGrid(lines,columns){
   const approved=decisions.filter(item=>!['return','cancel'].includes(item.selection.value));
   const unselectedQty=draft.find(item=>!item.sent&&item.quantityInput&&Number(item.quantityInput.value)!==Number(item.line.quantity)&&!item.selection.value);
   if(unselectedQty){status.textContent='Select a decision for the revised quantity on line '+unselectedQty.line.line+'.';unselectedQty.selection.focus();return;}
+  const invalidDelivery=approved.find(item=>item.delivery&&!item.delivery.checkValidity());
+  if(invalidDelivery){status.textContent='Enter a valid required delivery date for line '+invalidDelivery.line.line+'.';invalidDelivery.delivery.focus();return;}
   const invalidQty=approved.find(item=>item.quantityInput&&(!item.quantityInput.value||!item.quantityInput.checkValidity()));
   if(invalidQty){status.textContent='Enter a positive quantity with up to three decimal places for line '+invalidQty.line.line+'.';invalidQty.quantityInput.focus();return;}
   if(!approved.length){await applyReviewDecisions(decisions,null,null,send,status);return;}
@@ -569,7 +584,7 @@ routingForm.onsubmit=async event=>{
 async function applyReviewDecisions(decisions,destination,recipient,send,status){
  if(send.disabled)return;
  send.disabled=true;++decisionWrites;status.textContent='Saving item decisions…';
- for(const item of decisions){item.selection.disabled=true;item.comment.disabled=true;if(item.quantityInput)item.quantityInput.disabled=true;}
+ for(const item of decisions){item.selection.disabled=true;item.comment.disabled=true;if(item.quantityInput)item.quantityInput.disabled=true;if(item.delivery)item.delivery.disabled=true;}
  const results=[];
  try{
   for(const item of decisions){
@@ -582,9 +597,14 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
     const args={p_item_id:line.item_id,p_version:line.version,p_comment:comment.value.trim(),
      p_offer_id:picking&&line.stage!=='project'?selection.value:null,p_recipient:picking?recipient:null,p_destination:picking?destination:null};
     const adjusted=picking&&item.quantityInput&&Number(item.quantityInput.value)!==Number(line.quantity);
-    if(adjusted)await rpc('line_approve_with_quantity',{...args,p_quantity:Number(item.quantityInput.value)});
+    if(picking&&item.delivery?.value){
+     const {p_offer_id,...confirm}=args;
+     await rpc('project_confirm_with_delivery',{...confirm,p_required_delivery_date:item.delivery.value,
+      p_quantity:adjusted?Number(item.quantityInput.value):null});
+    }else if(adjusted)await rpc('line_approve_with_quantity',{...args,p_quantity:Number(item.quantityInput.value)});
     else await rpc('line_advance_for_review',{...args,p_action:action});
     item.sent=true;item.quantityWasAdjusted=!!adjusted;item.unbind();reviewSummary(cell,label,comment.value.trim());
+    if(item.delivery)item.deliveryCell.textContent=picking&&item.delivery.value?item.delivery.value:'—';
     if(item.quantityInput){
      const savedQuantity=adjusted?item.quantityInput.value:line.quantity;
      item.quantityCell.textContent=SupplierComparisonReport.formatReportQuantity(savedQuantity);
@@ -600,7 +620,7 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
   if(saved)await refresh().catch(error=>{feedback.textContent='Decisions saved. '+error.message;});
  }finally{
   --decisionWrites;
-  for(const item of decisions)if(!item.sent){item.selection.disabled=false;item.comment.disabled=false;if(item.quantityInput)item.quantityInput.disabled=false;}
+  for(const item of decisions)if(!item.sent){item.selection.disabled=false;item.comment.disabled=false;if(item.quantityInput)item.quantityInput.disabled=false;if(item.delivery)item.delivery.disabled=false;}
   send.disabled=!reportActions.querySelector('.pivot-review select:not(:disabled)');
  }
 }
@@ -884,7 +904,7 @@ async function refresh(){
  }else{
   const roles=await rpc('line_inbox_stages');
   preliminaryInboxError=false;
-  const [access,lines,early]=await Promise.all([rpc('access'),rpc('line_inbox'),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []})]);
+  const [access,lines,early]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []})]);
   preliminaryInbox=early;
   pricingPermissions=access;
   renderStageTabs(roles,lines);
