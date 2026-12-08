@@ -774,12 +774,7 @@ const trainingSim=(()=>{
   decision.value=suggestedId;
   const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
   comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
-  const previousOffer=sim.stage==='finance'?item.accepted.purchasing?.offer:null;
-  if(previousOffer?.name){
-   const top=el('div'),badge=el('div');top.className='review-choice-row';badge.className='review-prior-selection';
-   badge.append(el('small','Purchasing selection'),el('strong',previousOffer.name));
-   top.append(badge,decision);cell.append(top);
-  }else cell.append(decision);
+  cell.append(decision);
   cell.append(comment);
   let revisedQty=null;
   if(sim.stage==='project'){
