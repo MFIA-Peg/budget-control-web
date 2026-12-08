@@ -8,9 +8,9 @@
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=13"></script>
+<script src="./supplier-comparison-report.js?v=14"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script src="./supplier-pricing-print.js?v=12" defer></script>
+<script src="./supplier-pricing-print.js?v=13" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=1"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
@@ -1582,12 +1582,13 @@ async function exportReportXlsx(){
     item.unit,h.historicalAverage,h.current,h.names.join(', '),h.delta,h.note||(h.alert?'Over 20% vs. history':''),reference]);
   }
   const aggregate=SupplierComparisonReport.supplierTotals(r.suppliers,r.items);
-  const totalsRows=[['Grand total · original items',t=>t.total],['Quote coverage',t=>t.count+' / '+r.items.length],
-   ['Difference vs lowest complete quote',t=>t.complete&&aggregate.lowest!=null?t.total-aggregate.lowest:null]];
-  for(const [label,value] of totalsRows){
-   const row=ws.addRow(['',label,'','',...r.suppliers.flatMap(({id})=>['','','',value(aggregate.totals.get(String(id))),''])]);
+  const summary=SupplierComparisonReport.supplierTotalRows(aggregate,r.items.length);
+  for(const {label,cells} of summary){
+   const row=ws.addRow(['',label,'','',...r.suppliers.flatMap(({id})=>['','','',cells.get(String(id)).amount,''])]);
    row.font={bold:true};
   }
+  const commonVariance=ws.addRow(['','Difference vs lowest common subtotal','','',...r.suppliers.flatMap(({id})=>['','','',summary[0].cells.get(String(id)).delta,''])]);
+  commonVariance.font={bold:true};
   ws.columns.forEach(c=>c.width=22);
   ws.views=[{state:'frozen',xSplit:2,ySplit:1}];
   for(let index=0;index<r.suppliers.length;index++)for(let metric=0;metric<4;metric++)ws.getColumn(5+5*index+metric).numFmt='#,##0.00';

@@ -124,17 +124,47 @@ function groupAlternativeOffers(offers){
 function availablePrice(value){
  return value!=null&&value!==''&&Number.isFinite(Number(value))&&Number(value)>=0?Number(value):null;
 }
-// Comparable totals use the same original item basket and integer SAR cents.
+// Original specifications only: otherwise an alternative could be counted twice.
 function supplierTotals(suppliers,items){
- const basket=items.map(item=>new Map(rankedReportOffers(item).map(offer=>[String(offer.supplier_id),offer])));
- const totals=new Map(suppliers.map(({id})=>{
-  const amounts=basket.map(row=>availablePrice(row.get(String(id))?.line_total_sar)).filter(amount=>amount!==null);
-  const cents=amounts.reduce((sum,amount)=>sum+Math.round(amount*100),0);
-  return [String(id),{total:amounts.length?cents/100:null,count:amounts.length,complete:items.length>0&&amounts.length===items.length}];
+ const supplierIds=suppliers.map(({id})=>String(id));
+ const basket=items.map(item=>{
+  const quotes=new Map();
+  for(const offer of rankedReportOffers(item)){
+   const id=String(offer.supplier_id),total=availablePrice(offer.line_total_sar);
+   if(total!==null&&!quotes.has(id))quotes.set(id,Math.round(total*100));
+  }
+  return quotes;
+ });
+ const participating=supplierIds.filter(id=>basket.some(row=>row.has(id)));
+ const common=participating.length>1?basket.map(row=>participating.every(id=>row.has(id))):basket.map(()=>false);
+ const totals=new Map(supplierIds.map(id=>{
+  let shared=0,other=0,commonCount=0,otherCount=0;
+  for(const [index,row] of basket.entries()){
+   if(!row.has(id))continue;
+   if(common[index]){shared+=row.get(id);commonCount++;}
+   else{other+=row.get(id);otherCount++;}
+  }
+  const count=commonCount+otherCount;
+  return [id,{total:count?(shared+other)/100:null,commonTotal:commonCount?shared/100:null,
+   otherTotal:count?other/100:null,commonCount,otherCount,count,complete:count>0&&count===items.length}];
  }));
- const complete=[...totals.values()].filter(t=>t.complete).map(t=>t.total);
- const lowest=complete.length?Math.min(...complete):null;
- return {totals,lowest};
+ const commonTotals=[...totals.values()].map(row=>row.commonTotal).filter(value=>value!==null);
+ const lowestCommon=commonTotals.length?Math.min(...commonTotals):null;
+ return {totals,lowestCommon,commonCount:common.filter(Boolean).length};
+}
+const supplierTotalNote='Common items are the same original specifications quoted by every supplier that submitted at least one original price. Only these subtotals are compared. Each final total also includes that supplier’s other quoted original items. Alternative offers are not counted in these totals.';
+function supplierTotalRows(aggregate,itemCount){
+ const {totals,lowestCommon,commonCount}=aggregate;
+ const summary=[
+  {label:'Common items subtotal',count:t=>t.commonTotal===null?'—':t.commonCount+' / '+commonCount,amount:t=>t.commonTotal,compare:true},
+  {label:'Non-common items subtotal',count:t=>t.count?t.otherCount:'—',amount:t=>t.otherTotal},
+  {label:'Final total · quoted originals',count:t=>t.count+' / '+itemCount,amount:t=>t.total}
+ ];
+ return summary.map(({label,count,amount,compare})=>({label,cells:new Map([...totals].map(([id,t])=>{
+  const value=amount(t);
+  const delta=compare&&value!==null&&lowestCommon!==null?Math.round((value-lowestCommon)*100)/100:null;
+  return [id,{count:count(t),amount:value,delta,percent:delta===null?null:reportPriceDeviation(value,lowestCommon),best:delta===0}];
+ }))}));
 }
 function blindOfferLabel(index){
  let n=Number(index),label='';
@@ -180,20 +210,20 @@ function renderReportOfferMatrix(suppliers,recs,idPrefix='report'){
   const itemLabel=(code&&name&&code!==name?'<span class="pivot-item-code">'+escape(code)+'</span> · ':'')+escape(name||code||'—');
   return '<tr><th scope="row" class="pivot-item"><strong>'+itemLabel+'</strong></th>'+quantity+cells(offers)+'</tr>'+alternates;
  }).join('');
- const {totals,lowest}=supplierTotals(suppliers,recs.map(({item})=>item));
- const footer=suppliers.map(({id})=>{
-  const t=totals.get(String(id)),best=t.complete&&lowest===t.total;
-  const diff=t.complete&&lowest!==null?Math.round((t.total-lowest)*100)/100:null;
-  const delta=diff===null?'—':(diff>0?'+':'')+fmtReportAmount(diff)+(lowest>0||diff===0?'<small>'+reportPriceDeviation(t.total,lowest)+'</small>':'');
-  return '<td class="num pivot-value pivot-group-start">'+t.count+' / '+recs.length+'</td>'+
-   '<td class="num pivot-value'+(best?' pivot-best':'')+'"><strong>'+fmtReportAmount(t.total)+'</strong>'+(t.count&&!t.complete?'<small>Partial quote</small>':'')+'</td>'+
-   '<td class="num pivot-value'+(best?' pivot-best':'')+'">'+delta+'</td>';
- }).join('');
- return title+'<p class="panel-copy">Totals cover original items only. The total variance is against the lowest complete supplier quote. Partial quotes and alternatives are not ranked in the totals.</p>'+
+ const footer=supplierTotalRows(supplierTotals(suppliers,recs.map(({item})=>item)),recs.length).map(({label,cells})=>
+  '<tr><th scope="row" class="pivot-item">'+escape(label)+'</th><td class="pivot-quantity"></td>'+
+  suppliers.map(({id})=>{
+   const c=cells.get(String(id)),best=c.best?' pivot-best':'';
+   const delta=c.delta===null?'—':(c.delta>0?'+':'')+fmtReportAmount(c.delta)+(c.percent&&c.percent!=='—'?'<small>'+c.percent+'</small>':'');
+   return '<td class="num pivot-value pivot-group-start">'+escape(c.count)+'</td>'+
+    '<td class="num pivot-value'+best+'"><strong>'+fmtReportAmount(c.amount)+'</strong></td>'+
+    '<td class="num pivot-value'+best+'">'+delta+'</td>';
+  }).join('')+'</tr>').join('');
+ return title+'<p class="panel-copy">'+escape(supplierTotalNote)+'</p>'+
   '<div class="table-wrap" role="region" aria-labelledby="'+pivotId+'" tabindex="0">'+
   '<table class="report-pivot"><colgroup span="2"></colgroup>'+suppliers.map(()=>'<colgroup span="3"></colgroup>').join('')+
   '<thead><tr><th scope="col" rowspan="2" class="pivot-item">Item</th><th scope="col" rowspan="2" class="pivot-quantity">Qty</th>'+heading+'</tr><tr>'+metrics+'</tr></thead><tbody>'+rows+
-  '</tbody><tfoot><tr><th scope="row" class="pivot-item">Grand total · original items</th><td class="pivot-quantity"></td>'+footer+'</tr></tfoot></table></div>';
+  '</tbody><tfoot>'+footer+'</tfoot></table></div>';
 }
 
 function markup(report,{showTerms=true,idPrefix='report',preview=false}={}){
@@ -283,5 +313,5 @@ function historicalPriceMovement(items,history,{loadFailed=false,idPrefix='repor
   '<p class="panel-copy">'+escape(historicalBenchmarkNote)+'</p>'+
   '<div class="table-wrap"><table class="price-history-table" aria-labelledby="'+titleId+'"><thead><tr><th>Item</th><th class="pivot-metric">Historical <span class="price-heading-line">weighted avg.</span></th><th class="pivot-metric">Lowest net <span class="price-heading-line">unit price</span></th><th>Lowest-priced supplier</th><th>Change vs. history / Status</th></tr></thead><tbody>'+body+'</tbody></table></div>'};
 }
-globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,historicalPriceMovement,historicalPriceRows,historicalBenchmarkNote,loadComparisonHistoricalPrices,supplierTotals,lowestSupplierNames,blindOfferLabel,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers,fmtReportAmount,formatReportQuantity,reportChart,offerMatrix:(report,idPrefix)=>renderReportOfferMatrix(report.suppliers,report.items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),idPrefix)};
+globalThis.SupplierComparisonReport={markup,hydratePriceNotes,renderHistoricalPriceMovement,historicalPriceMovement,historicalPriceRows,historicalBenchmarkNote,loadComparisonHistoricalPrices,supplierTotals,supplierTotalRows,supplierTotalNote,lowestSupplierNames,blindOfferLabel,fmtReportMoney,rankedReportOffers,historicalPriceVariance,historicalPriceBadge,reportPriceDeviation,groupAlternativeOffers,fmtReportAmount,formatReportQuantity,reportChart,offerMatrix:(report,idPrefix)=>renderReportOfferMatrix(report.suppliers,report.items.map(item=>{const offers=rankedReportOffers(item);return {item,offers,best:offers[0]||null}}),idPrefix)};
 })();
