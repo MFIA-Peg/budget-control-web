@@ -30,3 +30,11 @@
 #training-sim-prices .chart-axis,#training-sim-prices .chart-material{font-size:12px;fill:#263e59}
 #training-sim-prices .chart-legend{display:flex;flex-wrap:wrap;gap:.6rem 1rem;list-style:none;padding:0}
 #training-sim-prices .chart-swatch{display:inline-block;width:.65rem;height:.65rem;margin-inline-end:.3rem}
+
+/* Compact item names without sacrificing the quantity or supplier columns. */
+@media screen{
+ .report-pivot :is(th,td).pivot-item{width:clamp(7rem,13vw,10.5rem);min-width:clamp(7rem,13vw,10.5rem);max-width:clamp(7rem,13vw,10.5rem);white-space:normal;overflow-wrap:anywhere}
+}
+.report-pivot :is(th,td).pivot-quantity{
+ text-align:center!important;white-space:nowrap;min-inline-size:6ch;font-variant-numeric:tabular-nums;padding-inline:.45rem;
+}

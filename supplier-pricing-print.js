@@ -69,7 +69,7 @@
     thead th{background:#eaf0f6;color:#142d46;font-size:8.4pt}
     .matrix{font-size:8pt}
     .matrix .supplier,.matrix .num,.matrix thead tr:last-child th{text-align:center;font-variant-numeric:tabular-nums}.matrix .supplier,.matrix thead th{white-space:normal;overflow-wrap:anywhere}
-    .matrix .item-col{width:24%}.matrix .lowest-col{width:16%}
+    .matrix .item-col{width:18%}.matrix .qty-col{width:8%}
     .matrix small{display:block;color:#4c5d6e;font-size:7.8pt}
     .num{text-align:right;font-variant-numeric:tabular-nums}
     .best{font-weight:bold;background:#e9f4ef}
@@ -120,7 +120,7 @@
       const metricsCells=group.map(()=>'<th scope="col">Net unit<br>price</th><th scope="col">Net<br>total</th><th scope="col">Δ vs. lowest<br>original</th>').join('');
       const rows=records.map(r=>{
         const {item,bySupplier,lowest}=r;
-        const sub=[item.item_code,[item.quantity,item.unit].filter(v=>v!=null&&v!=='').join(' ')].filter(Boolean).join(' · ');
+        const sub=[item.item_code,item.unit].filter(Boolean).join(' · ');
         const description='<th scope="row"><strong>'+text(item.description||item.item_code)+'</strong>'+
           (sub?'<small>'+esc(sub)+'</small>':'')+
           varianceBadge(lowest,r.prior)+'</th>';
@@ -129,9 +129,9 @@
           const cls=price!=null&&price===lowest?'num best':'num';
           return cell(amount(price),cls)+cell(amount(o?.line_total_sar),cls)+cell(percent(price,lowest),cls);
         }).join('');
-        return '<tr>'+description+offers+'</tr>';
+        return '<tr>'+description+cell(globalThis.SupplierComparisonReport.formatReportQuantity(item.quantity),'num')+offers+'</tr>';
       }).join('');
-      const totals='<tfoot><tr><th scope="row">Grand total · original items</th>'+group.map(({id})=>{
+      const totals='<tfoot><tr><th scope="row">Grand total · original items</th><td></td>'+group.map(({id})=>{
         const t=aggregate.totals.get(String(id));
         const diff=t.complete&&aggregate.lowest!=null?Math.round((t.total-aggregate.lowest)*100)/100:null;
         const delta=diff==null?'—':(diff>0?'+':'')+amount(diff)+(aggregate.lowest>0||diff===0?' · '+percent(t.total,aggregate.lowest):'');
@@ -139,8 +139,8 @@
       }).join('')+'</tr></tfoot>';
       matrices.push(section('Lowest Net Offer by Item / SAR'+(suppliers.length>3?' · '+(group.length===1?'Supplier '+(offset+1):'Suppliers '+(offset+1)+'–'+(offset+group.length))+' of '+suppliers.length:''),
         empty('Prices in SAR. Grand totals compare the same original items against the lowest complete supplier quote. Partial quotes and alternatives are not ranked.')+
-        '<table class="matrix"><colgroup><col class="item-col"></colgroup>'+group.map(()=>'<colgroup span="3"></colgroup>').join('')+
-        '<thead><tr><th rowspan="2" scope="col">Item / Quantity</th>'+header+
+        '<table class="matrix"><colgroup><col class="item-col"><col class="qty-col"></colgroup>'+group.map(()=>'<colgroup span="3"></colgroup>').join('')+
+        '<thead><tr><th rowspan="2" scope="col">Item</th><th rowspan="2" scope="col">Qty</th>'+header+
         '</tr><tr>'+metricsCells+'</tr></thead><tbody>'+rows+'</tbody>'+totals+'</table>',offset?'break':''));
     }
     const supplementalRows=records.flatMap(({item,lowest})=>list(item.offers).filter(offer=>offer.alternative_description||offer.price_note).map(offer=>{
