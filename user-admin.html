@@ -24,7 +24,7 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
-<link rel="stylesheet" href="./pricing-review-section.css?v=2">
+<link rel="stylesheet" href="./pricing-review-section.css?v=5">
 <script src="./supplier-comparison-report.js?v=14"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
@@ -767,7 +767,13 @@ const trainingSim=(()=>{
   }
   const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
   comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
-  cell.append(decision,comment);
+  const previousOffer=sim.stage==='finance'?item.accepted.purchasing?.offer:null;
+  if(previousOffer?.name){
+   const top=el('div'),badge=el('div');top.className='review-choice-row';badge.className='review-prior-selection';
+   badge.append(el('small','Purchasing selection'),el('strong',previousOffer.name));
+   top.append(badge,decision);cell.append(top);
+  }else cell.append(decision);
+  cell.append(comment);
   let revisedQty=null;
   if(sim.stage==='project'){
    revisedQty=labeledControl(el('input'),'Revised quantity for item '+item.line);
@@ -791,7 +797,8 @@ const trainingSim=(()=>{
  }
  function renderTable(){
   const stage=sim.stage,review=sim.flow.filter(s=>['project','purchasing','finance'].includes(s));
-  const reviewing=review.includes(stage),scope=sim.items.filter(item=>stage!=='creator'||item.status==='active');
+  const reviewing=review.includes(stage),scope=sim.items.filter(item=>
+   reviewing?item.status==='active'||item.accepted[stage]:stage!=='creator'||item.status==='active');
   const supplierMap=new Map();
   for(const item of scope)for(const offer of item.offers)supplierMap.set(String(offer.id),displayOffer(item,offer));
   const suppliers=[...supplierMap].map(([id,name])=>({id,name}));

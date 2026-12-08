@@ -32,6 +32,7 @@ table{width:100%;border-collapse:collapse}ul{padding-left:1.25rem}li{margin:.4re
 </main>
 <script src="./supplier-price-note.js?v=1"></script>
 <script src="./supplier-comparison-report.js?v=14"></script>
+<script src="./pricing-queue-context.js?v=2"></script>
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./pricing-comparison-activity.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
@@ -52,13 +53,14 @@ async function rpc(action,args={}){
   session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const readOnly=['comparison_activity','preliminary_report','ui_draft'].includes(action);
+ const readOnly=['comparison_activity','preliminary_report','ui_draft','comparison_project_context'].includes(action);
  const endpoint=readOnly?action:'preliminary_review';
  const res=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+endpoint,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(readOnly?args:{p_action:action,...args})});
  const data=await res.json();
  if(!res.ok)throw Error(data?.message||'Preliminary review request failed.');
  return data;
 }
+const getPreliminaryQueueContext=PricingQueueContext.create(comparisonId=>rpc('comparison_project_context',{p_comparison_id:comparisonId}));
 function element(tag,text){const n=document.createElement(tag);if(text!=null)n.textContent=text;return n;}
 function button(text,action,secondary=false){const n=element('button',text);n.type='button';if(secondary)n.className='secondary';n.onclick=action;return n;}
 function go(id){
@@ -108,7 +110,9 @@ function renderQueue(allRows){
   body.replaceChildren();count.textContent=matches.length+' of '+rows.length+' comparisons';
   for(const row of matches){
    const tr=body.insertRow(),stamp=new Date(row.updated_at);
-   for(const val of [row.number,row.title||'—',row.department||'—',row.date,labels[row.state]||row.state,
+   const reference=tr.insertCell();reference.textContent=row.number;
+   PricingQueueContext.append(reference,getPreliminaryQueueContext,row.id);
+   for(const val of [row.title||'—',row.department||'—',row.date,labels[row.state]||row.state,
      row.updated_at&&Number.isFinite(stamp.valueOf())?ast.format(stamp):'—'])tr.insertCell().textContent=val;
    const action=tr.insertCell();
    if(row.assigned_to_me){
@@ -229,7 +233,7 @@ async function load(){
  try{
   const result=await rpc('preliminary_report',id==null?{}:{p_comparison_id:id});
   if(rev!==viewVersion)return;
-  if(id==null)renderQueue(result);else renderDetail(result,id);
+  if(id==null){getPreliminaryQueueContext.clear();renderQueue(result);}else renderDetail(result,id);
   feedback.textContent='';
  }catch(error){if(rev===viewVersion){feedback.textContent=error.message;if(id!=null)content.append(button('Back to Preliminary Reviews',()=>go(null),true));}}
 }

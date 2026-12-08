@@ -51,3 +51,35 @@
 .pricing-review-section .pricing-review-footer p { margin: 0; }
 
 .pricing-review-section .pricing-creator-note{margin-inline-start:.28rem;vertical-align:middle}
+
+/* Keep the prior supplier next to the new decision without prefilling it. */
+.pricing-review-section .review-choice-row {
+ display: flex;
+ align-items: start;
+ flex-wrap: wrap;
+ gap: .35rem .5rem;
+}
+.pricing-review-section .review-choice-row > select {
+ flex: 1 1 10rem;
+ min-width: 0;
+ margin-block: 0;
+}
+.pricing-review-section .review-prior-selection {
+ flex: 0 1 auto;
+ min-inline-size: 0;
+ max-inline-size: 13rem;
+ padding: .25rem .5rem;
+ border: 1px solid #cde0ec;
+ border-radius: 6px;
+ background: #eff6fa;
+ color: #244561;
+ overflow-wrap: anywhere;
+}
+.pricing-review-section .review-prior-selection small {
+ display: block;
+ color: #486279;
+}
+
+.pricing-review-section :is(.pivot-review,.sim-line-actions):has(.review-choice-row) {
+ min-inline-size: 15rem;
+}
