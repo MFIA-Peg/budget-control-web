@@ -15,6 +15,10 @@
 .user-row-actions button:hover:not(:disabled){filter:brightness(.92)}
 .email-field{display:grid;gap:6px;align-content:start}.email-field input{width:100%;direction:ltr;text-align:left}.email-field button{justify-self:start}.email-field p{margin:0}
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
+#training-sim-dialog{width:min(1340px,calc(100vw - 24px))}
+.sim-heading{justify-content:space-between}.sim-tag{display:inline-block;color:#21547e;background:#edf3fa;border:1px solid #bfd0e5;border-radius:999px;padding:3px 10px;font-size:.75rem;font-weight:750;letter-spacing:.04em}
+.sim-heading h2{margin:5px 0 0}.sim-steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0}.sim-steps li{border:1px solid #d9e3ef;border-radius:6px;padding:4px 8px}.sim-steps li[aria-current]{background:#15517b;color:#fff;border-color:#15517b}.sim-footer{margin:12px 0}.sim-line-actions select,.sim-line-actions textarea{width:100%;min-width:180px;margin-bottom:5px}.sim-line-actions label{display:inline-grid;margin:0 6px 4px 0;font-size:.8rem}.sim-line-actions input{width:100px}.sim-line-actions~td small,#training-sim-rows td small{display:block;color:#61758b}
+#training-sim-issue{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}#training-sim-rows ul{margin:0;padding-inline-start:16px}#training-sim-events{max-height:230px;overflow:auto;margin:0;padding-inline-start:30px}#training-sim-events li{margin-bottom:4px}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
@@ -36,11 +40,51 @@
    <li>In Supplier Pricing, find both exercises using the demo Client PO: send the materials comparison directly to Purchasing, and send the Technical review exercise to the assigned Project Manager. Both must pass Purchasing before Finance. If nobody is assigned for the technical exercise, edit the demo Client Purchase Request and assign an eligible Project Manager first.</li>
    <li>Use a fictional reference starting with DEMO at issuance. Do not send an actual purchase order, upload attachments or add new master records during this exercise. Use the demo filters or remove the demo before relying on unfiltered totals.</li>
   </ol>
-  <button id="training-demo-delete" class="danger" type="button">Delete Demo Data</button>
+  <div class="actions">
+   <button id="training-sim-open" type="button">Practice All Roles</button>
+   <button id="training-demo-delete" class="danger" type="button">Delete Demo Data</button>
+  </div>
  </div>
  <p id="training-demo-feedback" role="status" aria-live="polite"></p>
 </section>
 <div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Portals</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<dialog id="training-sim-dialog" aria-labelledby="training-sim-title">
+ <div class="actions sim-heading">
+  <div><span class="sim-tag">TRAINING SIMULATION</span><h2 id="training-sim-title">Practice all pricing roles</h2></div>
+  <button type="button" id="training-sim-close" class="secondary">Close simulator</button>
+ </div>
+ <p class="muted">You stay signed in as yourself. This simulation advances one screen through every role. Nothing here is sent to a reviewer, changed in the team queue or issued as a real order.</p>
+ <p id="training-sim-status" role="status" aria-live="polite"></p>
+ <div id="training-sim-content" hidden>
+  <form id="training-sim-start">
+   <div class="actions"><label>Review path
+    <select id="training-sim-path">
+     <option value="technical">Technical: Project Manager → Purchasing → Finance</option>
+     <option value="direct">Direct: Purchasing → Finance</option>
+    </select>
+   </label><button type="submit">Start exercise</button></div>
+  </form>
+  <div id="training-sim-exercise" hidden>
+   <p id="training-sim-context" class="muted"></p>
+   <ol id="training-sim-steps" class="sim-steps" aria-label="Simulated workflow stages"></ol>
+   <h3 id="training-sim-stage" tabindex="-1"></h3>
+   <p id="training-sim-instructions" class="muted"></p>
+   <form id="training-sim-stage-form">
+    <div id="training-sim-rows" class="table-wrap"></div>
+    <div id="training-sim-issue"></div>
+    <div class="actions sim-footer">
+     <button type="submit" id="training-sim-advance"></button>
+     <button type="button" id="training-sim-retry" class="secondary" hidden>Revise and resubmit returns</button>
+     <button type="button" id="training-sim-reset" class="secondary">Reset exercise</button>
+    </div>
+   </form>
+   <details class="permission-group" id="training-sim-history" hidden>
+    <summary>Simulated decision history</summary>
+    <ul class="detail-content" id="training-sim-events"></ul>
+   </details>
+  </div>
+ </div>
+</dialog>
 <dialog id="editor"><form id="form">
 <h2 id="form-title">Add user</h2>
 <p class="hint new-only">A temporary password is generated automatically. The user must replace it at first sign-in.</p>
@@ -593,6 +637,7 @@ $('#form').onsubmit=async event=>{
 };
 let trainingDemo=null,trainingDemoBusy=false;
 function renderTrainingDemo(state){
+ if(!state.active||(trainingDemo?.token&&trainingDemo.token!==state.token))trainingSim.invalidate();
  trainingDemo=state;
  $('#training-demo-create-row').hidden=state.active;
  $('#training-demo-active').hidden=!state.active;
@@ -604,6 +649,7 @@ async function initTrainingDemo(){
  const department=$('#training-demo-department'),create=$('#training-demo-create'),remove=$('#training-demo-delete');
  panel.hidden=false;create.disabled=true;remove.disabled=true;
  for(const d of departments)department.append(new Option(d.department_name,d.department_id));
+ $('#training-sim-open').onclick=trainingSim.open;
  const refresh=async()=>{renderTrainingDemo(await rpc('training_demo'));};
  try{await refresh();}catch(error){feedback.textContent=error.message;return;}
  create.disabled=false;remove.disabled=false;
@@ -623,5 +669,187 @@ async function initTrainingDemo(){
  }
  create.onclick=()=>run('create');remove.onclick=()=>run('delete');
 }
+const trainingSim=(()=>{
+ const dialog=$('#training-sim-dialog'), content=$('#training-sim-content'), exercise=$('#training-sim-exercise'),
+  start=$('#training-sim-start'), stageForm=$('#training-sim-stage-form'), path=$('#training-sim-path'),
+  close=$('#training-sim-close'), reset=$('#training-sim-reset'), retry=$('#training-sim-retry'),
+  advance=$('#training-sim-advance'), rows=$('#training-sim-rows'), issue=$('#training-sim-issue'),
+  heading=$('#training-sim-stage'), steps=$('#training-sim-steps'), status=$('#training-sim-status');
+ const labels={creator:'Creator',project:'Project Manager',purchasing:'Purchasing Manager',finance:'Finance Manager',issue:'Vendor PO Issuer',done:'Exercise complete'};
+ const currency=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR',maximumFractionDigits:2});
+ const el=(tag,value)=>{const e=document.createElement(tag);if(value!=null)e.textContent=value;return e;};
+ const money=value=>value!=null&&Number.isFinite(Number(value))?currency.format(value):'—';
+ let data=null,sim=null,loadId=0;
+ const setStatus=value=>{status.textContent=value;};
+ const activeRows=()=>sim.items.filter(item=>item.status==='active');
+ const returns=()=>sim.items.filter(item=>item.status==='returned');
+ const displayOffer=(item,offer)=>sim.stage==='project'?'Offer '+String.fromCharCode(65+item.offers.indexOf(offer)):offer.name;
+ function initialView(){
+  sim=null;start.hidden=false;exercise.hidden=true;rows.replaceChildren();issue.replaceChildren();setStatus('');
+ }
+ function open(){
+  if(!trainingDemo?.active||!isSystemAdministrator())return;
+  dialog.showModal();
+  if(data&&sim)return;
+  const req=++loadId;
+  content.hidden=true;
+  setStatus('Loading the demo comparison data…');
+  rpc('training_simulator').then(result=>{
+   if(req!==loadId||!dialog.open)return;
+   if(!Array.isArray(result?.scenarios)||!result.scenarios.length)throw Error('No demo comparison scenarios are available.');
+   data=result;content.hidden=false;initialView();
+  }).catch(err=>{if(req===loadId&&dialog.open)setStatus(err.message||'The demo could not be loaded.');});
+ }
+ function invalidate(){
+  ++loadId;data=null;initialView();content.hidden=true;
+  if(dialog.open)dialog.close();
+ }
+ function chooseScenario(mode){
+  const technical=s=>s.route==='technical'||s.path==='technical'||/technical review/i.test(s.title||'');
+  return data.scenarios.find(s=>(mode==='technical')===technical(s))||data.scenarios[0];
+ }
+ start.addEventListener('submit',e=>{
+  e.preventDefault();if(!data)return;
+  const mode=path.value,scenario=chooseScenario(mode);
+  if(!scenario.items?.length){setStatus('This scenario contains no pricing items.');return;}
+  const flow=mode==='technical'?['creator','project','purchasing','finance','issue','done']:['creator','purchasing','finance','issue','done'];
+  sim={mode,flow,scenario,stage:'creator',events:[],items:scenario.items.map(item=>({...item,offers:(item.offers||[]).map(offer=>({...offer})),status:'active',accepted:{},round:1}))};
+  start.hidden=true;exercise.hidden=false;draw();
+ });
+ function addLine(row,value){const cell=el('td',value);row.append(cell);return cell;}
+ function labeledControl(control,label){control.setAttribute('aria-label',label);return control;}
+ function displayItemStatus(item){
+  if(item.status==='returned')return 'Returned to creator';
+  if(item.status==='issued')return item.po;
+  if(sim.stage==='creator')return 'Ready to send';
+  if(sim.stage==='issue')return item.accepted.finance?.name||'—';
+  return 'Awaiting decision';
+ }
+ function historyCell(cell,item){
+  const trail=Object.entries(item.accepted);
+  if(!trail.length){cell.textContent='—';return;}
+  const list=el('ul');
+  for(const [stage,record] of trail){
+   const label=stage==='project'||sim.stage==='project'
+    ?'Offer '+String.fromCharCode(65+item.offers.findIndex(o=>o.id===record.id))
+    :record.name;
+   list.append(el('li',labels[stage]+': '+label+' · '+record.comment));
+  }
+  cell.append(list);
+ }
+ function reviewFields(cell,item){
+  const decision=labeledControl(el('select'),'Decision for item '+item.line);
+  decision.required=true;decision.add(new Option('Select a decision',''));
+  for(const offer of item.offers)decision.add(new Option((sim.stage==='finance'?'Approve':'Accept')+' · '+displayOffer(item,offer)+' · '+money(offer.price),String(offer.id)));
+  decision.add(new Option('Reject and return','return'));
+  const comment=labeledControl(el('textarea'),'Comment for item '+item.line);
+  comment.required=true;comment.maxLength=400;comment.rows=2;comment.placeholder='Comment / reason';
+  cell.append(decision,comment);return {decision,comment};
+ }
+ function creatorFields(cell,item){
+  const qty=labeledControl(el('input'),'Quantity for item '+item.line);
+  qty.type='number';qty.required=true;qty.min='0.001';qty.step='0.001';qty.value=String(item.quantity);
+  const inputs={qty,prices:[]};
+  const qLabel=el('label','Quantity');qLabel.append(qty);cell.append(qLabel);
+  for(const [index,offer] of item.offers.entries()){
+   const label=el('label',offer.name+' (SAR)'),input=labeledControl(el('input'),'Price '+(index+1)+' for item '+item.line);
+   input.type='number';input.required=true;input.min='0';input.step='0.01';input.value=String(offer.price);
+   label.append(input);cell.append(label);inputs.prices.push(input);
+  }
+  return inputs;
+ }
+ function renderTable(){
+  const table=el('table'),thead=el('thead'),hr=el('tr'),body=el('tbody');
+  for(const name of ['#','Item / unit','Historical cost','Offers / unit','Prior decisions','Decision / status']){
+   const h=el('th',name);h.scope='col';hr.append(h);
+  }
+  thead.append(hr);table.append(thead,body);
+  const fields=new Map();
+  for(const item of sim.items){
+   const row=el('tr');body.append(row);addLine(row,item.line);
+   const desc=addLine(row,item.description);desc.append(el('small',item.quantity+' '+item.unit));
+   const costs=addLine(row);costs.append(el('div','Low: '+money(item.history_low)),el('div','Average: '+money(item.history_avg)));
+   const prices=addLine(row);for(const offer of item.offers)prices.append(el('div',displayOffer(item,offer)+': '+money(offer.price)));
+   historyCell(addLine(row),item);
+   const actions=addLine(row);actions.className='sim-line-actions';
+   if(item.status!=='active'||['issue','done'].includes(sim.stage))actions.textContent=displayItemStatus(item);
+   else if(sim.stage==='creator')fields.set(item.id,creatorFields(actions,item));
+   else fields.set(item.id,reviewFields(actions,item));
+  }
+  rows.replaceChildren(table);return fields;
+ }
+ function issueFields(){
+  const suppliers=new Map();
+  for(const item of activeRows()){
+   const name=item.accepted.finance.name;
+   if(!suppliers.has(name))suppliers.set(name,[]);
+   suppliers.get(name).push(item);
+  }
+  const entries=[];
+  for(const [name,items] of suppliers){
+   const label=el('label',name+' · '+items.length+' item(s)'),ref=el('input');
+   ref.required=true;ref.pattern='DEMO-[A-Za-z0-9-]+';ref.maxLength=60;ref.placeholder='DEMO-PO-001';
+   label.append(ref);issue.append(label);entries.push({ref,items});
+  }
+  return entries;
+ }
+ function nextStage(){
+  sim.stage=activeRows().length?sim.flow[sim.flow.indexOf(sim.stage)+1]:'done';
+ }
+ function draw(){
+  const stage=sim.stage,next=sim.flow[sim.flow.indexOf(stage)+1];
+  $('#training-sim-context').textContent=data.order+' · '+sim.scenario.number+' · '+sim.items.length+' items from the demo';
+  heading.textContent=stage==='done'?labels.done:'Practice as '+labels[stage];
+  $('#training-sim-instructions').textContent=stage==='creator'?'Adjust quantity or prices if needed, then send the items to the first reviewer in the selected path.'
+   :stage==='issue'?'Record a fictional order reference beginning with DEMO- for each approved supplier.'
+   :stage==='done'?(returns().length?'Practice the return loop by revising only the rejected items. Completed items are preserved.':'All items in this exercise have been completed.')
+   :'Choose an offer to '+(stage==='finance'?'approve':'accept')+' or reject and return for each pending item, and enter a comment.';
+  steps.replaceChildren(...sim.flow.map(s=>{const li=el('li',labels[s]);if(s===stage)li.setAttribute('aria-current','step');return li;}));
+  const fields=renderTable();issue.replaceChildren();const issued=stage==='issue'?issueFields():[];
+  advance.hidden=stage==='done';retry.hidden=stage!=='done'||!returns().length;
+  advance.textContent=stage==='issue'?'Record simulated issuance':stage==='creator'?'Send to '+labels[next]:'Save decisions and continue';
+  $('#training-sim-events').replaceChildren(...sim.events.map(text=>el('li',text)));
+  $('#training-sim-history').hidden=!sim.events.length;
+  stageForm.onsubmit=e=>{
+   e.preventDefault();
+   if(stage==='done')return;
+   if(stage==='issue'){
+    for(const {ref,items} of issued)for(const item of items){item.po=ref.value.trim();item.status='issued';sim.events.push('Item '+item.line+' · '+labels.issue+': '+item.po);}
+   }else if(stage==='creator'){
+    for(const item of activeRows()){
+     const {qty,prices}=fields.get(item.id);
+     item.quantity=Number(qty.value);item.offers.forEach((offer,i)=>offer.price=Number(prices[i].value));
+     sim.events.push('Item '+item.line+' · '+labels.creator+': Sent to '+labels[next]+' (round '+item.round+')');
+    }
+   }else{
+    const pending=activeRows();
+    for(const item of pending){
+     const {decision,comment}=fields.get(item.id);
+     if(!comment.value.trim()||(decision.value!=='return'&&!item.offers.some(o=>String(o.id)===decision.value))){
+      setStatus('Select a decision and add a comment for item '+item.line+'.');comment.focus();return;
+     }
+    }
+    for(const item of pending){
+     const {decision,comment}=fields.get(item.id),note=comment.value.trim();
+     if(decision.value==='return'){item.status='returned';sim.events.push('Item '+item.line+' · '+labels[stage]+': Rejected and returned · '+note);continue;}
+     const offer=item.offers.find(o=>String(o.id)===decision.value);
+     item.accepted[stage]={...offer,comment:note};
+     sim.events.push('Item '+item.line+' · '+labels[stage]+': '+(stage==='finance'?'Approved ':'Accepted ')+displayOffer(item,offer)+' · '+note);
+    }
+   }
+   nextStage();setStatus(stage==='issue'?'Simulated issuance recorded. No orders were sent.':'Simulation advanced.');draw();
+  };
+  heading.focus();
+ }
+ retry.onclick=()=>{
+  if(!sim||sim.stage!=='done')return;
+  for(const item of returns()){item.status='active';item.accepted={};item.round++;}
+  sim.stage='creator';setStatus('Only returned items are active in this round.');draw();
+ };
+ reset.onclick=()=>{if(confirm('Reset all decisions in this practice exercise?'))initialView();};
+ close.onclick=()=>dialog.close();
+ dialog.addEventListener('close',()=>{++loadId;});
+ return {open,invalidate};
+})();
 init().then(initTrainingDemo);
 </script></html>
