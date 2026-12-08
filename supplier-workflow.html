@@ -9,7 +9,7 @@
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
-<script src="./supplier-price-note.js?v=1"></script>
+<script src="./supplier-price-note.js?v=2"></script>
 <script src="./supplier-comparison-report.js?v=13"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -48,7 +48,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=4">
-<link rel="stylesheet" href="./pricing-review-section.css?v=3">
+<link rel="stylesheet" href="./pricing-review-section.css?v=4">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
 </head>
@@ -386,9 +386,11 @@ function renderReviewGrid(lines,columns){
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
   if(technical&&Array.isArray(line.creator_comments)&&line.creator_comments.length){
-   const notes=node('div');notes.className='pricing-creator-comments';
-   const list=node('ul');for(const comment of line.creator_comments)list.append(node('li',comment));
-   notes.append(node('strong','Creator Comments'),list);row.cells[0].append(notes);
+   const comments=line.creator_comments.filter(comment=>typeof comment==='string'&&comment.trim());
+   const note=comments.length?SupplierPriceNote.create('Creator Notes\n'+comments.map(comment=>'• '+comment).join('\n'),{
+    label:'Creator notes for line '+line.line,indicator:'▤',clickOnly:true
+   }):null;
+   if(note){note.classList.add('pricing-creator-note');row.cells[0].append(document.createTextNode(' '),note);}
   }
   for(const [column,{stage,label}] of columns.entries()){
    const cell=row.cells[4+column];cell.classList.add('pivot-review');
