@@ -98,11 +98,10 @@
       const ranked=list(item.offers).filter(o=>!o.alternative_description&&num(o.net_unit_price_sar)!=null&&num(o.net_unit_price_sar)>=0)
         .sort((a,b)=>num(a.net_unit_price_sar)-num(b.net_unit_price_sar));
       const best=ranked[0],lowest=num(best?.net_unit_price_sar);
-      const applicable=ranked.filter(o=>num(o.net_unit_price_sar)===lowest);
       const bySupplier=new Map(ranked.map(o=>[String(o.supplier_id),o]));
       const stored=historyByItem.get(codeKey(item.item_code)+'|'+unitKey(item.unit));
-      const prior=num(stored?.lowest_unit_price),average=num(stored?.average_unit_price);
-      return {item,ranked,bySupplier,best,lowest,prior,average,lowestNames:[...new Set(applicable.map(o=>supplierNames.get(String(o.supplier_id))||o.supplier_name).filter(Boolean))]};
+      const prior=num(stored?.lowest_unit_price);
+      return {item,ranked,bySupplier,best,lowest,prior};
     });
     const quoted=records.filter(r=>r.best).length;
     const offerCount=records.reduce((n,r)=>n+r.ranked.length,0);
@@ -157,13 +156,16 @@
     const supplemental=supplementalRows.length?section('Alternative Offers and Price Notes',
       empty('Alternative prices are benchmarked against the lowest current original quote. A dash indicates no available reference.')+
       table('Alternative Offers and Price Notes',['Original item','Supplier','Offer specification','Net unit (SAR)','Δ vs. original quote','Price note'],supplementalRows)):'';
-    const historyRows=records.map(({item,lowest,prior,average,lowestNames})=>
-      '<tr><td>'+text(item.description||item.item_code)+varianceBadge(lowest,prior)+'</td>'+cell(amount(average),'num')+
-      cell(amount(lowest),'num')+cell(lowestNames.join(', '))+cell(percent(lowest,prior,true),'num')+'</tr>');
+    const historicalReport=globalThis.SupplierComparisonReport;
+    const historyRows=historicalReport.historicalPriceRows(items,history,{loadFailed:history==null,suppliers}).map(({item,alternative,index,historicalAverage,current,names,previous,change,note})=>{
+      const original=text(item.description||item.item_code);
+      const label=alternative?'<strong>Alternative '+index+': '+text(alternative)+'</strong><br><small>History reference: '+original+'</small>':original;
+      return '<tr'+(alternative?' class="print-alternative-row"':'')+'><td>'+label+varianceBadge(current,previous)+'</td>'+cell(amount(historicalAverage),'num')+
+        cell(amount(current),'num')+cell(names.join(', '))+cell(change||note,'num')+'</tr>';
+    });
     const historical=section('Historical Price Movement / SAR',
-      history==null?empty('Historical prices could not be loaded for this copy.'):
-      historyRows.length?empty('SAR per unit. The change compares the lowest current original offer with the lowest historical purchase for the same item and unit.')+
-        table('Historical Price Movement',['Item','Weighted Historical Average','Lowest Current Net Unit','Lowest-priced supplier','Change vs. Lowest History'],historyRows):empty('No items to compare.'));
+      historyRows.length?empty(historicalReport.historicalBenchmarkNote)+
+        table('Historical Price Movement',['Item','Weighted Historical Average','Lowest Current Net Unit','Lowest-priced supplier','Change vs. History / Status'],historyRows):empty('No items to compare.'));
     const termDetails=list(detail?.suppliers),termsByName=new Map(termDetails.map(s=>[codeKey(s.name),s]));
     const termsById=new Map(termDetails.filter(s=>s.id!=null).map(s=>[String(s.id),s]));
     const termsRows=(suppliers.length?suppliers:termDetails).map(s=>{

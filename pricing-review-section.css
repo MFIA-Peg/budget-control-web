@@ -1,40 +1,39 @@
-/* Shared Decisions and Recommendations panel for real reviews and practice. */
+/* Match the report’s Historical Price Movement section in live and demo reviews. */
 .pricing-review-section {
- margin: 1rem 0;
- padding: clamp(.75rem, 1.4vw, 1.1rem);
+ margin-block: 1rem;
  min-inline-size: 0;
- background: var(--erp-paper, #fff);
- border: 1px solid var(--erp-line, #cbd9e4);
- border-radius: var(--erp-radius, 8px);
  color: var(--erp-ink, #183149);
 }
 .pricing-review-section .pricing-review-heading {
- color: var(--erp-ink, #183149);
- font-size: 1rem;
- margin: 0 0 .55rem;
  scroll-margin-block-start: 8rem;
 }
 .pricing-review-section .pricing-review-copy {
  margin: 0 0 .75rem;
  color: var(--erp-muted, #486279);
 }
-.pricing-review-section .pricing-review-table {
+:is(.pricing-review-section .pricing-review-table,.table-wrap:has(>.price-history-table)) {
  overflow: auto;
  max-inline-size: 100%;
- border: 1px solid var(--erp-line, #cbd9e4);
- border-radius: var(--erp-radius, 8px);
+ border: 1px solid #dce5ee;
+ border-radius: 14px;
+ background: #fff;
 }
-.pricing-review-section .pricing-review-table table {
+:is(.pricing-review-section .pricing-review-table table,table.price-history-table) {
  width: 100%;
- min-inline-size: 46rem;
  margin: 0;
  border-collapse: separate;
  border-spacing: 0;
 }
-.pricing-review-section .pricing-review-table th {
+.pricing-review-section .pricing-review-table table { min-inline-size: 46rem; }
+:is(.pricing-review-section .pricing-review-table,table.price-history-table) :is(th,td) {
+ padding: 11px 12px;
+ border-bottom: 1px solid #e9eef4;
+}
+:is(.pricing-review-section .pricing-review-table,table.price-history-table) thead th {
  white-space: normal;
  vertical-align: middle;
- background: var(--erp-soft, #eaf1f7);
+ color: #52657d;
+ background: #f5f8fc;
 }
 .pricing-review-section .pricing-review-table tbody td { vertical-align: top; }
 .pricing-review-section .pricing-review-table .review-measure {

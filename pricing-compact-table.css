@@ -40,3 +40,6 @@
  text-align:center!important;white-space:nowrap;min-inline-size:4ch;inline-size:5ch;font-variant-numeric:tabular-nums;padding-inline:.3rem;
 }
 .report-pivot .pivot-item-code{font-variant-numeric:tabular-nums;color:#3b526a}
+.price-history-table tbody tr.history-alternative-row > :is(th,td){background:#fff6e2}
+.price-history-table tbody tr.history-alternative-row > th{border-inline-start:3px solid #ad7600}
+.price-history-table .history-alternative-row small{font-weight:400;color:#52657d}
