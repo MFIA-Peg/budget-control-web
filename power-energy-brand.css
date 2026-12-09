@@ -22,3 +22,22 @@ dialog[open]::after {
  }
  dialog[open]::after {display:none}
 }
+
+/* One consistent visible logo in the workspace bar, including full-screen entry. */
+body>header::before,
+body>main>section>.report-toolbar::before,
+#tender-dialog>.entry-toolbar::before {
+ content:"";display:block;flex:0 0 auto;
+ inline-size:clamp(82px,9.5vw,138px);aspect-ratio:1374/637;
+ background:#fff url("./power-energy-logo.png?v=1") center/contain no-repeat;
+ border-radius:.45rem;pointer-events:none;
+}
+body>header.app-header .brand-mark {display:none}
+#tender-dialog>.entry-toolbar::before {inline-size:clamp(70px,7vw,100px)}
+@media (max-width:720px) {
+ body>header {flex-wrap:wrap;column-gap:.65rem;row-gap:.45rem}
+ body>header>h1,body>header>.brand-lockup {min-width:0}
+}
+@media print {
+ body>header::before,body>main>section>.report-toolbar::before,#tender-dialog>.entry-toolbar::before {print-color-adjust:exact;-webkit-print-color-adjust:exact}
+}
