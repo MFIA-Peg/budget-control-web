@@ -329,6 +329,9 @@
         const liquidity = document.createElement('div');
         liquidity.className = 'muted';
         liquidity.textContent = 'Liquidity reserved: SAR ' + record.covered_liquidity_sar + ' of ' + record.amount;
+        if (record.request_status === 'approved' && Number(record.covered_liquidity_sar) < Number(record.amount)) {
+          liquidity.textContent += ' · Awaiting full liquidity';
+        }
         row.cells[8].append(liquidity);
       }
       if (record.request_note) {

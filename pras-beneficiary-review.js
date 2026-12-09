@@ -8,7 +8,7 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
   const decisionForm = $('#review-decision-form');
   const close = $('#review-close');
   const labels = {
-    treasury: 'Treasury Reviewer', finance: 'Finance Approver', executive: 'Executive Bank Approver', remove: 'Remove Review Role',
+    treasury: 'Treasury Reviewer', finance: 'Finance Approver', executive: 'Executive Bank Approver', executive_first: 'Payment Executive Approver 1', executive_second: 'Payment Executive Approver 2', remove: 'Remove Review Role',
     pending_treasury: 'Pending Treasury Verification', pending_finance: 'Pending Finance Approval',
     returned: 'Returned', approved: 'Approved'
   };
@@ -52,14 +52,14 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     clearSettings();
     feedback('#review-feedback', '');
     feedback('#review-role-feedback', '');
-    bankAccounts.openQueue(assignment);
+    bankAccounts.openQueue(['executive_first','executive_second'].includes(assignment?.role) ? null : assignment);
     paymentRequests.openQueue(assignment);
     treasury.open(assignment);
     if (!assignment) return;
     const beneficiaryReviewer = ['treasury', 'finance'].includes(assignment.role);
 
     const filter = { p_company_id: assignment.id };
-    if (!beneficiaryReviewer) feedback('#review-feedback', assignment.role === 'executive' ? 'Executive decisions are listed under Bank Account Review.' : 'Select an assigned company to work on its review queue.');
+    if (!beneficiaryReviewer) feedback('#review-feedback', ['executive_first','executive_second'].includes(assignment.role) ? 'Payment decisions are listed under Payment Executive Approval.' : assignment.role === 'executive' ? 'Executive bank decisions are listed under Bank Account Review.' : 'Select an assigned company to work on its review queue.');
     else feedback('#review-feedback', 'Loading review queue…');
     const [queue, permissions] = await Promise.allSettled([
       beneficiaryReviewer ? rpc('beneficiary_review_queue', { ...filter, p_page: pageNumber }) : Promise.resolve(null),

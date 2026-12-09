@@ -8,7 +8,8 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   const dismiss = $('#payment-request-close');
   const status = {
     draft: 'Draft', pending_finance: 'Pending Finance Review', withdrawn: 'Withdrawn',
-    returned: 'Returned by Finance', pending_treasury: 'Pending Treasury Allocation', pending_executive: 'Pending Executive Approval'
+    returned: 'Returned by Finance', pending_treasury: 'Pending Treasury Allocation', pending_executive: 'Pending Executive Approval 1',
+    pending_executive_second: 'Pending Executive Approval 2', approved: 'Approved'
   };
   let workspace;
   let company;
@@ -19,7 +20,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   let queueRequest = 0;
   let dialogRequest = 0;
   let queuePage = 0;
-  let financeBusy = false;
+  let decisionBusy = false;
   let budgetBusy = false;
 
   function button(text, action) {
@@ -107,27 +108,45 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     }
   };
 
+  function executiveRole(role) {
+    return role === 'executive_first' || role === 'executive_second';
+  }
+
   async function openQueue(assignment, page = 0, message = '') {
     const id = ++queueRequest;
     company = assignment;
     const panel = $('#payment-finance-queue');
     const rows = $('#payment-finance-list');
+    const executive = executiveRole(assignment?.role);
     rows.replaceChildren();
     $('#payment-finance-prev').hidden = true;
     $('#payment-finance-next').hidden = true;
-    panel.hidden = assignment?.role !== 'finance';
+    panel.hidden = !executive && assignment?.role !== 'finance';
     if (panel.hidden) return;
+    $('#payment-finance-heading').textContent = executive
+      ? 'Payment Executive Approval ' + (assignment.role === 'executive_first' ? '1' : '2') : 'Payment Finance Review';
     feedback('#payment-finance-feedback', 'Loading payment requests…');
     try {
-      const records = await rpc('payment_finance_queue', { p_company_id: assignment.id, p_page: page });
+      const records = await rpc(executive ? 'payment_executive_queue' : 'payment_finance_queue',
+        { [executive ? 'p_company' : 'p_company_id']: assignment.id, p_page: page });
       if (id !== queueRequest) return;
       queuePage = page;
       for (const record of records.slice(0, 25)) {
         const line = document.createElement('li');
         const destination = record.payment_method === 'cash' ? 'Cash' : record.bank_name + ' · Ending ' + record.last_four;
+        const detail = executive
+          ? [record.funding_account, 'Reserved SAR ' + record.covered_sar,
+            Number(record.shortfall_sar) > 0 ? 'Shortfall SAR ' + record.shortfall_sar : '',
+            record.first_approver ? 'First approver: ' + record.first_approver : '',
+            record.review_note ? 'Previous note: ' + record.review_note : '',
+            record.destination_blocked ? 'Payment details require correction' : '']
+          : [destination, record.funding_note];
         line.textContent = [record.reference, record.beneficiary, record.purpose, record.cost_center, record.due_date,
-          'SAR ' + record.amount_sar, destination, record.funding_note].filter(Boolean).join(' · ') + ' ';
-        if (record.actionable) {
+          'SAR ' + record.amount_sar, ...detail].filter(Boolean).join(' · ') + ' ';
+        if (record.actionable && executive) {
+          if (!record.destination_blocked) line.append(button('Approve', () => openDecision('exec_approve', record)));
+          line.append(button('Return to Finance', () => openDecision('exec_return', record)));
+        } else if (record.actionable) {
           const legacyApproval = record.finance_status === 'pending_treasury';
           line.append(button(legacyApproval ? 'Select Funding Account' : 'Approve to Treasury', () => openDecision('approve', record)));
           if (!legacyApproval) line.append(button('Return', () => openDecision('return', record)));
@@ -136,7 +155,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
       }
       $('#payment-finance-prev').hidden = page === 0;
       $('#payment-finance-next').hidden = records.length <= 25;
-      feedback('#payment-finance-feedback', message || (records.length ? '' : 'No payments awaiting Finance review.'));
+      feedback('#payment-finance-feedback', message || (records.length ? '' : 'No payments awaiting your review.'));
     } catch (error) {
       if (id === queueRequest) feedback('#payment-finance-feedback', error.message, true);
     }
@@ -170,15 +189,18 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   function openDecision(kind, record) {
     ++dialogRequest;
     goal = { kind, record };
-    const finance = kind === 'approve' || kind === 'return';
+    const review = !['submit','withdraw'].includes(kind);
     const title = {
-      submit: 'Submit to Finance', withdraw: 'Withdraw Payment Request', approve: 'Approve to Treasury', return: 'Return to Requester'
+      submit: 'Submit to Finance', withdraw: 'Withdraw Payment Request', approve: 'Approve to Treasury', return: 'Return to Requester',
+      exec_approve: 'Confirm Executive Approval', exec_return: 'Return to Finance'
     }[kind];
     const hint = {
       submit: 'The request will reserve budget for its due month.',
       withdraw: 'Withdrawal releases the reserved budget.',
       approve: 'The request will wait for Treasury allocation.',
-      return: 'Returning the request releases its budget reservation.'
+      return: 'Returning the request releases its budget reservation.',
+      exec_approve: record.status === 'pending_executive' ? 'This sends the request to Executive Approver 2.' : 'This records final Executive approval.',
+      exec_return: 'This releases reserved liquidity. The budget reservation stays in place.'
     }[kind];
     $('#payment-request-title').textContent = title;
     $('#payment-request-description').textContent = [
@@ -191,10 +213,10 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     decision.elements.funding.required = funding;
     decision.elements.funding.disabled = true;
     $('#payment-request-confirm').disabled = false;
-    decision.elements.note.required = kind === 'return';
-    decision.elements.code.required = finance;
-    $('#payment-request-note-label').hidden = !finance;
-    $('#payment-request-code-label').hidden = !finance;
+    decision.elements.note.required = kind === 'return' || kind === 'exec_return';
+    decision.elements.code.required = review;
+    $('#payment-request-note-label').hidden = !review;
+    $('#payment-request-code-label').hidden = !review;
     feedback('#payment-request-feedback', '');
     dialog.showModal();
     if (funding) void loadFundingOptions(record, dialogRequest);
@@ -202,35 +224,43 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
 
   decision.onsubmit = async event => {
     event.preventDefault();
-    if (!goal || financeBusy || event.submitter.disabled) return;
+    if (!goal || decisionBusy || event.submitter.disabled) return;
     const {kind, record} = goal;
     const id = dialogRequest;
     const currentQueue = company;
     const button = event.submitter;
-    const finance = kind === 'approve' || kind === 'return';
+    const review = !['submit','withdraw'].includes(kind);
+    const executive = kind.startsWith('exec_');
     const payload = { p_id: record.id, p_version: record.version };
-    financeBusy = true;
+    decisionBusy = true;
     button.disabled = true;
     dismiss.disabled = true;
     feedback('#payment-request-feedback', '');
     try {
-      if (finance) {
+      if (review) {
         if (kind === 'approve') {
           if (!decision.elements.funding.value) throw new Error('Select an approved funding source.');
           payload.p_account = decision.elements.funding.value;
+        } else if (executive) {
+          payload.p_company = currentQueue.id;
+          payload.p_decision = kind === 'exec_approve' ? 'approve' : 'return';
         } else payload.p_decision = kind;
         payload.p_note = decision.elements.note.value;
         await confirmReviewIdentity(decision.elements.code.value);
       }
       if (id !== dialogRequest) return;
-      const action = { approve: 'approve_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment' }[kind];
+      const action = { approve: 'approve_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
+        exec_approve: 'decide_payment_executive', exec_return: 'decide_payment_executive' }[kind];
       const result = await rpc(action, payload);
       if (id !== dialogRequest) return;
       dialog.close();
       decision.reset();
-      if (finance && currentQueue === company) {
-        await openQueue(currentQueue, 0, kind === 'approve' ? 'Approved for Treasury allocation.' : 'Returned to requester.');
-      } else if (!finance) {
+      if (review && currentQueue === company) {
+        const messages = { approve: 'Approved for Treasury allocation.', return: 'Returned to requester.',
+          exec_return: 'Returned to Finance. Treasury reservation released.',
+          exec_approve: record.status === 'pending_executive' ? 'Sent to Executive Approver 2.' : 'Final Executive approval recorded.' };
+        await openQueue(currentQueue, 0, messages[kind]);
+      } else if (!review) {
         const message = kind === 'submit' ? 'Submitted ' + result + ' to Finance.' : 'Request withdrawn. Budget reservation released.';
         try {
           if (await loadWorkspace() === 'ready' && id === dialogRequest) feedback('#draft-feedback', message);
@@ -242,7 +272,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     } catch (error) {
       if (id === dialogRequest) feedback('#payment-request-feedback', error.message, true);
     } finally {
-      financeBusy = false;
+      decisionBusy = false;
       button.disabled = false;
       dismiss.disabled = false;
       decision.elements.code.value = '';
@@ -250,7 +280,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   };
 
   dismiss.onclick = () => { decision.reset(); dialog.close(); };
-  dialog.addEventListener('cancel', event => { if (financeBusy) event.preventDefault(); else decision.reset(); });
+  dialog.addEventListener('cancel', event => { if (decisionBusy) event.preventDefault(); else decision.reset(); });
   $('#payment-finance-prev').onclick = () => openQueue(company, queuePage - 1);
   $('#payment-finance-next').onclick = () => openQueue(company, queuePage + 1);
 

@@ -6,10 +6,10 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=5"></script>
-<script defer src="./pras-payment-requests.js?v=2"></script>
+<script defer src="./pras-beneficiary-review.js?v=6"></script>
+<script defer src="./pras-payment-requests.js?v=3"></script>
 <script defer src="./pras-treasury.js?v=1"></script>
-<script defer src="./payments-management.js?v=8"></script>
+<script defer src="./payments-management.js?v=9"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -197,7 +197,7 @@
         <form id="review-role-form" class="pras-form">
           <div class="pras-form-row">
             <label>User Email <input type="email" name="email" maxlength="254" required></label>
-            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="executive">Executive Bank Approver</option><option value="remove">Remove Review Role</option></select></label>
+            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="executive">Executive Bank Approver</option><option value="executive_first">Payment Executive Approver 1</option><option value="executive_second">Payment Executive Approver 2</option><option value="remove">Remove Review Role</option></select></label>
             <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Role</button></div>
@@ -208,7 +208,7 @@
     </section>
     <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
       <h2 id="overview-title">Payment Operations</h2>
-      <p class="muted">System Administrators can submit payment requests. Assigned Finance approvers review them before Treasury allocation.</p>
+      <p class="muted">Payment requests pass through Finance, Treasury allocation and two sequential Executive approvals.</p>
     </section>
     <section class="payments-grid" aria-label="Planned payment modules">
       <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
