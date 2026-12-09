@@ -49,6 +49,7 @@
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
   const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement });
+  const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,confirmReviewIdentity,loadWorkspace});
   const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
@@ -236,12 +237,20 @@
     return data.companies.map(company => [company.id, company.code + ' · ' + company.name]);
   }
 
-  function fillDraftCenters(current = '') {
+  function fillDraftCenters(current = '', project = '') {
     const company = draftForm.elements.company.value;
     const rows = data.cost_centers.filter(center => center.company_id === company && center.available);
     fillSelect(draftForm.elements.center, rows.map(center => [center.id, center.code + ' · ' + center.name]), 'Select cost center', current);
     draftForm.elements.center.disabled = !rows.length;
     draftForm.querySelector('[type=submit]').disabled = !rows.length;
+    fillDraftProjects(project);
+  }
+
+  function fillDraftProjects(selected = '') {
+    const {center,project} = draftForm.elements;
+    const options = (data.project_options ?? []).filter(item => item.center===center.value);
+    fillSelect(project,options.map(item => [item.id,item.name]),'No project',selected);
+    if (selected && !project.value) feedback('#draft-form-feedback','The previous project link is unavailable. Choose an available project or save without one.',true);
   }
 
   function openDraft(record) {
@@ -251,7 +260,8 @@
     $('#draft-title').textContent = record ? 'Edit Payment Draft' : 'New Payment Draft';
     const initialCompany = record?.company_id ?? (data.companies.length === 1 ? data.companies[0].id : '');
     fillSelect(draftForm.elements.company, companyOptions(), 'Select company', initialCompany);
-    fillDraftCenters(record?.cost_center_id);
+    feedback('#draft-form-feedback', '');
+    fillDraftCenters(record?.cost_center_id,record?.project_id);
     const currency = record?.currency ?? 'SAR';
     const currencies = [...new Set([...currencyList, currency])].sort();
     fillSelect(draftForm.elements.currency, currencies.map(code => [code, code]), 'Select currency', currency);
@@ -259,7 +269,6 @@
     draftForm.elements.amount.value = record?.amount ?? '';
     draftForm.elements.due.value = record?.due_date ?? '';
     draftForm.elements.payment_method.value = record?.payment_method ?? '';
-    feedback('#draft-form-feedback', '');
     draftDialog.showModal();
     const selected = record?.beneficiary_id
       ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
@@ -334,6 +343,12 @@
       ];
       for (const value of values) row.insertCell().textContent = value;
       row.cells[7].className = 'amount';
+      if (record.project_name) {
+        const project = document.createElement('div');
+        project.className = 'muted';
+        project.textContent = record.project_name;
+        row.cells[1].append(project);
+      }
       if (record.payment_warning) {
         const warning = document.createElement('div');
         warning.className = 'pras-feedback';
@@ -417,6 +432,7 @@
     renderDrafts();
     for (const id of ['#company-settings','#payment-budget','#payment-approval-policy']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
+    projectLinks.configure(data);
     fiscal.configure(data);
     approverLimit.configure(data);
     if (data.administrator) {
@@ -437,6 +453,7 @@
     fiscal.reset();
     approverLimit.reset();
     requesterAccess.reset();
+    projectLinks.reset();
     notifications.reset();
     beneficiaryReview.reset();
     operations.hidden = true;
@@ -723,6 +740,7 @@
   }, 'Cost center added.');
 
   newDraft.onclick = () => openDraft();
+  draftForm.elements.center.onchange = () => fillDraftProjects(draftForm.elements.project.value);
   draftForm.elements.company.onchange = () => {
     fillDraftCenters();
     draftForm.elements.beneficiary_query.value = '';
@@ -759,11 +777,12 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      await rpc('save_draft_payment', {
+      await rpc('save_project_payment_draft', {
         p_id: draft.id, p_version: draft.version, p_cost_center_id: center.value, p_purpose: purpose.value,
         p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
         p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,
-        p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null
+        p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null,
+        p_project: draftForm.elements.project.value || null
       });
       if (id !== generation) return;
       draftDialog.close();

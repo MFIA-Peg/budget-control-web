@@ -9,19 +9,20 @@
 <script defer src="./pras-beneficiary-review.js?v=11"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
 <script defer src="./pras-treasury.js?v=5"></script>
-<script defer src="./pras-payment-execution.js?v=2"></script>
+<script defer src="./pras-payment-execution.js?v=3"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
-<script defer src="./pras-treasury-receipts.js?v=1"></script>
+<script defer src="./pras-treasury-receipts.js?v=2"></script>
 <script defer src="./pras-treasury-statement.js?v=2"></script>
 <script defer src="./pras-treasury-limits.js?v=1"></script>
-<script defer src="./pras-treasury-transfers.js?v=1"></script>
+<script defer src="./pras-treasury-transfers.js?v=2"></script>
 <script defer src="./pras-requester-access.js?v=1"></script>
 <script defer src="./pras-financial-controls.js?v=1"></script>
 <script defer src="./pras-approver-limits.js?v=1"></script>
 <script defer src="./pras-reviewer-work.js?v=2"></script>
 <script defer src="./pras-fx-rates.js?v=1"></script>
-<script defer src="./payments-management.js?v=21"></script>
+<script defer src="./pras-project-cost-centers.js?v=1"></script>
+<script defer src="./payments-management.js?v=22"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -197,6 +198,21 @@
           <div class="pras-actions"><button type="submit">Save Limit</button><button type="button" id="approver-limit-refresh">Refresh Approvers</button></div>
         </form>
         <p id="approver-limit-feedback" class="pras-feedback" role="status"></p>
+      </details>
+      <details class="panel pras-panel" id="project-cost-centers" hidden>
+        <summary>Project Cost Centers</summary>
+        <form class="pras-form" id="project-cost-center-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Shared Project <select name="project" required></select></label>
+            <label>Cost Center <select name="center" required></select></label>
+            <label>Action <select name="action"><option value="link">Link</option><option value="unlink">Remove Link</option></select></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+          </div>
+          <div class="pras-actions"><button type="submit">Save Project Link</button><button type="button" id="project-link-refresh">Refresh Links</button></div>
+        </form>
+        <p class="pras-feedback" id="project-link-feedback" role="status"></p>
+        <ul id="project-link-list"></ul>
       </details>
       <details class="panel pras-panel" id="fiscal-periods" hidden>
         <summary>Fiscal Period Closing</summary>
@@ -387,6 +403,7 @@
       <div class="pras-form-row">
         <label>Company <select name="company" required></select></label>
         <label>Cost Center <select name="center" required></select></label>
+        <label>Project <select name="project"></select></label>
       </div>
       <div class="pras-form-row">
         <label>Beneficiary (Optional) <select name="beneficiary"></select></label>

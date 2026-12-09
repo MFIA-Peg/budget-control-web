@@ -32,7 +32,7 @@ window.createPrasTreasuryTransfers = ({rpc,feedback,fillSelect,confirmReviewIden
 
   function render(row) {
     const li = document.createElement('li');
-    li.textContent = [description(row),labels[row.status],row.executed_on,row.execution_reference,row.return_reason].filter(Boolean).join(' · ') + ' ';
+    li.textContent = [row.record_number,description(row),labels[row.status],row.executed_on,row.execution_reference,row.return_reason].filter(Boolean).join(' · ') + ' ';
     if (row.actionable) {
       const treasury = company.role === 'treasury';
       li.append(button(treasury ? 'Record Execution' : 'Approve',() => show(treasury ? 'execute' : 'approve',row)),

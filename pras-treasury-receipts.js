@@ -26,7 +26,7 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, confirmReviewIdentity, ref
 
   function render(item) {
     const row = document.createElement('li');
-    row.textContent = [item.receipt_reference,item.received_on,item.account_label,item.payer,
+    row.textContent = [item.record_number,item.receipt_reference,item.received_on,item.account_label,item.payer,
       'SAR ' + amount.format(item.amount_sar),labels[item.status],item.decision_note].filter(Boolean).join(' · ') + ' ';
     if (item.can_decide) row.append(action('Approve',() => show('approve',item)),action('Return',() => show('return',item)));
     return row;

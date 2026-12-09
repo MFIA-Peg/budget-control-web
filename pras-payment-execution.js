@@ -47,7 +47,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     const line = document.createElement('li');
     const labels = [record.reference,record.beneficiary,record.purpose,'SAR ' + record.amount_sar,record.funding_account,
       movement[record.movement_type],record.beneficiary_last_four ? 'Beneficiary account ending ' + record.beneficiary_last_four : ''];
-    if (record.paid) labels.push('Paid',record.executed_on,record.payment_reference);
+    if (record.paid) labels.push('Paid',record.executed_on,record.record_number,record.payment_reference);
     else if (record.beneficiary_on_hold) labels.push('Beneficiary on payment hold');
     else if (record.destination_blocked) labels.push('Payment details require reapproval');
     else if (Number(record.shortfall_sar)>0) labels.push('Liquidity shortfall SAR ' + record.shortfall_sar);
