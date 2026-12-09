@@ -54,7 +54,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
-<link rel="stylesheet" href="./pricing-review-section.css?v=7">
+<link rel="stylesheet" href="./pricing-review-section.css?v=8">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
 </head>
@@ -422,6 +422,51 @@ function reviewSummary(cell,label,comment){
  cell.replaceChildren(choice);
  if(comment)cell.append(node('p',comment));
 }
+function reviewNoteMarker(values,label,heading){
+ const notes=[...new Set((values||[]).filter(value=>typeof value==='string'&&value.trim()).map(value=>value.trim()))];
+ if(!notes.length)return null;
+ const marker=globalThis.SupplierPriceNote?.create(heading+'\n'+notes.map(note=>'• '+note).join('\n'),{
+  label,indicator:'Notes',clickOnly:true
+ });
+ if(marker)marker.classList.add('pricing-creator-note','review-note-marker');
+ return marker;
+}
+function reviewQuoteNotes(offers){
+ return offers.flatMap(offer=>{
+  const note=String(offer.price_note??'').trim();
+  return note?[offer.supplier?offer.supplier+': '+note:note]:[];
+ });
+}
+function reviewAlternativeRows(line,alternatives,columns,technical){
+ return alternatives.map(({name,offers},index)=>{
+  const row=node('tr');row.className='review-alternative-row';
+  const heading=node('th');heading.scope='row';heading.className='review-item-col';
+  const label=node('span','Alternative '+(index+1));label.className='review-alternative-label';
+  heading.append(label,node('span',name));
+  if(!technical){
+   const note=reviewNoteMarker(reviewQuoteNotes(offers),'Notes for alternative '+(index+1)+' on line '+line.line,'Alternative Quote Notes');
+   if(note)heading.append(document.createTextNode(' '),note);
+  }
+  const detail=node('td');detail.className='review-alternative-detail';detail.colSpan=columns-1;
+  const linked=node('span','For line '+line.line+' · Decision is recorded on the original item');
+  linked.className='review-alternative-context';
+  detail.append(linked);
+  if(!technical){
+   const quoted=offers.filter(offer=>offer.id!=null&&offer.unit_price!=null);
+   if(quoted.length){
+    const prices=node('ul');prices.className='review-alternative-offers';
+    for(const offer of quoted){
+     const entry=node('li');
+     entry.append(node('strong',offer.supplier),document.createTextNode(' · '),workflowOfferPrice(offer,false),document.createTextNode(line.unit?' / '+line.unit:''));
+     prices.append(entry);
+    }
+    detail.append(prices);
+   }else detail.append(node('span','No quoted price'));
+  }
+  row.append(heading,detail);
+  return row;
+ });
+}
 function renderReviewGrid(lines,columns){
  const draft=[];
  const technical=lines[0].stage==='project';
@@ -447,6 +492,8 @@ function renderReviewGrid(lines,columns){
  }
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
+  const alternatives=SupplierComparisonReport.groupAlternativeOffers(line.offers);
+  if(alternatives.length)row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
   let delivery=null,unbindDelivery=null;
   const deliveryCell=showDelivery?row.cells[3]:null;
   if(technical&&line.can_act){
@@ -457,13 +504,10 @@ function renderReviewGrid(lines,columns){
    deliveryCell.replaceChildren(delivery);
    unbindDelivery=workflowDraft?.bind(line.item_id+':'+line.version+':delivery',delivery);
   }
-  if(technical&&Array.isArray(line.creator_comments)&&line.creator_comments.length){
-   const comments=line.creator_comments.filter(comment=>typeof comment==='string'&&comment.trim());
-   const note=comments.length?SupplierPriceNote.create('Creator Notes\n'+comments.map(comment=>'• '+comment).join('\n'),{
-    label:'Creator notes for line '+line.line,indicator:'▤',clickOnly:true
-   }):null;
-   if(note){note.classList.add('pricing-creator-note');row.cells[0].append(document.createTextNode(' '),note);}
-  }
+  const originalNotes=technical?(Array.isArray(line.creator_comments)?line.creator_comments:[]):
+   reviewQuoteNotes(line.offers.filter(offer=>!String(offer.alternative_description??'').trim()));
+  const note=reviewNoteMarker(originalNotes,'Creator notes for line '+line.line,technical?'Creator Notes':'Creator Quote Notes');
+  if(note)row.cells[0].append(document.createTextNode(' '),note);
   const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
   const cycle=line.history.slice(cycleStart+1);
   const firstStage=line.history[cycleStart]?.next_stage||line.history.find(entry=>entry.action==='sent'&&!entry.stage)?.next_stage;
@@ -489,7 +533,9 @@ function renderReviewGrid(lines,columns){
     unbindQuantity=workflowDraft?.bind(key+'qty',quantityInput);
    }
    const choices=technical?[['confirm','Confirmed'],['cancel','Cancel Item'],['return','Return for Repricing']]:
-    [['return','Return for Revision'],['cancel','Cancel Item'],...line.offers.filter(offer=>offer.unit_price!=null).map(offer=>[String(offer.id),workflowOfferLabel(offer)])];
+    [['return','Return for Revision'],['cancel','Cancel Item'],...line.offers.filter(offer=>
+     offer.id!=null&&offer.unit_price!=null&&!String(offer.alternative_description??'').trim()
+    ).map(offer=>[String(offer.id),workflowOfferLabel(offer)])];
    const suggestion=technical?null:SupplierComparisonReport.rankedReportOffers({
     offers:line.offers.filter(offer=>offer.id!=null&&!offer.alternative_key).map(offer=>({
      id:offer.id,net_unit_price_sar:offer.unit_price,alternative_description:offer.alternative_description
@@ -497,6 +543,14 @@ function renderReviewGrid(lines,columns){
    })[0];
    const suggestedId=suggestion?String(suggestion.id):'';
    const selection=select(suggestedId?'Leave undecided':'Select a decision',choices);
+   if(!technical){
+    alternatives.forEach(({offers},index)=>{
+     const group=node('optgroup');group.label='Alternative '+(index+1);
+     for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null))
+      group.append(new Option(workflowOfferLabel(offer),String(offer.id)));
+     if(group.childElementCount)selection.append(group);
+    });
+   }
    selection.value=suggestedId;
    cell.replaceChildren();
    selection.required=false;

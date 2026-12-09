@@ -110,3 +110,55 @@
  margin-top: .3rem;
  resize: vertical;
 }
+
+
+/* A quoted alternative is a separate specification, not a second decision. */
+.pricing-review-section .pricing-review-table .review-alternative-row > :is(th,td) {
+ background: #f7f4fc;
+ color: #273552;
+ font-size: .8rem;
+ vertical-align: top;
+}
+.pricing-review-section .pricing-review-table .review-alternative-row .review-item-col {
+ padding-inline-start: .8rem;
+ border-inline-start: 3px solid #8a6ea5;
+ text-align: start;
+}
+.review-alternative-label {
+ display: block;
+ color: #5a3b78;
+ font-size: .72rem;
+ font-weight: 750;
+ margin-block-end: .15rem;
+}
+.review-alternative-context {
+ display: block;
+ color: #52617a;
+}
+.review-alternative-offers {
+ display: flex;
+ flex-wrap: wrap;
+ gap: .25rem .95rem;
+ list-style: none;
+ margin: .25rem 0 0;
+ padding: 0;
+}
+.review-alternative-offers li { margin: 0; overflow-wrap: anywhere; }
+
+.pricing-review-section button.review-note-marker {
+ min-block-size: 1.45rem;
+ padding: .08rem .32rem;
+ border: 1px solid #8aa8c4;
+ border-radius: .4rem;
+ background: #f3f8fc;
+ color: #164e79;
+}
+.pricing-review-section .review-note-marker .supplier-price-note-indicator {
+ display: inline;
+ width: auto;
+ height: auto;
+ border: 0;
+ border-radius: 0;
+ color: inherit;
+ font-size: .68rem;
+}
