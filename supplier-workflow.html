@@ -80,6 +80,8 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
   <h2 id="takeover-title">Act on Behalf</h2>
   <p id="takeover-summary"></p>
   <p id="takeover-effects"></p>
+  <label id="takeover-destination-field" hidden>First Review Stage<select id="takeover-destination"></select></label>
+  <label id="takeover-reviewer-field" hidden>Assigned Reviewer<select id="takeover-reviewer"></select></label>
   <label id="takeover-reason-label" for="takeover-reason">Reason for taking over</label>
   <textarea id="takeover-reason" maxlength="1000" required rows="3"></textarea>
   <p id="takeover-status" role="status"></p>
@@ -816,8 +818,8 @@ function addTakeoverQueue(section){
  box.className='workflow-takeover-queue';
  box.append(title,node('p','Take over one assigned step at a time. Approvals and issuance checks still apply.'));
  const list=takeoverQueue.map(row=>{
-  const open=node('button','Act on Behalf');open.type='button';open.onclick=()=>openTakeover(row);
-  return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,open];
+  const open=node('button',row.kind==='draft_dispatch'?'Send Saved Draft':'Act on Behalf');open.type='button';open.onclick=()=>openTakeover(row);
+  return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':row.kind==='draft_dispatch'?'Saved Draft':'Revision'),stages[row.stage]||row.stage,row.assignee,open];
  });
  const grid=table(['Comparison','Line','Current Step','Assigned to','Action'],list);
  if(list.length)box.append(grid);
@@ -839,24 +841,45 @@ function addTakeoverQueue(section){
 function openTakeover(row,restore=false){
  const dialog=byId('takeover-dialog'),form=byId('takeover-form'),reason=byId('takeover-reason');
  const status=byId('takeover-status'),accept=byId('takeover-accept'),cancel=byId('takeover-close');
- byId('takeover-title').textContent=restore?'Restore Assignment':'Act on Behalf';
+ const revision=row.kind==='creator_revision',preliminary=row.kind==='preliminary',dispatch=row.kind==='draft_dispatch';
+ const stageSelect=byId('takeover-destination'), reviewerSelect=byId('takeover-reviewer');
+ let writing=false;
+ byId('takeover-destination-field').hidden=byId('takeover-reviewer-field').hidden=!dispatch;
+ stageSelect.required=reviewerSelect.required=dispatch;
+ stageSelect.replaceChildren();reviewerSelect.replaceChildren();
+ byId('takeover-title').textContent=restore?'Restore Assignment':dispatch?'Send Saved Draft on Behalf':'Act on Behalf';
  byId('takeover-effects').textContent=restore?'This returns the current step to the original assignee without advancing it.':
+  dispatch?'This sends the saved draft as entered by its creator. It does not modify prices, attachments or ownership.':
   'This transfers the current step to your queue and removes it from the original assignee’s queue. It does not approve or advance the line.';
  byId('takeover-reason-label').textContent=restore?'Reason for restoring':'Reason for taking over';
- accept.textContent=restore?'Restore Assignment':'Take Over Step';
- const revision=row.kind==='creator_revision',preliminary=row.kind==='preliminary';
- byId('takeover-summary').textContent=[row.comparison,revision?'Numbered revision':preliminary?'Preliminary pricing':'Line '+row.line,stages[row.stage],row.assignee].join(' · ');
+ accept.textContent=restore?'Restore Assignment':dispatch?'Send for Review':'Take Over Step';
+ byId('takeover-summary').textContent=[row.comparison,revision?'Numbered revision':preliminary?'Preliminary pricing':dispatch?'Saved draft':'Line '+row.line,stages[row.stage],row.assignee].join(' · ');
  reason.value='';status.textContent='';accept.disabled=false;cancel.disabled=false;
  cancel.onclick=()=>dialog.close();
- dialog.oncancel=event=>{if(accept.disabled)event.preventDefault();};
+ dialog.oncancel=event=>{if(writing)event.preventDefault();};
+ if(dispatch){
+  accept.disabled=true;status.textContent='Loading eligible reviewers…';
+  rpc('draft_cover_dispatch_options',{p_comparison_id:row.comparison_id,p_updated_at:row.updated_at}).then(options=>{
+   if(!dialog.open)return;
+   const first=[...new Set(options.map(candidate=>candidate.stage))];
+   stageSelect.replaceChildren(...first.map(stage=>new Option(stages[stage]||stage,stage)));
+   const choose=()=>reviewerSelect.replaceChildren(new Option('Select a reviewer',''),...options.filter(
+    candidate=>candidate.stage===stageSelect.value).map(candidate=>new Option(candidate.name,candidate.id)));
+   stageSelect.onchange=choose;choose();
+   accept.disabled=!first.length;
+   status.textContent=first.length?'':'No eligible reviewer, or the saved draft changed. Refresh the queue before retrying.';
+  }).catch(error=>{if(dialog.open)status.textContent=error.message;});
+ }
  form.onsubmit=async event=>{
   event.preventDefault();
   if(accept.disabled||!reason.value.trim())return;
-  accept.disabled=true;cancel.disabled=true;
+  accept.disabled=true;cancel.disabled=true;writing=true;
   try{
    const detail={p_reason:reason.value.trim()};
-   const result=revision
-    ?await rpc(restore?'restore_returned_revision':'cover_returned_revision',{p_comparison_id:row.comparison_id,...detail,
+   const result=dispatch
+    ?await rpc('send_draft_on_behalf',{p_comparison_id:row.comparison_id,p_updated_at:row.updated_at,
+      p_destination:stageSelect.value,p_recipient:reviewerSelect.value,...detail})
+    :revision?await rpc(restore?'restore_returned_revision':'cover_returned_revision',{p_comparison_id:row.comparison_id,...detail,
       ...(restore?{p_cover_id:row.cover_id}:{p_updated_at:row.updated_at})})
     :preliminary?await rpc('cover_preliminary',{p_comparison_id:row.comparison_id,p_version:row.version,p_restore:restore,...detail})
     :await rpc(restore?'restore_taken_line':'take_over_line',{p_item_id:row.item_id,p_version:row.version,...detail});
@@ -867,11 +890,11 @@ function openTakeover(row,restore=false){
    }
    try{
     await refresh();
-    if(!revision&&!preliminary)selectInboxStage(result.stage,true);
-    feedback.textContent=restore?'Original assignment restored.':'Step transferred to your queue. Open the comparison to complete it.';
-   }catch(error){feedback.textContent=(restore?'Assignment restored.':'Step transferred.')+' Refresh to view it. '+error.message;}
+    if(!revision&&!preliminary&&!dispatch)selectInboxStage(result.stage,true);
+    feedback.textContent=dispatch?'Saved draft sent for review on behalf of its creator.':restore?'Original assignment restored.':'Step transferred to your queue. Open the comparison to complete it.';
+   }catch(error){feedback.textContent=(dispatch?'Saved draft sent for review.':restore?'Assignment restored.':'Step transferred.')+' Refresh to view it. '+error.message;}
   }catch(error){status.textContent=error.message;}
-  finally{accept.disabled=false;cancel.disabled=false;}
+  finally{accept.disabled=false;cancel.disabled=false;writing=false;}
  };
  dialog.showModal();
  reason.focus();
@@ -1010,8 +1033,8 @@ async function refresh(){
    if(error.code!=='PGRST202')takeoverQueueError=true;
    return [];
   });
-  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue')]);
-  takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken)];
+  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers,draftCovers]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue'),optionalTakeover('saved_draft_cover_queue')]);
+  takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken),...draftCovers];
   activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id),...prelimCovers.filter(x=>x.taken)];
   preliminaryInbox=early;
   pricingPermissions=access;
