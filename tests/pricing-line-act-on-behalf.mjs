@@ -480,6 +480,7 @@ assert.deepEqual((await db.query("select actor_id,event_data#>>'{role_mode,role_
 console.log('PASS: issuer role records one full quote atomically under true Finance actor with real issuer attribution and unchanged discount snapshots');
 
 await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209190000_pricing_technical_alternative_decisions.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209190100_pricing_blind_exact_price_notes.sql',import.meta.url),'utf8'));
 const variant='abcdefab-cdef-abcd-efab-cdefabcdefab';
 await db.exec(`
  insert into budget_v2.pricing_comparisons(id,comparison_no,status,target_order_id,project_id,department_id,is_preliminary,created_by)
@@ -494,6 +495,12 @@ await db.exec(`
  (933,93,93,94,null,'Legacy variant',4,110,110);
  insert into budget_v2.pricing_line_routes(item_id,comparison_id,stage,position_version,recipient_id,updated_at)
  values(93,93,'project',1,'${assigned}',now());
+ update budget_v2.pricing_offers set price_note=case id when 930 then 'Original price expires Friday'
+  when 931 then 'Specific alternative has a longer lead time'
+  when 932 then 'Ask Confidential-Vendor B at www.example.test'
+  else '  ' end where item_id=93;
+ insert into budget_v2.pricing_line_route_events(item_id,actor_id,action,from_stage,to_stage,comment)
+ values(93,'${creator}','resubmit','creator','project','Revision comment belongs to the item');
 `);
 const technical=(key,decision,owner=null,reason=null)=>query(
  'select public.budget_v2_pricing_save_technical_alternative(93,1,$1,$2,null,$3,$4) as v',[key,decision,owner,reason]);
@@ -508,6 +515,13 @@ assert.equal(await technical('legacy:Legacy variant','confirmed'),'confirmed');
 const pmAlt=(await query('select public.budget_v2_pricing_line_inbox_with_technical_alternatives() as v')).find(x=>x.item_id===93);
 assert.equal(pmAlt.technical_alternatives['key:'+variant],'confirmed');
 assert.equal(JSON.stringify(pmAlt).includes('Confidential Vendor'),false);
+assert.equal(pmAlt.tech_price_notes,true);
+assert.deepEqual(pmAlt.creator_item_comments,['Revision comment belongs to the item']);
+assert.equal('creator_comments' in pmAlt,false);
+assert.equal(pmAlt.offers.every(o=>!('id' in o)),true);
+assert.equal(pmAlt.offers.find(o=>!o.alternative_description).price_note,'Original price expires Friday');
+assert.deepEqual(pmAlt.offers.filter(o=>o.alternative_key===variant).map(o=>o.price_note).filter(Boolean),['Specific alternative has a longer lead time']);
+assert.equal(pmAlt.offers.find(o=>o.alternative_description==='Legacy variant').price_note,undefined);
 await assert.rejects(()=>technical('legacy:Original technical item','rejected'),{code:'22023'});
 await setActor(finance);
 await assert.rejects(()=>technical('key:'+variant,'rejected',outsider,'Wrong role owner'),{code:'42501'});
@@ -517,6 +531,10 @@ const financeAlt=(await query("select public.budget_v2_pricing_finance_role_inbo
 assert.equal(financeAlt.stage,'project');assert.equal(financeAlt.version,1);assert.equal(financeAlt.quantity,4);
 assert.deepEqual(financeAlt.technical_alternatives,{['key:'+variant]:'rejected','legacy:Legacy variant':'confirmed'});
 assert.equal(JSON.stringify(financeAlt).includes('Confidential Vendor'),false);
+assert.deepEqual(financeAlt.creator_item_comments,['Revision comment belongs to the item']);
+assert.equal(financeAlt.offers.every(o=>!('id' in o)),true);
+assert.deepEqual(financeAlt.offers.map(o=>o.price_note).filter(Boolean),['Original price expires Friday','Specific alternative has a longer lead time']);
+assert.equal(JSON.stringify(financeAlt).includes('www.example.test'),false);
 assert.equal(await modeAct(93,1,'project',assigned,'accept','PM is away',outsider,'purchasing'),'purchasing');
 await assert.rejects(()=>technical('key:'+variant,'confirmed',assigned,'Stale stage'),{code:'40001'});
 for(const blocked of [931,932])await assert.rejects(()=>modeAct(93,2,'purchasing',outsider,'accept','Buyer is away',finance,'finance',blocked),/rejected during technical review/);
@@ -528,6 +546,6 @@ const altAudit=(await db.query("select actor_id,action,event_data#>>'{role_mode,
 assert.deepEqual(altAudit,[{actor_id:assigned,owner:null,action:'technical_alternative_confirmed'},
  {actor_id:assigned,owner:null,action:'technical_alternative_confirmed'},
  {actor_id:finance,owner:assigned,action:'technical_alternative_rejected'}]);
- console.log('PASS: independent blind alternative decisions, assigned PM and scoped Finance proxy, shared variant block and unchanged original path');
+ console.log('PASS: independent blind alternative decisions, assigned PM and scoped Finance proxy, shared variant block, exact blind price notes and unchanged original path');
 
 await db.close();

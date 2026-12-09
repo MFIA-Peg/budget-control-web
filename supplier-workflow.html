@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
-<script src="./supplier-price-note.js?v=2"></script>
-<script src="./supplier-comparison-report.js?v=15"></script>
+<script src="./supplier-price-note.js?v=3"></script>
+<script src="./supplier-comparison-report.js?v=16"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -290,7 +290,7 @@ function workflowOfferLabel(offer,{price=false,unit=''}={}){
 }
 function workflowOfferPrice(offer,allowNote=true){
  const value=offer.unit_price==null?'—':money.format(offer.unit_price);
- return globalThis.SupplierPriceNote?.price(value,allowNote?offer.price_note:null)||document.createTextNode(value);
+ return globalThis.SupplierPriceNote?.price(value,allowNote&&offer.unit_price!=null?offer.price_note:null)||document.createTextNode(value);
 }
 // Supplier names are saved snapshots and unique within each comparison.
 function supplierGroups(rows,offerFor){
@@ -320,21 +320,22 @@ function restrictedReport(lines,blind=null){
   [...new Map(lines.flatMap(line=>line.offers.map(offer=>[
    offer.supplier,{id:offer.supplier,name:technical?blindLabel(offer.supplier):offer.supplier,payment_terms:technical?null:offer.payment_terms,supply_terms:technical?null:offer.supply_terms,delivery_notes:technical?null:offer.delivery_notes}
   ]))).values()];
- const items=blind?.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
+ const useBlindOnly=blind&&!lines.every(line=>line.tech_price_notes===true);
+ const items=(useBlindOnly?blind.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
   id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total,
   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
   quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar
- }))}))||lines.map(line=>({
+ }))})):null)||lines.map(line=>({
   id:line.item_id,line_no:line.line,item_code:line.code,description:line.description,quantity:line.quantity,unit:line.unit,
   offers:line.offers.map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
    line_total_sar:offer.line_total??(offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100),
    quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar,
    alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
-   price_note:line.stage==='project'?null:offer.price_note
+   price_note:!technical||line.tech_price_notes===true?offer.price_note:null
   }))
  }));
- return {comparison_no:lines[0].revision_no?workflowComparisonLabel(lines[0]):(blind?.number||lines[0].comparison),comparison_date:blind?.date||'',status:stages[lines[0].stage],suppliers,items};
+ return {comparison_no:lines[0].revision_no?workflowComparisonLabel(lines[0]):(blind?.number||lines[0].comparison),comparison_date:blind?.date||lines[0].comparison_date||'',status:stages[lines[0].stage],suppliers,items};
 }
 async function openComparison(lines,button,issuanceGroup=null){
  const request=++reportRequest,{comparison_id:id,stage}=lines[0];
@@ -367,7 +368,8 @@ async function openComparison(lines,button,issuanceGroup=null){
   const full=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
   const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
-  const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
+  const scopedTechnicalPrices=technical&&lines.every(line=>line.tech_price_notes===true);
+  const blindReport=technical&&!scopedTechnicalPrices&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
   const report=technical?restrictedReport(lines,blindReport):
    full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
   // A report RPC may also contain original items that did not reach this stage.
@@ -461,12 +463,6 @@ function reviewNoteMarker(values,label,heading){
  if(marker)marker.classList.add('pricing-creator-note','review-note-marker');
  return marker;
 }
-function reviewQuoteNotes(offers){
- return offers.flatMap(offer=>{
-  const note=String(offer.price_note??'').trim();
-  return note?[offer.supplier?offer.supplier+': '+note:note]:[];
- });
-}
 const workflowVariantKey=offer=>offer?.alternative_key?'key:'+offer.alternative_key:'legacy:'+String(offer?.alternative_description??'').trim();
 const technicalAlternativeDecision=(line,offer)=>line.technical_alternatives?.[workflowVariantKey(offer)];
 function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,alternativeDraft){
@@ -475,10 +471,6 @@ function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,al
   const heading=node('th');heading.scope='row';heading.className='review-item-col';
   const label=node('span','Alternative '+(index+1));label.className='review-alternative-label';
   heading.append(label,node('span',name));
-  if(!technical){
-   const note=reviewNoteMarker(reviewQuoteNotes(offers),'Notes for alternative '+(index+1)+' on line '+line.line,'Alternative Quote Notes');
-   if(note)heading.append(document.createTextNode(' '),note);
-  }
   const detail=node('td');detail.className='review-alternative-detail';detail.colSpan=columns-1;
   const linked=node('span','For line '+line.line);
   linked.className='review-alternative-context';
@@ -522,7 +514,7 @@ function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,al
     const prices=node('ul');prices.className='review-alternative-offers';
     for(const offer of quoted){
      const entry=node('li');
-     entry.append(node('strong',offer.supplier),document.createTextNode(' · '),workflowOfferPrice(offer,false),document.createTextNode(line.unit?' / '+line.unit:''));
+     entry.append(node('strong',offer.supplier),document.createTextNode(' · '),workflowOfferPrice(offer),document.createTextNode(line.unit?' / '+line.unit:''));
      prices.append(entry);
     }
     detail.append(prices);
@@ -570,9 +562,8 @@ function renderReviewGrid(lines,columns){
    deliveryCell.replaceChildren(delivery);
    unbindDelivery=workflowDraft?.bind(line.item_id+':'+line.version+':delivery',delivery);
   }
-  const originalNotes=technical?(Array.isArray(line.creator_comments)?line.creator_comments:[]):
-   reviewQuoteNotes(line.offers.filter(offer=>!String(offer.alternative_description??'').trim()));
-  const note=reviewNoteMarker(originalNotes,'Creator notes for line '+line.line,technical?'Creator Notes':'Creator Quote Notes');
+  const itemNotes=technical&&Array.isArray(line.creator_item_comments)?line.creator_item_comments:[];
+  const note=reviewNoteMarker(itemNotes,'Creator notes for line '+line.line,'Item Notes');
   if(note)row.cells[0].append(document.createTextNode(' '),note);
   const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
   const cycle=line.history.slice(cycleStart+1);
