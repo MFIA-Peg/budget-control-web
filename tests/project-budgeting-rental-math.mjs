@@ -1,0 +1,18 @@
+import assert from 'node:assert/strict';
+import '../project-budgeting-rental.js';
+const R=globalThis.ProjectBudgetRental;
+const p={startMode:R.starts[1],setupStart:'2027-01-01',plannedStart:'2027-02-20',end:'2027-04-23',revenueMode:R.modes[2],fixed:'20000',rate:'0.75',forecast:'50000',days:'30'};
+const order={type:R.TYPE,projectStart:'2027-01-01',projectEnd:'2027-04-30',rentalPlan:p};
+const rows=R.invoiceRows(order,'PO-DEMO');
+assert.deepEqual(rows.map(r=>[r.date,r.gross,r.creditDays]),[['2027-02-28',57500,30],['2027-03-31',57500,30],['2027-04-23',57500,30]]);
+assert.equal(rows[0].invoice,'PO-DEMO-RENT-2027-02');
+const forMode=(revenueMode,fields)=>R.invoiceRows({...order,rentalPlan:{...p,...fields,startMode:R.starts[0],setupStart:'',revenueMode}},'X');
+assert.equal(forMode(R.modes[0],{forecast:'',rate:''})[0].gross,20000);
+assert.equal(forMode(R.modes[1],{fixed:'',forecast:'40000'})[0].gross,30000);
+assert.throws(()=>R.invoiceRows({...order,rentalPlan:{...p,plannedStart:'2027-02-29'}},'X'),/commissioning/);
+assert.throws(()=>R.validate({...order,rentalActual:{commissioned:'2027-03-12',output:{'2027-02':'2'}}}),/actual accepted/);
+const arr=(...items)=>items.map(([date,cents])=>({date,cents}));
+const result=R.cashSeries({plannedCosts:arr(['2027-01-10',10000000],['2027-02-27',1000000],['2027-04-02',5000000]),expected:arr(['2027-02-28',11500000],['2027-05-10',6000000]),actualPayments:arr(['2027-01-11',9000000]),receipts:arr(['2027-02-28',4500000]),from:'2027-02-01'});
+assert.equal(result.gap,10000000);assert.equal(result.recovery,'2027-05');assert.equal(result.rows[0].plan,500000);
+assert.equal(result.rows[0].actual,-4500000);assert.equal(result.rows.at(-1).actual,null);
+console.log('Rental math: all billing modes, exact month end, collections, funding gap and sustainable recovery verified.');

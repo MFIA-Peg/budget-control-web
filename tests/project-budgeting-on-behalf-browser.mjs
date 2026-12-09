@@ -19,7 +19,10 @@ try {
   const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type,apikey','access-control-allow-methods':'POST,OPTIONS'};
   await page.route('https://budget.example/**',async route=>{
    if(route.request().url().endsWith('project-budgeting.html')) await route.fulfill({contentType:'text/html',body:html});
-   else await route.fulfill({status:200,body:''});
+   else { const f=new URL(route.request().url()).pathname.split('/').at(-1);
+    if(['project-budgeting-rental.js','project-budgeting-rental-ui.js'].includes(f))await route.fulfill({contentType:'application/javascript',body:await readFile(new URL('../'+f,import.meta.url),'utf8')});
+    else await route.fulfill({status:200,body:''});
+   }
   });
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    if(route.request().method()==='OPTIONS')return route.fulfill({status:204,headers});
