@@ -107,7 +107,7 @@ const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'s
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['project','purchasing','finance','issue','completed'];
 const financeRoleStages=['project','purchasing','finance','issue'];
-let actingAsFinance=false,financeRoleCursors={};
+let actingAsFinance=false,financeMayAct=false,financeRoleCursors={};
 const roleModeRequested=new URLSearchParams(location.search).get('role_mode')==='1';
 const onBehalf=line=>line.finance_role_mode===true;
 const roleReasonField=()=>{
@@ -117,9 +117,11 @@ const roleReasonField=()=>{
 function roleModeArgs(line,reason){
  return {p_item_id:line.item_id,p_version:line.version,p_stage:line.stage,p_role_owner:line.role_owner_id??null,p_reason:reason.trim()};
 }
-function waitForRoleMode(stage){
+function roleModeUrl(stage,comparison){
  const url=new URL(location.href);
  url.searchParams.set('role_mode','1');url.searchParams.set('stage',stage);
+ if(stage==='project'&&comparison)url.searchParams.set('comparison',String(comparison));
+ else url.searchParams.delete('comparison');
  return url;
 }
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
@@ -534,7 +536,14 @@ function renderReviewGrid(lines,columns){
     if(event){
      const offer=line.offers.find(entry=>String(entry.id)===String(event.recommended_offer_id));
      reviewSummary(cell,event.action==='return'?'Rejected and returned':event.action==='cancel'?'Cancelled':stage==='project'?'Confirmed':offer?workflowOfferLabel(offer):'Accepted',line.stage==='project'?null:event.comment);
-    }else if(stage===line.stage)reviewSummary(cell,'Assigned to another reviewer');
+    }else if(stage===line.stage){
+     reviewSummary(cell,actingAsFinance?'Role owner is not eligible for this step':'Assigned to another reviewer');
+     if(financeMayAct&&!actingAsFinance){
+      const switchMode=node('button','Work on Behalf');switchMode.type='button';
+      switchMode.onclick=()=>{location.href=roleModeUrl(stage,line.comparison_id);};
+      cell.append(switchMode);
+     }
+    }
     else if(stage==='project'&&firstStage==='purchasing')reviewSummary(cell,'Not required · Direct to Purchasing');
     continue;
    }
@@ -1108,7 +1117,8 @@ async function refresh(){
   renderPermissions(await rpc('issuer_permissions'));
  }else{
   const mayAct=await rpc('finance_role_mode_access').catch(()=>false);
-  actingAsFinance=mayAct===true&&roleModeRequested;
+  financeMayAct=mayAct===true;
+  actingAsFinance=financeMayAct&&roleModeRequested;
   const modeBar=byId('finance-role-mode-bar'),button=byId('finance-role-mode-switch');
   modeBar.hidden=mayAct!==true;
   button.textContent=actingAsFinance?'Return to My Workflow':'Work on Behalf';
