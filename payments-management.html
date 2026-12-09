@@ -5,7 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<script defer src="./payments-management.js?v=3"></script>
+<script defer src="./pras-beneficiary-review.js?v=1"></script>
+<script defer src="./payments-management.js?v=4"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -29,8 +30,8 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop{background:#102a4380}
+  #draft-dialog,#beneficiary-dialog,#review-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -51,7 +52,7 @@
   <div id="payments-workspace" hidden>
     <section id="pras-mfa" class="panel pras-panel" aria-labelledby="mfa-title" hidden>
       <h2 id="mfa-title">Two-step verification</h2>
-      <p id="mfa-instructions">Use an authenticator app to open payment drafts and company settings.</p>
+      <p id="mfa-instructions">Use an authenticator app to access protected PRAS features.</p>
       <button id="mfa-enroll" type="button" hidden>Set up authenticator</button>
       <div id="mfa-setup" hidden>
         <p>Scan this code or add the setup key to your authenticator app using time-based codes.</p>
@@ -112,7 +113,7 @@
       </details>
       <details id="beneficiary-registry" class="panel pras-panel">
         <summary>Beneficiaries</summary>
-        <p class="muted">Register a beneficiary and queue it for Treasury review. Pending registrations can be linked to payment drafts. Treasury review and beneficiary approval will be available in a later release.</p>
+        <p class="muted">Register a beneficiary and queue it for Treasury review. Pending registrations can be linked to payment drafts. Treasury verifies each registration before Finance can approve it.</p>
         <form id="beneficiary-search" class="pras-form" role="search">
           <div class="pras-form-row">
             <label>Company <select name="company" required></select></label>
@@ -133,6 +134,32 @@
         <div class="pras-actions"><button id="beneficiary-prev" type="button" hidden>Previous</button><button id="beneficiary-next" type="button" hidden>Next</button></div>
       </details>
     </div>
+    <section id="beneficiary-review" class="panel pras-panel" aria-labelledby="review-heading" hidden>
+      <div class="pras-toolbar"><h2 id="review-heading">Beneficiary Review</h2><button id="refresh-review" type="button">Refresh</button></div>
+      <div class="pras-form"><label>Company <select id="review-company"></select></label></div>
+      <p id="review-feedback" class="pras-feedback" role="status"></p>
+      <div class="table-wrap" tabindex="0" role="region" aria-label="Beneficiary review queue">
+        <table id="review-table" hidden>
+          <thead><tr><th scope="col">Reference</th><th scope="col">Beneficiary</th><th scope="col">Type</th><th scope="col">Document Expiry</th><th scope="col">Actions</th></tr></thead>
+          <tbody id="review-rows"></tbody>
+        </table>
+      </div>
+      <div class="pras-actions"><button id="review-prev" type="button" hidden>Previous</button><button id="review-next" type="button" hidden>Next</button></div>
+      <details id="review-settings" hidden>
+        <summary>Reviewer Access</summary>
+        <p class="muted">Assign one review role per company. Another System Administrator must approve role changes.</p>
+        <form id="review-role-form" class="pras-form">
+          <div class="pras-form-row">
+            <label>User Email <input type="email" name="email" maxlength="254" required></label>
+            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="remove">Remove Review Role</option></select></label>
+          </div>
+          <div class="pras-actions"><button type="submit">Request Role Change</button></div>
+        </form>
+        <p id="review-role-feedback" class="pras-feedback" role="status"></p>
+        <h3>Current Assignments</h3><ul id="review-role-list"></ul>
+        <h3>Pending Role Changes</h3><ul id="review-role-requests"></ul>
+      </details>
+    </section>
     <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
       <h2 id="overview-title">Payment Operations</h2>
       <p class="muted">Request drafting is available to the System Administrator. Approvals, treasury and reports are planned for future releases.</p>
@@ -177,6 +204,18 @@
       <p id="beneficiary-form-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit">Save Registration Draft</button></div>
     </form>
+  </dialog>
+  <dialog id="review-dialog" aria-labelledby="review-dialog-title">
+    <h2 id="review-dialog-title">Beneficiary Review</h2>
+    <p id="review-dialog-subtitle" class="muted"></p>
+    <ul id="review-history"></ul>
+    <form id="review-decision-form" class="pras-form" hidden>
+      <label id="review-note-field">Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+      <label id="review-code-field">Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
+      <div class="pras-actions"><button id="review-confirm" type="submit">Confirm</button></div>
+    </form>
+    <p id="review-dialog-feedback" class="pras-feedback" role="status"></p>
+    <div class="pras-actions"><button id="review-close" type="button">Close</button></div>
   </dialog>
 </main>
 </body>

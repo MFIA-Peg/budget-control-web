@@ -38,6 +38,7 @@
   let pickerTimer;
   let registration;
   let savingRegistration = false;
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity });
 
   function storedSession() {
     try {
@@ -113,9 +114,23 @@
     enrollButton.hidden = true;
   }
 
+  async function confirmReviewIdentity(code) {
+    const id = generation;
+    const token = await accessToken();
+    const user = await request('/auth/v1/user', undefined, token, 'GET');
+    const factor = (user.factors || []).find(item => item.status === 'verified' && item.factor_type === 'totp');
+    if (!factor) throw new Error('Set up an authenticator app before approving.');
+    const factorPath = '/auth/v1/factors/' + encodeURIComponent(factor.id);
+    const challenge = await request(factorPath + '/challenge', {}, token);
+    if (id !== generation || storedSession()?.token !== token) throw new Error('Session changed. Reopen the workspace.');
+    const tokens = await request(factorPath + '/verify', { challenge_id: challenge.id, code }, token);
+    if (id !== generation || storedSession()?.token !== token) throw new Error('Session changed. Reopen the workspace.');
+    storeTokens(tokens);
+  }
+
   async function showMfa(id) {
     clearEnrollment();
-    $('#mfa-instructions').textContent = 'Use an authenticator app to open payment drafts and company settings.';
+    $('#mfa-instructions').textContent = 'Use an authenticator app to access protected PRAS features.';
     feedback('#mfa-feedback', '');
     mfaPanel.hidden = false;
     try {
@@ -299,6 +314,7 @@
   }
 
   function clearWorkspace() {
+    beneficiaryReview.reset();
     operations.hidden = true;
     mfaPanel.hidden = true;
     clearEnrollment();
@@ -354,7 +370,21 @@
       if (!['ready', 'landing', 'mfa_required'].includes(state)) throw new Error('Unknown workspace status');
       workspace.hidden = false;
       status.hidden = true;
-      if (state === 'mfa_required') await showMfa(id);
+      if (state === 'mfa_required') {
+        await showMfa(id);
+        return;
+      }
+      try {
+        const result = await rpc('beneficiary_review_access');
+        if (id !== generation) return;
+        if (result?.state === 'mfa_required') await showMfa(id);
+        if (result?.state === 'ready') beneficiaryReview.open(result);
+      } catch {
+        if (id === generation) {
+          status.hidden = false;
+          status.textContent = 'Could not load beneficiary review access. Reload to try again.';
+        }
+      }
     } catch (error) {
       if (id !== generation) return;
       status.textContent = error.status === 401
@@ -363,7 +393,10 @@
     }
   }
 
-  const beneficiaryStatus = { draft: 'Draft', pending_treasury: 'Pending Treasury Verification' };
+  const beneficiaryStatus = {
+    draft: 'Draft', pending_treasury: 'Pending Treasury Verification',
+    pending_finance: 'Pending Finance Approval', returned: 'Returned', approved: 'Approved'
+  };
 
   function clearRegistryResults() {
     $('#beneficiary-rows').replaceChildren();
@@ -382,6 +415,13 @@
         beneficiaryStatus[record.status] || record.status];
       for (const value of values) row.insertCell().textContent = value;
       const actions = row.insertCell();
+      if (record.status !== 'draft') {
+        const history = document.createElement('button');
+        history.type = 'button';
+        history.textContent = 'History';
+        history.onclick = () => beneficiaryReview.history(record);
+        actions.append(history);
+      }
       if (!record.editable) continue;
       const edit = document.createElement('button');
       edit.type = 'button';
@@ -447,7 +487,7 @@
     beneficiaryForm.elements.expiry.value = record?.document_expiry ?? '';
     $('#beneficiary-company').textContent = company.code + ' · ' + company.name;
     $('#beneficiary-title').textContent = record ? 'Edit Beneficiary Registration' : 'New Beneficiary';
-    feedback('#beneficiary-form-feedback', '');
+    feedback('#beneficiary-form-feedback', record?.review_note ? 'Review note: ' + record.review_note : '');
     beneficiaryDialog.showModal();
   }
 
