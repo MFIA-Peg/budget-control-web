@@ -12,6 +12,8 @@ try{
   await page.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'fake',expires:Date.now()+100000})));
   await page.route('https://local.test/**',async route=>{
    const filename=new URL(route.request().url()).pathname.replace(/^\//,'');
+   if(filename==='pricing-issuer-full-print.js')return route.fulfill({contentType:'application/javascript',body:
+    "window.PricingIssuerFullPrint={print:async ({rpc,line})=>{window.printFixture={item:line.item_id,roleOwner:line.role_owner_id};}};"});
    const path=new URL('../'+filename,import.meta.url);
    const kinds={html:'text/html',css:'text/css',js:'application/javascript'};
    try{await route.fulfill({body:await fs.readFile(path),contentType:kinds[filename.split('.').at(-1)]||'text/plain'});}
@@ -28,11 +30,11 @@ try{
      offers:[{id:8,supplier:'Vendor A',unit_price:8,line_total:8,alternative_key:variant,
       alternative_description:'Approved substitute',price_note:'Note for issued price'}],history:[]}],next_before_item_id:null}});
     const offer=p.p_stage==='project'?{supplier:'Supplier 1'}:{supplier:'Vendor A'};
-    return route.fulfill({json:{items:['project','purchasing'].includes(p.p_stage)?[{...pending,stage:p.p_stage,
-     role_owner_id:'kamel',role_owner:'Kamel',role_can_act:true,technical_alternatives:{},technical_choice:p.p_stage==='purchasing'&&chosen!=null,tech_price_notes:p.p_stage==='project',creator_item_comments:['Revision comment only'],quantity:1,unit:'EA',description:'Item',code:'ITEM1',
-     offers:[{...(p.p_stage==='purchasing'?{id:4,technical_selected:chosen==='original'}:{}),...offer,unit_price:10,line_total:10,price_note:'Original price note'},
-             {...offer,...(p.p_stage==='purchasing'?{id:5,technical_selected:chosen==='key:'+variant}:{}),unit_price:9,line_total:9,alternative_key:variant,alternative_description:'Variant A',price_note:'Exact alternative price note'},
-             {...offer,...(p.p_stage==='purchasing'?{id:6,technical_selected:chosen==='key:'+variant,alternative_key:variant,alternative_description:'Variant A'}:{}),supplier:p.p_stage==='project'?'Supplier 2':'Vendor B',unit_price:11,line_total:11}],history:[]}]:[],next_before_item_id:null}});
+    return route.fulfill({json:{items:['project','purchasing','finance'].includes(p.p_stage)?[{...pending,stage:p.p_stage,
+     role_owner_id:'kamel',role_owner:'Kamel',role_can_act:true,technical_alternatives:{},technical_choice:['purchasing','finance'].includes(p.p_stage)&&chosen!=null,tech_price_notes:p.p_stage==='project',creator_item_comments:['Revision comment only'],quantity:1,unit:'EA',description:'Item',code:'ITEM1',
+     offers:[{...(p.p_stage!=='project'?{id:4,technical_selected:chosen==='original'}:{}),...offer,unit_price:10,line_total:10,price_note:'Original price note'},
+             {...offer,...(p.p_stage!=='project'?{id:5,technical_selected:chosen==='key:'+variant}:{}),unit_price:9,line_total:9,alternative_key:variant,alternative_description:'Variant A',price_note:'Exact alternative price note'},
+             {...offer,...(p.p_stage!=='project'?{id:6,technical_selected:chosen==='key:'+variant,alternative_key:variant,alternative_description:'Variant A'}:{}),supplier:p.p_stage==='project'?'Supplier 2':'Vendor B',unit_price:11,line_total:11}],history:[]}]:[],next_before_item_id:null}});
    }
    if(fn==='project_confirm_choice'){actions.push(p);chosen=p.p_variant;return route.fulfill({json:'purchasing'});}
    if(fn==='finance_role_next_recipients')return route.fulfill({json:[{name:'Buyer',id:'buyer'}]});
@@ -81,9 +83,25 @@ try{
   assert.equal(await area.locator('.pivot-review select option[value="4"]').count(),0);
   assert.equal(await area.getByLabel('Purchasing Manager Recommendation for line 1').inputValue(),'5');
   assert.equal(await page.locator('#report-content').getByText('Alternative: Variant A',{exact:false}).count()>0,true);
+  await page.goto('https://local.test/supplier-workflow.html?stage=finance&role_mode=1');
+  await page.getByRole('button',{name:'Open Comparison Report'}).click();
+  await area.getByText('Alternative: Variant A',{exact:true}).waitFor();
+  assert.equal(await area.locator('tbody tr').count(),1);
+  assert.equal(await area.locator('.review-alternative-offers,.workflow-offer-price').count(),0);
+  const financeChoice=area.getByLabel('Finance Manager Approval for line 1');
+  assert.equal(await financeChoice.locator('option:checked').textContent(),'Vendor A');
+  assert.equal(await financeChoice.locator('option[value="4"]').count(),0);
+  await financeChoice.selectOption('6');
+  assert.equal(await financeChoice.locator('option:checked').textContent(),'Vendor B');
+  assert.equal(await page.getByRole('button',{name:'Print Full Comparison + Summary'}).count(),0);
   await page.goto('https://local.test/supplier-workflow.html?stage=issue&role_mode=1');
   await page.getByRole('button',{name:'Open Supplier Report'}).click();
-  const issueStar=area.locator('.workflow-approved-quote').getByRole('button',{name:/8\.00 · Supplier price note/});
+  await area.getByText('Alternative: Approved substitute · 1 EA',{exact:true}).waitFor();
+  assert.match(await area.locator('.workflow-approved-quote').textContent(),/Approved Supplier: Vendor A/);
+  assert.equal(await area.locator('.workflow-approved-quote button').count(),0);
+  await page.getByRole('button',{name:'Print Full Comparison + Summary'}).click();
+  assert.deepEqual(await page.evaluate(()=>window.printFixture),{item:10,roleOwner:'issuer'});
+  const issueStar=page.locator('#report-content .report-pivot').getByRole('button',{name:/8\.00 · Supplier price note/});
   await issueStar.click();
   assert.equal(await page.getByRole('tooltip').textContent(),'Note for issued price');
   await issueStar.click();
@@ -91,5 +109,5 @@ try{
   assert.deepEqual(failures,[]);
   await page.close();
  }
- console.log('PASS: proxy confirms one specification from the shared list and only the selected specification reaches Purchasing');
+ console.log('PASS: only the selected specification reaches Purchasing, Finance and Issuance; supplier selection and price notes stay in scope');
 }finally{await browser.close();}
