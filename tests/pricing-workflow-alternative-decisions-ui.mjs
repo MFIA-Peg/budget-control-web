@@ -57,7 +57,7 @@ try{
   await page.goto('https://local.test/supplier-workflow.html?stage='+stage);
   await page.getByRole('button',{name:technical?'Open Technical Review':'Open Comparison Report',exact:true}).click();
   const grid=page.locator('.workflow-decision-grid');
-  const purchasing=stage==='purchasing';
+  const purchasing=stage==='purchasing'||stage==='finance';
   if(!purchasing)await grid.getByText('Stainless specification',{exact:true}).waitFor();
   const rows=grid.locator('tbody > tr');
   assert.equal(await rows.count(),purchasing?2:4);
@@ -132,5 +132,5 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: Purchasing decision rows stay compact; Project stays blind; Purchasing and Finance can choose exact eligible offers; price stars remain in the report.');
+ console.log('PASS: Purchasing and Finance decision rows stay compact; Project stays blind; Purchasing and Finance can choose exact eligible offers; price stars remain in the report.');
 }finally{await browser.close();}

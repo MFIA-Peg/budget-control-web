@@ -11,6 +11,7 @@
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=3"></script>
 <script src="./supplier-comparison-report.js?v=16"></script>
+<script src="./pricing-issuer-full-print.js?v=1"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -62,7 +63,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 <header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><div id="finance-role-mode-bar" class="decision-actions" hidden><button id="finance-role-mode-switch" type="button">Work on Behalf</button><span id="finance-role-mode-caption"></span></div><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
- <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-history-jump" type="button" hidden>Historical Price Movement</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
+ <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="print-issuer-full-comparison" type="button" hidden disabled>Print Full Comparison + Summary</button><button id="report-history-jump" type="button" hidden>Historical Price Movement</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
  <p id="comparison-feedback" role="status"></p><div id="report-content"></div><div id="report-actions"></div>
 </dialog>
 <dialog id="review-routing" aria-labelledby="review-routing-title">
@@ -207,6 +208,7 @@ function renderPermissions(data){
 }
 const comparisonDialog=byId('comparison-dialog');
 const printWorkflowReport=byId('print-workflow-report');
+const printIssuerFull=byId('print-issuer-full-comparison');
 let reportPrintStage=null;
 printWorkflowReport.onclick=()=>{
  if(!comparisonDialog.open||!reportPrintStage||printWorkflowReport.disabled)return;
@@ -304,6 +306,14 @@ function supplierGroups(rows,offerFor){
  }
  return [...groups.values()];
 }
+function compactCommercialReview(line){return line.stage==='purchasing'||line.stage==='finance';}
+function selectedWorkflowAlternative(line){
+ if(line.stage==='issue'){
+  const approved=approvedIssuanceOffer(line);
+  return approved?.alternative_description?approved:null;
+ }
+ return line.technical_choice?line.offers.find(o=>o.technical_selected&&o.alternative_description):null;
+}
 function approvedIssuanceOffer(line){
  return line.offers.length===1&&line.offers[0].unit_price!=null?line.offers[0]:null;
 }
@@ -328,14 +338,14 @@ function restrictedReport(lines,blind=null){
   quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar
  }))})):null)||lines.map(line=>({
   id:line.item_id,line_no:line.line,item_code:line.code,description:(()=>{
-   const selected=line.technical_choice&&line.offers.find(o=>o.technical_selected&&o.alternative_description);
-   return selected?'Alternative: '+selected.alternative_description+(line.stage==='purchasing'?'':' (for '+line.description+')'):line.description;
+   const selected=selectedWorkflowAlternative(line);
+   return selected?'Alternative: '+selected.alternative_description:line.description;
   })(),quantity:line.quantity,unit:line.unit,
   offers:line.offers.filter(o=>!line.technical_choice||o.technical_selected).map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
    line_total_sar:offer.line_total??(offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100),
    quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar,
-   alternative_key:line.technical_choice?null:offer.alternative_key,alternative_description:line.technical_choice?null:offer.alternative_description,
+   alternative_key:line.technical_choice||line.stage==='issue'?null:offer.alternative_key,alternative_description:line.technical_choice||line.stage==='issue'?null:offer.alternative_description,
    price_note:!technical||line.tech_price_notes===true?offer.price_note:null
   }))
  }));
@@ -349,6 +359,22 @@ async function openComparison(lines,button,issuanceGroup=null){
  byId('comparison-title').textContent=issuanceGroup?issuanceTitle(workflowComparisonLabel(lines[0]),issuanceGroup.supplier):workflowComparisonLabel(lines[0]);
  comparisonFeedback.textContent='Loading comparison report…';
  reportPrintStage=null;printWorkflowReport.disabled=true;historyJump.hidden=true;
+ printWorkflowReport.textContent=issuer?'Print Approved Supplier Report':'Print Report';
+ printIssuerFull.hidden=true;printIssuerFull.disabled=true;printIssuerFull.onclick=null;
+ const printAnchor=issuer&&lines.find(line=>line.can_act&&approvedIssuanceOffer(line));
+ if(printAnchor){
+  printIssuerFull.hidden=false;printIssuerFull.disabled=false;
+  printIssuerFull.onclick=async()=>{
+   if(!comparisonDialog.open||request!==reportRequest||printIssuerFull.disabled)return;
+   printIssuerFull.disabled=true;++decisionWrites;
+   try{
+    if(!globalThis.PricingIssuerFullPrint?.print)throw Error('Refresh the report to load comparison printing.');
+    await globalThis.PricingIssuerFullPrint.print({rpc,line:printAnchor});
+   }catch(error){if(request===reportRequest)comparisonFeedback.textContent=error.message;}
+   finally{--decisionWrites;if(request===reportRequest)printIssuerFull.disabled=false;}
+  };
+ }
+
  const actionJump=byId('report-actions-jump');
  actionJump.hidden=!(stage==='completed'||reviewing||lines.some(line=>line.can_act));
  actionJump.textContent=stage==='completed'?'View Workflow History':stage==='issue'?'View Issuance Actions':'Review Decisions';
@@ -511,7 +537,7 @@ function renderReviewGrid(lines,columns){
  const decisionIndex=showDelivery?4:3;
  const grid=table(['Item','Unit','Quantity',...(showDelivery?['Required Delivery Date']:[]),...columns.map(({label})=>label)],
   lines.map(line=>{
-   const choice=line.stage==='purchasing'&&line.technical_choice&&line.offers.find(o=>o.technical_selected&&o.alternative_description);
+   const choice=compactCommercialReview(line)&&selectedWorkflowAlternative(line);
    const item=choice?'Alternative: '+choice.alternative_description:[line.code,line.description].filter(Boolean).join(' · ');
    return [item,line.unit,line.quantity,...(showDelivery?[line.required_delivery_date||'—']:[]),...columns.map(()=>'—')];
   }));
@@ -533,7 +559,7 @@ function renderReviewGrid(lines,columns){
   const alternatives=SupplierComparisonReport.groupAlternativeOffers(line.offers);
   const priced=o=>o.unit_price!=null&&o.unit_price!=='';
   const technicalVariants=technical?alternatives.filter(g=>g.offers.some(priced)):[];
-  if(alternatives.length&&line.stage!=='purchasing')row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
+  if(alternatives.length&&!compactCommercialReview(line))row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
   let delivery=null,unbindDelivery=null;
   const deliveryCell=showDelivery?row.cells[3]:null;
   if(technical&&line.can_act){
@@ -598,7 +624,7 @@ function renderReviewGrid(lines,columns){
     alternatives.forEach(({offers},index)=>{
      const group=node('optgroup');group.label='Alternative '+(index+1);
      for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null&&entry.technical_selected!==false&&(line.technical_choice||technicalAlternativeDecision(line,entry)!=='rejected')))
-      group.append(new Option(line.stage==='purchasing'&&line.technical_choice?offer.supplier:workflowOfferLabel(offer),String(offer.id)));
+      group.append(new Option(compactCommercialReview(line)&&line.technical_choice?offer.supplier:workflowOfferLabel(offer),String(offer.id)));
      if(group.childElementCount)selection.append(group);
     });
    }
@@ -608,17 +634,7 @@ function renderReviewGrid(lines,columns){
    selection.setAttribute('aria-label',label+' for line '+line.line);
    const comment=node('textarea');comment.rows=2;comment.maxLength=2000;comment.placeholder='Comment';
    comment.setAttribute('aria-label','Comment for line '+line.line);
-   const offerPrice=node('span');offerPrice.className='workflow-offer-price';offerPrice.hidden=true;
-   const showOfferPrice=()=>{
-    const offer=technical||line.stage==='purchasing'?null:line.offers.find(entry=>String(entry.id)===selection.value);
-    offerPrice.hidden=!offer;
-    offerPrice.replaceChildren(...(offer?[workflowOfferPrice(offer,line.stage!=='project')]:[]));
-   };
-   selection.addEventListener('change',showOfferPrice);
-   showOfferPrice();
-   cell.append(selection);
-   cell.append(comment);
-   if(line.stage!=='purchasing')cell.append(offerPrice);
+   cell.append(selection,comment);
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
    draft.push({line,cell,quantityCell,quantityInput,deliveryCell,delivery,selection,comment,suggestedId,hasTechnicalVariants:technicalVariants.length>0,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();unbindDelivery?.();}});
@@ -832,9 +848,15 @@ function renderReportActions(lines){
 }
 function renderLine(line,grouped=false){
  const card=node('article');
- card.append(node('h3','Line '+line.line),node('p',[line.code,line.description,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
+ const chosenSpec=selectedWorkflowAlternative(line);
+ const item=chosenSpec?'Alternative: '+chosenSpec.alternative_description:[line.code,line.description].filter(Boolean).join(' · ');
+ card.append(node('h3','Line '+line.line),node('p',[item,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
  const offers=line.offers;
- if(['issue','completed'].includes(line.stage)&&offers.length===1){
+ if(line.stage==='issue'&&approvedIssuanceOffer(line)){
+  const supplier=node('p');supplier.className='workflow-approved-quote';
+  supplier.append(node('strong','Approved Supplier: '),document.createTextNode(approvedIssuanceOffer(line).supplier));
+  card.append(supplier);
+ }else if(line.stage==='completed'&&offers.length===1){
   const approved=offers[0],details=node('p');
   details.className='workflow-approved-quote';
   details.append(node('strong',approved.alternative_description?'Approved alternative: ':'Approved original: '),
