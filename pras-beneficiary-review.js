@@ -1,4 +1,4 @@
-window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork }) => {
+window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#beneficiary-review');
   const company = $('#review-company');
@@ -59,6 +59,7 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     transfers.selectCompany(assignment);
     holds.selectCompany(assignment);
     reviewerWork.selectCompany(assignment);
+    fxRates.selectCompany(assignment);
     if (!assignment) return;
     const beneficiaryReviewer = ['treasury', 'finance'].includes(assignment.role);
 
@@ -228,6 +229,7 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     transfers.selectCompany(null);
     holds.selectCompany(null);
     reviewerWork.selectCompany(null);
+    fxRates.selectCompany(null);
     ++request;
     ++dialogRequest;
     page = 0;

@@ -58,7 +58,8 @@
   const fiscal = window.createPrasFiscalPeriods({rpc,feedback,fillSelect,confirmReviewIdentity});
   const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,confirmReviewIdentity,loadWorkspace});
   const reviewerWork = window.createPrasReviewerWork({rpc});
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork });
+  const fxRates = window.createPrasFxRates({rpc,feedback,confirmReviewIdentity});
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates });
 
   function storedSession() {
     try {

@@ -6,7 +6,7 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=10"></script>
+<script defer src="./pras-beneficiary-review.js?v=11"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
 <script defer src="./pras-treasury.js?v=5"></script>
 <script defer src="./pras-payment-execution.js?v=2"></script>
@@ -19,8 +19,9 @@
 <script defer src="./pras-requester-access.js?v=1"></script>
 <script defer src="./pras-financial-controls.js?v=1"></script>
 <script defer src="./pras-approver-limits.js?v=1"></script>
-<script defer src="./pras-reviewer-work.js?v=1"></script>
-<script defer src="./payments-management.js?v=20"></script>
+<script defer src="./pras-reviewer-work.js?v=2"></script>
+<script defer src="./pras-fx-rates.js?v=1"></script>
+<script defer src="./payments-management.js?v=21"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -296,6 +297,13 @@
         <ul id="transfer-list"></ul>
         <div class="pras-actions"><button id="transfer-prev" type="button" hidden>Previous</button><button id="transfer-next" type="button" hidden>Next</button></div>
       </details>
+      <details id="fx-rate-panel" hidden>
+        <summary>Foreign Exchange Rates</summary>
+        <div class="pras-actions"><button type="button" id="fx-rate-new" hidden>Submit Market Quote</button><button type="button" id="fx-rate-refresh">Refresh Quotes</button></div>
+        <p id="fx-rate-feedback" class="pras-feedback" role="status"></p>
+        <ul id="fx-rate-list"></ul>
+        <div class="pras-actions"><button type="button" id="fx-rate-prev" hidden>Previous</button><button type="button" id="fx-rate-next" hidden>Next</button></div>
+      </details>
       <section id="execution-panel" hidden aria-labelledby="execution-heading">
         <h3 id="execution-heading">Manual Payment Records</h3>
         <p id="execution-queue-feedback" class="pras-feedback" role="status"></p>
@@ -547,6 +555,22 @@
       <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="beneficiary-hold-action-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit">Save</button><button type="button" id="beneficiary-hold-close">Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="fx-rate-dialog" aria-labelledby="fx-rate-title">
+    <form class="pras-form" id="fx-rate-form">
+      <h2 id="fx-rate-title">Foreign Exchange Quote</h2>
+      <p id="fx-rate-target"></p>
+      <div class="pras-form-row" id="fx-rate-entry">
+        <label>Currency <input name="currency" pattern="[A-Za-z]{3}" maxlength="3" placeholder="USD"></label>
+        <label>Quote Date <input type="date" name="date" min="1900-01-01"></label>
+        <label>SAR per 1 Currency Unit <input name="rate" type="number" min="0.00000001" max="99999999.99999999" step="0.00000001"></label>
+        <label>Market Source <input name="source" maxlength="250"></label>
+      </div>
+      <label id="fx-rate-note">Review Note <textarea name="note" maxlength="500"></textarea></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p id="fx-rate-action-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button type="submit">Save</button><button type="button" id="fx-rate-close">Close</button></div>
     </form>
   </dialog>
   <dialog id="receipt-dialog" aria-labelledby="receipt-title">
