@@ -50,7 +50,7 @@ insert into budget_v2.pricing_line_route_events values (1,12,'issue','completed'
 insert into budget_v2.projects values(1,'Project');insert into budget_v2.customers values(1,'Customer');
 insert into budget_v2.departments values(1,'Department');insert into budget_v2.orders values(1,'REQ-1','R-1');
 `);
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209235000_issuer_full_comparison_print.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209191002_issuer_full_comparison_print.sql',import.meta.url),'utf8'));
 const call=async (item=10,version=3,owner=null)=>(await db.query(
  'select public.budget_v2_pricing_issuer_full_print($1,$2,$3) v',[item,version,owner])).rows[0].v;
 const actor=user=>db.query("select set_config('test.actor',$1,false)",[user]);
