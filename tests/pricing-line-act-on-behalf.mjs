@@ -388,7 +388,7 @@ await db.exec(`
  values (81,81,'project',1,'${assigned}',now()),(82,82,'finance',1,'${finance}',now()),
  (83,83,'purchasing',1,'${assigned}',now()),(84,83,'purchasing',1,'${assigned}',now());
 `);
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209200500_pricing_finance_conflict_overrides.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209173735_pricing_finance_conflict_overrides.sql',import.meta.url),'utf8'));
 const finAccess=()=>query('select public.budget_v2_pricing_finance_override_access() as v');
 const finQueue=()=>query('select public.budget_v2_pricing_finance_takeover_queue() as v');
 const finClaim=(item,version,reason,restore=false)=>query('select public.budget_v2_pricing_finance_take_over_line($1,$2,$3,$4) as v',[item,version,reason,restore]);
