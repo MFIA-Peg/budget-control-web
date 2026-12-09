@@ -54,7 +54,9 @@
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment) });
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers });
+  const fiscal = window.createPrasFiscalPeriods({rpc,feedback,fillSelect,confirmReviewIdentity});
+  const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,confirmReviewIdentity,loadWorkspace});
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds });
 
   function storedSession() {
     try {
@@ -412,6 +414,7 @@
     renderDrafts();
     for (const id of ['#company-settings','#payment-budget','#payment-approval-policy']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
+    fiscal.configure(data);
     if (data.administrator) {
       renderSettings();
       paymentRequests.updateBudgetSelectors(data);
@@ -427,6 +430,7 @@
 
   function clearWorkspace() {
     treasuryLimits.reset();
+    fiscal.reset();
     requesterAccess.reset();
     notifications.reset();
     beneficiaryReview.reset();
@@ -530,7 +534,7 @@
       const row = rows.insertRow();
       const expiry = (record.document_expiry ?? '—') + (record.expired ? ' (Expired)' : '');
       const values = [record.reference, record.name, record.beneficiary_type === 'company' ? 'Company' : 'Individual', expiry,
-        beneficiaryStatus[record.status] || record.status];
+        (record.payment_hold ? 'Payment Hold' : beneficiaryStatus[record.status]) || record.status];
       for (const value of values) row.insertCell().textContent = value;
       const actions = row.insertCell();
       if (record.status !== 'draft') {

@@ -6,10 +6,10 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=8"></script>
+<script defer src="./pras-beneficiary-review.js?v=9"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
 <script defer src="./pras-treasury.js?v=5"></script>
-<script defer src="./pras-payment-execution.js?v=1"></script>
+<script defer src="./pras-payment-execution.js?v=2"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=1"></script>
@@ -17,7 +17,8 @@
 <script defer src="./pras-treasury-limits.js?v=1"></script>
 <script defer src="./pras-treasury-transfers.js?v=1"></script>
 <script defer src="./pras-requester-access.js?v=1"></script>
-<script defer src="./payments-management.js?v=18"></script>
+<script defer src="./pras-financial-controls.js?v=1"></script>
+<script defer src="./payments-management.js?v=19"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -41,7 +42,7 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog::backdrop{background:#102a4380}
   #treasury-statement-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -49,7 +50,7 @@
   #treasury-statement-table th:nth-last-child(-n+2),#treasury-statement-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap}
   .statement-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
   .statement-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop{background:#102a4380}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -181,6 +182,22 @@
         </form>
         <p id="payment-policy-feedback" class="pras-feedback" role="status"></p>
       </details>
+      <details class="panel pras-panel" id="fiscal-periods" hidden>
+        <summary>Fiscal Period Closing</summary>
+        <form class="pras-form" id="fiscal-period-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Fiscal Year <input type="number" name="year" min="1900" max="9998" step="1" required></label>
+            <label>Period <select name="month" required><option value="0">Full Fiscal Year</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></label>
+            <label>Action <select name="action"><option value="close">Close Period</option><option value="reopen">Reopen Period</option></select></label>
+            <label>Reason <input name="reason" maxlength="500" required></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+          </div>
+          <div class="pras-actions"><button type="submit">Save Period Status</button><button id="fiscal-period-refresh" type="button">Refresh Status</button></div>
+        </form>
+        <p id="fiscal-period-feedback" class="pras-feedback" role="status"></p>
+        <ul id="fiscal-period-list"></ul>
+      </details>
       <details id="payment-budget" class="panel pras-panel">
         <summary>Monthly Payment Budget</summary>
         <p class="muted">Record an approved SAR limit for the company, cost center and payment due month.</p>
@@ -272,6 +289,16 @@
         <ul id="payment-finance-list"></ul>
         <div class="pras-actions"><button type="button" id="payment-finance-prev" hidden>Previous</button><button type="button" id="payment-finance-next" hidden>Next</button></div>
       </section>
+      <details id="beneficiary-payment-holds" hidden>
+        <summary>Beneficiary Payment Holds</summary>
+        <form class="pras-form" id="beneficiary-hold-search">
+          <label>Beneficiary <input name="term" maxlength="150" type="search" placeholder="Name or reference"></label>
+          <div class="pras-actions"><button type="submit">Search</button></div>
+        </form>
+        <p id="beneficiary-hold-feedback" class="pras-feedback" role="status"></p>
+        <ul id="beneficiary-hold-list"></ul>
+        <div class="pras-actions"><button type="button" id="beneficiary-hold-prev" hidden>Previous</button><button type="button" id="beneficiary-hold-next" hidden>Next</button></div>
+      </details>
       <section id="bank-queue" hidden aria-labelledby="bank-queue-title">
         <h3 id="bank-queue-title">Bank Account Review</h3>
         <p id="bank-queue-feedback" class="pras-feedback" role="status"></p>
@@ -491,6 +518,16 @@
       <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="transfer-dialog-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit" id="transfer-submit">Confirm</button><button type="button" id="transfer-close">Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="beneficiary-hold-dialog" aria-labelledby="beneficiary-hold-title">
+    <form class="pras-form" id="beneficiary-hold-form">
+      <h2 id="beneficiary-hold-title">Beneficiary Payment Hold</h2>
+      <p id="beneficiary-hold-target"></p>
+      <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p id="beneficiary-hold-action-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button type="submit">Save</button><button type="button" id="beneficiary-hold-close">Close</button></div>
     </form>
   </dialog>
   <dialog id="receipt-dialog" aria-labelledby="receipt-title">
