@@ -22,7 +22,7 @@ try{
  insert into budget_v2.pricing_item_master(item_code,description,unit) values('ABC','Existing item','PCS');
  insert into budget_v2.pricing_suppliers(name,phone,email) values('Existing supplier','original','original@example.test');
  `);
- const migration=await fs.readFile(new URL('../supabase/migrations/20261209235900_pricing_creator_master_details.sql',import.meta.url),'utf8');
+ const migration=await fs.readFile(new URL('../supabase/migrations/20261209192649_pricing_creator_master_details.sql',import.meta.url),'utf8');
  await db.exec(migration);
  const reconcile=(items=[],suppliers=[])=>db.query('select budget_v2.pricing_reconcile_shared_masters($1::jsonb)',[JSON.stringify({items,suppliers})]);
  await reconcile([{item_code:'NEW-1',description:'New item',unit:'box',confirm_master_new:true,master_details:{main_group_id:'1',sub_group_id:'2'}}],
