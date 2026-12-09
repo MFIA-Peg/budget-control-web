@@ -46,7 +46,8 @@
 #tender-comparison-preview .preview-terms td:nth-last-child(-n+3){white-space:pre-wrap;overflow-wrap:anywhere}
 #supplier-terms :is(select:disabled,textarea[readonly]){color:#28435f;background:#edf2f7;opacity:1}
 #tender-reissue-dialog{width:min(475px,calc(100% - 22px));padding:1rem}
-#tender-reissue-dialog form{display:grid;gap:.65rem}
+#tender-reissue-dialog form{display:grid;gap:.65rem;padding:1rem}
+#tender-reissue-feedback[data-error]{color:#9b2626;font-weight:600}
 #comparison-status-filter{min-width:155px}
 #report-review-dialog::backdrop{background:rgba(10,26,45,.52)}
 .report-pivot{min-width:0}
@@ -493,11 +494,11 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  </div>
 </dialog>
 <dialog id="tender-reissue-dialog" class="portal-dialog" aria-labelledby="tender-reissue-title">
- <form id="tender-reissue-form">
+ <form id="tender-reissue-form" novalidate>
   <h2 id="tender-reissue-title">Reissue Returned Items</h2>
   <p id="tender-reissue-summary"></p>
   <label><span id="tender-reissue-stage">Reviewer</span><select id="tender-reissue-recipient" required></select></label>
-  <label>Revision Note <textarea id="tender-reissue-note" rows="3" maxlength="2000" required></textarea></label>
+  <label>Revision Note (required) <textarea id="tender-reissue-note" rows="3" maxlength="2000" aria-describedby="tender-reissue-feedback" required></textarea></label>
   <p id="tender-reissue-feedback" role="status"></p>
   <div class="actions"><button id="tender-reissue-send" type="submit">Reissue and Send</button><button id="tender-reissue-cancel" type="button">Cancel</button></div>
  </form>
@@ -2627,6 +2628,10 @@ editComparison=async function(id){
 const revisionStageNames={project:'Project Manager Review',purchasing:'Purchasing Manager Review'};
 const numberedNote=q('#tender-reissue-note'),numberedDialog=q('#tender-reissue-dialog');
 let revisionOpenPending=false,revisionSendPending=false;
+function reissueFeedback(text,error=false){
+ const feedback=q('#tender-reissue-feedback');
+ feedback.toggleAttribute('data-error',error);feedback.textContent=text;
+}
 function revisionNumber(data){return data.comparison+' · R#'+String(data.number).padStart(3,'0');}
 function numberedCall(action,comparison,params={}){
  return rpc('pricing_numbered_revision',{p_comparison_id:comparison,p_action:action,...params});
@@ -2719,19 +2724,23 @@ async function saveNumberedTender(){
 q('#tender-reissue').onclick=async()=>{
  if(!numberedTender||revisionSendPending||tenderSave.dataset.saving)return;
  revisionSendPending=true;q('#tender-reissue').disabled=true;
+ q('#tender-feedback').textContent='Checking the revision and its eligible reviewers…';
  try{
   if(!state.items.length)throw Error('Include at least one returned item in the revision.');
   revisionTenderRows(true);
-  if(!await confirmTenderSharedMasters())return;
+  if(!await confirmTenderSharedMasters()){q('#tender-feedback').textContent='Reissue cancelled. No items were sent.';return;}
   const {comparison,record}=numberedTender,live=await numberedCall('read',comparison,{p_revision_id:record.id});
   if(live.status!=='draft'||live.version!==record.version)throw Error('This revision changed. Reopen it before reissuing.');
   const recipients=live.recipients||[],picker=q('#tender-reissue-recipient');
   picker.replaceChildren(new Option('Select a reviewer',''),...recipients.map(x=>new Option(x.name,x.id)));
+  if(recipients.length===1)picker.value=String(recipients[0].id);
   q('#tender-reissue-stage').textContent=revisionStageNames[live.stage]||'Reviewer';
   q('#tender-reissue-summary').textContent=revisionNumber(record)+' · '+state.items.length+' returned items only';
-  q('#tender-reissue-feedback').textContent=recipients.length?'':'No eligible reviewer. Check the request or department assignment.';
+  reissueFeedback(recipients.length?'Enter a revision note, then choose Reissue and Send.':'No eligible reviewer. Check the request or department assignment.',!recipients.length);
   q('#tender-reissue-send').disabled=!recipients.length;
+  q('#tender-feedback').textContent='';
   numberedNote.value='';numberedDialog.showModal();
+  if(recipients.length===1)numberedNote.focus();else if(recipients.length>1)picker.focus();
  }catch(error){q('#tender-feedback').textContent=error.message;}
  finally{revisionSendPending=false;q('#tender-reissue').disabled=false;}
 };
@@ -2739,17 +2748,21 @@ q('#tender-reissue-cancel').onclick=()=>{if(!revisionSendPending)numberedDialog.
 numberedDialog.addEventListener('cancel',event=>{if(revisionSendPending)event.preventDefault();});
 q('#tender-reissue-form').onsubmit=async event=>{
  event.preventDefault();
- if(!numberedTender||revisionSendPending||!q('#tender-reissue-recipient').value||!numberedNote.value.trim())return;
+ if(!numberedTender||revisionSendPending)return;
+ const picker=q('#tender-reissue-recipient'),note=numberedNote.value.trim();
+ if(!picker.value){reissueFeedback('Select a reviewer before sending.',true);picker.focus();return;}
+ if(!note){reissueFeedback('Enter a revision note before sending.',true);numberedNote.focus();return;}
+ reissueFeedback('Sending the returned items…');
  revisionSendPending=true;q('#tender-reissue-send').disabled=true;q('#tender-reissue-cancel').disabled=true;
  try{
   const {comparison,record}=numberedTender;
   await numberedCall('reissue',comparison,{p_revision_id:record.id,p_version:record.version,p_rows:revisionTenderRows(true),
-   p_recipient:q('#tender-reissue-recipient').value,p_comment:numberedNote.value.trim()});
+   p_recipient:picker.value,p_comment:note});
   numberedDialog.close();tenderDialog.close();
   showPricingView('comparisons',true,'comparison-records',true);
   message(revisionNumber(record)+' reissued. Only the returned items in this revision were sent.','ok');
   await loadMyComparisons().catch(()=>{});
- }catch(error){q('#tender-reissue-feedback').textContent=error.message;}
+ }catch(error){reissueFeedback(error.message,true);}
  finally{revisionSendPending=false;q('#tender-reissue-send').disabled=false;q('#tender-reissue-cancel').disabled=false;}
 };
 
