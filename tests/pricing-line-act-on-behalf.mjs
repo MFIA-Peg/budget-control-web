@@ -284,8 +284,8 @@ await db.exec(`
  alter table budget_v2.pricing_awards add column offer_id bigint,add column selected_by uuid,add column reason text;
  alter table budget_v2.pricing_quote_discount_issuance add column po_reference text,add column full_quote boolean;
  alter table budget_v2.pricing_quote_discount_issuance add primary key(offer_id);
- create function budget_v2.pricing_next_recipient(c budget_v2.pricing_comparisons,r budget_v2.pricing_line_routes,p_stage text,p_user uuid,p_actor uuid)
- returns boolean language sql stable as $helper$select p_user<>p_actor and budget_v2.pricing_line_can_act(p_user,r.item_id,p_stage,c.project_id,c.department_id,c.created_by,
+ create function budget_v2.pricing_next_recipient(c budget_v2.pricing_comparisons,r budget_v2.pricing_line_routes,p_stage text,p_recipient uuid,p_actor uuid)
+ returns boolean language sql stable as $helper$select p_recipient<>p_actor and budget_v2.pricing_line_can_act(p_recipient,r.item_id,p_stage,c.project_id,c.department_id,c.created_by,
  case when p_stage='issue' then p_actor else r.finance_actor end)$helper$;
  create or replace function budget_v2.pricing_line_role(uuid,text,bigint,bigint,uuid) returns boolean language sql stable
  as $helper$select case $2 when 'creator' then $1=$5 when 'purchasing' then $1='${assigned}'::uuid
@@ -362,4 +362,120 @@ assert.deepEqual((await db.query("select offer_id,discount_sar,net_total_sar,ful
  [{offer_id:730,discount_sar:'12.00',net_total_sar:'108.00',full_quote:true},{offer_id:731,discount_sar:'16.00',net_total_sar:'144.00',full_quote:true}]);
 assert.equal(await query("select payment_terms as v from budget_v2.pricing_comparison_suppliers where id=7"),'Original payment');
 console.log('PASS: returned-only quote terms survive legacy dispatch, reviewer/approver and PO scope; full quote protects issue cutoff, keeps original allocations, and records actual issued discounts');
+
+await db.exec(`
+ alter table budget_v2.pricing_members add column can_enter boolean default true,add column can_add boolean default true;
+ alter table budget_v2.member_department_access add column can_add boolean default true;
+ alter table budget_v2.pricing_comparisons add column submitted_at timestamptz;
+ alter table budget_v2.pricing_audit_log add column id bigint generated always as identity;
+ alter table budget_v2.pricing_line_routes alter column position_version set default 1;
+ create table budget_v2.pricing_po_issuers(user_id uuid,department_id bigint);
+ insert into budget_v2.pricing_po_issuers values('${admin}',10);
+ insert into budget_v2.pricing_members(user_id,active,can_read) values('${creator}',true,true);
+ insert into budget_v2.member_department_access(user_id,department_id,can_view) values('${creator}',10,true);
+ insert into budget_v2.orders values(90,'REQ90','REQ90',null,10,90,90),(91,'REQ91','REQ91',now(),10,90,90);
+ create or replace function budget_v2.pricing_line_role(uuid,text,bigint,bigint,uuid) returns boolean language sql stable
+ as $fixture$select case $2 when 'creator' then $1=$5 when 'project' then $1='${assigned}'::uuid
+  when 'purchasing' then $1='${outsider}'::uuid when 'finance' then $1='${finance}'::uuid
+  when 'issue' then $1='${admin}'::uuid else false end$fixture$;
+ create or replace function budget_v2.pricing_initial_recipient(budget_v2.pricing_comparisons,text,uuid,uuid)
+ returns boolean language sql stable
+ as $fixture$select $3<>$4 and budget_v2.pricing_line_role($3,$2,($1).project_id,($1).department_id,($1).created_by)$fixture$;
+ create function public.budget_v2_pricing_save_tender(p_payload jsonb) returns jsonb language plpgsql as $fixture$
+ declare draft bigint:=90;
+ begin
+  if auth.uid()<>'${finance}'::uuid then raise exception 'Fixture requires real Finance identity';end if;
+  insert into budget_v2.pricing_comparisons(id,comparison_no,status,target_order_id,project_id,department_id,is_preliminary,created_by)
+  values(draft,'FM-90','draft',(p_payload->>'order_id')::bigint,90,(p_payload->>'department_id')::bigint,false,auth.uid());
+  insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit)
+  values(90,1,90,1,'ITEM-90','Original technical item','EA');
+  insert into budget_v2.pricing_comparison_suppliers(id,comparison_id,quote_discount_mode,quote_discount_sar,supplier_name_snapshot,sort_order,supplier_id)
+  values(90,90,'proportional',0,'Confidential Vendor',1,1);
+  insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,quote_basis_qty,net_unit_price_sar,gross_unit_price_sar)
+  values(900,90,90,90,1,300,300);
+  return jsonb_build_object('id',draft,'comparison_no','FM-90');
+ end $fixture$;
+ create function public.budget_v2_pricing_save_supplier_terms(p_comparison_id bigint,p_terms jsonb)
+ returns void language plpgsql as $fixture$
+ begin
+  if not exists(select 1 from budget_v2.pricing_comparisons c where c.id=p_comparison_id and c.created_by=auth.uid())
+  then raise exception 'Normal terms owner validation failed';end if;
+  update budget_v2.pricing_comparison_suppliers set payment_terms=p_terms->0->>'payment_terms' where comparison_id=p_comparison_id;
+ end $fixture$;
+`);
+await db.exec(bodyFrom('20261208153357_pm_review_quantity.sql','create function public.budget_v2_pricing_line_approve_with_quantity', '$quantity_review$'));
+await db.exec(bodyFrom('20261208172900_project_required_delivery_date.sql','create function public.budget_v2_pricing_project_confirm_with_delivery', '$fn$'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209214000_pricing_finance_act_in_role.sql',import.meta.url),'utf8'));
+const modeAccess=()=>query('select public.budget_v2_pricing_finance_role_mode_access() as v');
+const modeInbox=(stage)=>query('select public.budget_v2_pricing_finance_role_inbox($1) as v',[stage]);
+const modeChoices=(item,version,stage,owner)=>query('select public.budget_v2_pricing_finance_role_next_recipients($1,$2,$3,$4) as v',[item,version,stage,owner]);
+const modeAct=(item,version,stage,owner,action,reason,recipient=null,dest=null,offer=null,po=null,qty=null,date=null)=>query(
+ 'select public.budget_v2_pricing_finance_act_as_role($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,$12,$13) as v',
+ [item,version,stage,owner,action,reason,'Mode test decision',recipient,dest,offer,po,qty,date]);
+const modeCreate=(creatorId,order,terms=null)=>query('select public.budget_v2_pricing_finance_create_on_behalf($1,$2,$3,$4) as v',
+ [creatorId,'Creator is away',JSON.stringify({order_id:order,department_id:10}),terms]);
+await role('authenticated');
+await setActor(admin);
+assert.equal(await modeAccess(),false);
+assert.deepEqual(await modeInbox('project'),{items:[],next_before_item_id:null});
+await assert.rejects(()=>modeCreate(creator,90),{code:'42501'});
+await setActor(finance);
+assert.equal(await modeAccess(),true);
+await assert.rejects(()=>modeCreate(creator,91),{code:'42501'});
+await assert.rejects(()=>modeCreate(outsider,90),{code:'42501'});
+const draft90=await modeCreate(creator,90,JSON.stringify([{payment_terms:'30 days'}]));
+assert.deepEqual(draft90,{id:90,comparison_no:'FM-90',role_owner_id:creator,actual_actor_id:finance});
+assert.equal((await query('select public.budget_v2_pricing_finance_creator_send_options(90,$1) as v',[creator]))
+ .some(x=>x.stage==='project'&&x.id===assigned),true);
+assert.equal((await query("select public.budget_v2_pricing_finance_send_created_comparison(90,$1,'project',$2,'Send comparison','Cover creator') as v",[creator,assigned])).stage,'project');
+const tech90=(await modeInbox('project')).items.find(x=>x.item_id===90);
+assert.equal(tech90.role_owner_id,assigned);assert.equal(tech90.role_can_act,true);assert.equal(tech90.can_act,false);
+assert.equal(tech90.offers[0].supplier,'Supplier 1');assert.equal('id' in tech90.offers[0],false);
+assert.equal('payment_terms' in tech90.offers[0],false);
+await assert.rejects(()=>db.query('select * from budget_v2.pricing_finance_role_context'),{code:'42501'});
+await assert.rejects(()=>modeAct(90,1,'project',outsider,'accept','Wrong original assignee',outsider,'purchasing'),{code:'40001'});
+await assert.rejects(()=>modeAct(90,1,'project',assigned,'accept','Cannot skip purchasing',finance,'finance'),/unavailable/);
+assert.equal(await modeAct(90,1,'project',assigned,'accept','PM is away',outsider,'purchasing',null,null,2,'2026-12-15'),'purchasing');
+assert.equal((await modeInbox('purchasing')).items.find(x=>x.item_id===90).required_delivery_date,'2026-12-15');
+assert.equal((await modeChoices(90,2,'purchasing',outsider)).some(x=>x.id===finance),true);
+assert.equal(await modeAct(90,2,'purchasing',outsider,'accept','Buyer is away',finance,'finance',900),'finance');
+assert.equal(await modeAct(90,3,'finance',finance,'accept','Record Finance decision under Finance role',admin,'issue',900),'issue');
+await assert.rejects(()=>step(90,4,'issue',null,null,null,'NORMAL-DENIED'),{code:'42501'});
+await assert.rejects(()=>modeAct(90,4,'issue',finance,'issue','Must be assigned issuer',null,null,null,'WRONG-OWNER'),{code:'40001'});
+assert.equal(await modeAct(90,4,'issue',admin,'issue','Assigned issuer is away',null,null,null,'PO-COVERED'),'completed');
+await db.exec('reset role');
+assert.equal(await query("select created_by as v from budget_v2.pricing_comparisons where id=90"),creator);
+assert.equal(await query("select count(*) as v from budget_v2.pricing_finance_role_context"),0);
+const events90=(await db.query("select actor_id,action,from_stage,to_stage,event_data from budget_v2.pricing_line_route_events where item_id=90 order by id")).rows;
+assert.deepEqual(events90.map(e=>[e.actor_id,e.event_data.role_mode.role_owner_id,e.to_stage]),[
+ [finance,creator,'project'],[finance,assigned,'purchasing'],[finance,outsider,'finance'],[finance,finance,'issue'],[finance,admin,'completed']
+]);
+assert.equal(events90.at(-1).event_data.po_reference,'PO-COVERED');
+console.log('PASS: Finance executes normal named role steps without queue takeover, uses real identity, keeps blind scope and records issuer owner');
+
+await db.exec(`
+ insert into budget_v2.pricing_comparisons(id,comparison_no,status,target_order_id,project_id,department_id,is_preliminary,created_by)
+ values(91,'FM-91','line_workflow',90,90,10,false,'${creator}');
+ insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit)
+ values(91,1,91,1,'ITEM-91','Bundle item A','EA'),(92,2,91,1,'ITEM-92','Bundle item B','EA');
+ insert into budget_v2.pricing_comparison_suppliers(id,comparison_id,quote_discount_mode,quote_discount_sar,supplier_name_snapshot,sort_order,supplier_id)
+ values(91,91,'full_quote_only',30,'Bundle Vendor',1,1);
+ insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,quote_basis_qty,net_unit_price_sar,gross_unit_price_sar)
+ values(910,91,91,91,1,100,100),(920,92,91,91,1,200,200);
+ insert into budget_v2.pricing_line_routes(item_id,comparison_id,stage,position_version,recipient_id,updated_at,finance_actor,selected_offer_id)
+ values(91,91,'issue',1,'${admin}',now(),'${finance}',910),(92,91,'issue',1,'${admin}',now(),'${finance}',920);
+`);
+await role('authenticated');
+await setActor(finance);
+await assert.rejects(()=>modeAct(91,1,'issue',admin,'issue','Single item may not receive full package discount',null,null,null,'PARTIAL'),/complete supplier offer/);
+const fullModeIssue=()=>query("select public.budget_v2_pricing_finance_role_issue_full_quote(91,1,$1,'ISSUED-FULL','One existing PO','Issuer is away') as v",[admin]);
+assert.equal(await fullModeIssue(),2);
+await assert.rejects(fullModeIssue,{code:'40001'});
+await db.exec('reset role');
+assert.deepEqual((await db.query("select offer_id,discount_sar,net_total_sar from budget_v2.pricing_quote_discount_issuance where po_reference='ISSUED-FULL' order by offer_id")).rows,[
+ {offer_id:910,discount_sar:'10.00',net_total_sar:'90.00'},{offer_id:920,discount_sar:'20.00',net_total_sar:'180.00'}
+]);
+assert.deepEqual((await db.query("select actor_id,event_data#>>'{role_mode,role_owner_id}' owner from budget_v2.pricing_line_route_events where item_id in (91,92) order by item_id")).rows,
+ [{actor_id:finance,owner:admin},{actor_id:finance,owner:admin}]);
+console.log('PASS: issuer role records one full quote atomically under true Finance actor with real issuer attribution and unchanged discount snapshots');
 await db.close();

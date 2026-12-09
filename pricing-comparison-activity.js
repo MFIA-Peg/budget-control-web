@@ -5,7 +5,7 @@
   sent:'Sent for review',accept:'Accepted',accepted:'Accepted',reject:'Rejected',rejected:'Rejected',
   cancel:'Cancelled item',return:'Returned for changes',returned:'Returned for changes',resubmit:'Revised and resubmitted',
   issue:'Recorded Vendor PO issuance',issued:'Recorded Vendor PO issuance',approved:'Approved',submitted:'Submitted for review',
-  created:'Updated comparison details or offers',pricing_creator_closed_rejected:'Closed as rejected',
+  created:'Updated comparison details or offers',finance_created_on_behalf:'Created comparison on behalf',finance_creator_sent_on_behalf:'Sent comparison on behalf',pricing_creator_closed_rejected:'Closed as rejected',
   preliminary_review_send:'Sent for preliminary review',preliminary_review_approve:'Approved preliminary pricing',
   preliminary_review_return:'Returned preliminary pricing for changes',preliminary_review_withdraw:'Withdrew from preliminary review',
   preliminary_review_link:'Linked to a Client Purchase Request',preliminary_linked_to_customer_po:'Linked to a Client Purchase Request',
@@ -27,6 +27,7 @@
     const data=await load({p_comparison_id:id,p_offset:offset});
     for(const e of data.events||[]){
      const at=new Date(e.at),parts=[e.actor,labels[e.action]||String(e.action||'').replaceAll('_',' ')];
+     if(e.role_owner)parts.push('On behalf of '+e.role_owner+(e.acting_role?' ('+(stages[e.acting_role]||e.acting_role)+')':''));
      if(e.line!=null)parts.push('Line '+e.line);
      if(e.specification_changed)parts.push('Specification changed');
      if(e.price_edits>0)parts.push(e.price_edits+' offer price'+(e.price_edits===1?' changed':'s changed'));

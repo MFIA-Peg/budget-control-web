@@ -60,7 +60,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 </head>
 <body>
 <header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
-<main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><p id="status" role="status">Loading…</p><div id="content"></div></main>
+<main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><div id="finance-role-mode-bar" class="decision-actions" hidden><button id="finance-role-mode-switch" type="button">Work on Behalf</button><span id="finance-role-mode-caption"></span></div><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
  <div class="stage-heading dialog-heading"><h2 id="comparison-title">Comparison Report</h2><div class="decision-actions"><button id="print-workflow-report" type="button" disabled>Print Report</button><button id="report-history-jump" type="button" hidden>Historical Price Movement</button><button id="report-actions-jump" type="button">Review Decisions</button><button id="comparison-close" type="button">Close</button></div></div>
  <p id="comparison-feedback" role="status"></p><div id="report-content"></div><div id="report-actions"></div>
@@ -86,7 +86,7 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
   <div class="decision-actions"><button id="takeover-close" type="button">Cancel</button><button id="takeover-accept" type="submit" class="primary">Take Over Step</button></div>
  </form>
 </dialog>
-<script src="./pricing-comparison-activity.js?v=2"></script>
+<script src="./pricing-comparison-activity.js?v=3"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script>
 const api='https://intacxurcibujhozrxoq.supabase.co';
@@ -106,6 +106,22 @@ const workflowNav=SupplierPricingNavigation.mount(tabs,stage=>{
 const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'short',timeZone:'Asia/Riyadh'});
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['project','purchasing','finance','issue','completed'];
+const financeRoleStages=['project','purchasing','finance','issue'];
+let actingAsFinance=false,financeRoleCursors={};
+const roleModeRequested=new URLSearchParams(location.search).get('role_mode')==='1';
+const onBehalf=line=>line.finance_role_mode===true;
+const roleReasonField=()=>{
+ const input=node('textarea');input.maxLength=1000;input.rows=2;input.required=true;
+ return input;
+};
+function roleModeArgs(line,reason){
+ return {p_item_id:line.item_id,p_version:line.version,p_stage:line.stage,p_role_owner:line.role_owner_id??null,p_reason:reason.trim()};
+}
+function waitForRoleMode(stage){
+ const url=new URL(location.href);
+ url.searchParams.set('role_mode','1');url.searchParams.set('stage',stage);
+ return url;
+}
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
 let preliminaryInbox=[],preliminaryInboxError=false,takeoverQueue=[],activeTakeovers=[],takeoverQueueError=false;
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
@@ -333,7 +349,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   // A backup reviewer uses already-authorized line data, not the unrestricted report.
   const takeoverItems=new Set(activeTakeovers.filter(row=>row.mine&&row.stage===stage).map(row=>String(row.item_id)));
-  const covering=lines.some(line=>takeoverItems.has(String(line.item_id)));
+  const covering=lines.some(line=>onBehalf(line)||takeoverItems.has(String(line.item_id)));
   const full=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
   const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
@@ -519,6 +535,11 @@ function renderReviewGrid(lines,columns){
   }
  }
  const controls=node('div');controls.className='review-submit pricing-review-footer';
+ const roleReason=lines.some(onBehalf)?roleReasonField():null;
+ if(roleReason){
+  const owners=[...new Set(lines.filter(onBehalf).map(line=>line.role_owner||stages[line.stage]))];
+  controls.append(node('p','Role owner: '+owners.join(', ')+'. Your own signed-in name will be recorded.'),field('Reason for acting on behalf',roleReason));
+ }
  const status=node('p');status.setAttribute('role','status');
  const send=node('button',technical?'Send Technical Decisions':lines[0].stage==='finance'?'Send Financial Decisions':'Send Decisions');
  send.type='button';send.className='primary';send.disabled=!draft.length;
@@ -529,6 +550,7 @@ function renderReviewGrid(lines,columns){
  reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
   const decisions=draft.filter(item=>!item.sent&&item.selection.value);
+  if(roleReason&&!roleReason.value.trim()){status.textContent='Enter the reason for acting on behalf.';roleReason.focus();return;}
   if(!decisions.length){status.textContent='Select at least one item decision.';return;}
   const missing=decisions.find(item=>!item.comment.value.trim()&&item.selection.value!==item.suggestedId);
   if(missing){status.textContent='Add a comment for line '+missing.line.line+'.';missing.comment.focus();return;}
@@ -539,9 +561,9 @@ function renderReviewGrid(lines,columns){
   if(invalidDelivery){status.textContent='Enter a valid required delivery date for line '+invalidDelivery.line.line+'.';invalidDelivery.delivery.focus();return;}
   const invalidQty=approved.find(item=>item.quantityInput&&(!item.quantityInput.value||!item.quantityInput.checkValidity()));
   if(invalidQty){status.textContent='Enter a positive quantity with up to three decimal places for line '+invalidQty.line.line+'.';invalidQty.quantityInput.focus();return;}
-  if(!approved.length){await applyReviewDecisions(decisions,null,null,send,status);return;}
+  if(!approved.length){await applyReviewDecisions(decisions,null,null,send,status,roleReason?.value||'');return;}
   const issuing=stage==='finance';
-  routingContext={decisions,approved,send,status,issuing};
+  routingContext={decisions,approved,send,status,issuing,roleReason:roleReason?.value||''};
   const destinations=issuing?
    [['issue','Vendor Purchase Order Issuance']]:stage==='project'?
    [['purchasing','Purchasing Manager']]:[['finance','Finance Manager']];
@@ -570,9 +592,9 @@ function setRecipientOptions(control,people,issuing=false){
  control.replaceChildren(new Option(issuing?'Select a Vendor PO Issuer':'Select a recipient',''),...people.map(person=>new Option(person.name,person.id)));
 }
 async function eligibleForLines(items,destination){
- const groups=await Promise.all(items.map(({line})=>rpc('line_review_recipients',{
-  p_item_id:line.item_id,p_version:line.version,p_destination:destination
- })));
+ const groups=await Promise.all(items.map(({line})=>onBehalf(line)
+  ?rpc('finance_role_next_recipients',{p_item_id:line.item_id,p_version:line.version,p_stage:line.stage,p_role_owner:line.role_owner_id??null})
+  :rpc('line_review_recipients',{p_item_id:line.item_id,p_version:line.version,p_destination:destination})));
  return (groups[0]||[]).filter(person=>groups.every(group=>group.some(candidate=>candidate.id===person.id)));
 }
 async function loadRoutingRecipients(){
@@ -594,12 +616,12 @@ routingRecipient.onchange=()=>{routingSend.disabled=!routingRecipient.value;};
 routingForm.onsubmit=async event=>{
  event.preventDefault();
  if(routingBusy||!routingContext||!routingRecipient.value)return;
- const {decisions,send,status}=routingContext;
+ const {decisions,send,status,roleReason}=routingContext;
  routingBusy=true;
  routingClose.disabled=routingSend.disabled=true;
  routingDestination.disabled=routingRecipient.disabled=true;
  try{
-  await applyReviewDecisions(decisions,routingDestination.value,routingRecipient.value,send,routingStatus);
+  await applyReviewDecisions(decisions,routingDestination.value,routingRecipient.value,send,routingStatus,roleReason);
   if(decisions.every(item=>item.sent)){
    status.textContent=routingStatus.textContent;routingDialog.close();
   }
@@ -609,7 +631,7 @@ routingForm.onsubmit=async event=>{
   routingSend.disabled=!routingRecipient.value;
  }
 };
-async function applyReviewDecisions(decisions,destination,recipient,send,status){
+async function applyReviewDecisions(decisions,destination,recipient,send,status,roleReason=''){
  if(send.disabled)return;
  send.disabled=true;++decisionWrites;status.textContent='Saving item decisions…';
  for(const item of decisions){item.selection.disabled=true;item.comment.disabled=true;if(item.quantityInput)item.quantityInput.disabled=true;if(item.delivery)item.delivery.disabled=true;}
@@ -626,7 +648,10 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status)
     const args={p_item_id:line.item_id,p_version:line.version,p_comment:note,
      p_offer_id:picking&&line.stage!=='project'?selection.value:null,p_recipient:picking?recipient:null,p_destination:picking?destination:null};
     const adjusted=picking&&item.quantityInput&&Number(item.quantityInput.value)!==Number(line.quantity);
-    if(picking&&item.delivery?.value){
+    if(onBehalf(line)){
+     await rpc('finance_act_as_role',{...args,...roleModeArgs(line,roleReason),p_action:action,
+      p_quantity:adjusted?Number(item.quantityInput.value):null,p_required_delivery_date:picking?item.delivery?.value||null:null});
+    }else if(picking&&item.delivery?.value){
      const {p_offer_id,...confirm}=args;
      await rpc('project_confirm_with_delivery',{...confirm,p_required_delivery_date:item.delivery.value,
       p_quantity:adjusted?Number(item.quantityInput.value):null});
@@ -684,13 +709,18 @@ function renderFullDiscountOrder(lines){
  const reference=node('input');reference.required=true;reference.maxLength=100;
  const comment=node('textarea');comment.required=true;comment.maxLength=2000;
  const submit=node('button','Record Complete Supplier Order');submit.type='submit';submit.className='primary';
- form.append(field('Issued Vendor Purchase Order Reference',reference),field('Comment',comment),submit);
+ const roleReason=onBehalf(anchor)?roleReasonField():null;
+ form.append(field('Issued Vendor Purchase Order Reference',reference),field('Comment',comment));
+ if(roleReason)form.append(field('Reason for acting on behalf',roleReason));
+ form.append(submit);
  panel.append(form,status);
  form.onsubmit=async event=>{
   event.preventDefault();if(submit.disabled)return;
   submit.disabled=true;++decisionWrites;
   try{
-   const count=await rpc('issue_full_discount_group',{p_item_id:anchor.item_id,p_po_reference:reference.value.trim(),p_comment:comment.value.trim()});
+   const details={p_item_id:anchor.item_id,p_po_reference:reference.value.trim(),p_comment:comment.value.trim()};
+   const count=roleReason?await rpc('finance_role_issue_full_quote',{...details,p_version:anchor.version,p_role_owner:anchor.role_owner_id??null,p_reason:roleReason.value.trim()})
+    :await rpc('issue_full_discount_group',details);
    form.remove();status.textContent=count+' lines recorded under one Vendor Purchase Order.';
    await refresh().catch(error=>{feedback.textContent='Vendor Purchase Order recorded. '+error.message;});
   }catch(error){status.textContent=error.message;}
@@ -734,6 +764,8 @@ function renderLine(line,grouped=false){
  }
  if(line.stage==='creator')return card;
  const form=node('form'),comment=node('textarea'),reference=node('input');
+ const roleReason=onBehalf(line)?roleReasonField():null;
+ if(roleReason)form.append(node('p','Role owner: '+(line.role_owner||stages[line.stage])),field('Reason for acting on behalf',roleReason));
  const nextStage={project:'purchasing',purchasing:'finance',finance:'issue'}[line.stage];
  const recipient=select('Select a recipient',[]);
  recipient.required=false;
@@ -744,7 +776,7 @@ function renderLine(line,grouped=false){
   if(!nextStage||recipientsReady)return Promise.resolve();
   if(recipientRequest)return recipientRequest;
   recipientStatus.textContent='Loading eligible users…';
-  recipientRequest=rpc('line_next_recipients',{p_item_id:line.item_id,p_version:line.version})
+  recipientRequest=(roleReason?rpc('finance_role_next_recipients',{p_item_id:line.item_id,p_version:line.version,p_stage:line.stage,p_role_owner:line.role_owner_id??null}):rpc('line_next_recipients',{p_item_id:line.item_id,p_version:line.version}))
    .then(people=>{
     for(const person of people)recipient.add(new Option(person.name,person.id));
     recipientStatus.textContent=people.length?'':'No eligible users are available for this stage.';
@@ -793,10 +825,12 @@ function renderLine(line,grouped=false){
   if(validation){status.textContent=validation;return;}
   busy=true;++decisionWrites;for(const button of controls.children)button.disabled=true;
   try{
-   const next=await rpc('line_advance_to',{
+   const args={
     p_item_id:line.item_id,p_version:line.version,p_action:action,p_comment:comment.value.trim(),p_recipient:needsRecipient?recipient.value:null,
     p_offer_id:action==='accept'&&choosing?chosen.value:null,p_po_reference:action==='issue'?reference.value.trim():null
-   });
+   };
+   const next=roleReason?await rpc('finance_act_as_role',{...args,...roleModeArgs(line,roleReason.value),p_destination:needsRecipient?nextStage:null})
+    :await rpc('line_advance_to',args);
    for(const detach of unbind)detach?.();
    form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
    try{await refresh();}catch(error){feedback.textContent='Decision saved. '+error.message;}
@@ -898,7 +932,23 @@ function selectInboxStage(requested,updateUrl){
  header.append(node('h2',stages[activeStage]),close);
  section.append(header);
  panels.append(section);
- addTakeoverQueue(section);
+ if(!actingAsFinance)addTakeoverQueue(section);
+ if(actingAsFinance){
+  const cursor=financeRoleCursors[activeStage];
+  if(cursor!=null){
+   const more=node('button','Load more items in this role');more.type='button';
+   more.onclick=async()=>{
+    more.disabled=true;
+    try{
+     const result=await rpc('finance_role_inbox',{p_stage:activeStage,p_before_item_id:cursor,p_limit:50});
+     financeRoleCursors[activeStage]=result.next_before_item_id??null;
+     inboxLines.push(...(result.items||[]).map(line=>({...line,finance_role_mode:true,can_act:line.role_can_act===true})));
+     selectInboxStage(activeStage,false);
+    }catch(error){feedback.textContent=error.message;more.disabled=false;}
+   };
+   section.append(more);
+  }
+ }
  if(!allowedStages.includes(activeStage)){
   const assignmentLinks={
    issue:['Assign Vendor Purchase Order Issuers','./supplier-workflow.html?view=issuer-permissions'],
@@ -1003,6 +1053,25 @@ async function refresh(){
   byId('title').textContent='Vendor Purchase Order Issuer Permissions';
   renderPermissions(await rpc('issuer_permissions'));
  }else{
+  const mayAct=await rpc('finance_role_mode_access').catch(()=>false);
+  actingAsFinance=mayAct===true&&roleModeRequested;
+  const modeBar=byId('finance-role-mode-bar'),button=byId('finance-role-mode-switch');
+  modeBar.hidden=mayAct!==true;
+  button.textContent=actingAsFinance?'Return to My Workflow':'Work on Behalf';
+  byId('finance-role-mode-caption').textContent=actingAsFinance?'Finance Manager · Each decision records your name and the role owner; assignments stay in their normal queues.':'';
+  button.onclick=()=>{
+   const url=new URL(location.href);
+   if(actingAsFinance)url.searchParams.delete('role_mode');else url.searchParams.set('role_mode','1');
+   location.href=url;
+  };
+  if(actingAsFinance){
+   const access=await rpc('access');
+   const queues=await Promise.all(financeRoleStages.map(p_stage=>rpc('finance_role_inbox',{p_stage,p_limit:50})));
+   financeRoleCursors=Object.fromEntries(queues.map((q,i)=>[financeRoleStages[i],q.next_before_item_id??null]));
+   const lines=queues.flatMap(q=>(q.items||[]).map(line=>({...line,finance_role_mode:true,can_act:line.role_can_act===true})));
+   pricingPermissions=access;preliminaryInbox=[];activeTakeovers=[];takeoverQueue=[];
+   renderStageTabs(financeRoleStages,lines);feedback.textContent='';return;
+  }
   const roles=await rpc('line_inbox_stages');
   preliminaryInboxError=false;
   takeoverQueueError=false;
