@@ -18,7 +18,7 @@ try{
    catch{await route.fulfill({status:404,body:''});}
   });
 
-  const actions=[];let stored={};
+  const actions=[];let chosen=null;
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
    const p=route.request().postDataJSON();
@@ -29,12 +29,13 @@ try{
       alternative_description:'Approved substitute',price_note:'Note for issued price'}],history:[]}],next_before_item_id:null}});
     const offer=p.p_stage==='project'?{supplier:'Supplier 1'}:{supplier:'Vendor A'};
     return route.fulfill({json:{items:['project','purchasing'].includes(p.p_stage)?[{...pending,stage:p.p_stage,
-     role_owner_id:'kamel',role_owner:'Kamel',role_can_act:true,technical_alternatives:stored,tech_price_notes:p.p_stage==='project',creator_item_comments:['Revision comment only'],quantity:1,unit:'EA',description:'Item',code:'ITEM1',
-     offers:[{...(p.p_stage==='purchasing'?{id:4}:{}),...offer,unit_price:10,line_total:10,price_note:'Original price note'},
-             {...offer,...(p.p_stage==='purchasing'?{id:5}:{}),unit_price:9,line_total:9,alternative_key:variant,alternative_description:'Variant A',price_note:'Exact alternative price note'},
+     role_owner_id:'kamel',role_owner:'Kamel',role_can_act:true,technical_alternatives:{},technical_choice:p.p_stage==='purchasing'&&chosen!=null,tech_price_notes:p.p_stage==='project',creator_item_comments:['Revision comment only'],quantity:1,unit:'EA',description:'Item',code:'ITEM1',
+     offers:[{...(p.p_stage==='purchasing'?{id:4,technical_selected:chosen==='original'}:{}),...offer,unit_price:10,line_total:10,price_note:'Original price note'},
+             {...offer,...(p.p_stage==='purchasing'?{id:5,technical_selected:chosen==='key:'+variant}:{}),unit_price:9,line_total:9,alternative_key:variant,alternative_description:'Variant A',price_note:'Exact alternative price note'},
              {...offer,supplier:p.p_stage==='project'?'Supplier 2':'Vendor B',unit_price:11,line_total:11}],history:[]}]:[],next_before_item_id:null}});
    }
-   if(fn==='save_technical_alternative'){actions.push(p);stored={...stored,[p.p_variant]:p.p_decision};return route.fulfill({json:p.p_decision});}
+   if(fn==='project_confirm_choice'){actions.push(p);chosen=p.p_variant;return route.fulfill({json:'purchasing'});}
+   if(fn==='finance_role_next_recipients')return route.fulfill({json:[{name:'Buyer',id:'buyer'}]});
    const data={finance_role_mode_access:true,access:{permissions:{can_read:true},pricing_admin:true},comparison_history:[],
     comparison_project_context:{project:'Sample'},ui_draft:{}};
    return route.fulfill({json:data[fn]??[]});
@@ -52,24 +53,27 @@ try{
   await area.getByRole('button',{name:'Creator notes for line 1'}).click();
   assert.match(await page.getByRole('tooltip').textContent(),/Revision comment only/);
   await page.keyboard.press('Escape');
-  const select=area.getByLabel('Technical decision for alternative 1 on line 1');
-  await select.selectOption('rejected');
-  const save=area.getByRole('button',{name:'Save Alternative Decision'});
-  await save.click();
+  const select=area.getByLabel('Project Manager Recommendation for line 1');
+  assert.equal(await select.locator('option[value="confirm"]').textContent(),'Confirm Original');
+  await select.selectOption('variant:key:'+variant);
+  const send=area.getByRole('button',{name:'Send Technical Decisions'});
+  await send.click();
   await area.getByText('Enter the reason for acting on behalf.',{exact:true}).waitFor();
   assert.equal(actions.length,0);
   await area.getByLabel('Reason for acting on behalf',{exact:true}).fill('Kamel is absent');
-  await area.getByLabel('Technical comment for alternative 1 on line 1').fill('Different material');
-  await save.click();
-  await area.getByText('Alternative decision saved. Original item unchanged.',{exact:true}).waitFor();
-  await area.getByText('Technical: Rejected',{exact:true}).waitFor();
-  assert.deepEqual(actions,[{p_item_id:10,p_version:3,p_variant:'key:'+variant,p_decision:'rejected',p_comment:'Different material',p_role_owner:'kamel',p_reason:'Kamel is absent'}]);
-  assert.equal(await area.locator('.pivot-review select').inputValue(),'');
+  await area.getByLabel('Comment for line 1').fill('Different specification approved');
+  await send.click();
+  await page.locator('#review-recipient').selectOption('buyer');
+  await page.locator('#review-routing-send').click();
+  await area.getByText('1 of 1 decisions saved.',{exact:true}).waitFor();
+  assert.deepEqual(actions,[{p_item_id:10,p_version:3,p_comment:'Different specification approved',p_recipient:'buyer',p_destination:'purchasing',p_variant:'key:'+variant,p_quantity:null,p_required_delivery_date:null,p_role_owner:'kamel',p_reason:'Kamel is absent'}]);
   await page.goto('https://local.test/supplier-workflow.html?stage=purchasing&role_mode=1');
   await page.getByRole('button',{name:'Open Comparison Report'}).click();
-  await area.getByText('Technical: Rejected',{exact:true}).waitFor();
-  assert.equal(await area.locator('.pivot-review select option[value="5"]').count(),0);
-  assert.equal(await area.locator('.pivot-review select option[value="4"]').count(),1);
+  await area.getByText('Selected by Project Manager',{exact:true}).waitFor();
+  assert.equal(await area.locator('.pivot-review select option[value="5"]').count(),1);
+  assert.equal(await area.locator('.pivot-review select option[value="4"]').count(),0);
+  assert.equal(await area.getByLabel('Purchasing Manager Recommendation for line 1').inputValue(),'5');
+  assert.equal(await page.locator('#report-content').getByText('Alternative: Variant A (for Item)',{exact:false}).count()>0,true);
   await page.goto('https://local.test/supplier-workflow.html?stage=issue&role_mode=1');
   await page.getByRole('button',{name:'Open Supplier Report'}).click();
   const issueStar=area.locator('.workflow-approved-quote').getByRole('button',{name:/8\.00 · Supplier price note/});
@@ -80,5 +84,5 @@ try{
   assert.deepEqual(failures,[]);
   await page.close();
  }
- console.log('PASS: independent technical alternative can be saved as Finance proxy and is excluded from Purchasing when rejected');
+ console.log('PASS: proxy confirms one specification from the shared list and only the selected specification reaches Purchasing');
 }finally{await browser.close();}
