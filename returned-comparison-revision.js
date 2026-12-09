@@ -34,7 +34,7 @@
   return rpc('numbered_revision',{p_comparison_id:comparison,p_action:action,...extra});
  }
  function updateControls(){
-  const draft=data.status==='draft',included=rows.filter(x=>x.included).length,omitted=rows.length-included;
+  const draft=data.status==='draft'&&data.can_edit!==false,included=rows.filter(x=>x.included).length,omitted=rows.length-included;
   $('edit').hidden=!draft||editing||showOriginal;$('save').hidden=!draft||!editing;$('reissue').hidden=!draft||showOriginal;
   $('original').hidden=editing;$('print').hidden=editing;$('export').hidden=editing;$('report-view').hidden=!editing;
   $('original').textContent=showOriginal?'Back to Revision':'View Original Returned Items';
@@ -44,9 +44,14 @@
  }
  function openData(result){
   data=result;rows=copy(data.rows);editing=false;showOriginal=false;baseline=JSON.stringify(rows);
+  if(data.coverage){
+   reportInfo={title:data.coverage.title,date:data.coverage.date,creator:data.coverage.assignee};
+   $('back').href='./supplier-workflow.html';
+  }
   const title=data.comparison+' · '+labelNumber(data.number);
   $('revision-title').textContent=reportInfo.title||title;document.title=title;
-  $('revision-status').textContent=data.status==='draft'?'Draft · Not sent':'Reissued · In the normal approval workflow';
+  $('revision-status').textContent=(data.status==='draft'?'Draft · Not sent':'Reissued · In the normal approval workflow')+
+   (data.coverage?' · On behalf of '+data.coverage.assignee:'');
   const select=$('revision-history');
   select.replaceChildren(...data.revisions.map(history=>new Option(labelNumber(history.number)+' · '+(history.status==='draft'?'Draft':'Reissued'),String(history.id),false,String(history.id)===String(data.id))));
   $('history-label').hidden=data.revisions.length<2;
@@ -330,7 +335,11 @@
  function openOriginalTender(){
   if(!busy&&data?.status==='draft')location.href='./supplier-pricing.html?view=comparisons&revise='+encodeURIComponent(comparison);
  }
- $('edit').onclick=openOriginalTender;
+ $('edit').onclick=()=>{
+  if(!data?.coverage){openOriginalTender();return;}
+  if(busy||data.status!=='draft'||data.can_edit===false)return;
+  editing=true;showOriginal=false;baseline=JSON.stringify(rows);render();
+ };
  $('save').onclick=()=>{persist().catch(error=>{$('feedback').textContent=error.message;});};
  $('replacement').onclick=()=>{
   const row=rows.find(x=>!x.included);if(!row||!editing)return;
@@ -343,7 +352,19 @@
  };
  $('back').onclick=event=>{if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;event.preventDefault();leave(()=>{location.href=$('back').href;});};
  $('items-form').onsubmit=event=>event.preventDefault();
- $('reissue').onclick=openOriginalTender;
+ $('reissue').onclick=()=>{
+  if(!data?.coverage){openOriginalTender();return;}
+  if(busy||data.status!=='draft'||data.can_edit===false||!rows.some(row=>row.included))return;
+  if(editing&&!$('items-form').reportValidity())return;
+  const candidates=data.recipients||[];
+  $('reviewer').replaceChildren(new Option('Select a reviewer',''),...candidates.map(x=>new Option(x.name,x.id)));
+  $('first-stage').textContent=data.stage==='project'?'Project Manager':'Purchasing Manager';
+  $('revision-note').value='';
+  $('send-summary').textContent='Only included returned items will be reissued under your own account.';
+  $('send-feedback').textContent=candidates.length?'':'No eligible reviewer. Check the current request assignment.';
+  $('send').disabled=!candidates.length;
+  $('reissue-dialog').showModal();
+ };
  $('cancel-send').onclick=()=>{if(!busy)$('reissue-dialog').close();};
  $('reissue-dialog').addEventListener('cancel',event=>{if(busy)event.preventDefault();});
  $('reissue-form').onsubmit=async event=>{
@@ -358,11 +379,11 @@
   const requested=qs.get('revision');if(requested!==null&&!valid(requested))throw Error('This revision link is invalid.');
   const result=await call(requested?'read':'open',requested?{p_revision_id:requested}:{});
   openData(result);$('feedback').textContent='';
-  if(qs.get('edit')==='1'){
+  if(qs.get('edit')==='1'&&!result.coverage){
    const url=new URL(location.href);url.searchParams.delete('edit');history.replaceState(null,'',url);
    if(data.status==='draft'){openOriginalTender();return;}
   }
-  void loadReportHeader().catch(()=>{});
+  if(!result.coverage)void loadReportHeader().catch(()=>{});
   catalog=await rpc('tender_catalog').catch(()=>({items:[],suppliers:[]}));lists();
  }
  init().catch(error=>{$('feedback').textContent=error.message;});

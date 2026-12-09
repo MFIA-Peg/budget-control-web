@@ -24,6 +24,7 @@ try{
     line_inbox_stages:['purchasing'],
     line_inbox_with_delivery:claimed?[{...pending,version,can_act:true,offers:[],history:[],quantity:1,unit:'EA',description:'Item'}]:[],
     preliminary_report:[],
+    creator_cover_queue:[],
     comparison_project_context:{project:'Sample'},
     workflow_takeover_queue:claimed?[]:[{...pending,version}],
     active_takeovers:claimed?[{...pending,version}]:[],

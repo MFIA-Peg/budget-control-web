@@ -149,4 +149,67 @@ assert.deepEqual((await db.query('select item_id,comparison_id,route_version,sta
 ]);
 assert.deepEqual((await db.query('select operation from budget_v2.pricing_line_takeovers where item_id=17 order by route_version')).rows.map(x=>x.operation),['takeover','restore','takeover']);
 console.log('PASS: audited takeover, disjoint roles, department scope, denied ordinary users/anon, concurrency ticket, stage scope, and independent checks');
+
+await db.exec(`
+ alter table budget_v2.pricing_comparisons add column updated_at timestamptz default now(),add column title text;
+ alter table budget_v2.pricing_items add column updated_at timestamptz;
+ alter table budget_v2.pricing_offers add column discount_percent numeric default 0,add column created_by uuid,add column updated_at timestamptz;
+ alter table budget_v2.pricing_comparison_suppliers add column supplier_id bigint;
+ alter table budget_v2.pricing_comparison_revisions alter column id set not null;
+ alter table budget_v2.pricing_comparison_revisions alter column id add generated always as identity;
+ alter table budget_v2.pricing_comparison_revisions alter column status set default 'draft';
+ alter table budget_v2.pricing_comparison_revisions add column creator_id uuid,add column revised_rows jsonb,
+  add column version integer default 1,add column recipient_id uuid,add column reissued_at timestamptz,add column updated_at timestamptz;
+ create table budget_v2.pricing_suppliers(id bigint,name text,is_active boolean);
+ create table budget_v2.pricing_awards(comparison_id bigint,item_id bigint);
+ insert into budget_v2.pricing_suppliers values(1,'Test Supplier',true);
+ update budget_v2.pricing_comparison_suppliers set supplier_id=1,sort_order=1;
+ insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit) values(20,8,1,1,'ABC','Returned thing','EA');
+ insert into budget_v2.pricing_line_routes(item_id,comparison_id,stage,position_version,recipient_id,updated_at)
+ values(20,1,'creator',1,null,now());
+ insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,quote_basis_qty,net_unit_price_sar, gross_unit_price_sar)
+ values(203,20,1,1,1,100,100);
+ create function budget_v2.pricing_returned_first_stage(budget_v2.pricing_comparisons) returns text language sql stable as $$select 'purchasing'::text$$;
+ create function budget_v2.pricing_initial_recipient(budget_v2.pricing_comparisons,text,uuid,uuid) returns boolean
+ language sql stable as $$select $3='${assigned}'::uuid and $3<>$4$$;
+ create function budget_v2.pricing_reconcile_shared_masters(jsonb) returns void language sql as $$select$$;
+`);
+await db.exec(bodyFrom('20261206185400_returned_item_revision.sql','create function budget_v2.pricing_returned_offer_snapshot(', '$snapshot$'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209165200_pricing_returned_revision_act_on_behalf.sql',import.meta.url),'utf8'));
+const revQueue=()=>query('select public.budget_v2_pricing_creator_cover_queue() as v');
+const startRev=(id,at,reason)=>query('select public.budget_v2_pricing_cover_returned_revision($1,$2,$3) as v',[id,at,reason]);
+const openRev=(id)=>query("select public.budget_v2_pricing_numbered_revision($1,'open') as v",[id]);
+await role('authenticated');
+await setActor(outsider);
+assert.deepEqual(await revQueue(),[]);
+await setActor(admin);
+const candidate=(await revQueue())[0];
+assert.equal(candidate.comparison_id,1);
+await assert.rejects(()=>startRev(1,candidate.updated_at,' \t\n '),{code:'22023'});
+const cover=await startRev(1,candidate.updated_at,'Cover creator');
+await assert.rejects(()=>startRev(1,candidate.updated_at,'Duplicate'),{code:'40001'});
+const revision=await openRev(1);
+assert.equal(revision.coverage.assignee,'Creator');
+assert.deepEqual(revision.rows.map(i=>i.item_id),[20]);
+await setActor(creator);
+await assert.rejects(()=>openRev(1),{code:'42501'});
+await setActor(admin);
+const saveOrReissue=(op,version,rows)=>query('select public.budget_v2_pricing_numbered_revision(1,$1,$2,$3,$4,$5,$6) as v',
+ [op,revision.id,version,JSON.stringify(rows),assigned,'Cover revision result']);
+const revised=structuredClone(revision.rows);
+revised[0].quantity=2;revised[0].offers[0].gross='95';
+await assert.rejects(()=>saveOrReissue('save',999,revised));
+const saved=await saveOrReissue('save',revision.version,revised);
+assert.equal(saved.version,revision.version+1);
+const sent=await saveOrReissue('reissue',saved.version,saved.rows);
+assert.equal(sent.status,'reissued');
+assert.deepEqual(await revQueue(),[]);
+await db.exec('reset role');
+assert.equal(await query('select creator_id as v from budget_v2.pricing_comparison_revisions where id=$1',[sent.id]),creator);
+assert.equal(await query("select event_data->>'acted_on_behalf_of' as v from budget_v2.pricing_line_route_events where item_id=20"),creator);
+assert.equal(await query("select actor_id as v from budget_v2.pricing_line_route_events where item_id=20"),admin);
+assert.equal(await query("select stage as v from budget_v2.pricing_line_routes where item_id=20"),'purchasing');
+assert.deepEqual((await db.query('select action from budget_v2.pricing_creator_revision_cover_events where cover_id=$1 order by id',[cover])).rows.map(x=>x.action),['open','save','reissue']);
+assert.equal(await query("select budget_v2.pricing_takeover_independent($1,20,'purchasing',$2,null) as v",[admin,creator]),false);
+console.log('PASS: returned-only revision read/edit/reissue under real covering manager with original ownership, actual actor, reason and independent later decision');
 await db.close();

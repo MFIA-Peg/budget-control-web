@@ -42,6 +42,7 @@
   let savingRegistration = false;
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
   const paymentBackup = window.createPrasPaymentBackup({rpc, feedback, confirmReviewIdentity});
+  const masterReviewBackup = window.createPrasMasterReviewBackup({root:$('#master-review-backup-mount'), rpc, confirmReviewIdentity});
   const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace });
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
@@ -451,6 +452,7 @@
 
   function clearWorkspace() {
     paymentBackup.reset();
+    masterReviewBackup.reset();
     treasuryLimits.reset();
     fiscal.reset();
     approverLimit.reset();
@@ -521,6 +523,7 @@
         return;
       }
       void paymentBackup.initialize();
+      void masterReviewBackup.initialize();
       try {
         const result = await rpc('beneficiary_review_access');
         if (id !== generation) return;

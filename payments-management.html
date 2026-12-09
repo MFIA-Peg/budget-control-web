@@ -23,7 +23,8 @@
 <script defer src="./pras-fx-rates.js?v=1"></script>
 <script defer src="./pras-project-cost-centers.js?v=1"></script>
 <script defer src="./pras-payment-backup.js?v=1"></script>
-<script defer src="./payments-management.js?v=23"></script>
+<script defer src="./pras-master-review-backup.js?v=1"></script>
+<script defer src="./payments-management.js?v=24"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -284,6 +285,7 @@
       <div class="pras-actions"><button id="payment-backup-prev" type="button" hidden>Previous</button><button id="payment-backup-next" type="button" hidden>Next</button></div>
       <details id="payment-backup-history-panel" hidden><summary>Recent Actions on Behalf</summary><ul id="payment-backup-history"></ul></details>
     </section>
+    <div id="master-review-backup-mount"></div>
     <section id="beneficiary-review" class="panel pras-panel" aria-labelledby="review-heading" hidden>
       <div class="pras-toolbar"><h2 id="review-heading">Beneficiary Review</h2><button id="refresh-review" type="button">Refresh</button></div>
       <div class="pras-form"><label>Company <select id="review-company"></select></label></div>
