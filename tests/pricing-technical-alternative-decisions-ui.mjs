@@ -22,7 +22,7 @@ try{
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
    const p=route.request().postDataJSON();
-   if(fn==='finance_role_inbox_with_technical_alternatives'){
+   if(fn==='finance_role_inbox_with_technical_alternative'){
     if(p.p_stage==='issue')return route.fulfill({json:{items:[{...pending,stage:'issue',comparison_id:2,
      role_owner_id:'issuer',role_owner:'Issuer',role_can_act:true,technical_alternatives:{},quantity:1,unit:'EA',description:'Item',code:'ITEM1',
      offers:[{id:8,supplier:'Vendor A',unit_price:8,line_total:8,alternative_key:variant,

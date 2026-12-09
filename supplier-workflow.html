@@ -146,7 +146,8 @@ async function rpc(operation,args={}){
 }
 async function inboxWithTechnicalAlternatives(args){
  if(args)try{
-  const enhanced=await rpc('finance_role_inbox_with_technical_alternatives',args);
+  // Use the deployed REST name: PostgreSQL truncated the original migration identifier to 63 bytes.
+  const enhanced=await rpc('finance_role_inbox_with_technical_alternative',args);
   if(enhanced&&Array.isArray(enhanced.items))return enhanced;
  }catch(error){if(error.code!=='PGRST202')throw error;}
  if(args)return rpc('finance_role_inbox',args);
@@ -479,6 +480,9 @@ function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,al
   const previous=()=>line.technical_alternatives?.[key]||'';
   const stateText=node('strong',previous()==='confirmed'?'Technical: Confirmed':previous()==='rejected'?'Technical: Rejected':'Technical: Not assessed');
   detail.append(document.createTextNode(' '),stateText);
+  if(technical&&line.can_act&&!line.technical_alternatives){
+   detail.append(node('p','Alternative controls could not load. Refresh this review to try again.'));
+  }
   if(technical&&line.can_act&&line.technical_alternatives){
    const choice=select('Select an alternative decision',[['confirmed','Confirm Alternative'],['rejected','Reject Alternative']]);
    choice.value=previous();
