@@ -3,7 +3,7 @@
 <title>Open Comparison Status | Supplier Pricing</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=6"></script>
-<script src="./procurement-report-print.js?v=2"></script>
+<script src="./procurement-report-print.js?v=5"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#eff4f8;color:#172e44;font:14px/1.5 system-ui,sans-serif}
@@ -19,8 +19,10 @@ button,select,input{font:inherit;padding:7px 10px;border:1px solid #b9cad9;borde
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
+<link rel="stylesheet" href="./power-energy-brand.css?v=1">
 </head>
-<body><header><h1>Open Comparison Status</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./">Workspace Home</a></div></header>
+<body>
+<img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async"><header><h1>Open Comparison Status</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./">Workspace Home</a></div></header>
 <main><nav id="nav" aria-label="Supplier Pricing Workflow" hidden></nav><section class="report-card">
  <div class="bar"><div><h2>Approval Progress</h2><p>Track open comparisons you are authorized to follow. A comparison can have items in different stages.</p></div><div class="toolbar"><button id="refresh" type="button">Refresh</button><button id="print" type="button" disabled>Print Report</button></div></div>
  <div class="toolbar"><label>Comparison Number<input id="search" type="search" autocomplete="off" placeholder="Search reference"></label>

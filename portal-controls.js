@@ -60,6 +60,17 @@
         item.onclick=()=>choose(option);
         list.append(item);
       }
+      const typed=search.value.trim().replace(/\s+/gu,' ');
+      const canonical=value=>String(value).trim().replace(/\s+/gu,' ').toLowerCase();
+      if(select.dataset.createMasterLabel&&typed&&![...select.options].some(option=>option.value&&canonical(option.text)===canonical(typed))){
+        const add=document.createElement('button');add.type='button';add.className='portal-dropdown__option';
+        add.setAttribute('role','option');add.textContent='Add “'+typed+'” to '+select.dataset.createMasterLabel;
+        add.onclick=()=>{
+          menu.hidePopover();button.focus();
+          select.dispatchEvent(new CustomEvent('portal-create-master',{detail:{name:typed,trigger:button}}));
+        };
+        list.append(add);
+      }
       if (!list.children.length) {
         const empty=document.createElement('p');
         empty.textContent='No matching options';

@@ -39,6 +39,7 @@
   const table = (label,cols,rows) => '<table aria-label="'+esc(label)+'"><thead><tr>'+cols.map(v=>th(v)).join('')+'</tr></thead><tbody>'+rows.join('')+'</tbody></table>';
   const codeKey = v => String(v ?? '').trim().toLowerCase();
   const unitKey = v => {const key=codeKey(v).replace(/\s+/g,' ');return ['pc','pcs','piece','pieces','piece (pc)'].includes(key)?'piece':key;};
+  const logoSource=()=>{try{return new URL('./power-energy-logo.png?v=1',document.baseURI).href;}catch{return './power-energy-logo.png?v=1';}};
   const styles = `
     @page {
       size: A4 landscape;
@@ -50,6 +51,8 @@
     *{box-sizing:border-box}
     body{margin:0}
     .sheet{width:100%;margin:auto}
+    .print-brand-logo{display:block;width:44mm;height:auto}
+    .print-brand-watermark{position:fixed;top:50%;left:50%;width:62%;height:auto;transform:translate(-50%,-50%);opacity:.07;filter:grayscale(1);z-index:1;pointer-events:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}
     .masthead{padding:0 0 3mm;border-top:1.6mm solid #102a43;border-bottom:1px solid #9babb9;margin-bottom:4mm}
     .brand{display:flex;justify-content:space-between;gap:8mm;margin-top:3mm;color:#163c61;font-size:9pt;font-weight:bold;letter-spacing:.7pt}
     h1{margin:3mm 0 .8mm;font-size:21pt;color:#142d46;line-height:1.12}
@@ -91,6 +94,7 @@
     }
   `;
   function render({report,detail,workflow,history,lookup={},now=new Date()}){
+    const logoUrl=esc(logoSource());
     const suppliers=list(report.suppliers),items=list(report.items);
     const supplierNames=new Map(suppliers.map(s=>[String(s.id),s.name]));
     const historyByItem=new Map(list(history).map(r=>[codeKey(r.item_code)+'|'+unitKey(r.unit_key),r]));
@@ -181,10 +185,11 @@
       (workflow?.submitted_at?div('Sent for Review',stamp(workflow.submitted_at)):'')+'</dl>';
     const tally=matrices.length?matrices.join(''):section('Lowest Net Offer by Item',empty('No items or suppliers to compare.'));
     return '<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">'+
-      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'">'+
+      '<meta http-equiv="Content-Security-Policy" content="default-src \'none\'; style-src \'unsafe-inline\'; img-src \'self\'">'+
       '<title>'+esc(heading+' · '+(report.comparison_no||''))+'</title><style>'+styles+'</style></head><body>'+
+      '<img class="print-brand-watermark" src="'+logoUrl+'" alt="" aria-hidden="true" width="1374" height="637">'+
       '<div class="preview-only"><button id="print-copy" type="button">Print / Save as PDF</button></div>'+
-      '<main class="sheet"><header class="masthead"><div class="brand"><span>POWER ENERGY GULF</span><span>PROCUREMENT · '+esc(stamp(now))+'</span></div>'+
+      '<main class="sheet"><header class="masthead"><div class="brand"><img class="print-brand-logo" src="'+logoUrl+'" alt="Power Energy" width="1374" height="637"><span>PROCUREMENT · '+esc(stamp(now))+'</span></div>'+
       '<h1>'+heading+'</h1><p class="subtitle">'+text(report.title||report.comparison_no)+'</p></header>'+
       metadata+metrics+tally+supplemental+historical+terms+
       (report.notes?section('Comparison Notes','<p class="memo">'+esc(report.notes)+'</p>'):'')+'</main></body></html>';

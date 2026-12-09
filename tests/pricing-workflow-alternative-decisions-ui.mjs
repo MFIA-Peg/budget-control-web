@@ -68,7 +68,8 @@ try{
    assert.equal(await rows.nth(1).locator('select,input,textarea').count(),0);
    assert.equal(await rows.nth(2).locator('select,input,textarea').count(),0);
   }else{
-   assert.equal(await grid.locator('.review-alternative-row,.workflow-offer-price').count(),0);
+   assert.equal(await grid.locator('.review-alternative-row').count(),0);
+   assert.equal(await grid.locator('.workflow-offer-price').count(),stage==='finance'?2:0);
   }
   assert.match(await rows.last().textContent(),/Item without notes/);
   assert.equal(await rows.nth(0).locator('select').count(),1);
