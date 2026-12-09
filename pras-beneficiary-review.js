@@ -43,7 +43,6 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
 
   function clearSettings() {
     $('#review-role-list').replaceChildren();
-    $('#review-role-requests').replaceChildren();
   }
 
   async function load(pageNumber = 0, message = '') {
@@ -95,16 +94,9 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     $('#review-next').hidden = records.length <= 25;
   }
 
-  function renderRoles({ roles, requests }) {
+  function renderRoles({ roles }) {
     const entries = roles.map(entry => row(entry.name + ' · ' + labels[entry.role] + (entry.active ? '' : ' (Inactive)')));
     $('#review-role-list').replaceChildren(...(entries.length ? entries : [row('No assignments.')]));
-    const pending = requests.map(entry => {
-      const item = row(entry.name + ' · ' + labels[entry.role] + ' · Requested by ' + entry.requested_by + ' ');
-      if (entry.can_approve) item.append(button('Approve', () => openRoleDecision(entry, true)));
-      if (entry.can_decline) item.append(button('Decline', () => openRoleDecision(entry, false)));
-      return item;
-    });
-    $('#review-role-requests').replaceChildren(...(pending.length ? pending : [row('No pending role changes.')]));
   }
 
   function showDialog(title, subtitle, action) {
@@ -154,13 +146,6 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     });
   }
 
-  function openRoleDecision(entry, approve) {
-    showDialog(approve ? 'Approve Role Change' : 'Decline Role Change', entry.name + ' · ' + labels[entry.role], {
-      code: approve, name: 'decide_beneficiary_role', payload: { p_id: entry.id, p_approve: approve },
-      roleMessage: approve ? 'Role change approved.' : 'Role change declined.'
-    });
-  }
-
   decisionForm.onsubmit = async event => {
     event.preventDefault();
     if (!decision || saving) return;
@@ -180,7 +165,6 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
       if (id !== dialogRequest) return;
       dialog.close();
       await load(0, action.message);
-      if (id === dialogRequest && action.roleMessage) feedback('#review-role-feedback', action.roleMessage);
     } catch (error) {
       if (id === dialogRequest) feedback('#review-dialog-feedback', error.message, true);
     } finally {
@@ -195,18 +179,30 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     const button = event.submitter;
     const selected = company.value;
     const id = request;
+    if (button.disabled || !selected) return;
+    const payload = {
+      p_company_id: selected, p_email: roleForm.elements.email.value, p_role: roleForm.elements.role.value
+    };
     button.disabled = true;
+    feedback('#review-role-feedback', '');
     try {
-      await rpc('request_beneficiary_role', {
-        p_company_id: selected, p_email: roleForm.elements.email.value, p_role: roleForm.elements.role.value
-      });
+      await confirmReviewIdentity(roleForm.elements.code.value);
+      roleForm.elements.code.value = '';
+      if (id !== request) return;
+      const changed = await rpc('set_beneficiary_role', payload);
       if (id !== request) return;
       roleForm.reset();
-      await load();
-      if (access && selected === company.value) feedback('#review-role-feedback', 'Role change requested.');
+      const updated = await rpc('beneficiary_review_access');
+      if (id !== request) return;
+      await open(updated, selected);
+      if (access && selected === company.value) {
+        const message = !changed ? 'No change needed.' : payload.p_role === 'remove' ? 'Review role removed.' : 'Review role saved.';
+        feedback('#review-role-feedback', message);
+      }
     } catch (error) {
       if (id === request) feedback('#review-role-feedback', error.message, true);
     } finally {
+      roleForm.elements.code.value = '';
       button.disabled = false;
     }
   };
@@ -240,14 +236,17 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     panel.hidden = true;
   }
 
-  function open(result) {
+  function open(result, selected) {
     access = result;
-    if (!access.companies.length) return;
+    if (!access?.companies?.length) {
+      reset();
+      return;
+    }
     settings.hidden = !access.admin;
     panel.hidden = false;
-    const preferred = access.companies.find(item => item.role) || access.companies[0];
+    const preferred = access.companies.find(item => item.id === selected) || access.companies.find(item => item.role) || access.companies[0];
     fillSelect(company, access.companies.map(item => [item.id, item.label + (item.role ? ' · ' + labels[item.role] : '')]), 'Select company', preferred.id);
-    void load();
+    return load();
   }
 
   return { open, reset, history };

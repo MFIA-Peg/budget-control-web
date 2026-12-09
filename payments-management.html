@@ -6,7 +6,7 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=2"></script>
+<script defer src="./pras-beneficiary-review.js?v=3"></script>
 <script defer src="./payments-management.js?v=5"></script>
 <style>
   [hidden]{display:none!important}
@@ -154,17 +154,17 @@
       </section>
       <details id="review-settings" hidden>
         <summary>Reviewer Access</summary>
-        <p class="muted">Assign one review role per company. Another System Administrator must approve role changes.</p>
+        <p class="muted">The System Administrator assigns or removes one review role per user and company. Changes apply immediately.</p>
         <form id="review-role-form" class="pras-form">
           <div class="pras-form-row">
             <label>User Email <input type="email" name="email" maxlength="254" required></label>
             <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="executive">Executive Bank Approver</option><option value="remove">Remove Review Role</option></select></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
-          <div class="pras-actions"><button type="submit">Request Role Change</button></div>
+          <div class="pras-actions"><button type="submit">Save Role</button></div>
         </form>
         <p id="review-role-feedback" class="pras-feedback" role="status"></p>
         <h3>Current Assignments</h3><ul id="review-role-list"></ul>
-        <h3>Pending Role Changes</h3><ul id="review-role-requests"></ul>
       </details>
     </section>
     <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
