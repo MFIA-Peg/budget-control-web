@@ -27,6 +27,14 @@ try{
    assert.equal(await mark.count(),1,name);
    await page.waitForFunction(()=>document.querySelector('.portal-brand-watermark')?.naturalWidth===1374);
    assert.deepEqual(await mark.evaluate(e=>[getComputedStyle(e).pointerEvents,getComputedStyle(e).position,getComputedStyle(e).opacity]),['none','fixed','0.055'],name);
+   const bar=page.locator('body > header,body > main > section > .report-toolbar').first();
+   const brand=await bar.evaluate(e=>{
+    const css=getComputedStyle(e,'::before');
+    return {asset:css.backgroundImage,width:parseFloat(css.inlineSize),display:css.display};
+   });
+   assert.match(brand.asset,/power-energy-logo\.png/,name);
+   assert.ok(brand.width>=70&&brand.display!=='none',name);
+
   }
   await page.goto('https://brand.test/fixture.html');
   const report={comparison_no:'TEST-BRAND-001',status:'approved',comparison_date:'2026-12-09',

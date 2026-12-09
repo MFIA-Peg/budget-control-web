@@ -87,7 +87,7 @@
  }
  function install(){
   if(!session(false))return;
-  const header=document.querySelector('body > header');
+  const header=document.querySelector('body > header')||document.querySelector('body > main > section > .report-toolbar .actions');
   if(!header)return;
   header.classList.add('has-ai-supplier-search');
   const style=make('style');
