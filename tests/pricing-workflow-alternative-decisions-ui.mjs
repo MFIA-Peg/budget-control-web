@@ -57,17 +57,22 @@ try{
   await page.goto('https://local.test/supplier-workflow.html?stage='+stage);
   await page.getByRole('button',{name:technical?'Open Technical Review':'Open Comparison Report',exact:true}).click();
   const grid=page.locator('.workflow-decision-grid');
-  await grid.getByText('Stainless specification',{exact:true}).waitFor();
+  const purchasing=stage==='purchasing';
+  if(!purchasing)await grid.getByText('Stainless specification',{exact:true}).waitFor();
   const rows=grid.locator('tbody > tr');
-  assert.equal(await rows.count(),4);
+  assert.equal(await rows.count(),purchasing?2:4);
   assert.match(await rows.nth(0).textContent(),/Original specification/);
-  assert.match(await rows.nth(1).textContent(),/Alternative 1.*Stainless specification/);
-  assert.match(await rows.nth(2).textContent(),/Alternative 2.*Reinforced specification/);
-  assert.match(await rows.nth(3).textContent(),/Item without notes/);
-  assert.equal(await rows.nth(1).locator('select,input,textarea').count(),0);
-  assert.equal(await rows.nth(2).locator('select,input,textarea').count(),0);
+  if(!purchasing){
+   assert.match(await rows.nth(1).textContent(),/Alternative 1.*Stainless specification/);
+   assert.match(await rows.nth(2).textContent(),/Alternative 2.*Reinforced specification/);
+   assert.equal(await rows.nth(1).locator('select,input,textarea').count(),0);
+   assert.equal(await rows.nth(2).locator('select,input,textarea').count(),0);
+  }else{
+   assert.equal(await grid.locator('.review-alternative-row,.workflow-offer-price').count(),0);
+  }
+  assert.match(await rows.last().textContent(),/Item without notes/);
   assert.equal(await rows.nth(0).locator('select').count(),1);
-  assert.equal(await rows.nth(3).locator('.review-note-marker').count(),0);
+  assert.equal(await rows.last().locator('.review-note-marker').count(),0);
 
   const note=rows.nth(0).getByRole('button',{name:'Creator notes for line 1'});
   if(technical){
@@ -107,8 +112,10 @@ try{
    assert.equal(await rows.nth(0).locator('select option[value="11"]').count(),0);
    assert.equal(await rows.nth(0).locator('select option[value="confirm"]').count(),1);
   }else{
-   assert.equal(await rows.nth(1).locator('.review-note-marker').count(),0);
-   assert.equal(await rows.nth(2).locator('.review-note-marker').count(),0);
+   if(!purchasing){
+    assert.equal(await rows.nth(1).locator('.review-note-marker').count(),0);
+    assert.equal(await rows.nth(2).locator('.review-note-marker').count(),0);
+   }
    const choice=rows.nth(0).locator('select');
    assert.equal(await choice.inputValue(),'10','The original quote is still suggested even when an alternative is cheaper');
    assert.equal(await choice.locator('optgroup[label="Alternative 1"] option').count(),2);
@@ -125,5 +132,5 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: variants are separate read-only rows; Project stays blind; Purchasing and Finance can submit the exact alternative once; item comments and exact price stars remain separate on mobile and desktop.');
+ console.log('PASS: Purchasing decision rows stay compact; Project stays blind; Purchasing and Finance can choose exact eligible offers; price stars remain in the report.');
 }finally{await browser.close();}
