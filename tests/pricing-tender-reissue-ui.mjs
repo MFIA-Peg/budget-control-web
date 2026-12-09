@@ -21,6 +21,7 @@ try{
  await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
   const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
   const payload=route.request().method()==='POST'?route.request().postDataJSON():null;
+  if(fn==='numbered_revision_with_terms')return route.fulfill({status:404,json:{code:'PGRST202',message:'RPC not yet available'}});
   if(fn==='numbered_revision'){
    calls.push(payload);
    return route.fulfill({json:payload.p_action==='reissue'?{...record,version:3,status:'reissued'}:record});

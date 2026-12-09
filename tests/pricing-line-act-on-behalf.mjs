@@ -274,4 +274,92 @@ assert.deepEqual((await db.query("select actor,action,details->>'acted_on_behalf
 ]);
 assert.equal(await query("select count(*) as v from budget_v2.pricing_line_routes where comparison_id=3 and stage='issue'"),0);
 console.log('PASS: preliminary technical coverage is supplier-blind; current step only and no PO issuance, audit preserves both identities');
+
+await db.exec(`
+ alter table budget_v2.pricing_comparison_suppliers add column supply_terms text,add column delivery_notes text;
+ alter table budget_v2.pricing_comparison_suppliers add unique (comparison_id,id);
+ alter table budget_v2.pricing_comparison_revisions add primary key(id);
+ alter table budget_v2.pricing_comparison_revisions add unique(comparison_id,id);
+ alter table budget_v2.pricing_comparisons add column approved_by uuid,add column approved_at timestamptz,add column final_decision text,add column final_decision_reason text;
+ alter table budget_v2.pricing_awards add column offer_id bigint,add column selected_by uuid,add column reason text;
+ alter table budget_v2.pricing_quote_discount_issuance add column po_reference text,add column full_quote boolean;
+ alter table budget_v2.pricing_quote_discount_issuance add primary key(offer_id);
+ create function budget_v2.pricing_next_recipient(c budget_v2.pricing_comparisons,r budget_v2.pricing_line_routes,p_stage text,p_user uuid,p_actor uuid)
+ returns boolean language sql stable as $helper$select p_user<>p_actor and budget_v2.pricing_line_can_act(p_user,r.item_id,p_stage,c.project_id,c.department_id,c.created_by,
+ case when p_stage='issue' then p_actor else r.finance_actor end)$helper$;
+ create or replace function budget_v2.pricing_line_role(uuid,text,bigint,bigint,uuid) returns boolean language sql stable
+ as $helper$select case $2 when 'creator' then $1=$5 when 'purchasing' then $1='${assigned}'::uuid
+  when 'finance' then $1='${finance}'::uuid when 'issue' then $1='${admin}'::uuid else false end$helper$;
+ create function budget_v2.fixture_reprice() returns trigger language plpgsql as $fixture$
+ begin new.net_unit_price_sar:=round(new.gross_unit_price_sar*(1-new.discount_percent/100),2);return new;end;
+ $fixture$;
+ create trigger fixture_reprice before update of gross_unit_price_sar or insert on budget_v2.pricing_offers
+ for each row execute function budget_v2.fixture_reprice();
+ insert into budget_v2.pricing_comparisons(id,comparison_no,status,target_order_id,project_id,department_id,is_preliminary,created_by)
+ values (7,'PR-007','line_workflow',14,7,10,false,'${creator}');
+ insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit)
+ values (30,1,7,1,'Q1','Returned A','EA'),(31,2,7,1,'Q2','Returned B','EA'),(32,3,7,1,'Q3','Already approved','EA');
+ insert into budget_v2.pricing_comparison_suppliers(id,comparison_id,quote_discount_mode,quote_discount_sar,supplier_name_snapshot,sort_order,payment_terms,supply_terms,delivery_notes,supplier_id)
+ values(7,7,'proportional',30,'Test Supplier',1,'Original payment','Original lead','Original note',1);
+ insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,quote_basis_qty,net_unit_price_sar,gross_unit_price_sar,price_note)
+ values(730,30,7,7,1,100,100,null),(731,31,7,7,1,100,100,null),(732,32,7,7,1,100,100,null);
+ insert into budget_v2.pricing_line_routes(item_id,comparison_id,stage,position_version,recipient_id,updated_at,finance_actor,selected_offer_id)
+ values(30,7,'creator',1,null,now(),null,null),(31,7,'creator',1,null,now(),null,null),(32,7,'issue',1,'${admin}',now(),'${finance}',732);
+`);
+await db.exec(bodyFrom('20261208161516_project_technical_confirmation_only.sql','CREATE OR REPLACE FUNCTION public.budget_v2_pricing_line_advance_for_review', '$function$'));
+await db.exec(bodyFrom('20261208163543_supplier_quote_discount_allocation.sql','create function budget_v2.pricing_snapshot_quote_discount', '$snapshot$'));
+await db.exec(`create trigger pricing_snapshot_quote_discount before update of stage on budget_v2.pricing_line_routes
+ for each row execute function budget_v2.pricing_snapshot_quote_discount();`);
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209171150_pricing_revision_commercial_terms.sql',import.meta.url),'utf8'));
+const q7=async()=> (await db.query("select * from budget_v2.pricing_quote_values(7) order by item_id")).rows;
+assert.equal((await q7()).find(x=>x.item_id===32).issued_discount,'10.00');
+await role('authenticated');
+await setActor(outsider);
+const termRpc=(args)=>query('select public.budget_v2_pricing_numbered_revision_with_terms(7,$1,$2,$3,$4,$5,$6,$7) as v',args);
+await assert.rejects(()=>termRpc(['open',null,null,null,null,null,null]),{code:'42501'});
+await setActor(creator);
+const revision7=await termRpc(['open',null,null,null,null,null,null]);
+assert.deepEqual(revision7.supplier_terms,[{supplier:'Test Supplier',payment_terms:'Original payment',supply_terms:'Original lead',delivery_notes:'Original note',quote_discount_sar:0,quote_discount_mode:'full_quote_only'}]);
+const revised7=structuredClone(revision7.rows);
+revised7[0].offers[0].gross='120';revised7[1].offers[0].gross='160';
+const term7={supplier:'Test Supplier',payment_terms:'New payment',supply_terms:'10 days',delivery_notes:'Revision-only note',quote_discount_sar:28,quote_discount_mode:'full_quote_only'};
+const termArgs=(action,version,term)=>[action,revision7.id,version,JSON.stringify(revised7),assigned,'Revised quote package',term===null?null:JSON.stringify([term])];
+await assert.rejects(()=>termRpc(termArgs('save',revision7.version,{...term7,quote_discount_sar:281})),/subtotal/);
+await assert.rejects(()=>termRpc(termArgs('save',revision7.version,{...term7,quote_attachment_path:'x'})),/Only revision/);
+await assert.rejects(()=>termRpc(termArgs('save',revision7.version,{...term7,supplier:'Missing supplier'})),/must match/);
+const saved7=await termRpc(termArgs('save',revision7.version,term7));
+assert.deepEqual(saved7.supplier_terms,[term7]);
+await assert.rejects(()=>termRpc(termArgs('reissue',revision7.version,term7)),/revision changed/);
+// The legacy RPC must not discard commercial terms saved by the new editor.
+const sent7=await query("select public.budget_v2_pricing_numbered_revision(7,'reissue',$1,$2,$3,$4,$5) as v",
+ [revision7.id,saved7.version,JSON.stringify(revised7),assigned,'Revised quote package']);
+assert.deepEqual(sent7.supplier_terms,[term7]);
+await setActor(assigned);
+const purchasing7=(await query('select public.budget_v2_pricing_line_inbox_with_delivery() as v')).filter(x=>x.comparison_id===7);
+assert.deepEqual(purchasing7.map(x=>x.item_id),[30,31]);
+assert.deepEqual(purchasing7.map(x=>x.offers[0].payment_terms),['New payment','New payment']);
+assert.deepEqual(purchasing7.map(x=>x.offers[0].supply_terms),['10 days','10 days']);
+assert.deepEqual(purchasing7.map(x=>x.offers[0].line_total),[108,144]);
+const step=(item,version,verb,recipient,stage,offer,reference=null)=>query(
+ 'select public.budget_v2_pricing_line_advance_for_review($1,$2,$3,$4,$5,$6,$7,$8) as v',
+ [item,version,verb,'Fixture decision',recipient,stage,offer,reference]);
+for(const item of [30,31])assert.equal(await step(item,2,'accept',finance,'finance',700+item),'finance');
+await setActor(finance);
+const finance7=(await query('select public.budget_v2_pricing_line_inbox_with_delivery() as v')).filter(x=>x.comparison_id===7);
+assert.deepEqual(finance7.map(x=>x.offers[0].delivery_notes),['Revision-only note','Revision-only note']);
+for(const item of [30,31])assert.equal(await step(item,3,'accept',admin,'issue',700+item),'issue');
+await setActor(admin);
+const issuing7=(await query('select public.budget_v2_pricing_line_inbox_with_delivery() as v')).filter(x=>x.comparison_id===7);
+assert.deepEqual(issuing7.map(x=>[x.item_id,x.offers[0].requires_group_issue,x.offers[0].line_total,x.offers[0].payment_terms]),
+ [[30,true,108,'New payment'],[31,true,144,'New payment'],[32,false,90,'Original payment']]);
+await assert.rejects(()=>step(30,4,'issue',null,null,null,'PARTIAL'),/complete supplier offer/);
+assert.equal(await query("select public.budget_v2_pricing_issue_full_discount_group(30,'REV-PO','Complete new offer') as v"),2);
+await db.exec('reset role');
+assert.deepEqual((await q7()).map(x=>[x.item_id,x.issued_discount]),[[30,'12.00'],[31,'16.00'],[32,'10.00']]);
+assert.deepEqual((await db.query("select item_id,stage,po_reference from budget_v2.pricing_line_routes where comparison_id=7 order by item_id")).rows,
+ [{item_id:30,stage:'completed',po_reference:'REV-PO'},{item_id:31,stage:'completed',po_reference:'REV-PO'},{item_id:32,stage:'issue',po_reference:null}]);
+assert.deepEqual((await db.query("select offer_id,discount_sar,net_total_sar,full_quote from budget_v2.pricing_quote_discount_issuance where po_reference='REV-PO' order by offer_id")).rows,
+ [{offer_id:730,discount_sar:'12.00',net_total_sar:'108.00',full_quote:true},{offer_id:731,discount_sar:'16.00',net_total_sar:'144.00',full_quote:true}]);
+assert.equal(await query("select payment_terms as v from budget_v2.pricing_comparison_suppliers where id=7"),'Original payment');
+console.log('PASS: returned-only quote terms survive legacy dispatch, reviewer/approver and PO scope; full quote protects issue cutoff, keeps original allocations, and records actual issued discounts');
 await db.close();

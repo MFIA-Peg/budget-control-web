@@ -281,8 +281,8 @@ function markup(report,{showTerms=true,idPrefix='report',preview=false}={}){
  '<div class="report-summary"><article><small>Items with an original quote</small><strong>'+recs.filter(x=>x.best).length+' / '+items.length+'</strong></article><article><small>Original quote coverage</small><strong>'+totalOffers+' / '+totalSlots+' · '+coverage+'%</strong></article><article><small>Lowest original-offer total</small><strong>'+fmtReportMoney(lineTotal)+'</strong></article></div>'+
  '<h3 class="report-section-title">Net unit price by material</h3>'+reportChart(report,preview)+
  renderReportOfferMatrix(suppliers,recs,idPrefix)+
- (showTerms?'<h3 class="report-section-title">Supplier payment terms</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Payment terms</th><th>Offers received</th></tr></thead><tbody>'+
- suppliers.map(s=>'<tr><td><strong>'+escape(s.name)+'</strong></td><td>'+escape(s.payment_terms||'Not provided')+'</td><td>'+items.filter(i=>(i.offers||[]).some(o=>String(o.supplier_id)===String(s.id)&&o.net_unit_price_sar!==null&&o.net_unit_price_sar!==undefined)).length+' / '+items.length+'</td></tr>').join('')+
+ (showTerms?'<h3 class="report-section-title">Supplier terms</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Payment terms</th><th>Delivery terms</th><th>Delivery notes</th><th>Offers received</th></tr></thead><tbody>'+
+ suppliers.map(s=>'<tr><td><strong>'+escape(s.name)+'</strong></td><td>'+escape(s.payment_terms||'Not provided')+'</td><td>'+escape(s.supply_terms||'Not provided')+'</td><td>'+escape(s.delivery_notes||'—')+'</td><td>'+items.filter(i=>(i.offers||[]).some(o=>String(o.supplier_id)===String(s.id)&&o.net_unit_price_sar!==null&&o.net_unit_price_sar!==undefined)).length+' / '+items.length+'</td></tr>').join('')+
  '</tbody></table></div>':'')+(report.notes?'<h3 class="report-section-title">Notes</h3><p class="report-note">'+escape(report.notes)+'</p>':'');
 
 }

@@ -5,9 +5,10 @@
  const valid=id=>/^[1-9]\d{0,17}$/.test(String(id??''));
  const labelNumber=n=>'R#'+String(n).padStart(3,'0');
  let session;try{session=JSON.parse(sessionStorage.getItem(sessionKey)||'null');}catch{}
- let data=null,rows=[],editing=false,showOriginal=false,busy=false,baseline='',reportGeneration=0,timer=0,reportInfo={},catalog={items:[],suppliers:[]};
+ let data=null,rows=[],editing=false,showOriginal=false,busy=false,baseline='',reportGeneration=0,timer=0,reportInfo={},commercialTerms={},catalog={items:[],suppliers:[]};
  const copy=rows=>structuredClone(rows);
- const dirty=()=>!!data&&editing&&baseline!==JSON.stringify(rows);
+ const snapshot=()=>JSON.stringify([rows,commercialTerms]);
+ const dirty=()=>!!data&&editing&&baseline!==snapshot();
  const controls=['edit','original','print','export','save','report-view','reissue','replacement','revision-history','reviewer','revision-note','send','cancel-send'];
  ComparisonCloseDraft.watch(dirty);
  function n(tag,text){const el=document.createElement(tag);if(text!=null)el.textContent=text;return el;}
@@ -28,10 +29,12 @@
    sessionStorage.setItem(sessionKey,JSON.stringify(session));
   }
   const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+op,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)});
-  const body=await response.json();if(!response.ok)throw Error(body?.message||'The revision could not be loaded.');return body;
+  const body=await response.json();if(!response.ok)throw Object.assign(Error(body?.message||'The revision could not be loaded.'),{code:body?.code});return body;
  }
- function call(action,extra={}){
-  return rpc('numbered_revision',{p_comparison_id:comparison,p_action:action,...extra});
+ async function call(action,extra={}){
+  const args={p_comparison_id:comparison,p_action:action,...extra};
+  try{return await rpc('numbered_revision_with_terms',args);}
+  catch(error){if(error.code!=='PGRST202'||Object.hasOwn(extra,'p_supplier_terms'))throw error;return rpc('numbered_revision',args);}
  }
  function updateControls(){
   const draft=data.status==='draft'&&data.can_edit!==false,included=rows.filter(x=>x.included).length,omitted=rows.length-included;
@@ -43,7 +46,7 @@
   $('omitted').textContent=showOriginal?'Original returned items as captured before revision.':omitted?omitted+(omitted===1?' removed line':' removed lines')+' not included in this revision. Unreplaced lines remain in All Comparisons.':'';
  }
  function openData(result){
-  data=result;rows=copy(data.rows);editing=false;showOriginal=false;baseline=JSON.stringify(rows);
+  data=result;rows=copy(data.rows);commercialTerms=Object.fromEntries((result.supplier_terms||[]).map(term=>[supplierKey(term),term]));editing=false;showOriginal=false;baseline=snapshot();
   if(data.coverage){
    reportInfo={title:data.coverage.title,date:data.coverage.date,creator:data.coverage.assignee};
    $('back').href='./supplier-workflow.html';
@@ -90,7 +93,10 @@
   const status=showOriginal?'Original Returned Items':data.status==='draft'?'Revision Draft · Not sent':'Revision Reissued';
   const stamped=new Date(data.reissued_at||'');
   for(const supplier of suppliers.values()){
-   supplier.payment_terms=reportInfo.terms?.get(supplier.name.toLowerCase())||null;
+   const termKey=supplier.name.toLowerCase();
+   const terms=!showOriginal&&Object.hasOwn(commercialTerms,termKey)?commercialTerms[termKey]:null;
+   if(terms){for(const key of ['payment_terms','supply_terms','delivery_notes','quote_discount_sar','quote_discount_mode'])supplier[key]=terms[key];}
+   else supplier.payment_terms=reportInfo.terms?.get(supplier.name.toLowerCase())||null;
   }
   return {comparison_no:data.comparison+' · '+labelNumber(data.number),comparison_date:reportInfo.date||(Number.isFinite(stamped.valueOf())?reportDate.format(stamped):''),
    created_by_name:reportInfo.creator,status,suppliers:[...suppliers.values()],items};
@@ -98,9 +104,12 @@
  function renderReport(){
   const host=$('report-content'),generation=++reportGeneration;
   const shown=(showOriginal?data.original_rows:rows).filter(x=>x.included);
-  const report=reportModel(shown),renderer=globalThis.SupplierComparisonReport;
-  const markup=renderer.markup(report,{showTerms:!!reportInfo.terms?.size&&!editing});
+  const raw=reportModel(shown),renderer=globalThis.SupplierComparisonReport;
+  const report=!showOriginal&&Array.isArray(data.supplier_terms)?renderer.applyQuoteDiscounts(raw):raw;
+  const markup=renderer.markup(report,{showTerms:(!!reportInfo.terms?.size||!!data.supplier_terms?.length)&&!editing});
   host.innerHTML=markup;
+  if(!showOriginal&&!editing&&data.supplier_terms?.some(term=>Number(term.quote_discount_sar)>0))
+   host.querySelector('.report-head')?.after(n('p','Quote discounts shown here are conditional on the supplier terms. The issuance workflow determines the final discount.'));
   if(editing){
    const pivot=host.querySelector('#report-pivot-title');
    // Replace only the report's comparison matrix with its editable counterpart.
@@ -162,6 +171,7 @@
   for(const row of active)for(const quote of row.offers){
    const key=supplierKey(quote);if(!suppliers.has(key))suppliers.set(key,String(quote.supplier??'').trim()||'New Supplier Quote');
   }
+  renderCommercialTerms(suppliers);
   const headers=head.insertRow();
   for(const title of ['Item','Quantity / Unit',...suppliers.values(),'Actions']){
    const cell=n('th',title);cell.scope='col';headers.append(cell);
@@ -246,8 +256,33 @@
   add('revision-item-catalog',(catalog.items||[]).map(x=>new Option(x.description,x.item_code)));
   add('revision-supplier-catalog',(catalog.suppliers||[]).filter(x=>typeof x==='string').map(x=>new Option(x,x)));
  }
+ function renderCommercialTerms(suppliers){
+  const section=$('revision-commercial-terms'),target=$('revision-commercial-fields');
+  section.hidden=!Array.isArray(data.supplier_terms);
+  target.replaceChildren();
+  if(section.hidden)return;
+  for(const [key,name] of suppliers){
+   if(!key)continue;
+   const entry=Object.hasOwn(commercialTerms,key)?commercialTerms[key]:{supplier:name,payment_terms:'',supply_terms:'',delivery_notes:'',quote_discount_sar:0,quote_discount_mode:'full_quote_only'};
+   const pair=(k,title,type,max)=>{const input=n(type==='textarea'?'textarea':'input');if(type!=='textarea')input.type=type;
+    input.value=entry[k]??'';if(type==='number'){input.min='0';input.step='0.01';input.max='9999999999999.99';}else input.maxLength=max;
+    input.oninput=()=>{entry[k]=input.value;Object.defineProperty(commercialTerms,key,{value:entry,writable:true,enumerable:true,configurable:true});};return label(title,input);};
+   const mode=n('select');mode.append(new Option('Full quote only','full_quote_only'),new Option('Proportional','proportional'));
+   mode.value=entry.quote_discount_mode;
+   mode.onchange=()=>{entry.quote_discount_mode=mode.value;Object.defineProperty(commercialTerms,key,{value:entry,writable:true,enumerable:true,configurable:true});};
+   const box=n('fieldset');box.append(n('legend',name),pair('payment_terms','Payment Terms','text',1000),
+    pair('supply_terms','Delivery Terms','text',1000),pair('delivery_notes','Delivery Notes','textarea',2000),
+    pair('quote_discount_sar','Additional Quote Discount (SAR)','number'),label('Quote Discount Condition',mode));
+   target.append(box);
+  }
+ }
+ function commercialPayload(){
+  if(!Array.isArray(data.supplier_terms))return {};
+  const names=new Set(rows.filter(row=>row.included).flatMap(row=>row.offers.map(supplierKey)));
+  return {p_supplier_terms:Object.entries(commercialTerms).filter(([key])=>names.has(key)).map(([,entry])=>entry)};
+ }
  async function persist(){
-  await perform('save',{p_rows:rows});
+  await perform('save',{p_rows:rows,...commercialPayload()});
   $('feedback').textContent='Draft saved. No items were sent.';
  }
  async function perform(op,extra){
@@ -331,14 +366,14 @@
   if(!editing)render();
  }
  $('regroup').onclick=()=>{if(editing&&!busy)render();};
- $('report-view').onclick=()=>void leave(()=>{editing=false;rows=copy(data.rows);baseline=JSON.stringify(rows);render();});
+ $('report-view').onclick=()=>void leave(()=>{editing=false;rows=copy(data.rows);commercialTerms=Object.fromEntries((data.supplier_terms||[]).map(term=>[supplierKey(term),term]));baseline=snapshot();render();});
  function openOriginalTender(){
   if(!busy&&data?.status==='draft')location.href='./supplier-pricing.html?view=comparisons&revise='+encodeURIComponent(comparison);
  }
  $('edit').onclick=()=>{
   if(!data?.coverage){openOriginalTender();return;}
   if(busy||data.status!=='draft'||data.can_edit===false)return;
-  editing=true;showOriginal=false;baseline=JSON.stringify(rows);render();
+  editing=true;showOriginal=false;baseline=snapshot();render();
  };
  $('save').onclick=()=>{persist().catch(error=>{$('feedback').textContent=error.message;});};
  $('replacement').onclick=()=>{
@@ -373,7 +408,7 @@
  $('reissue-form').onsubmit=async event=>{
   event.preventDefault();if(busy)return;$('send-feedback').textContent='Reissuing…';
   try{
-   await perform('reissue',{p_rows:rows,p_recipient:$('reviewer').value,p_comment:$('revision-note').value.trim()});
+   await perform('reissue',{p_rows:rows,...commercialPayload(),p_recipient:$('reviewer').value,p_comment:$('revision-note').value.trim()});
    $('reissue-dialog').close();$('feedback').textContent='Revision reissued. Only its included returned items were sent.';
   }catch(error){$('send-feedback').textContent=error.message;}
  };
