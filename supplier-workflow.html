@@ -329,7 +329,7 @@ function restrictedReport(lines,blind=null){
  }))})):null)||lines.map(line=>({
   id:line.item_id,line_no:line.line,item_code:line.code,description:(()=>{
    const selected=line.technical_choice&&line.offers.find(o=>o.technical_selected&&o.alternative_description);
-   return selected?'Alternative: '+selected.alternative_description+' (for '+line.description+')':line.description;
+   return selected?'Alternative: '+selected.alternative_description+(line.stage==='purchasing'?'':' (for '+line.description+')'):line.description;
   })(),quantity:line.quantity,unit:line.unit,
   offers:line.offers.filter(o=>!line.technical_choice||o.technical_selected).map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
@@ -510,8 +510,11 @@ function renderReviewGrid(lines,columns){
  const showDelivery=technical||lines.some(line=>line.required_delivery_date);
  const decisionIndex=showDelivery?4:3;
  const grid=table(['Item','Unit','Quantity',...(showDelivery?['Required Delivery Date']:[]),...columns.map(({label})=>label)],
-  lines.map(line=>[[line.code,line.description].filter(Boolean).join(' · '),line.unit,line.quantity,
-   ...(showDelivery?[line.required_delivery_date||'—']:[]),...columns.map(()=>'—')]));
+  lines.map(line=>{
+   const choice=line.stage==='purchasing'&&line.technical_choice&&line.offers.find(o=>o.technical_selected&&o.alternative_description);
+   const item=choice?'Alternative: '+choice.alternative_description:[line.code,line.description].filter(Boolean).join(' · ');
+   return [item,line.unit,line.quantity,...(showDelivery?[line.required_delivery_date||'—']:[]),...columns.map(()=>'—')];
+  }));
  grid.classList.add('workflow-decision-grid','pricing-review-table');
  grid.tabIndex=0;
  grid.setAttribute('role','region');
@@ -530,7 +533,7 @@ function renderReviewGrid(lines,columns){
   const alternatives=SupplierComparisonReport.groupAlternativeOffers(line.offers);
   const priced=o=>o.unit_price!=null&&o.unit_price!=='';
   const technicalVariants=technical?alternatives.filter(g=>g.offers.some(priced)):[];
-  if(alternatives.length)row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
+  if(alternatives.length&&line.stage!=='purchasing')row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
   let delivery=null,unbindDelivery=null;
   const deliveryCell=showDelivery?row.cells[3]:null;
   if(technical&&line.can_act){
@@ -595,7 +598,7 @@ function renderReviewGrid(lines,columns){
     alternatives.forEach(({offers},index)=>{
      const group=node('optgroup');group.label='Alternative '+(index+1);
      for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null&&entry.technical_selected!==false&&(line.technical_choice||technicalAlternativeDecision(line,entry)!=='rejected')))
-      group.append(new Option(workflowOfferLabel(offer),String(offer.id)));
+      group.append(new Option(line.stage==='purchasing'&&line.technical_choice?offer.supplier:workflowOfferLabel(offer),String(offer.id)));
      if(group.childElementCount)selection.append(group);
     });
    }
@@ -607,14 +610,15 @@ function renderReviewGrid(lines,columns){
    comment.setAttribute('aria-label','Comment for line '+line.line);
    const offerPrice=node('span');offerPrice.className='workflow-offer-price';offerPrice.hidden=true;
    const showOfferPrice=()=>{
-    const offer=technical?null:line.offers.find(entry=>String(entry.id)===selection.value);
+    const offer=technical||line.stage==='purchasing'?null:line.offers.find(entry=>String(entry.id)===selection.value);
     offerPrice.hidden=!offer;
     offerPrice.replaceChildren(...(offer?[workflowOfferPrice(offer,line.stage!=='project')]:[]));
    };
    selection.addEventListener('change',showOfferPrice);
    showOfferPrice();
    cell.append(selection);
-   cell.append(comment,offerPrice);
+   cell.append(comment);
+   if(line.stage!=='purchasing')cell.append(offerPrice);
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
    draft.push({line,cell,quantityCell,quantityInput,deliveryCell,delivery,selection,comment,suggestedId,hasTechnicalVariants:technicalVariants.length>0,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();unbindDelivery?.();}});

@@ -32,7 +32,7 @@ try{
      role_owner_id:'kamel',role_owner:'Kamel',role_can_act:true,technical_alternatives:{},technical_choice:p.p_stage==='purchasing'&&chosen!=null,tech_price_notes:p.p_stage==='project',creator_item_comments:['Revision comment only'],quantity:1,unit:'EA',description:'Item',code:'ITEM1',
      offers:[{...(p.p_stage==='purchasing'?{id:4,technical_selected:chosen==='original'}:{}),...offer,unit_price:10,line_total:10,price_note:'Original price note'},
              {...offer,...(p.p_stage==='purchasing'?{id:5,technical_selected:chosen==='key:'+variant}:{}),unit_price:9,line_total:9,alternative_key:variant,alternative_description:'Variant A',price_note:'Exact alternative price note'},
-             {...offer,supplier:p.p_stage==='project'?'Supplier 2':'Vendor B',unit_price:11,line_total:11}],history:[]}]:[],next_before_item_id:null}});
+             {...offer,...(p.p_stage==='purchasing'?{id:6,technical_selected:chosen==='key:'+variant,alternative_key:variant,alternative_description:'Variant A'}:{}),supplier:p.p_stage==='project'?'Supplier 2':'Vendor B',unit_price:11,line_total:11}],history:[]}]:[],next_before_item_id:null}});
    }
    if(fn==='project_confirm_choice'){actions.push(p);chosen=p.p_variant;return route.fulfill({json:'purchasing'});}
    if(fn==='finance_role_next_recipients')return route.fulfill({json:[{name:'Buyer',id:'buyer'}]});
@@ -69,11 +69,18 @@ try{
   assert.deepEqual(actions,[{p_item_id:10,p_version:3,p_comment:'Different specification approved',p_recipient:'buyer',p_destination:'purchasing',p_variant:'key:'+variant,p_quantity:null,p_required_delivery_date:null,p_role_owner:'kamel',p_reason:'Kamel is absent'}]);
   await page.goto('https://local.test/supplier-workflow.html?stage=purchasing&role_mode=1');
   await page.getByRole('button',{name:'Open Comparison Report'}).click();
-  await area.getByText('Selected by Project Manager',{exact:true}).waitFor();
+  await area.getByText('Alternative: Variant A',{exact:true}).waitFor();
+  assert.equal(await area.locator('tbody tr').count(),1);
+  assert.equal(await area.locator('.review-alternative-offers,.workflow-offer-price').count(),0);
+  const choice=area.getByLabel('Purchasing Manager Recommendation for line 1');
+  assert.equal(await choice.locator('option:checked').textContent(),'Vendor A');
+  await choice.selectOption('6');
+  assert.equal(await choice.locator('option:checked').textContent(),'Vendor B');
+  await choice.selectOption('5');
   assert.equal(await area.locator('.pivot-review select option[value="5"]').count(),1);
   assert.equal(await area.locator('.pivot-review select option[value="4"]').count(),0);
   assert.equal(await area.getByLabel('Purchasing Manager Recommendation for line 1').inputValue(),'5');
-  assert.equal(await page.locator('#report-content').getByText('Alternative: Variant A (for Item)',{exact:false}).count()>0,true);
+  assert.equal(await page.locator('#report-content').getByText('Alternative: Variant A',{exact:false}).count()>0,true);
   await page.goto('https://local.test/supplier-workflow.html?stage=issue&role_mode=1');
   await page.getByRole('button',{name:'Open Supplier Report'}).click();
   const issueStar=area.locator('.workflow-approved-quote').getByRole('button',{name:/8\.00 · Supplier price note/});
