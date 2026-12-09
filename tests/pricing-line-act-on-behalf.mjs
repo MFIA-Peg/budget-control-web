@@ -526,7 +526,7 @@ await setActor(finance);
 await assert.rejects(()=>technical('key:'+variant,'rejected',outsider,'Wrong role owner'),{code:'42501'});
 await assert.rejects(()=>technical('key:'+variant,'rejected',assigned,null),{code:'22023'});
 assert.equal(await technical('key:'+variant,'rejected',assigned,'Covering PM'),'rejected');
-const financeAlt=(await query("select public.budget_v2_pricing_finance_role_inbox_with_technical_alternatives('project') as v")).items.find(x=>x.item_id===93);
+const financeAlt=(await query("select public.budget_v2_pricing_finance_role_inbox_with_technical_alternative('project') as v")).items.find(x=>x.item_id===93);
 assert.equal(financeAlt.stage,'project');assert.equal(financeAlt.version,1);assert.equal(financeAlt.quantity,4);
 assert.deepEqual(financeAlt.technical_alternatives,{['key:'+variant]:'rejected','legacy:Legacy variant':'confirmed'});
 assert.equal(JSON.stringify(financeAlt).includes('Confidential Vendor'),false);
