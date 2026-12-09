@@ -21,7 +21,7 @@ try{
  insert into budget_v2.pricing_item_master values('SECRET-ITEM-CODE','CPVC Coupling',true),('X','Red CPVC pipes',true),('Y','Hidden CPVC',false);
  insert into budget_v2.pricing_item_master select 'CODE-'||i,'Thread connector '||i,true from generate_series(1,30) i;
  `);
- await db.exec(await fs.readFile(new URL('../supabase/migrations/20261209235930_pricing_supplier_search_items.sql',import.meta.url),'utf8'));
+ await db.exec(await fs.readFile(new URL('../supabase/migrations/20261209195053_pricing_supplier_search_items.sql',import.meta.url),'utf8'));
  const find=async query=>(await db.query('select public.budget_v2_pricing_supplier_search_items($1) as items',[query])).rows[0].items;
  const as=async user=>await db.query("select set_config('request.jwt.claim.sub',$1,false)",[user]);
  await db.exec('set role anon');
