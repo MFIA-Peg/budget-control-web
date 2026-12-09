@@ -6,9 +6,10 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=4"></script>
-<script defer src="./pras-payment-requests.js?v=1"></script>
-<script defer src="./payments-management.js?v=7"></script>
+<script defer src="./pras-beneficiary-review.js?v=5"></script>
+<script defer src="./pras-payment-requests.js?v=2"></script>
+<script defer src="./pras-treasury.js?v=1"></script>
+<script defer src="./payments-management.js?v=8"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -32,8 +33,8 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop{background:#102a4380}
+  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -165,6 +166,19 @@
         </table>
       </div>
       <div class="pras-actions"><button id="review-prev" type="button" hidden>Previous</button><button id="review-next" type="button" hidden>Next</button></div>
+      <section id="treasury-panel" hidden aria-labelledby="treasury-heading">
+        <h3 id="treasury-heading">Treasury Accounts and Allocation</h3>
+        <div class="pras-actions"><button id="treasury-new" type="button" hidden>New Bank Account or Cash Box</button></div>
+        <p id="treasury-account-feedback" class="pras-feedback" role="status"></p>
+        <ul id="treasury-account-list"></ul>
+        <div class="pras-actions"><button type="button" id="treasury-account-prev" hidden>Previous</button><button type="button" id="treasury-account-next" hidden>Next</button></div>
+        <div id="treasury-payment-section" hidden>
+          <h4>Payments for Treasury Allocation</h4>
+          <p id="treasury-payment-feedback" class="pras-feedback" role="status"></p>
+          <ul id="treasury-payment-list"></ul>
+          <div class="pras-actions"><button type="button" id="treasury-payment-prev" hidden>Previous</button><button type="button" id="treasury-payment-next" hidden>Next</button></div>
+        </div>
+      </section>
       <section id="payment-finance-queue" hidden aria-labelledby="payment-finance-heading">
         <h3 id="payment-finance-heading">Payment Finance Review</h3>
         <p id="payment-finance-feedback" class="pras-feedback" role="status"></p>
@@ -303,11 +317,30 @@
     <h2 id="payment-request-title">Payment Request</h2>
     <p id="payment-request-description" class="muted"></p>
     <form id="payment-request-form" class="pras-form">
+      <label id="payment-funding-label" hidden>Approved Paying Bank or Cash Box <select name="funding" disabled></select></label>
       <label id="payment-request-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
       <label id="payment-request-code-label" hidden>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
       <div class="pras-actions"><button type="button" id="payment-request-close">Close</button><button type="submit" id="payment-request-confirm">Confirm</button></div>
     </form>
     <p id="payment-request-feedback" class="pras-feedback" role="status"></p>
+  </dialog>
+  <dialog id="treasury-dialog" aria-labelledby="treasury-title">
+    <h2 id="treasury-title">Treasury</h2>
+    <p id="treasury-description" class="muted"></p>
+    <form class="pras-form" id="treasury-form">
+      <div id="treasury-create-fields" class="pras-form-row" hidden>
+        <label>Type <select name="kind"><option value="bank">Bank Account</option><option value="cash">Cash Box</option></select></label>
+        <label>Account Label <input name="label" maxlength="120"></label>
+        <label>Opening Balance (SAR) <input name="opening" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
+        <label>Minimum Balance (SAR) <input name="minimum" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
+        <label>Opening Balance Evidence Reference <input name="evidence" maxlength="150"></label>
+      </div>
+      <label id="treasury-movement-label" hidden>Movement Type <select name="movement"></select></label>
+      <label id="treasury-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="pras-actions"><button type="button" id="treasury-close">Close</button><button type="submit" id="treasury-confirm">Confirm</button></div>
+    </form>
+    <p id="treasury-feedback" class="pras-feedback" role="status"></p>
   </dialog>
 </main>
 </body>

@@ -42,7 +42,8 @@
   let savingRegistration = false;
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
   const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace });
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity });
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury });
 
   function storedSession() {
     try {
@@ -323,6 +324,12 @@
         warning.dataset.error = 'true';
         warning.textContent = record.payment_warning;
         row.cells[5].append(warning);
+      }
+      if (record.covered_liquidity_sar != null) {
+        const liquidity = document.createElement('div');
+        liquidity.className = 'muted';
+        liquidity.textContent = 'Liquidity reserved: SAR ' + record.covered_liquidity_sar + ' of ' + record.amount;
+        row.cells[8].append(liquidity);
       }
       if (record.request_note) {
         const note = document.createElement('div');
