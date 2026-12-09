@@ -41,7 +41,8 @@
   let registration;
   let savingRegistration = false;
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts });
+  const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace });
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests });
 
   function storedSession() {
     try {
@@ -310,8 +311,9 @@
       const method = record.payment_method === 'cash' ? 'Cash' : record.payment_method === 'bank_transfer'
         ? 'Bank Transfer · ' + record.payment_bank_name + ' · Ending ' + record.payment_bank_last_four : 'Undecided';
       const values = [
-        record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
-        record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount
+        record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
+        record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount,
+        paymentRequests.statusLabel(record.request_status)
       ];
       for (const value of values) row.insertCell().textContent = value;
       row.cells[7].className = 'amount';
@@ -322,6 +324,12 @@
         warning.textContent = record.payment_warning;
         row.cells[5].append(warning);
       }
+      if (record.request_note) {
+        const note = document.createElement('div');
+        note.className = 'muted';
+        note.textContent = record.request_note;
+        row.cells[8].append(note);
+      }
       const cell = row.insertCell();
       if (record.editable) {
         const button = document.createElement('button');
@@ -331,6 +339,7 @@
         button.onclick = () => openDraft(record);
         cell.append(button);
       }
+      paymentRequests.renderAction(cell, record);
     }
     $('#draft-table-wrap').hidden = !data.drafts.length;
     $('#draft-prev').hidden = page === 0;
@@ -372,6 +381,7 @@
     page = targetPage;
     renderDrafts();
     renderSettings();
+    paymentRequests.updateBudgetSelectors(data);
     const registryCompany = registrySearch.elements.company;
     fillSelect(registryCompany, companyOptions(), 'Select company',
       registryCompany.value || (data.companies.length === 1 ? data.companies[0].id : ''));

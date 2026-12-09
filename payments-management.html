@@ -6,8 +6,9 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=3"></script>
-<script defer src="./payments-management.js?v=6"></script>
+<script defer src="./pras-beneficiary-review.js?v=4"></script>
+<script defer src="./pras-payment-requests.js?v=1"></script>
+<script defer src="./payments-management.js?v=7"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -31,8 +32,8 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop{background:#102a4380}
+  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -69,13 +70,13 @@
     <div id="pras-operations" hidden>
       <section class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
-          <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Prepare and edit drafts before the approval workflow is available.</p></div>
+          <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Prepare a draft and submit it to Finance against the available SAR budget. Other currencies can be saved as drafts.</p></div>
           <button id="new-draft" class="primary" type="button">New Draft</button>
         </div>
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
         <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
           <table>
-            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Beneficiary</th><th scope="col">Payment Method</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Action</th></tr></thead>
+            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Beneficiary</th><th scope="col">Payment Method</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
             <tbody id="draft-rows"></tbody>
           </table>
         </div>
@@ -112,6 +113,24 @@
         </div>
         <p id="company-feedback" class="pras-feedback" role="status"></p>
       </details>
+      <details id="payment-budget" class="panel pras-panel">
+        <summary>Monthly Payment Budget</summary>
+        <p class="muted">Record an approved SAR limit for the company, cost center and payment due month.</p>
+        <form id="payment-limit-form" class="pras-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Cost Center <select name="center" required></select></label>
+            <label>Budget Month <input type="month" name="period" required></label>
+          </div>
+          <div class="pras-form-row">
+            <label>Approved Limit (SAR) <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required disabled></label>
+            <label>Approved Budget Reference <input name="source" maxlength="150" required disabled></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
+          </div>
+          <div class="pras-actions"><button type="submit" disabled>Save Approved Limit</button></div>
+        </form>
+        <p id="payment-limit-feedback" class="pras-feedback" role="status"></p>
+      </details>
       <details id="beneficiary-registry" class="panel pras-panel">
         <summary>Beneficiaries</summary>
         <p class="muted">Register a beneficiary and queue it for Treasury review. Pending registrations can be linked to payment drafts. Treasury verifies each registration before Finance can approve it.</p>
@@ -146,6 +165,12 @@
         </table>
       </div>
       <div class="pras-actions"><button id="review-prev" type="button" hidden>Previous</button><button id="review-next" type="button" hidden>Next</button></div>
+      <section id="payment-finance-queue" hidden aria-labelledby="payment-finance-heading">
+        <h3 id="payment-finance-heading">Payment Finance Review</h3>
+        <p id="payment-finance-feedback" class="pras-feedback" role="status"></p>
+        <ul id="payment-finance-list"></ul>
+        <div class="pras-actions"><button type="button" id="payment-finance-prev" hidden>Previous</button><button type="button" id="payment-finance-next" hidden>Next</button></div>
+      </section>
       <section id="bank-queue" hidden aria-labelledby="bank-queue-title">
         <h3 id="bank-queue-title">Bank Account Review</h3>
         <p id="bank-queue-feedback" class="pras-feedback" role="status"></p>
@@ -169,7 +194,7 @@
     </section>
     <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
       <h2 id="overview-title">Payment Operations</h2>
-      <p class="muted">Request drafting is available to the System Administrator. Approvals, treasury and reports are planned for future releases.</p>
+      <p class="muted">System Administrators can submit payment requests. Assigned Finance approvers review them before Treasury allocation.</p>
     </section>
     <section class="payments-grid" aria-label="Planned payment modules">
       <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
@@ -273,6 +298,16 @@
       </div>
     </form>
     <div class="pras-actions"><button type="button" id="bank-close">Close</button></div>
+  </dialog>
+  <dialog id="payment-request-dialog" aria-labelledby="payment-request-title">
+    <h2 id="payment-request-title">Payment Request</h2>
+    <p id="payment-request-description" class="muted"></p>
+    <form id="payment-request-form" class="pras-form">
+      <label id="payment-request-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+      <label id="payment-request-code-label" hidden>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
+      <div class="pras-actions"><button type="button" id="payment-request-close">Close</button><button type="submit" id="payment-request-confirm">Confirm</button></div>
+    </form>
+    <p id="payment-request-feedback" class="pras-feedback" role="status"></p>
   </dialog>
 </main>
 </body>
