@@ -10,7 +10,7 @@ create table budget_v2.pricing_line_takeovers (
  operation text not null default 'takeover' check(operation in ('takeover','restore')),
  -- Used only to tie a subsequent normal decision to this claim in the same review cycle.
  last_event_id bigint not null default 0,
- reason text not null check (length(btrim(reason)) between 1 and 1000),
+ reason text not null check (length(reason) between 1 and 1000 and reason ~ '[^[:space:]]'),
  recorded_at timestamptz not null default clock_timestamp(),
  primary key (item_id, route_version)
 );
@@ -19,8 +19,10 @@ revoke all on budget_v2.pricing_line_takeovers from public, anon, authenticated;
 
 create function budget_v2.pricing_takeover_scope(p_actor uuid,p_department bigint)
 returns boolean language sql stable set search_path='' as $scope$
- select p_actor is not null and exists(
-  select 1 from budget_v2.members m where m.user_id=p_actor and m.active and (
+ select p_actor is not null
+ and (p_actor is distinct from auth.uid() or not workspace_auth_private.first_login_blocks_session())
+ and exists(
+  select 1 from budget_v2.members m where m.user_id=p_actor and m.active and m.removed_at is null and (
    m.system_admin or (m.finance_admin and exists(
     select 1 from budget_v2.pricing_members pm where pm.user_id=p_actor and pm.active and pm.can_read
    ) and exists(
@@ -136,12 +138,12 @@ create function public.budget_v2_pricing_take_over_line(p_item_id bigint,p_versi
 returns jsonb language plpgsql security definer set search_path='' as $takeover$
 declare
  actor uuid:=auth.uid();
- reason text:=nullif(btrim(p_reason),'');
+ reason text:=nullif(regexp_replace(p_reason,'^[[:space:]]+|[[:space:]]+$','','g'),'');
  c budget_v2.pricing_comparisons%rowtype;
  r budget_v2.pricing_line_routes%rowtype;
 begin
- if actor is null or not exists (
-  select 1 from budget_v2.members m where m.user_id=actor and m.active and (m.system_admin or m.finance_admin)
+ if actor is null or workspace_auth_private.first_login_blocks_session() or not exists (
+  select 1 from budget_v2.members m where m.user_id=actor and m.active and m.removed_at is null and (m.system_admin or m.finance_admin)
  ) then raise exception 'Only an authorized manager or administrator may act on behalf' using errcode='42501';end if;
  if reason is null or length(reason)>1000 then
   raise exception 'Enter a takeover reason, up to 1000 characters' using errcode='22023';
@@ -180,7 +182,7 @@ create function public.budget_v2_pricing_active_takeovers()
 returns jsonb language sql stable security definer set search_path='' as $active$
  select coalesce(jsonb_agg(jsonb_build_object(
   'item_id',r.item_id,'version',r.position_version,'comparison',c.comparison_no,
-  'stage',r.stage,'line',i.line_no,
+  'stage',r.stage,'line',i.line_no,'mine',r.recipient_id=auth.uid(),
   'assignee',coalesce(nullif(original.display_name,''),original.username,'Original assignee')
  ) order by c.id desc,i.line_no),'[]'::jsonb)
  from budget_v2.pricing_line_routes r
@@ -189,9 +191,9 @@ returns jsonb language sql stable security definer set search_path='' as $active
  join budget_v2.pricing_line_takeovers k on k.item_id=r.item_id and k.route_version=r.position_version
   and k.stage=r.stage and k.operation='takeover' and k.actor_id=r.recipient_id
  left join budget_v2.members original on original.user_id=k.original_assignee
- where c.status='line_workflow' and (
-  r.recipient_id=auth.uid() and exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active)
-  or exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active and m.system_admin)
+ where c.status='line_workflow' and not workspace_auth_private.first_login_blocks_session() and (
+  r.recipient_id=auth.uid() and exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active and m.removed_at is null)
+  or exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active and m.removed_at is null and m.system_admin)
  );
 $active$;
 revoke all on function public.budget_v2_pricing_active_takeovers() from public,anon;
@@ -201,18 +203,18 @@ create function public.budget_v2_pricing_restore_taken_line(p_item_id bigint,p_v
 returns jsonb language plpgsql security definer set search_path='' as $restore$
 declare
  actor uuid:=auth.uid();
- reason text:=nullif(btrim(p_reason),'');
+ reason text:=nullif(regexp_replace(p_reason,'^[[:space:]]+|[[:space:]]+$','','g'),'');
  c budget_v2.pricing_comparisons%rowtype;
  r budget_v2.pricing_line_routes%rowtype;
  k budget_v2.pricing_line_takeovers%rowtype;
 begin
- if actor is null or not exists(select 1 from budget_v2.members m where m.user_id=actor and m.active)
+ if actor is null or workspace_auth_private.first_login_blocks_session() or not exists(select 1 from budget_v2.members m where m.user_id=actor and m.active and m.removed_at is null)
  then raise exception 'The claimed assignment is unavailable' using errcode='42501';end if;
  if reason is null or length(reason)>1000 then raise exception 'Enter a restore reason, up to 1000 characters' using errcode='22023';end if;
  select c0.* into c from budget_v2.pricing_comparisons c0
  join budget_v2.pricing_line_routes r0 on r0.comparison_id=c0.id
  where r0.item_id=p_item_id and (r0.recipient_id=actor or exists(
-  select 1 from budget_v2.members m where m.user_id=actor and m.active and m.system_admin
+  select 1 from budget_v2.members m where m.user_id=actor and m.active and m.removed_at is null and m.system_admin
  )) for update of c0;
  if not found then raise exception 'The claimed assignment is unavailable' using errcode='42501';end if;
  select * into strict r from budget_v2.pricing_line_routes where item_id=p_item_id for update;
@@ -222,10 +224,10 @@ begin
   and x.stage=r.stage and x.actor_id=r.recipient_id;
  if c.status is distinct from 'line_workflow' or k.item_id is null
  or (actor<>k.actor_id and not exists(
-  select 1 from budget_v2.members m where m.user_id=actor and m.active and m.system_admin
+  select 1 from budget_v2.members m where m.user_id=actor and m.active and m.removed_at is null and m.system_admin
  ))
  then raise exception 'The claimed assignment is unavailable' using errcode='42501';end if;
- if not exists(select 1 from budget_v2.members m where m.user_id=k.original_assignee and m.active)
+ if not exists(select 1 from budget_v2.members m where m.user_id=k.original_assignee and m.active and m.removed_at is null)
  then raise exception 'The original assignee is no longer active. Contact the administrator to recover this assignment';end if;
 
  update budget_v2.pricing_line_routes set recipient_id=k.original_assignee,
@@ -290,3 +292,140 @@ language sql stable set search_path='' as $allocation$
    v.can_apply_full,v.quote_discount_mode,v.requested>0
  from current_values v
 $allocation$;
+
+-- Do not expand item visibility just because one assigned technical line is covered.
+CREATE OR REPLACE FUNCTION public.budget_v2_pricing_project_manager_report(p_comparison_id bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare report jsonb;
+begin
+  with target as (
+    select c.id,c.comparison_no,c.comparison_date,c.status,c.project_id,c.department_id,c.created_by
+    from budget_v2.pricing_comparisons c
+    where c.id=p_comparison_id and (
+      (c.status in ('submitted','pending_approval') and budget_v2.pricing_project_manager_eligible(auth.uid())
+       and budget_v2.project_manager_assigned_order(auth.uid(),c.target_order_id,c.project_id))
+      or (c.status='line_workflow' and exists (
+       select 1 from budget_v2.pricing_line_routes r where r.comparison_id=c.id and r.stage='project'
+        and budget_v2.pricing_line_can_act(auth.uid(),r.item_id,r.stage,c.project_id,c.department_id,c.created_by,r.finance_actor)
+      )))
+
+  ), aliases as (
+    select s.id,s.supplier_name_snapshot,
+           row_number() over (order by md5(t.id::text || ':' || auth.uid()::text || ':' || s.id::text)) as ordinal
+    from target t join budget_v2.pricing_comparison_suppliers s on s.comparison_id=t.id
+  ), quote_values as materialized (select q.* from target ctx cross join lateral budget_v2.pricing_quote_values(ctx.id) q)
+  select jsonb_build_object(
+    'number',t.comparison_no,'date',t.comparison_date,
+    'suppliers',(select coalesce(jsonb_agg('Supplier ' || a.ordinal order by a.ordinal),'[]') from aliases a),
+    'items',(select coalesce(jsonb_agg(jsonb_build_object(
+      'id',i.id,'line',i.line_no,'item_code',i.item_code,
+      'description',case when exists (
+        select 1 from aliases a
+        where nullif(btrim(a.supplier_name_snapshot),'') is not null
+          and strpos(lower(i.description),lower(btrim(a.supplier_name_snapshot))) > 0
+      ) then 'Description withheld for blind review' else i.description end,
+      'quantity',i.quantity,'unit',i.unit,
+      'offers',(select coalesce(jsonb_agg(jsonb_build_object(
+        'id',o.id,'supplier',a.ordinal,'unit_price',case when qv.quote_discount>0 then round((qv.base_total-qv.quote_discount)/i.quantity,6) else o.net_unit_price_sar end,
+        'line_total_before_quote_discount',qv.base_total,'quote_discount_allocated_sar',qv.quote_discount,'quote_discount_mode',qv.mode,
+        'alternative_key',o.alternative_key,'alternative_description',budget_v2.pricing_blind_alternative(t.id,o.alternative_description),
+        'line_total',qv.base_total-qv.quote_discount
+      ) order by (o.alternative_key is not null),case when o.alternative_key is null then a.ordinal end,o.id,a.ordinal),'[]')
+      from aliases a join budget_v2.pricing_offers o on o.comparison_supplier_id=a.id left join quote_values qv on qv.offer_id=o.id
+      where o.comparison_id=t.id and o.item_id=i.id)
+    ) order by i.line_no),'[]')
+    from budget_v2.pricing_items i where i.comparison_id=t.id
+     and (t.status<>'line_workflow' or exists(
+      select 1 from budget_v2.pricing_line_routes r
+      where r.item_id=i.id and r.stage='project'
+       and budget_v2.pricing_line_can_act(auth.uid(),r.item_id,r.stage,t.project_id,t.department_id,t.created_by,r.finance_actor)
+     )))
+  ) into report from target t;
+  if report is null then raise exception 'Comparison is unavailable for this project' using errcode='42501'; end if;
+  return report;
+end
+$function$;
+
+CREATE OR REPLACE FUNCTION public.budget_v2_pricing_comparison_history(p_comparison_id bigint)
+ RETURNS jsonb
+ LANGUAGE plpgsql
+ STABLE SECURITY DEFINER
+ SET search_path TO ''
+AS $function$
+declare
+ c budget_v2.pricing_comparisons%rowtype;
+ actor uuid := auth.uid();
+ takeover_only boolean;
+begin
+ select * into c from budget_v2.pricing_comparisons where id=p_comparison_id;
+ if not found or actor is null or not (
+  (budget_v2.can_access_pricing_department(c.department_id,'read') and exists (
+   select 1 from budget_v2.members m join budget_v2.pricing_members pm using(user_id)
+   where m.user_id=actor and m.active and pm.active and pm.can_read
+  ))
+  or (c.status='line_workflow' and exists (
+   select 1 from budget_v2.pricing_line_routes r
+   where r.comparison_id=c.id and r.stage in ('project','purchasing','finance')
+     and budget_v2.pricing_line_can_act(actor,r.item_id,r.stage,c.project_id,c.department_id,c.created_by,r.finance_actor)
+  ))
+ ) then
+  raise exception 'This comparison is unavailable' using errcode='42501';
+ end if;
+
+
+ -- Direct report permissions are unchanged. A claimant relying on workflow
+ -- authority alone must not receive historical records for other items.
+ takeover_only:=not (budget_v2.can_access_pricing_department(c.department_id,'read') and exists (
+  select 1 from budget_v2.members m join budget_v2.pricing_members pm using(user_id)
+  where m.user_id=actor and m.active and pm.active and pm.can_read
+ ));
+ -- Simulation only: do not insert into formal purchase history. The existing
+ -- authorization above also applies to this path; the live demo batch gates it.
+ if exists(select 1 from training_demo.batch b
+   where b.order_id=c.target_order_id and b.project_id=c.project_id and b.customer_id=c.customer_id
+     and b.department_id=c.department_id and not c.is_preliminary) then
+  return coalesce((
+   select jsonb_agg(jsonb_build_object(
+    'item_code',sample.item_code,'unit_key','piece','purchase_count',2,
+    'lowest_unit_price',sample.lowest,'average_unit_price',sample.average,'is_demo',true
+   ) order by sample.item_code)
+   from (
+    select distinct lower(btrim(i.item_code)) item_code,training_demo.low_at(plan.pos::int) lowest,training_demo.low_at(plan.pos::int)+5 average
+    from training_demo.batch b
+    cross join lateral unnest(b.item_codes) with ordinality as plan(code,pos)
+    join budget_v2.pricing_items i on i.comparison_id=c.id and lower(btrim(i.item_code))=lower(btrim(plan.code))
+    where b.order_id=c.target_order_id
+     and (not takeover_only or exists (
+      select 1 from budget_v2.pricing_line_routes r where r.item_id=i.id and r.stage in ('project','purchasing','finance')
+       and budget_v2.pricing_line_can_act(actor,r.item_id,r.stage,c.project_id,c.department_id,c.created_by,r.finance_actor)
+     ))
+     and regexp_replace(lower(btrim(i.unit)),'[[:space:]]+',' ','g') in ('pc','pcs','piece','pieces','piece (pc)')
+   ) sample
+  ),'[]'::jsonb);
+ end if;
+ return coalesce((
+  select jsonb_agg(to_jsonb(result)) from (
+   select codes.item_code,keys.unit_key,count(*) purchase_count,
+    min(h.unit_price) lowest_unit_price,
+    sum(h.unit_price*h.quantity)/nullif(sum(h.quantity),0) average_unit_price
+   from (select distinct lower(btrim(i.item_code)) item_code
+         from budget_v2.pricing_items i where i.comparison_id=c.id and nullif(btrim(i.item_code),'') is not null
+     and (not takeover_only or exists (
+      select 1 from budget_v2.pricing_line_routes r where r.item_id=i.id and r.stage in ('project','purchasing','finance')
+       and budget_v2.pricing_line_can_act(actor,r.item_id,r.stage,c.project_id,c.department_id,c.created_by,r.finance_actor)
+     ))) codes
+   join budget_v2.pricing_item_master m on lower(btrim(m.item_code))=codes.item_code
+   join budget_v2.pricing_historical_purchases h on h.item_id=m.id
+   cross join lateral (select regexp_replace(lower(btrim(coalesce(nullif(btrim(h.unit),''),m.unit,''))),'[[:space:]]+',' ','g') unit_text) normalized
+   cross join lateral (select case when normalized.unit_text in ('pc','pcs','piece','pieces','piece (pc)')
+                      then 'piece' else normalized.unit_text end as unit_key) keys
+   where upper(btrim(h.currency))='SAR'
+   group by codes.item_code,keys.unit_key
+  ) result
+ ),'[]'::jsonb);
+end;
+$function$;

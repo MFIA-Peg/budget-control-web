@@ -14,10 +14,12 @@ const {admin,finance,assigned,creator,outsider}=actors;
 // plain fixtures here; this is not a whole-portal deployment test.
 await db.exec(`
  create role anon; create role authenticated;
- create schema budget_v2; create schema auth;
+ create schema budget_v2; create schema auth; create schema workspace_auth_private;
+ create function workspace_auth_private.first_login_blocks_session() returns boolean language sql stable
+ as $$select coalesce(current_setting('test.first_login',true),'')='pending'$$;
  create function auth.uid() returns uuid language sql stable as
  $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
- create table budget_v2.members(user_id uuid primary key,active boolean,finance_admin boolean,system_admin boolean,display_name text,username text);
+ create table budget_v2.members(user_id uuid primary key,active boolean,finance_admin boolean,system_admin boolean,display_name text,username text,removed_at timestamptz);
  create table budget_v2.pricing_members(user_id uuid primary key,active boolean,can_read boolean);
  create table budget_v2.member_department_access(user_id uuid,department_id bigint,can_view boolean);
  create table budget_v2.pricing_comparisons(id bigint primary key,comparison_no text,status text,target_order_id bigint,project_id bigint,department_id bigint,is_preliminary boolean,created_by uuid);
@@ -51,7 +53,31 @@ await db.exec(`
 
  insert into budget_v2.pricing_line_route_events(item_id,actor_id,from_stage,action) values(13,'${admin}','purchasing','accept');
 `);
+
+// Install the real main-branch line inbox and delivery enrichment (not a stub)
+// so both single-role accounts are verified against the existing SQL entry point.
+await db.exec(`
+ alter table budget_v2.pricing_comparisons add column comparison_date date;
+ alter table budget_v2.pricing_items add column item_code text,add column description text,add column unit text;
+ alter table budget_v2.pricing_line_routes add column revision_id bigint,add column resume_stage text,add column po_reference text;
+ alter table budget_v2.pricing_line_route_events add column to_stage text,add column comment text,add column recorded_at timestamptz,add column event_data jsonb;
+ alter table budget_v2.pricing_offers add column gross_unit_price_sar numeric,add column price_note text;
+ alter table budget_v2.pricing_comparison_suppliers add column supplier_name_snapshot text,add column sort_order integer,add column payment_terms text;
+ create table budget_v2.pricing_comparison_revisions(id bigint,revision_no integer,comparison_id bigint,status text,original_rows jsonb);
+ create function budget_v2.pricing_project_manager_eligible(uuid) returns boolean language sql stable as $$select false$$;
+ create function budget_v2.pricing_blind_creator_comments(bigint,bigint) returns jsonb language sql stable as $$select '[]'::jsonb$$;
+ create function budget_v2.pricing_blind_alternative(bigint,text) returns text language sql stable as $$select $2$$;
+ update budget_v2.pricing_comparison_suppliers set supplier_name_snapshot='Test Supplier';
+ update budget_v2.pricing_items set item_code='ITEM-'||id, description='Specification '||id,unit='EA';
+`);
 await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209164100_pricing_line_act_on_behalf.sql',import.meta.url),'utf8'));
+const bodyFrom = (file,marker,delim) => {
+ const sql=fs.readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8');
+ const start=sql.indexOf(marker),body=sql.indexOf(delim,start);
+ return sql.slice(start,sql.indexOf(delim+';',body+delim.length)+delim.length+1);
+};
+await db.exec(bodyFrom('20261208163543_supplier_quote_discount_allocation.sql','CREATE OR REPLACE FUNCTION public.budget_v2_pricing_line_inbox()', '$function$'));
+await db.exec(bodyFrom('20261208172900_project_required_delivery_date.sql','create function public.budget_v2_pricing_line_inbox_with_delivery()', '$fn$'));
 const setActor = actor=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);
 const role = role=>db.exec('set role '+role);
 const query = async (sql,params)=> (await db.query(sql,params)).rows[0]?.v;
@@ -71,8 +97,14 @@ await assert.rejects(()=>db.query('select * from budget_v2.pricing_line_takeover
 await setActor(finance);
 assert.deepEqual(ids(await queue()),[10,12,13,16,17,18]);
 await assert.rejects(()=>claim(11,1,'Outside department'),{code:'42501'});
-await assert.rejects(()=>claim(10,1,'  '),{code:'22023'});
+await assert.rejects(()=>claim(10,1,' \n\t '),{code:'22023'});
+await db.exec("select set_config('test.first_login','pending',false)");
+assert.deepEqual(await queue(),[]);
+await assert.rejects(()=>claim(10,1,'First login pending'),{code:'42501'});
+await db.exec("select set_config('test.first_login','done',false)");
 assert.deepEqual(await claim(10,1,'Cover absence'),{stage:'project',item_id:10,version:2});
+assert.equal((await query('select public.budget_v2_pricing_line_inbox_with_delivery() as v')).find(x=>x.item_id===10)?.can_act,true);
+assert.deepEqual((await query('select public.budget_v2_pricing_project_manager_report(1) as v')).items.map(x=>x.id),[10]);
 await assert.rejects(()=>claim(10,1,'Stale'),{code:'40001'});
 
 await setActor(admin);
@@ -83,6 +115,7 @@ await assert.rejects(()=>claim(13,2,'Reviewer must be independent'),{code:'42501
 await assert.rejects(()=>claim(14,1,'Preliminary'),{code:'42501'});
 await assert.rejects(()=>claim(15,2,'Completed'),{code:'42501'});
 assert.deepEqual(await claim(11,1,'Unblock purchasing'),{stage:'purchasing',item_id:11,version:2});
+assert.equal((await query('select public.budget_v2_pricing_line_inbox_with_delivery() as v')).find(x=>x.item_id===11)?.can_act,true);
 assert.deepEqual(ids(await active()),[10,11]); // System Admin can recover another manager's stalled takeover.
 assert.deepEqual(await claim(17,1,'Cover issuer'),{stage:'issue',item_id:17,version:2});
 await setActor(assigned);

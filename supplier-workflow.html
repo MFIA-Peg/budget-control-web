@@ -331,7 +331,10 @@ async function openComparison(lines,button,issuanceGroup=null){
    renderReviewGrid(lines,stagesToShow);
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
-  const full=!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
+  // A backup reviewer uses already-authorized line data, not the unrestricted report.
+  const takeoverItems=new Set(activeTakeovers.filter(row=>row.mine&&row.stage===stage).map(row=>String(row.item_id)));
+  const covering=lines.some(line=>takeoverItems.has(String(line.item_id)));
+  const full=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
   const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
   const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
@@ -361,7 +364,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   if(scopedReview)reportContent.querySelector('.report-head')?.after(node('p','This report and its totals cover only items at this review stage.'));
   if(issuer)renderIssuerDiscountTotals(lines);
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
-  if(!issuer&&!isRevision&&!technical&&!scopedReview){
+  if(!covering&&!issuer&&!isRevision&&!technical&&!scopedReview){
    const activity=PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args));
    activity.id='workflow-comparison-activity';
    (reviewing?reportActions:reportContent).after(activity);
