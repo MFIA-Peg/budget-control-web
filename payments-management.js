@@ -45,7 +45,8 @@
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution });
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury });
+  const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports });
 
   function storedSession() {
     try {

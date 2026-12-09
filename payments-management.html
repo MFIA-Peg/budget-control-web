@@ -6,11 +6,12 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=6"></script>
+<script defer src="./pras-beneficiary-review.js?v=7"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
 <script defer src="./pras-treasury.js?v=3"></script>
 <script defer src="./pras-payment-execution.js?v=1"></script>
-<script defer src="./payments-management.js?v=11"></script>
+<script defer src="./pras-payment-reports.js?v=1"></script>
+<script defer src="./payments-management.js?v=12"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -214,6 +215,25 @@
         <ul id="bank-queue-list"></ul>
         <div class="pras-actions"><button type="button" id="bank-queue-prev" hidden>Previous</button><button type="button" id="bank-queue-next" hidden>Next</button></div>
       </section>
+      <details id="payment-reports" hidden>
+        <summary>Payment Reports</summary>
+        <form id="payment-report-filter" class="pras-form">
+          <div class="pras-form-row">
+            <label>Report <select name="view"><option value="outstanding">Outstanding Requests</option><option value="paid">Executed Payments</option></select></label>
+            <label><span id="payment-report-from-label">Submitted From</span> <input type="date" name="from" min="1900-01-01" max="9999-12-31"></label>
+            <label><span id="payment-report-to-label">Submitted To</span> <input type="date" name="to" min="1900-01-01" max="9999-12-31"></label>
+          </div>
+          <div class="pras-actions"><button type="submit">Apply Filters</button></div>
+        </form>
+        <p id="payment-report-feedback" class="pras-feedback" role="status"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Payment report">
+          <table id="payment-report-table" hidden>
+            <thead><tr><th scope="col">Request</th><th scope="col">Beneficiary</th><th scope="col">Cost Center</th><th scope="col">Amount (SAR)</th><th scope="col">Status</th><th scope="col" id="payment-report-date">Submitted</th><th scope="col" id="payment-report-reference">Due Date</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="payment-report-rows"></tbody>
+          </table>
+        </div>
+        <div class="pras-actions"><button id="payment-report-prev" type="button" hidden>Previous</button><button id="payment-report-next" type="button" hidden>Next</button></div>
+      </details>
       <details id="review-settings" hidden>
         <summary>Reviewer Access</summary>
         <p class="muted">The System Administrator assigns or removes one review role per user and company. Changes apply immediately.</p>
@@ -236,9 +256,14 @@
     <section class="payments-grid" aria-label="Planned payment modules">
       <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
       <article class="card"><h3>Treasury</h3><p class="muted">Manage liquidity, record payment execution and retain proof of payment.</p></article>
-      <article class="card"><h3>Reports</h3><p class="muted">Track outstanding requests, executed payments and approval history.</p></article>
     </section>
   </div>
+  <dialog id="payment-report-history" aria-labelledby="payment-report-history-title">
+    <h2 id="payment-report-history-title">Approval History</h2>
+    <p id="payment-report-history-feedback" class="pras-feedback" role="status"></p>
+    <ol id="payment-report-events"></ol>
+    <div class="pras-actions"><button type="button" id="payment-report-more" hidden>Load Older Events</button><form method="dialog"><button type="submit">Close</button></form></div>
+  </dialog>
   <dialog id="draft-dialog" aria-labelledby="draft-title">
     <form id="draft-form" class="pras-form">
       <h2 id="draft-title">New Payment Draft</h2>
