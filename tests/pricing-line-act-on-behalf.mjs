@@ -547,7 +547,7 @@ assert.deepEqual(altAudit,[{actor_id:assigned,owner:null,action:'technical_alter
  {actor_id:finance,owner:assigned,action:'technical_alternative_rejected'}]);
  console.log('PASS: independent blind alternative decisions, assigned PM and scoped Finance proxy, shared variant block, exact blind price notes and unchanged original path');
 
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209201000_pricing_technical_item_choice.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209184500_pricing_technical_item_choice.sql',import.meta.url),'utf8'));
 await db.exec(`
  insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit)
  values(94,2,93,1,'ITEM-94','Original choice','EA'),(95,3,93,1,'ITEM-95','Alternative choice','EA');
