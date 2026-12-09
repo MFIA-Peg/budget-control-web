@@ -15,11 +15,11 @@
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
 <script defer src="./pras-treasury-statement.js?v=2"></script>
 <script defer src="./pras-treasury-limits.js?v=1"></script>
-<script defer src="./pras-treasury-transfers.js?v=2"></script>
+<script defer src="./pras-treasury-transfers.js?v=3"></script>
 <script defer src="./pras-requester-access.js?v=1"></script>
 <script defer src="./pras-financial-controls.js?v=1"></script>
 <script defer src="./pras-approver-limits.js?v=1"></script>
-<script defer src="./pras-reviewer-work.js?v=2"></script>
+<script defer src="./pras-reviewer-work.js?v=3"></script>
 <script defer src="./pras-fx-rates.js?v=1"></script>
 <script defer src="./pras-project-cost-centers.js?v=1"></script>
 <script defer src="./payments-management.js?v=22"></script>
@@ -307,7 +307,8 @@
         </div>
       </section>
       <details id="internal-transfers" hidden>
-        <summary>Internal Treasury Transfers</summary>
+        <summary>Treasury Transfers</summary>
+        <div class="pras-form"><label>Transfer Type <select id="transfer-view"><option value="internal">Within Company</option><option value="intercompany">Between Companies</option></select></label></div>
         <div class="pras-actions"><button id="transfer-new" type="button" hidden>New Transfer</button><button id="transfer-refresh" type="button">Refresh Transfers</button></div>
         <p id="transfer-feedback" class="pras-feedback" role="status"></p>
         <ul id="transfer-list"></ul>
@@ -552,12 +553,13 @@
       <h2 id="transfer-title">Internal Transfer</h2>
       <p id="transfer-description"></p>
       <div class="pras-form-row" id="transfer-entry">
-        <label>Source Account <select name="source"></select></label>
-        <label>Destination Account <select name="destination"></select></label>
-        <label>Amount (SAR) <input name="amount" type="number" min="0.01" max="999999999999.99" step="0.01"></label>
-        <label>Purpose <input name="purpose" maxlength="250"></label>
+        <label><span id="transfer-source-label">Source Account</span> <select name="source"></select></label>
+        <label id="transfer-destination-account">Destination Account <select name="destination"></select></label>
+        <label id="transfer-destination-company" hidden>Receiving Company Code <input name="company_code" maxlength="16" pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,15}"></label>
+        <label id="transfer-amount">Amount (SAR) <input name="amount" type="number" min="0.01" max="999999999999.99" step="0.01"></label>
+        <label id="transfer-purpose">Purpose <input name="purpose" maxlength="250"></label>
       </div>
-      <label id="transfer-date">Execution Date <input name="date" type="date"></label>
+      <label id="transfer-date"><span id="transfer-date-label">Execution Date</span> <input name="date" type="date"></label>
       <label id="transfer-note"><span id="transfer-note-label"></span> <input name="note" maxlength="500"></label>
       <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="transfer-dialog-feedback" class="pras-feedback" role="status"></p>
