@@ -49,7 +49,7 @@ insert into budget_v2.portal_department_permissions values
 `);
 await db.exec("alter table budget_v2.members add display_name text; update budget_v2.members set display_name=case when finance_admin then 'Finance persona' when system_admin then 'Admin persona' else 'Budget persona' end");
 await db.exec(file('20261207181704_project_budget_live.sql'));
-await db.exec(file('20261209164206_project_budget_act_on_behalf.sql'));
+await db.exec(file('20261209165128_project_budget_act_on_behalf.sql'));
 const as = async (n, role='authenticated') => {
  await db.exec(`RESET ROLE; SET ROLE ${role}; SET request.jwt.claim.sub = '${n?actor(n):''}';`);
 };

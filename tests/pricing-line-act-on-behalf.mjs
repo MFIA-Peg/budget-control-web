@@ -70,7 +70,7 @@ await db.exec(`
  update budget_v2.pricing_comparison_suppliers set supplier_name_snapshot='Test Supplier';
  update budget_v2.pricing_items set item_code='ITEM-'||id, description='Specification '||id,unit='EA';
 `);
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209164100_pricing_line_act_on_behalf.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209165104_pricing_line_act_on_behalf.sql',import.meta.url),'utf8'));
 const bodyFrom = (file,marker,delim) => {
  const sql=fs.readFileSync(new URL('../supabase/migrations/'+file,import.meta.url),'utf8');
  const start=sql.indexOf(marker),body=sql.indexOf(delim,start);
@@ -175,7 +175,7 @@ await db.exec(`
  create function budget_v2.pricing_reconcile_shared_masters(jsonb) returns void language sql as $$select$$;
 `);
 await db.exec(bodyFrom('20261206185400_returned_item_revision.sql','create function budget_v2.pricing_returned_offer_snapshot(', '$snapshot$'));
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209165200_pricing_returned_revision_act_on_behalf.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209165203_pricing_returned_revision_act_on_behalf.sql',import.meta.url),'utf8'));
 const revQueue=()=>query('select public.budget_v2_pricing_creator_cover_queue() as v');
 const startRev=(id,at,reason)=>query('select public.budget_v2_pricing_cover_returned_revision($1,$2,$3) as v',[id,at,reason]);
 const openRev=(id)=>query("select public.budget_v2_pricing_numbered_revision($1,'open') as v",[id]);
@@ -212,4 +212,66 @@ assert.equal(await query("select stage as v from budget_v2.pricing_line_routes w
 assert.deepEqual((await db.query('select action from budget_v2.pricing_creator_revision_cover_events where cover_id=$1 order by id',[cover])).rows.map(x=>x.action),['open','save','reissue']);
 assert.equal(await query("select budget_v2.pricing_takeover_independent($1,20,'purchasing',$2,null) as v",[admin,creator]),false);
 console.log('PASS: returned-only revision read/edit/reissue under real covering manager with original ownership, actual actor, reason and independent later decision');
+
+await db.exec(`
+ alter table budget_v2.pricing_comparisons add column customer_id bigint,add column notes text;
+ alter table budget_v2.pricing_items add column category_code text,add column budget_date date;
+ create table budget_v2.pricing_preliminary_reviews(comparison_id bigint primary key,recipient uuid,recipient_role text,state text,
+  review_note text,version int default 1,updated_at timestamptz default now(),budget_project_id bigint,budget_revision int);
+ create table budget_v2.pricing_audit_log(actor uuid,entity_type text,entity_id bigint,action text,details jsonb,created_at timestamptz default now());
+ create table budget_v2.orders(id bigint primary key,code text,order_number text,closed_at timestamptz,primary_department_id bigint,project_id bigint,customer_id bigint);
+ create table budget_v2.order_departments(order_id bigint,department_id bigint);
+ create table budget_v2.departments(id bigint,name text);
+ create table budget_v2.budget_changes(project_id bigint,revision int,department_id bigint);
+ create table budget_v2.projects(id bigint,name text);
+ create or replace function budget_v2.pricing_line_role(uuid,text,bigint,bigint,uuid) returns boolean language sql stable as $$select case when $2='creator' then $1=$5 else $1='33333333-3333-3333-3333-333333333333'::uuid end$$;
+ create function budget_v2.pricing_preliminary_recipient(budget_v2.pricing_comparisons,uuid,uuid,text) returns boolean language sql stable as $$select $3='${assigned}'::uuid$$;
+ create function budget_v2.can_access_pricing_department(bigint,text) returns boolean language sql stable as $$select false$$;
+ create function budget_v2.can_access_budget_order(bigint,text) returns boolean language sql stable as $$select false$$;
+ create function budget_v2.can_access_budget_department(bigint,text) returns boolean language sql stable as $$select false$$;
+ create function budget_v2.can_access_budget_project(bigint,text) returns boolean language sql stable as $$select false$$;
+ update budget_v2.pricing_comparisons set status='draft',notes='Confidential supplier name' where id=3;
+ insert into budget_v2.pricing_preliminary_reviews(comparison_id,recipient,recipient_role,state) values(3,'${assigned}','project','in_review');
+ insert into budget_v2.pricing_comparison_suppliers(id,comparison_id,quote_discount_mode,quote_discount_sar,supplier_name_snapshot,sort_order,payment_terms)
+ values (3,3,'proportional',0,'Confidential Supplier',1,'Secret payment terms');
+ insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,quote_basis_qty,net_unit_price_sar,gross_unit_price_sar,price_note)
+ values(300,14,3,3,1,90,90,'Secret note');
+`);
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209165252_pricing_preliminary_review_act_on_behalf.sql',import.meta.url),'utf8'));
+const prelimQueue=()=>query("select public.budget_v2_pricing_preliminary_cover_queue() as v");
+const prelimTake=(version,reason,restore=false)=>query("select public.budget_v2_pricing_cover_preliminary(3,$1,$2,$3) as v",[version,reason,restore]);
+const prelimReport=()=>query("select public.budget_v2_pricing_preliminary_report(3) as v");
+const prelimAction=(action,version)=>query("select public.budget_v2_pricing_preliminary_review($1,3,p_version=>$2,p_note=>'Review note') as v",[action,version]);
+await role('authenticated');
+await setActor(outsider);
+assert.deepEqual(await prelimQueue(),[]);
+await assert.rejects(()=>prelimTake(1,'Unauthorized'),{code:'42501'});
+await setActor(admin);
+assert.equal((await prelimQueue())[0].comparison_id,3);
+assert.deepEqual(await prelimTake(1,'Cover technical reviewer'),{version:2,state:'in_review'});
+const blindReport=await prelimReport();
+assert.equal(blindReport.blind,true);
+assert.equal(blindReport.can_decide,true);
+assert.equal(blindReport.covering_for,'Assignee');
+assert.equal(blindReport.report.suppliers[0].name,'Supplier 1');
+assert.equal(blindReport.report.suppliers[0].payment_terms,null);
+assert.equal(blindReport.report.items[0].offers[0].price_note,null);
+assert.equal(blindReport.report.notes,null);
+await setActor(assigned);
+await assert.rejects(prelimReport,{code:'42501'});
+await assert.rejects(()=>prelimAction('approve',1),{code:'42501'});
+await setActor(admin);
+await assert.rejects(()=>prelimAction('approve',1),{code:'42501'});
+assert.deepEqual(await prelimAction('approve',2),{state:'awaiting_link',number:'PR-003',covered:true});
+await setActor(assigned);
+assert.equal((await prelimReport()).can_dispose,true);
+await setActor(admin);
+assert.deepEqual(await prelimTake(3,'Cover disposition owner'),{version:4,state:'awaiting_link'});
+assert.deepEqual(await prelimAction('archive',4),{state:'archived',number:'PR-003',covered:true});
+await db.exec('reset role');
+assert.deepEqual((await db.query("select actor,action,details->>'acted_on_behalf_of' original from budget_v2.pricing_audit_log where entity_id=3 order by created_at")).rows,[
+ { actor:admin,action:'preliminary_review_approve',original:assigned},{actor:admin,action:'preliminary_review_archive',original:assigned}
+]);
+assert.equal(await query("select count(*) as v from budget_v2.pricing_line_routes where comparison_id=3 and stage='issue'"),0);
+console.log('PASS: preliminary technical coverage is supplier-blind; current step only and no PO issuance, audit preserves both identities');
 await db.close();

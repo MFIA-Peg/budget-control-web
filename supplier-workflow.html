@@ -817,7 +817,7 @@ function addTakeoverQueue(section){
  box.append(title,node('p','Take over one assigned step at a time. Approvals and issuance checks still apply.'));
  const list=takeoverQueue.map(row=>{
   const open=node('button','Act on Behalf');open.type='button';open.onclick=()=>openTakeover(row);
-  return [row.comparison,row.line||'Revision',stages[row.stage]||row.stage,row.assignee,open];
+  return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,open];
  });
  const grid=table(['Comparison','Line','Current Step','Assigned to','Action'],list);
  if(list.length)box.append(grid);
@@ -825,12 +825,13 @@ function addTakeoverQueue(section){
   box.append(node('h3','Active Takeovers'),table(['Comparison','Line','Current Step','Original Assignee','Action'],activeTakeovers.map(row=>{
    const restore=node('button','Restore Assignment');restore.type='button';restore.onclick=()=>openTakeover(row,true);
    const actions=node('div');actions.className='decision-actions';actions.append(restore);
-   if(row.kind==='creator_revision'&&row.mine){
-    const edit=node('a','Open Returned Revision');
-    edit.href='./returned-comparison-revision.html?comparison='+encodeURIComponent(row.comparison_id);
+   if(row.kind&&row.mine){
+    const isPreliminary=row.kind==='preliminary';
+    const edit=node('a',isPreliminary?'Open Preliminary Pricing Review':'Open Returned Revision');
+    edit.href=(isPreliminary?'./preliminary-pricing-review.html?id=':'./returned-comparison-revision.html?comparison=')+encodeURIComponent(row.comparison_id);
     actions.prepend(edit);
    }
-   return [row.comparison,row.line||'Revision',stages[row.stage]||row.stage,row.assignee,actions];
+   return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,actions];
   })));
  }
  section.append(box);
@@ -843,8 +844,8 @@ function openTakeover(row,restore=false){
   'This transfers the current step to your queue and removes it from the original assignee’s queue. It does not approve or advance the line.';
  byId('takeover-reason-label').textContent=restore?'Reason for restoring':'Reason for taking over';
  accept.textContent=restore?'Restore Assignment':'Take Over Step';
- const revision=row.kind==='creator_revision';
- byId('takeover-summary').textContent=[row.comparison,revision?'Numbered revision':'Line '+row.line,stages[row.stage],row.assignee].join(' · ');
+ const revision=row.kind==='creator_revision',preliminary=row.kind==='preliminary';
+ byId('takeover-summary').textContent=[row.comparison,revision?'Numbered revision':preliminary?'Preliminary pricing':'Line '+row.line,stages[row.stage],row.assignee].join(' · ');
  reason.value='';status.textContent='';accept.disabled=false;cancel.disabled=false;
  cancel.onclick=()=>dialog.close();
  dialog.oncancel=event=>{if(accept.disabled)event.preventDefault();};
@@ -857,15 +858,16 @@ function openTakeover(row,restore=false){
    const result=revision
     ?await rpc(restore?'restore_returned_revision':'cover_returned_revision',{p_comparison_id:row.comparison_id,...detail,
       ...(restore?{p_cover_id:row.cover_id}:{p_updated_at:row.updated_at})})
+    :preliminary?await rpc('cover_preliminary',{p_comparison_id:row.comparison_id,p_version:row.version,p_restore:restore,...detail})
     :await rpc(restore?'restore_taken_line':'take_over_line',{p_item_id:row.item_id,p_version:row.version,...detail});
    dialog.close();
-   if(revision&&!restore){
-    location.href='./returned-comparison-revision.html?comparison='+encodeURIComponent(row.comparison_id);
+   if((revision||preliminary)&&!restore){
+    location.href=(preliminary?'./preliminary-pricing-review.html?id=':'./returned-comparison-revision.html?comparison=')+encodeURIComponent(row.comparison_id);
     return;
    }
    try{
     await refresh();
-    if(!revision)selectInboxStage(result.stage,true);
+    if(!revision&&!preliminary)selectInboxStage(result.stage,true);
     feedback.textContent=restore?'Original assignment restored.':'Step transferred to your queue. Open the comparison to complete it.';
    }catch(error){feedback.textContent=(restore?'Assignment restored.':'Step transferred.')+' Refresh to view it. '+error.message;}
   }catch(error){status.textContent=error.message;}
@@ -1008,9 +1010,9 @@ async function refresh(){
    if(error.code!=='PGRST202')takeoverQueueError=true;
    return [];
   });
-  const [access,lines,early,takeovers,claimed,revisionCovers]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue')]);
-  takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id)];
-  activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id)];
+  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue')]);
+  takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken)];
+  activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id),...prelimCovers.filter(x=>x.taken)];
   preliminaryInbox=early;
   pricingPermissions=access;
   renderStageTabs(roles,lines);
