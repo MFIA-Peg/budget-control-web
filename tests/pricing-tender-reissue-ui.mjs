@@ -42,6 +42,7 @@ try{
  await page.getByRole('heading',{name:'Reissue Returned Items'}).waitFor({timeout:5000}).catch(async e=>{console.error(await page.locator('#tender-feedback').textContent(),failures,calls);throw e;});
  assert.equal(calls.filter(x=>x.p_action==='reissue').length,0);
  // The sole authorized reviewer is selected, but submission still requires an explicit note and click.
+ await page.getByText('Selected reviewer: Assigned Project Manager',{exact:true}).waitFor();
  assert.equal(await page.locator('#tender-reissue-recipient').inputValue(),'project-reviewer');
  await page.getByText('Selected reviewer: Assigned Project Manager',{exact:true}).waitFor();
  await page.getByText('Original first review stage: Project Manager Review',{exact:true}).waitFor();

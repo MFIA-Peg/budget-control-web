@@ -18,11 +18,13 @@ try{
  const record={id:10,number:1,version:2,status:'draft',comparison:'CMP-1',stage:'project',can_edit:true,
   supplier_terms:[{supplier:'Example',payment_terms:'30 days',supply_terms:'Immediate delivery',delivery_notes:'Original',quote_discount_sar:0,quote_discount_mode:'full_quote_only'}],rows:[item],original_rows:[item],recipients:[{id:'project-reviewer',name:'Assigned Project Manager'}],revisions:[]};
  const calls=[];
+ let resolveRoute;let routeWait=new Promise(resolve=>{resolveRoute=resolve;});
  await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
   const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
   const payload=route.request().method()==='POST'?route.request().postDataJSON():null;
   if(fn==='numbered_revision_with_terms'){
    calls.push(payload);
+   if(payload.p_action==='read'&&routeWait)await routeWait;
    return route.fulfill({json:payload.p_action==='reissue'?{...record,version:3,status:'reissued'}:record});
   }
   const out={
@@ -49,6 +51,10 @@ try{
  assert.equal(calls.some(x=>x.p_action==='save'||x.p_action==='reissue'),false);
  await page.getByRole('button',{name:'Back to Entry',exact:true}).click();
  await page.getByRole('button',{name:'Reissue for Review'}).click();
+ await page.getByText('Loading the original review route…',{exact:true}).waitFor({timeout:5000});
+ assert.equal(await page.locator('#tender-reissue-send').isDisabled(),true);
+ resolveRoute();routeWait=null;
+ await page.getByText('Selected reviewer: Assigned Project Manager',{exact:true}).waitFor();
  await page.getByRole('heading',{name:'Reissue Returned Items'}).waitFor({timeout:5000}).catch(async e=>{console.error(await page.locator('#tender-feedback').textContent(),failures,calls);throw e;});
  assert.equal(calls.filter(x=>x.p_action==='reissue').length,0);
  // The sole authorized reviewer is selected, but submission still requires an explicit note and click.
