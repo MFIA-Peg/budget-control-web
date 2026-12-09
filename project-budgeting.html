@@ -4,6 +4,8 @@
 <title>Project Budgeting</title>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
+<script src="./project-budgeting-rental.js?v=1"></script>
+<script src="./project-budgeting-rental-ui.js?v=1"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 #workspace,.charts .panel{min-width:0}.primary{background:#174d86;color:#fff;border-color:#174d86}.primary:hover{background:#123f71}.record-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}.record-bar p{margin:0}.record-bar #save-status{grid-column:1/-1}.kpi{padding:10px;background:#f2f7fc;border:1px solid #dce8f3;border-radius:8px}.kpi span,.kpi strong{display:block}.kpi span{font-size:.83rem;color:#405b74}.kpis{margin-block:14px}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.charts .panel{margin-bottom:0}.legend span{display:inline-block;margin-right:10px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#1f5898;margin-right:4px}.legend span+span::before{background:#00796d}svg{display:block}.report-buttons{margin:10px 0}.record-bar .actions{align-items:end}@media(max-width:760px){.record-bar,.charts{grid-template-columns:minmax(0,1fr)}}@media print{header,nav,footer,.intro,.report-buttons,#workspace>section:first-child{display:none}.layout{display:block}.panel{border:0;box-shadow:none}.kpis{display:grid;grid-template-columns:repeat(3,1fr)}main{padding:0}}#nav{padding:10px}.main-tabs,.sub{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;white-space:nowrap;padding:4px 3px 6px}.main-tabs>button,.sub>button,#nav .sub>button{width:auto;margin:0;flex:none;white-space:nowrap}.sub{border-top:1px solid #dce5ee;margin-top:3px}.cost-scroll{max-width:100%;overflow:auto;margin-top:14px;border:1px solid #d7e3f0;border-radius:8px;scrollbar-width:auto}.cost-entry,.register{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}.cost-entry td,.cost-entry th,.register td,.register th{text-align:left;vertical-align:middle;border-bottom:1px solid #dce5ee;padding:7px 9px}.cost-entry thead th,.register thead th{background:#e7f0fa;color:#173b61}.cost-entry tbody th{position:sticky;left:0;background:#f4f8fc;z-index:1;box-shadow:1px 0 #dce5ee}.cost-entry tbody th small{display:block;font-weight:400}.cost-entry td .field{position:relative;min-width:148px;display:block}.cost-entry td .field input,.cost-entry td .field select,.cost-entry td>input{min-height:38px}.cost-entry td>input{width:115px;text-align:center;border-radius:6px;border:1px solid #aabed3}.cost-entry tbody tr:nth-child(even),.register tbody tr:nth-child(even){background:#f5f8fc}.register-head,.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}.register-head{justify-content:space-between;flex-wrap:wrap}.register-head h2{margin:0}.status{display:inline-block;padding:3px 9px;border-radius:14px;font-weight:650}.status.approved{background:#dff3e6;color:#115333}.status.pending{background:#fff0d2;color:#754700}button:disabled{opacity:.55;cursor:not-allowed}.sr-only{position:absolute;top:0;left:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}@media(max-width:760px){.main-tabs>button,#nav .sub>button{font-size:.85rem;padding:7px 9px}.main-tabs{gap:5px}}@media print{#nav{display:none}} body{min-width:0}#workspace,.panel{min-width:0}.filter-grid{grid-template-columns:repeat(auto-fit,minmax(188px,1fr));margin-bottom:12px}.report-chart{border:1px solid #dce8f3;border-radius:8px;padding:12px;margin:14px 0;break-inside:avoid}.rbar{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);gap:12px;border-top:1px solid #e3edf5;padding:7px 0;align-items:center}.bar-line{display:grid;grid-template-columns:minmax(35px,1fr) auto;align-items:center;gap:8px}.bar-line small{white-space:nowrap;font-variant-numeric:tabular-nums}.bar-track{height:10px;background:#edf2f8;border-radius:4px}.bar-track span{display:block;height:10px;border-radius:4px;background:#1f5898}.bar-line.is-actual span{background:#00796d}.table th,.table td{white-space:nowrap}.order-reference-help{font-weight:400}.chart-count{margin:5px 0 0}@media(max-width:520px){.rbar{grid-template-columns:1fr;gap:3px}.filter-grid{grid-template-columns:1fr}}.order-facts{margin:16px 0 20px;padding:14px;border:1px solid #dce8f3;border-radius:8px}.order-facts .kpi strong{font-size:.96rem;overflow-wrap:anywhere}@media print{.order-facts{break-inside:avoid}}.column-scroll{max-width:100%;overflow-x:auto;padding:20px 3px 3px}.column-frame{--plot-height:196px;width:100%;min-width:calc(68px + var(--groups) * 118px);display:grid;grid-template-columns:60px minmax(0,1fr)}.column-axis{height:var(--plot-height);position:relative;text-align:right;font-size:.76rem;color:#46617c;font-variant-numeric:tabular-nums}.axis-unit{position:absolute;right:9px;top:-20px;font-weight:700}.axis-tick{position:absolute;right:9px;transform:translateY(-50%)}.column-groups{display:grid;grid-template-columns:repeat(var(--groups),minmax(0,1fr));position:relative}.column-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);border-left:1px solid #a5bed8;pointer-events:none}.column-gridline,.column-zero{position:absolute;width:100%;border-top:1px solid #deE9f2}.column-zero{border-color:#8caac9}.column-group{display:grid;grid-template-rows:var(--plot-height) auto;min-width:0;position:relative}.column-track{position:relative}.report-column{position:absolute;width:min(28%,40px);background:#1f5898;border-radius:4px 4px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report-column.estimate{right:calc(50% + 2px)}.report-column.actual{left:calc(50% + 2px);background:#00796d}.column-caption{padding:8px 4px 0;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:.83rem;font-weight:650;color:#24415e}@media print{.column-scroll{overflow:visible}.column-frame{min-width:0;--plot-height:150px}.column-caption{font-size:8pt}.report-chart{break-inside:avoid}}
@@ -370,6 +372,7 @@ function record(workspace){
   if(Object.values(workspace.departmentAllocation||{}).some(v=>v!==''&&allocationBp(v)===null))throw Error('Department shares must be between 0% and 100% with no more than two decimals.');
   validateDetailReferences(workspace);
   validateLinkedTerms(workspace);
+  if(workspace.rentalPlan||workspace.rentalActual)ProjectBudgetRental.validate(workspace);
   const updated=structuredClone(workspace);updated.updatedAt=new Date().toISOString();updated.orderStatus=orderMode;updated.po=updated.po.trim();if(updated.department)updated.department=updated.department.trim();
   return updated;
 }
@@ -872,14 +875,15 @@ function billingDisplay(){
   const btn=(kind,text)=>'<button type="button" data-bill-add="'+kind+'">'+text+'</button>';
   const rem=i=>'<button type="button" data-remove="'+i+'" class="danger" aria-label="Remove line '+(i+1)+'">Remove</button>';
   const table=(headers,body,description)=>'<div class="cost-scroll" tabindex="0" aria-label="'+description+'"><table class="cost-entry"><thead><tr>'+headers.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
+  const rentalActual=!planned&&work.type===ProjectBudgetRental.TYPE&&work.rentalPlan;
   const invBody=inv.map(({r,i})=>{
     const advance=r.kind===PLAN_ADV||r.kind===ADV, badge=advance?'Advance invoice':'Regular invoice';
     const retenDate=advance?'—':planned&&legacy.length?(plannedRetentionDate(r,legacy)||'Not scheduled'):f('retentionDue','Retention due date','date',i,r.retentionDue);
     const plannedDateField=f('date','Invoice date','date',i,r.date||(advance?r.due:''));
-    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td><td>'+f('gross','Invoice total excluding VAT','number',i,r.gross)+'</td><td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td>'+retenDate+'</td><td id="net-'+i+'" class="amount"></td><td>'+rem(i)+'</td></tr>';
+    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+f('gross','Invoice total excluding VAT','number',i,r.gross)+'</td><td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td>'+retenDate+'</td><td id="net-'+i+'" class="amount"></td><td>'+rem(i)+'</td></tr>';
   });
   const cashBody=cash.map(({r,i})=>'<tr><th scope="row">'+(i+1)+'<small>'+esc(r.kind)+'</small></th><td>'+f('invoice','Collection reference','text',i,r.invoice)+'</td><td>'+f('link','Linked invoice reference','text',i,r.link,'list="issued-invoice-references"')+'</td><td>'+f('date','Collection date','date',i,r.date)+'</td><td>'+(r.kind==='Apply advance'?'—':f('gross','Received amount excluding VAT','number',i,r.gross))+'</td><td>'+rem(i)+'</td></tr>');
-  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date','Invoice Total (Excl. VAT)','Advance Applied','Retention Amount','Retention Due Date','Net Collectible','Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
+  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)','Advance Applied','Retention Amount','Retention Due Date','Net Collectible','Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
   const secondary=planned?
     (legacy.length?'<p class="muted repeat">Saved retention schedule is preserved. Use Apply budget rates to move its due date into the invoice lines.</p>':'') :
     '<section class="panel"><h3>Collections and advance applications</h3><p class="muted">Record the cash received against its invoice. Only cash received against an advance invoice can be applied to a regular invoice. Use Apply advance without cash if a regular invoice is fully settled with the advance.</p><div class="actions">'+btn('Actual receipt','Add collection')+btn('Retention collected','Add retention collection')+btn('Apply advance','Apply advance without cash')+'</div><datalist id="issued-invoice-references">'+inv.filter(({r})=>r.invoice).map(({r})=>'<option value="'+esc(r.invoice)+'"></option>').join('')+'</datalist>'+
@@ -1066,8 +1070,10 @@ const qty=spec('qty','Quantity','number'), rate=spec('rate','Unit price (SAR)','
 function fields(key,row){
   const d=spec('department','Executing department'), c=spec('class','Cost class',classes);
   const br=page==='actual'?[spec('source','Posting document reference')]:[];
+  const rental=work.type===ProjectBudgetRental.TYPE&&work.rentalPlan;
+  const stage=rental?[spec('rentalPhase','Cost stage',work.rentalPlan.startMode===ProjectBudgetRental.starts[0]?['Operations']:ProjectBudgetRental.phases)]:[];
   if(key==='billing')return [];
-  if(row.mode!=='Detailed')return [d,c,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
+  if(row.mode!=='Detailed')return [d,c,...stage,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
   const cols={
     materials:[spec('item','Item / code'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,rate,...F(['date','Purchase date','date'],['updated','Price last updated','date']),...supplier],
     labor:[spec('job','Job description'),...span,...F(['pattern','Work calendar',['Sun–Thu','Mon–Fri','All days']],['days','Workday override (optional)','number'],['hours','Hours per workday','number'],['monthly','Monthly pay (SAR)','number'],['divisor','Payroll days per month','number'],['benefits','Employee benefits (%)','number'])],
@@ -1077,7 +1083,7 @@ function fields(key,row){
     assets:[spec('item','Asset reference'),...span,...F(['cost','Historical cost (SAR)','number'],['life','Useful life (months)','number'],['residual','Residual value (SAR)','number'],['allocation','Project allocation (%, blank = 100)','number'])],
     supplies:[spec('item','Tool, PPE or consumable'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,spec('rate','Historical unit cost (SAR)','number'),spec('date','Purchase date','date'),...supplier]
   };
-  return [d,c,...cols[key],...(['labor','equipment','contract','assets'].includes(key)?[spec('date','Document Date','date')]:[]),...br,...(page==='plan'?[spec('lineRef','Line Reference')]:[])];
+  return [d,c,...stage,...cols[key],...(['labor','equipment','contract','assets'].includes(key)?[spec('date','Document Date','date')]:[]),...br,...(page==='plan'?[spec('lineRef','Line Reference')]:[])];
 }
 function result(k,r,lane=page){
   if(k==='billing'){
@@ -1107,7 +1113,7 @@ function go(p,s='header'){page=p;section=s;render();}
 function nav(){
   const major=[['dashboard','Dashboard','header'],['plan','New Budget','register'],['actual','Enter Actuals','header'],['reports','Reports','header']];
   const tabs=major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('');
-  const subs=page==='plan'||page==='actual'?[...(page==='plan'?[['register','Budget Register']]:[]),['header','Request Details'],...Object.entries(groups).slice(0,-1),['overhead','Administrative &amp; General Costs'],['billing',groups.billing],['excel','Excel Import']]:[];
+  const subs=page==='plan'||page==='actual'?[...(page==='plan'?[['register','Budget Register']]:[]),['header','Request Details'],...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),...Object.entries(groups).slice(0,-1),['overhead','Administrative &amp; General Costs'],['billing',groups.billing],['excel','Excel Import']]:[];
   E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+tabs+'</div>'+(subs.length?'<div class="sub" aria-label="Entry sections">'+subs.map(([k,v])=>'<button type="button" data-page="'+page+'" data-sec="'+k+'" aria-pressed="'+(section===k)+'">'+v+'</button>').join('')+'</div>':'');
   E('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>{const p=b.dataset.page,s=b.dataset.sec;if(p==='actual'&&p!==page)readOnly=false;go(p,s);});
 }
@@ -1142,7 +1148,7 @@ function budgetGuideView(){
   }
   const locked=readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
   const suffix=locked?'-locked':'', lane=page==='plan'?'Plan':'Actual';
-  if(section==='header')return 'budget'+lane+suffix;
+  if(section==='header'||section.startsWith('rental-'))return 'budget'+lane+suffix;
   if(section==='billing')return 'budget'+lane+'Billing'+suffix;
   if(section==='overhead')return 'budget'+lane+'Overhead'+suffix;
   if(section==='excel')return 'budgetExcel'+suffix;
@@ -1154,7 +1160,12 @@ function render(){
 }
 function renderWorkspace(){
   nav();const w=E('workspace');
-  if(['reports','dashboard'].includes(page)){w.innerHTML=page==='reports'?report():dashboard();bindResults();return;}
+  if(['reports','dashboard'].includes(page)){
+    w.innerHTML=page==='reports'?report():dashboard();bindResults();
+    const orders=page==='reports'?(scope==='request'&&scopeValue?selectedReportOrders():[]):dashSelection();
+    if(orders.length===1&&!filterError())w.insertAdjacentHTML('beforeend',rentalReport(orders[0],page==='reports'?reportDates:dashDates));
+    return;
+  }
   if(section==='register'){
     w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>Add New Budget</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
     E('register-new').onclick=()=>{readOnly=false;switchRecord('');};
@@ -1177,12 +1188,15 @@ function renderWorkspace(){
     po.readOnly=true;
     if(work.sharedOrderId||page==='actual')for(const k of ['customer','project','department'])w.querySelector('[data-key="'+k+'"]').readOnly=true;
     if(work.version&&work.sharedOrderId)orderStatus.disabled=true;
+    w.querySelector('[data-key="type"]')?.addEventListener('change',()=>nav());
     if(page==='actual')w.querySelectorAll('[data-key]').forEach(x=>x.disabled=true);
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
   }else if(section==='excel'){
     w.innerHTML=recordPanel()+excelPanel();bindRecord();bindExcel();
+  }else if(section==='rental-setup'||section==='rental-actual'){
+    w.innerHTML=recordPanel()+rentalPanel();bindRecord();bindRental();
   }else if(section==='billing'){
-    w.innerHTML=recordPanel()+billingDisplay();bindRecord();bindSchedule();bindBilling();
+    w.innerHTML=recordPanel()+rentalGeneratePanel()+billingDisplay();bindRecord();bindSchedule();bindBilling();bindRentalGenerate();
   }else if(section==='overhead'){
     w.innerHTML=recordPanel()+overheadPanel();bindRecord();bindOverhead();
   }else{
@@ -1193,7 +1207,7 @@ function renderWorkspace(){
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
   }
   if(readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work))){
-    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
   }
 }
