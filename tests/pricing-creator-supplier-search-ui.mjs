@@ -27,7 +27,7 @@ try{
    categories:[],tender_catalog:{items:[{item_code:'ABC',description:'Test fitting'}],suppliers:['Example']},line_inbox_stages:['creator'],
    save_tender:{id:21,comparison_no:'CMP-NEW',is_preliminary:false},
    save_supplier_terms:{},line_dispatch_details:{recipients:[{id:'reviewer',name:'Reviewer',role:'purchasing'}]},line_dispatch_to:{},
-   workspace_list:[],get_report:{project_name:'Project',order_number:'CPR-7',title:'Test pricing',comparison_date:'2026-12-09'},
+   supplier_search_items:['CPVC coupling'],workspace_list:[],get_report:{project_name:'Project',order_number:'CPR-7',title:'Test pricing',comparison_date:'2026-12-09'},
    report_details:{order_id:7,department_id:4,suppliers:[{name:'Example'}]},
    get_editable:{comparison_no:'CMP-1'}
   };
@@ -48,31 +48,41 @@ try{
   requests.push({url:new URL(route.request().url()),referrer:route.request().headers().referer});
   return route.fulfill({body:'Test public supplier results',contentType:'text/plain'});
  });
- await page.getByRole('button',{name:'Find suppliers for item 1',exact:true}).click();
- const search=page.getByRole('dialog',{name:'Find Suppliers by Area'});
- assert.equal(await search.getByLabel('Public item name').inputValue(),'Test fitting');
- await search.getByRole('button',{name:'Open Search Results'}).click();
+ await page.locator('#tender-dialog .entry-actions').getByRole('button',{name:'AI Supplier Search',exact:true}).click();
+ const search=page.getByRole('dialog',{name:'AI Supplier Search'});
+ assert.equal(await search.getByLabel('Public item name').inputValue(),'');
+ await search.getByRole('button',{name:'Open AI Search Results'}).click();
  assert.equal(requests.length,0,'City or region is mandatory');
+ await search.getByLabel('Public item name').fill('CPVC');
+ await search.locator('#pricing-search-item-suggestions option').waitFor({state:'attached'});
+ assert.equal(await search.locator('#pricing-search-item-suggestions option').first().getAttribute('value'),'CPVC coupling');
  await search.getByLabel('Public item name').fill('CPVC coupling');
  await search.getByLabel('City or region').fill('الدمام، السعودية');
  const [results]=await Promise.all([
   page.context().waitForEvent('page'),
-  search.getByRole('button',{name:'Open Search Results'}).click()
+  search.getByRole('button',{name:'Open AI Search Results'}).click()
  ]);
  await results.getByText('Test public supplier results').waitFor();
  assert.equal(requests.length,1);
- assert.deepEqual([...requests[0].url.searchParams.keys()],['q']);
- assert.equal(requests[0].url.searchParams.get('q'),'CPVC coupling الدمام، السعودية (supplier OR distributor OR مورد OR موزع)');
+ assert.deepEqual([...requests[0].url.searchParams.keys()],['udm','q']);
+ assert.equal(requests[0].url.searchParams.get('udm'),'50');
+ assert.equal(requests[0].url.searchParams.get('q'),'Find possible suppliers or distributors for this item: CPVC coupling. Geographic area: الدمام، السعودية. Include source links for each suggested business. Do not assume stock or pricing.');
  assert.equal(requests[0].referrer,undefined,'The portal URL must not be sent to the search provider');
  assert.equal(calls.length,0,'Search must not save or send a comparison');
  assert.equal(await page.locator('#rows [data-price="0"]').inputValue(),'92345.67');
  assert.equal(await page.locator('#rows [data-field=description]').inputValue(),'Test fitting');
  await results.close();
- await page.getByRole('button',{name:'Find suppliers for item 1',exact:true}).click();
+ await page.locator('#tender-dialog .entry-actions').getByRole('button',{name:'AI Supplier Search',exact:true}).click();
  assert.equal(await search.getByLabel('City or region').inputValue(),'الدمام، السعودية');
  await search.getByRole('button',{name:'Cancel'}).click();
  assert.equal(requests.length,1);
  assert.deepEqual(failures,[]);
+ for(const path of ['supplier-workflow.html?stage=project','supplier-workflow.html?stage=purchasing','supplier-workflow.html?stage=finance','supplier-workflow.html?stage=issue','supplier-pricing-history.html']){
+  await page.goto('https://local.test/'+path);
+  const headerButton=page.locator('body > header').getByRole('button',{name:'AI Supplier Search',exact:true});
+  await headerButton.waitFor();
+  assert.equal(await headerButton.evaluate(e=>e.getBoundingClientRect().right<=window.innerWidth),true,path);
+ }
  await page.close();
  }
  console.log('PASS: creator opens geographically scoped public supplier search with no comparison data, referrals or writes on desktop and mobile');

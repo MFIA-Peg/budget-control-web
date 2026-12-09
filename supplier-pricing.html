@@ -10,7 +10,7 @@
 <script src="./supplier-price-note.js?v=3"></script>
 <script src="./supplier-comparison-report.js?v=17"></script>
 <script src="./supplier-pricing-new-master.js?v=1"></script>
-<script src="./supplier-pricing-supplier-search.js?v=1"></script>
+<script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="./supplier-pricing-print.js?v=14" defer></script>
@@ -2271,16 +2271,6 @@ render=function(){
   row.querySelector('[data-award]').closest('td').classList.add('tender-hidden-column');
   const nameCell=row.querySelector('[data-field=description]').closest('td');
   if(!numberedTender)attachTenderNewItemButton(row,item);
-  if(!numberedTender&&globalThis.SupplierPricingSupplierSearch){
-   const find=document.createElement('button');
-   find.type='button';find.className='secondary entry-find-suppliers';find.textContent='Find Suppliers';
-   find.setAttribute('aria-label','Find suppliers for item '+row.cells[0].textContent);
-   find.style.marginBlockStart='.25rem';
-   find.onclick=()=>{try{SupplierPricingSupplierSearch.open({publicName:description?.value,trigger:find});}
-    catch(error){q('#tender-feedback').textContent=error.message;}};
-   nameCell.append(find);
-  }
-
   if(/^Alternative — Verify Specifications:/i.test(item.description||'')){
    row.classList.add('entry-alternative');
    const badge=document.createElement('small');badge.className='entry-alternative-tag';badge.textContent='Alternative — Check specifications';
