@@ -8,7 +8,8 @@ try{
   const page=await browser.newPage({viewport:{width,height:900}});
   const failures=[];page.on('pageerror',error=>failures.push(error.message));
   const pending={item_id:10,version:3,comparison_id:1,stage:'purchasing',comparison:'CMP-1',line:1,assignee:'Regular Reviewer'};
-  let claimed=false,version=3;
+  const draft={kind:'draft_dispatch',comparison_id:2,comparison:'CMP-2',stage:'creator',assignee:'Regular Creator',updated_at:'2026-12-09T12:00:00Z'};
+  let claimed=false,version=3,sent=false;
   await page.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'fake',expires:Date.now()+100000})));
   await page.route('https://local.test/**',async route=>{
    const filename=new URL(route.request().url()).pathname.replace(/^\//,'');
@@ -24,7 +25,8 @@ try{
     line_inbox_stages:['purchasing'],
     line_inbox_with_delivery:claimed?[{...pending,version,can_act:true,offers:[],history:[],quantity:1,unit:'EA',description:'Item'}]:[],
     preliminary_report:[],
-    creator_cover_queue:[],preliminary_cover_queue:[],
+    creator_cover_queue:[],preliminary_cover_queue:[],saved_draft_cover_queue:sent?[]:[draft],
+    draft_cover_dispatch_options:[{stage:'purchasing',id:'buyer',name:'Purchasing Reviewer'}],
     comparison_project_context:{project:'Sample'},
     workflow_takeover_queue:claimed?[]:[{...pending,version}],
     active_takeovers:claimed?[{...pending,version}]:[],
@@ -37,6 +39,12 @@ try{
     assert.equal(payload.p_version,version);
     claimed=fn==='take_over_line';version++;
     return route.fulfill({json:{item_id:10,version,stage:'purchasing'}});
+   }
+   if(fn==='send_draft_on_behalf'){
+    assert.deepEqual(route.request().postDataJSON(),{p_comparison_id:2,p_updated_at:draft.updated_at,
+     p_destination:'purchasing',p_recipient:'buyer',p_reason:'Creator out today'});
+    sent=true;
+    return route.fulfill({json:{comparison_id:2,stage:'purchasing'}});
    }
    await route.fulfill({json:response[fn]??{}});
   });
@@ -54,8 +62,14 @@ try{
   await page.locator('#takeover-accept').click();
   await page.getByText('Original assignment restored.').waitFor();
   assert.equal(claimed,false);
+  await summary.click();await page.getByRole('button',{name:'Send Saved Draft'}).click();
+  await page.getByLabel('Assigned Reviewer').selectOption('buyer');
+  await page.getByLabel('Reason for taking over').fill('Creator out today');
+  await page.getByRole('button',{name:'Send for Review'}).click();
+  await page.getByText('Saved draft sent for review on behalf of its creator.').waitFor();
+  assert.equal(sent,true);
   assert.deepEqual(failures,[]);
   await page.close();
  }
- console.log('PASS: browser shows the takeover and restore flows at 390px and 1440px; reason required and correct versions sent.');
+ console.log('PASS: browser shows takeover, restore and saved-draft send flows at 390px and 1440px; reason required and correct versions sent.');
 }finally{await browser.close();}

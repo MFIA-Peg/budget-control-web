@@ -362,4 +362,38 @@ assert.deepEqual((await db.query("select offer_id,discount_sar,net_total_sar,ful
  [{offer_id:730,discount_sar:'12.00',net_total_sar:'108.00',full_quote:true},{offer_id:731,discount_sar:'16.00',net_total_sar:'144.00',full_quote:true}]);
 assert.equal(await query("select payment_terms as v from budget_v2.pricing_comparison_suppliers where id=7"),'Original payment');
 console.log('PASS: returned-only quote terms survive legacy dispatch, reviewer/approver and PO scope; full quote protects issue cutoff, keeps original allocations, and records actual issued discounts');
+
+await db.exec(`
+ alter table budget_v2.pricing_comparisons add column submitted_at timestamptz;
+ alter table budget_v2.pricing_line_routes alter column position_version set default 1;
+ insert into budget_v2.pricing_comparisons(id,comparison_no,status,target_order_id,project_id,department_id,is_preliminary,created_by)
+ values (4,'PR-004','draft',14,4,10,false,'${creator}'),(5,'PR-005','draft',15,5,10,false,'${creator}');
+ insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit)
+ values(21,1,4,3,'ABC-4','Draft quote item','EA'),(22,1,5,1,'ABC-5','Unpriced item','EA');
+ insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,quote_basis_qty,net_unit_price_sar,gross_unit_price_sar,price_note)
+ values(404,21,4,1,3,150,150,'Draft offer note');
+`);
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209171400_pricing_send_saved_draft_on_behalf.sql',import.meta.url),'utf8'));
+const draftQueue=()=>query("select public.budget_v2_pricing_saved_draft_cover_queue() as v");
+const draftOptions=(id,at)=>query("select public.budget_v2_pricing_draft_cover_dispatch_options($1,$2) as v",[id,at]);
+const draftSend=(id,at,stage,reason)=>query("select public.budget_v2_pricing_send_draft_on_behalf($1,$2,$3,$4,$5) as v",[id,at,stage,assigned,reason]);
+await role('authenticated');
+await setActor(admin);
+const draft=(await draftQueue())[0];
+assert.equal(draft.comparison_id,4);
+assert.equal((await draftOptions(4,draft.updated_at)).some(row=>row.stage==='purchasing'),true);
+await assert.rejects(()=>draftSend(4,draft.updated_at,'finance','Try to skip commercial review'),{code:'42501'});
+await assert.rejects(()=>draftSend(4,'2000-01-01','purchasing','Stale editor'),{code:'40001'});
+await setActor(outsider);
+await assert.rejects(()=>draftSend(4,draft.updated_at,'purchasing','No permission'),{code:'42501'});
+await setActor(admin);
+assert.deepEqual(await draftSend(4,draft.updated_at,'purchasing','Cover creator on leave'),{comparison_id:4,stage:'purchasing'});
+assert.deepEqual(await draftQueue(),[]);
+await db.exec('reset role');
+assert.equal(await query("select created_by as v from budget_v2.pricing_comparisons where id=4"),creator);
+assert.equal(Number(await query("select net_unit_price_sar as v from budget_v2.pricing_offers where id=404")),150);
+assert.equal(await query("select actor_id as v from budget_v2.pricing_line_route_events where item_id=21 and action='sent'"),admin);
+assert.equal(await query("select budget_v2.pricing_takeover_independent($1,21,'purchasing',$2,null) as v",[admin,creator]),false);
+console.log('PASS: a fully priced saved draft routes on behalf without modifying quotes or ownership and without allowing self-review');
+
 await db.close();
