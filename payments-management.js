@@ -54,9 +54,11 @@
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment) });
+  const approverLimit = window.createPrasApproverLimits({rpc,feedback,fillSelect,confirmReviewIdentity});
   const fiscal = window.createPrasFiscalPeriods({rpc,feedback,fillSelect,confirmReviewIdentity});
   const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,confirmReviewIdentity,loadWorkspace});
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds });
+  const reviewerWork = window.createPrasReviewerWork({rpc});
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork });
 
   function storedSession() {
     try {
@@ -415,6 +417,7 @@
     for (const id of ['#company-settings','#payment-budget','#payment-approval-policy']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
     fiscal.configure(data);
+    approverLimit.configure(data);
     if (data.administrator) {
       renderSettings();
       paymentRequests.updateBudgetSelectors(data);
@@ -431,6 +434,7 @@
   function clearWorkspace() {
     treasuryLimits.reset();
     fiscal.reset();
+    approverLimit.reset();
     requesterAccess.reset();
     notifications.reset();
     beneficiaryReview.reset();

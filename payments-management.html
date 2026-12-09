@@ -6,7 +6,7 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=9"></script>
+<script defer src="./pras-beneficiary-review.js?v=10"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
 <script defer src="./pras-treasury.js?v=5"></script>
 <script defer src="./pras-payment-execution.js?v=2"></script>
@@ -18,7 +18,9 @@
 <script defer src="./pras-treasury-transfers.js?v=1"></script>
 <script defer src="./pras-requester-access.js?v=1"></script>
 <script defer src="./pras-financial-controls.js?v=1"></script>
-<script defer src="./payments-management.js?v=19"></script>
+<script defer src="./pras-approver-limits.js?v=1"></script>
+<script defer src="./pras-reviewer-work.js?v=1"></script>
+<script defer src="./payments-management.js?v=20"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -182,6 +184,19 @@
         </form>
         <p id="payment-policy-feedback" class="pras-feedback" role="status"></p>
       </details>
+      <details class="panel pras-panel" id="approver-limits" hidden>
+        <summary>Monetary Approval Limits</summary>
+        <form class="pras-form" id="approver-limit-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Approver <select name="member" required></select></label>
+            <label>Limit (SAR) <input type="number" name="limit" min="0" max="999999999999.99" step="0.01" placeholder="Unlimited"></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+          </div>
+          <div class="pras-actions"><button type="submit">Save Limit</button><button type="button" id="approver-limit-refresh">Refresh Approvers</button></div>
+        </form>
+        <p id="approver-limit-feedback" class="pras-feedback" role="status"></p>
+      </details>
       <details class="panel pras-panel" id="fiscal-periods" hidden>
         <summary>Fiscal Period Closing</summary>
         <form class="pras-form" id="fiscal-period-form">
@@ -242,6 +257,10 @@
     <section id="beneficiary-review" class="panel pras-panel" aria-labelledby="review-heading" hidden>
       <div class="pras-toolbar"><h2 id="review-heading">Beneficiary Review</h2><button id="refresh-review" type="button">Refresh</button></div>
       <div class="pras-form"><label>Company <select id="review-company"></select></label></div>
+      <div id="reviewer-work" class="panel" hidden>
+        <h3>Awaiting Your Action</h3>
+        <p id="reviewer-work-summary" class="pras-feedback" role="status"></p>
+      </div>
       <p id="review-feedback" class="pras-feedback" role="status"></p>
       <div class="table-wrap" tabindex="0" role="region" aria-label="Beneficiary review queue">
         <table id="review-table" hidden>
