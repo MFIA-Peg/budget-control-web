@@ -8,9 +8,9 @@
 <script src="./supplier-pricing-navigation.js?v=6"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
-<script src="./procurement-report-print.js?v=4"></script>
+<script src="./procurement-report-print.js?v=5"></script>
 <script src="./supplier-price-note.js?v=3"></script>
-<script src="./supplier-comparison-report.js?v=16"></script>
+<script src="./supplier-comparison-report.js?v=17"></script>
 <script src="./pricing-issuer-full-print.js?v=1"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <style>
@@ -58,8 +58,10 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
 <link rel="stylesheet" href="./pricing-review-section.css?v=8">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=3"></script>
+<link rel="stylesheet" href="./power-energy-brand.css?v=1">
 </head>
 <body>
+<img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
 <header><h1 id="title">Workflow Inbox</h1><div><span data-workspace-user hidden>Signed in as <strong></strong></span><a href="./preliminary-pricing-review.html">Preliminary Reviews</a> <a href="./">Workspace Home</a></div></header>
 <main><nav id="pricing-workflow-navigation" class="pricing-workflow-navigation" aria-label="Supplier Pricing Workflow" hidden></nav><div id="finance-role-mode-bar" class="decision-actions" hidden><button id="finance-role-mode-switch" type="button">Work on Behalf</button><span id="finance-role-mode-caption"></span></div><p id="status" role="status">Loading…</p><div id="content"></div></main>
 <dialog id="comparison-dialog" aria-labelledby="comparison-title">
@@ -634,7 +636,18 @@ function renderReviewGrid(lines,columns){
    selection.setAttribute('aria-label',label+' for line '+line.line);
    const comment=node('textarea');comment.rows=2;comment.maxLength=2000;comment.placeholder='Comment';
    comment.setAttribute('aria-label','Comment for line '+line.line);
-   cell.append(selection,comment);
+   cell.append(selection);
+   if(line.stage==='finance'){
+    const selectedPrice=node('span');selectedPrice.className='workflow-offer-price';
+    const showSelectedPrice=()=>{
+     const offer=line.offers.find(quote=>quote.id!=null&&String(quote.id)===selection.value&&quote.unit_price!=null&&quote.technical_selected!==false);
+     selectedPrice.hidden=!offer;
+     selectedPrice.replaceChildren(...(offer?[document.createTextNode('Net unit price: '),workflowOfferPrice(offer)]:[]));
+    };
+    selection.addEventListener('change',showSelectedPrice);showSelectedPrice();
+    cell.append(selectedPrice);
+   }
+   cell.append(comment);
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
    draft.push({line,cell,quantityCell,quantityInput,deliveryCell,delivery,selection,comment,suggestedId,hasTechnicalVariants:technicalVariants.length>0,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();unbindDelivery?.();}});
@@ -853,8 +866,9 @@ function renderLine(line,grouped=false){
  card.append(node('h3','Line '+line.line),node('p',[item,line.quantity+' '+line.unit].filter(Boolean).join(' · ')));
  const offers=line.offers;
  if(line.stage==='issue'&&approvedIssuanceOffer(line)){
-  const supplier=node('p');supplier.className='workflow-approved-quote';
-  supplier.append(node('strong','Approved Supplier: '),document.createTextNode(approvedIssuanceOffer(line).supplier));
+  const approved=approvedIssuanceOffer(line),supplier=node('p');supplier.className='workflow-approved-quote';
+  supplier.append(node('strong','Approved Supplier: '),document.createTextNode(approved.supplier+' · Net unit price: '),
+   workflowOfferPrice(approved));
   card.append(supplier);
  }else if(line.stage==='completed'&&offers.length===1){
   const approved=offers[0],details=node('p');

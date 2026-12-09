@@ -1,0 +1,24 @@
+/* Logo artwork is the supplied company asset, unmodified. */
+body>.portal-brand-watermark {
+ position:fixed;inset-inline-start:50%;inset-block-start:51%;
+ width:min(65vw,920px);height:auto;transform:translate(-50%,-50%);
+ z-index:60;opacity:.055;filter:grayscale(1);pointer-events:none;user-select:none;
+}
+dialog[open]::after {
+ content:"";position:fixed;inset:0;background:url("./power-energy-logo.png?v=1") center/ min(58vw,760px) auto no-repeat;
+ opacity:.04;filter:grayscale(1);pointer-events:none;z-index:1;
+}
+.report-head>.report-brand-logo {
+ display:block;width:clamp(112px,17vw,172px);max-width:100%;height:auto;flex:none;
+}
+.report-head>.report-meta {flex:1;min-width:min(100%,14rem)}
+@media (max-width:520px) {
+ body>.portal-brand-watermark {width:85vw}
+ .report-head>.report-brand-logo {flex-basis:auto;margin-inline-end:100%}
+}
+@media print {
+ body>.portal-brand-watermark {
+  width:65%;inset-block-start:50%;opacity:.065;print-color-adjust:exact;-webkit-print-color-adjust:exact;
+ }
+ dialog[open]::after {display:none}
+}

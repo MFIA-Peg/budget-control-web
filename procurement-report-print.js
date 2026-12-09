@@ -62,11 +62,20 @@
   }
   return result;
  }
+ const logoUrl=()=>{try{return new URL('./power-energy-logo.png?v=1',document.baseURI).href;}catch{return './power-energy-logo.png?v=1';}};
+ function logo(doc,cls,alt=''){
+  const image=doc.createElement('img');image.className=cls;image.src=logoUrl();image.alt=alt;
+  image.width=1374;image.height=637;
+  if(!alt)image.setAttribute('aria-hidden','true');
+  return image;
+ }
  const style='@page{size:A4 landscape;margin:12mm;@bottom-right{content:"Page " counter(page) " / " counter(pages);font:9pt Arial;color:#526377}}'+
   'html{background:white}body{margin:0;color:#182b3f;font:9pt/1.35 Arial,sans-serif}.print-header{border-bottom:2px solid #126566;padding:0 0 8pt;margin:0 0 12pt}'+
   '.print-header small{color:#385970;text-transform:uppercase;font-weight:bold;letter-spacing:.09em}h1{font-size:20pt;margin:4pt 0}h2,h3,h4,caption{break-after:avoid;color:#153d5b}h2,h3{margin:12pt 0 5pt;font-size:12pt}h4{margin:8pt 0 4pt;font-size:10pt}p{margin:4pt 0}'+
   'table{width:100%;table-layout:fixed;border-collapse:collapse;margin:0 0 10pt;font-size:8pt}thead{display:table-header-group}tfoot{display:table-footer-group}tr{break-inside:avoid}th,td{border:1px solid #cad7e2;padding:4pt 3pt;text-align:left;vertical-align:top;white-space:normal;overflow-wrap:anywhere}thead th{background:#e8f0f6;color:#163651;print-color-adjust:exact}caption{text-align:left;font-weight:bold;padding:3pt 0}'+
   '.num,.price{text-align:right;font-variant-numeric:tabular-nums}.pivot-item{width:15%}.pivot-quantity{width:7%;text-align:center!important}.pivot-metric,.pivot-value,.pivot-supplier{text-align:center}.price-heading-line{display:block}.pivot-review{width:11%}.pivot-best{font-weight:bold}.report-note{white-space:pre-wrap}.report-summary{display:flex;gap:18pt;margin:7pt 0}.report-summary strong{display:block}.historical-variance-badge,.pricing-po-variance-alert{color:#9c2b1b;font-weight:bold}'+
+  '.print-brand-logo{display:block;width:122pt;height:auto;margin:0 0 3pt}'+
+  '.print-brand-watermark{position:fixed;top:50%;left:50%;width:62%;height:auto;transform:translate(-50%,-50%);opacity:.07;filter:grayscale(1);z-index:1;pointer-events:none;print-color-adjust:exact;-webkit-print-color-adjust:exact}'+
   '.print-trigger{padding:6pt 12pt;float:right;font:inherit;background:#126566;color:#fff;border:0;border-radius:6px;cursor:pointer}@media print{.print-trigger{display:none}}';
  function render({title,sections,meta=[],now=new Date()}){
   const clean=sections.filter(section=>section?.source&&!section.source.matches('[hidden],[data-inactive]'));
@@ -77,12 +86,13 @@
   const css=doc.createElement('style');css.textContent=style;doc.head.append(css);
   const header=doc.createElement('header');header.className='print-header';
   const action=doc.createElement('button');action.type='button';action.className='print-trigger';action.id='print-now';action.textContent='Print / Save PDF';header.append(action);
-  const brand=doc.createElement('small');brand.textContent='Power Energy Gulf · Supplier Pricing';header.append(brand);
+  header.append(logo(doc,'print-brand-logo','Power Energy'));
+  const brand=doc.createElement('small');brand.textContent='Power Energy Gulf';header.append(brand);
   const heading=doc.createElement('h1');heading.textContent=title;header.append(heading);
   for(const line of [...meta,'Prepared '+formatTime.format(now)+' (AST)'].filter(Boolean)){
    const p=doc.createElement('p');p.textContent=line;header.append(p);
   }
-  doc.body.append(header);
+  doc.body.append(logo(doc,'print-brand-watermark'),header);
   for(const {source,heading,omit} of clean){
    const clone=source.cloneNode(true);
    if(omit)for(const item of clone.querySelectorAll(omit))item.remove();
@@ -101,7 +111,10 @@
    popup.opener=null;
    popup.document.open();popup.document.write(html);popup.document.close();
    popup.document.getElementById('print-now')?.addEventListener('click',()=>popup.print());
-   popup.focus();popup.setTimeout(()=>{if(!popup.closed)popup.print();},50);
+   popup.focus();
+   const images=[...popup.document.images];
+   Promise.race([Promise.allSettled(images.map(image=>image.decode())),new Promise(resolve=>popup.setTimeout(resolve,1500))])
+    .then(()=>{if(!popup.closed)popup.print();});
    return;
   }
   const old=document.getElementById('procurement-print-frame');if(old)old.remove();
