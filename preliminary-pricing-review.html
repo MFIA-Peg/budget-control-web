@@ -134,6 +134,7 @@ function renderDetail(d,id){
  document.querySelector('main').dataset.guideView=d.can_decide?'preliminaryReview':d.can_dispose?'preliminary':d.can_reopen?'preliminaryReopen':'preliminaryRead';
  const top=element('section');top.append(button('Back to Preliminary Reviews',()=>leaveDetail(()=>go(null)),true),
   element('h2',[d.number,d.title].filter(Boolean).join(' · ')),element('p',labels[d.state]));
+ if(d.covering_for)top.append(element('p','Acting on behalf of '+d.covering_for));
  if(d.note&&!d.blind)top.append(element('p','Review comment: '+d.note));
  if(d.budget_reference)top.append(element('p','Budget reference: '+(d.budget_reference.name||'Project '+d.budget_reference.project_id)+' · Revision '+d.budget_reference.revision));
  if(!d.blind)top.append(PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args)));
@@ -175,7 +176,9 @@ function renderDetail(d,id){
    const result=await rpc(action,{p_comparison_id:id,p_version:d.version,...args});
    void preliminaryDraft?.clear();
    if(result.state==='linked'){await go(null);feedback.textContent=result.number+' linked. Continue through the normal purchasing workflow.';}
-   else if(['approve','reopen'].includes(action)&&result.state==='awaiting_link'){
+   else if(result.covered&&result.state==='awaiting_link'){
+    await go(null);feedback.textContent='Approved on behalf of the assigned reviewer. The follow-up disposition was returned to their queue.';
+   }else if(['approve','reopen'].includes(action)&&result.state==='awaiting_link'){
     await load();feedback.textContent=action==='reopen'?'Reopened. Choose how to keep or link this pricing.':'Approved. Choose how to keep or link this pricing.';
    }else if(['approve','return','archive','budget','withdraw'].includes(action)){
     await go(null);feedback.textContent=labels[result.state]+'.';

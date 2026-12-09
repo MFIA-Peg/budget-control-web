@@ -41,9 +41,13 @@ button:disabled{opacity:.6;cursor:wait}details{margin-block:.65rem}li{margin-blo
 .workflow-approved-quote{border-inline-start:3px solid #1769aa;padding-inline-start:.7rem;overflow-wrap:anywhere}
 .workflow-offer-price{font-size:.9rem;display:block;white-space:normal}
 button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
-#review-routing{width:min(480px,calc(100% - 24px));border:1px solid #cbd8e7;border-radius:12px;padding:16px;color:inherit}
-#review-routing::backdrop{background:#142f4966}
-#review-routing form{display:grid;gap:.7rem}
+#review-routing,#takeover-dialog{width:min(480px,calc(100% - 24px));border:1px solid #cbd8e7;border-radius:12px;padding:16px;color:inherit}
+#review-routing::backdrop,#takeover-dialog::backdrop{background:#142f4966}
+#review-routing form,#takeover-dialog form{display:grid;gap:.7rem}
+
+#takeover-dialog textarea{box-sizing:border-box;width:100%;min-width:0;resize:vertical}
+.workflow-takeover-queue{max-width:100%;overflow:auto}
+.workflow-takeover-queue summary{font-weight:650}
 
 [hidden]{display:none!important}
 </style>
@@ -71,6 +75,17 @@ button[value="return"]{background:white;color:#9d2828;border-color:#d9a5a5}
   <div class="decision-actions"><button id="review-routing-close" type="button">Close</button><button id="review-routing-send" type="submit">Send</button></div>
  </form>
 </dialog>
+<dialog id="takeover-dialog" class="review-routing-dialog" aria-labelledby="takeover-title">
+ <form id="takeover-form">
+  <h2 id="takeover-title">Act on Behalf</h2>
+  <p id="takeover-summary"></p>
+  <p id="takeover-effects"></p>
+  <label id="takeover-reason-label" for="takeover-reason">Reason for taking over</label>
+  <textarea id="takeover-reason" maxlength="1000" required rows="3"></textarea>
+  <p id="takeover-status" role="status"></p>
+  <div class="decision-actions"><button id="takeover-close" type="button">Cancel</button><button id="takeover-accept" type="submit" class="primary">Take Over Step</button></div>
+ </form>
+</dialog>
 <script src="./pricing-comparison-activity.js?v=2"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script>
@@ -92,7 +107,7 @@ const timestamp=new Intl.DateTimeFormat('en-GB',{dateStyle:'medium',timeStyle:'s
 const money=new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'});
 const stageOrder=['project','purchasing','finance','issue','completed'];
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
-let preliminaryInbox=[],preliminaryInboxError=false;
+let preliminaryInbox=[],preliminaryInboxError=false,takeoverQueue=[],activeTakeovers=[],takeoverQueueError=false;
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
 async function rpc(operation,args={}){
@@ -316,7 +331,10 @@ async function openComparison(lines,button,issuanceGroup=null){
    renderReviewGrid(lines,stagesToShow);
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
-  const full=!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
+  // A backup reviewer uses already-authorized line data, not the unrestricted report.
+  const takeoverItems=new Set(activeTakeovers.filter(row=>row.mine&&row.stage===stage).map(row=>String(row.item_id)));
+  const covering=lines.some(line=>takeoverItems.has(String(line.item_id)));
+  const full=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
   const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
   const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
@@ -346,7 +364,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   if(scopedReview)reportContent.querySelector('.report-head')?.after(node('p','This report and its totals cover only items at this review stage.'));
   if(issuer)renderIssuerDiscountTotals(lines);
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
-  if(!issuer&&!isRevision&&!technical&&!scopedReview){
+  if(!covering&&!issuer&&!isRevision&&!technical&&!scopedReview){
    const activity=PricingComparisonActivity.activity(id,args=>rpc('comparison_activity',args));
    activity.id='workflow-comparison-activity';
    (reviewing?reportActions:reportContent).after(activity);
@@ -661,7 +679,7 @@ function renderFullDiscountOrder(lines){
  panel.append(node('h3','Record Full-Quote Discount Order'),
   node('p','Record one existing Vendor Purchase Order reference for all '+lines.length+' approved lines in this supplier offer.'));
  if(!anchor||lines.some(line=>!line.can_act)){
-  panel.append(node('p','All lines must be assigned to the same authorized issuer.'));return panel;
+  panel.append(node('p','All full-quote lines must be assigned to the same authorized issuer. Take over all lines in this supplier group before recording the order on behalf of an issuer.'));return panel;
  }
  const reference=node('input');reference.required=true;reference.maxLength=100;
  const comment=node('textarea');comment.required=true;comment.maxLength=2000;
@@ -787,6 +805,77 @@ function renderLine(line,grouped=false){
  };
  return card;
 }
+function addTakeoverQueue(section){
+ if(!takeoverQueue.length&&!activeTakeovers.length){
+  if(takeoverQueueError&&(pricingPermissions.pricing_admin||pricingPermissions.workflow_supervisor)){
+   section.append(node('p','The Act on Behalf queue could not be loaded. Refresh to try again.'));
+  }
+  return;
+ }
+ const box=node('details'),title=node('summary','Act on Behalf · '+takeoverQueue.length+' eligible · '+activeTakeovers.length+' active');
+ box.className='workflow-takeover-queue';
+ box.append(title,node('p','Take over one assigned step at a time. Approvals and issuance checks still apply.'));
+ const list=takeoverQueue.map(row=>{
+  const open=node('button','Act on Behalf');open.type='button';open.onclick=()=>openTakeover(row);
+  return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,open];
+ });
+ const grid=table(['Comparison','Line','Current Step','Assigned to','Action'],list);
+ if(list.length)box.append(grid);
+ if(activeTakeovers.length){
+  box.append(node('h3','Active Takeovers'),table(['Comparison','Line','Current Step','Original Assignee','Action'],activeTakeovers.map(row=>{
+   const restore=node('button','Restore Assignment');restore.type='button';restore.onclick=()=>openTakeover(row,true);
+   const actions=node('div');actions.className='decision-actions';actions.append(restore);
+   if(row.kind&&row.mine){
+    const isPreliminary=row.kind==='preliminary';
+    const edit=node('a',isPreliminary?'Open Preliminary Pricing Review':'Open Returned Revision');
+    edit.href=(isPreliminary?'./preliminary-pricing-review.html?id=':'./returned-comparison-revision.html?comparison=')+encodeURIComponent(row.comparison_id);
+    actions.prepend(edit);
+   }
+   return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,actions];
+  })));
+ }
+ section.append(box);
+}
+function openTakeover(row,restore=false){
+ const dialog=byId('takeover-dialog'),form=byId('takeover-form'),reason=byId('takeover-reason');
+ const status=byId('takeover-status'),accept=byId('takeover-accept'),cancel=byId('takeover-close');
+ byId('takeover-title').textContent=restore?'Restore Assignment':'Act on Behalf';
+ byId('takeover-effects').textContent=restore?'This returns the current step to the original assignee without advancing it.':
+  'This transfers the current step to your queue and removes it from the original assignee’s queue. It does not approve or advance the line.';
+ byId('takeover-reason-label').textContent=restore?'Reason for restoring':'Reason for taking over';
+ accept.textContent=restore?'Restore Assignment':'Take Over Step';
+ const revision=row.kind==='creator_revision',preliminary=row.kind==='preliminary';
+ byId('takeover-summary').textContent=[row.comparison,revision?'Numbered revision':preliminary?'Preliminary pricing':'Line '+row.line,stages[row.stage],row.assignee].join(' · ');
+ reason.value='';status.textContent='';accept.disabled=false;cancel.disabled=false;
+ cancel.onclick=()=>dialog.close();
+ dialog.oncancel=event=>{if(accept.disabled)event.preventDefault();};
+ form.onsubmit=async event=>{
+  event.preventDefault();
+  if(accept.disabled||!reason.value.trim())return;
+  accept.disabled=true;cancel.disabled=true;
+  try{
+   const detail={p_reason:reason.value.trim()};
+   const result=revision
+    ?await rpc(restore?'restore_returned_revision':'cover_returned_revision',{p_comparison_id:row.comparison_id,...detail,
+      ...(restore?{p_cover_id:row.cover_id}:{p_updated_at:row.updated_at})})
+    :preliminary?await rpc('cover_preliminary',{p_comparison_id:row.comparison_id,p_version:row.version,p_restore:restore,...detail})
+    :await rpc(restore?'restore_taken_line':'take_over_line',{p_item_id:row.item_id,p_version:row.version,...detail});
+   dialog.close();
+   if((revision||preliminary)&&!restore){
+    location.href=(preliminary?'./preliminary-pricing-review.html?id=':'./returned-comparison-revision.html?comparison=')+encodeURIComponent(row.comparison_id);
+    return;
+   }
+   try{
+    await refresh();
+    if(!revision&&!preliminary)selectInboxStage(result.stage,true);
+    feedback.textContent=restore?'Original assignment restored.':'Step transferred to your queue. Open the comparison to complete it.';
+   }catch(error){feedback.textContent=(restore?'Assignment restored.':'Step transferred.')+' Refresh to view it. '+error.message;}
+  }catch(error){status.textContent=error.message;}
+  finally{accept.disabled=false;cancel.disabled=false;}
+ };
+ dialog.showModal();
+ reason.focus();
+}
 function selectInboxStage(requested,updateUrl){
  if(requested==='creator'){
   location.replace('./supplier-pricing.html?view=comparisons');
@@ -801,7 +890,7 @@ function selectInboxStage(requested,updateUrl){
  workflowNav.setCurrent(activeStage);
  document.querySelector('main').dataset.guideView=allowedStages.includes(activeStage)?activeStage:'restricted';
  panels.replaceChildren();
- if(!activeStage){panels.append(node('p','No workflow stages are assigned to this account.'));return;}
+ if(!activeStage){addTakeoverQueue(panels);panels.append(node('p','No workflow stages are assigned to this account.'));return;}
  const section=node('section');
  const header=node('div');header.className='stage-heading';
  const close=node('button','Close');close.type='button';
@@ -809,6 +898,7 @@ function selectInboxStage(requested,updateUrl){
  header.append(node('h2',stages[activeStage]),close);
  section.append(header);
  panels.append(section);
+ addTakeoverQueue(section);
  if(!allowedStages.includes(activeStage)){
   const assignmentLinks={
    issue:['Assign Vendor Purchase Order Issuers','./supplier-workflow.html?view=issuer-permissions'],
@@ -915,7 +1005,14 @@ async function refresh(){
  }else{
   const roles=await rpc('line_inbox_stages');
   preliminaryInboxError=false;
-  const [access,lines,early]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []})]);
+  takeoverQueueError=false;
+  const optionalTakeover=operation=>rpc(operation).catch(error=>{
+   if(error.code!=='PGRST202')takeoverQueueError=true;
+   return [];
+  });
+  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue')]);
+  takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken)];
+  activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id),...prelimCovers.filter(x=>x.taken)];
   preliminaryInbox=early;
   pricingPermissions=access;
   renderStageTabs(roles,lines);
