@@ -10,7 +10,7 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
   const status = '#treasury-statement-feedback';
   const numeric = new Intl.NumberFormat('en-SA',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fields = [
-    ['Opening Balance','opening_sar'],['Receipts','receipts_sar'],['Payments','payments_sar'],['Closing Balance','closing_sar'],
+    ['Opening Balance','opening_sar'],['Receipts','receipts_sar'],['Payments','payments_sar'],['Transfers In','transfers_in_sar'],['Transfers Out','transfers_out_sar'],['Closing Balance','closing_sar'],
     ['Current Balance','current_balance_sar'],['Reserved Now','reserved_sar'],['Minimum Balance','minimum_sar'],['Available Now','available_sar']
   ];
   let filter;
@@ -38,7 +38,7 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
 
   function renderMovement(item) {
     const row = document.createElement('tr');
-    const label = item.kind === 'receipt' ? 'Receipt' : 'Payment';
+    const label = {receipt:'Receipt',payment:'Payment',transfer_in:'Transfer In',transfer_out:'Transfer Out'}[item.kind];
     for (const text of [item.movement_on,item.reference,label,numeric.format(item.amount_sar),numeric.format(item.balance_sar)]) {
       const cell = document.createElement('td');
       cell.textContent = text;
