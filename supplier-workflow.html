@@ -327,12 +327,15 @@ function restrictedReport(lines,blind=null){
   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
   quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar
  }))})):null)||lines.map(line=>({
-  id:line.item_id,line_no:line.line,item_code:line.code,description:line.description,quantity:line.quantity,unit:line.unit,
-  offers:line.offers.map(offer=>({
+  id:line.item_id,line_no:line.line,item_code:line.code,description:(()=>{
+   const selected=line.technical_choice&&line.offers.find(o=>o.technical_selected&&o.alternative_description);
+   return selected?'Alternative: '+selected.alternative_description+' (for '+line.description+')':line.description;
+  })(),quantity:line.quantity,unit:line.unit,
+  offers:line.offers.filter(o=>!line.technical_choice||o.technical_selected).map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
    line_total_sar:offer.line_total??(offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100),
    quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar,
-   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
+   alternative_key:line.technical_choice?null:offer.alternative_key,alternative_description:line.technical_choice?null:offer.alternative_description,
    price_note:!technical||line.tech_price_notes===true?offer.price_note:null
   }))
  }));
@@ -366,7 +369,9 @@ async function openComparison(lines,button,issuanceGroup=null){
   // A backup reviewer uses already-authorized line data, not the unrestricted report.
   const takeoverItems=new Set(activeTakeovers.filter(row=>row.mine&&row.stage===stage).map(row=>String(row.item_id)));
   const covering=lines.some(line=>onBehalf(line)||takeoverItems.has(String(line.item_id)));
-  const full=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
+  const standardReportAccess=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
+  const hasTechnicalChoice=lines.some(line=>line.technical_choice);
+  const full=standardReportAccess&&!hasTechnicalChoice;
   const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
   const scopedTechnicalPrices=technical&&lines.every(line=>line.tech_price_notes===true);
@@ -403,10 +408,10 @@ async function openComparison(lines,button,issuanceGroup=null){
    (reviewing?reportActions:reportContent).after(activity);
   }
   if(technical)reportContent.append(node('p','Supplier identities and original quote attachments are hidden during technical review.'));
-  if(full||technical){
+  if(standardReportAccess||technical){
    const [history,terms]=await Promise.allSettled([
     SupplierComparisonReport.renderHistoricalPriceMovement(report.items||[],()=>rpc('comparison_history',{p_comparison_id:id}),{suppliers:report.suppliers}),
-    full?reportTerms(id,{includeFiles:!scopedReview,supplierNames:scopedReview?new Set(report.suppliers.map(s=>s.name)):null}):null
+    standardReportAccess?reportTerms(id,{includeFiles:!scopedReview,supplierNames:hasTechnicalChoice?new Set(report.items.flatMap(item=>(item.offers||[]).map(offer=>String(offer.supplier_id)))):scopedReview?new Set(report.suppliers.map(s=>s.name)):null}):null
    ]);
    if(request!==reportRequest)return;
    if(history.status==='fulfilled'){
@@ -466,7 +471,7 @@ function reviewNoteMarker(values,label,heading){
 }
 const workflowVariantKey=offer=>offer?.alternative_key?'key:'+offer.alternative_key:'legacy:'+String(offer?.alternative_description??'').trim();
 const technicalAlternativeDecision=(line,offer)=>line.technical_alternatives?.[workflowVariantKey(offer)];
-function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,alternativeDraft){
+function reviewAlternativeRows(line,alternatives,columns,technical){
  return alternatives.map(({name,offers},index)=>{
   const row=node('tr');row.className='review-alternative-row';
   const heading=node('th');heading.scope='row';heading.className='review-item-col';
@@ -478,42 +483,10 @@ function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,al
   detail.append(linked);
   const key=workflowVariantKey(offers[0]);
   const previous=()=>line.technical_alternatives?.[key]||'';
-  const stateText=node('strong',previous()==='confirmed'?'Technical: Confirmed':previous()==='rejected'?'Technical: Rejected':'Technical: Not assessed');
+  const stateText=node('strong',line.technical_choice?(offers.some(o=>o.technical_selected)?'Selected by Project Manager':'Excluded by Project Manager'):previous()==='confirmed'?'Technical: Confirmed':previous()==='rejected'?'Technical: Rejected':'Technical: Not assessed');
   detail.append(document.createTextNode(' '),stateText);
-  if(technical&&line.can_act&&!line.technical_alternatives){
-   detail.append(node('p','Alternative controls could not load. Refresh this review to try again.'));
-  }
-  if(technical&&line.can_act&&line.technical_alternatives){
-   const choice=select('Select an alternative decision',[['confirmed','Confirm Alternative'],['rejected','Reject Alternative']]);
-   choice.value=previous();
-   choice.setAttribute('aria-label','Technical decision for alternative '+(index+1)+' on line '+line.line);
-   const comment=node('textarea');comment.rows=2;comment.maxLength=2000;comment.placeholder='Optional technical comment';
-   comment.setAttribute('aria-label','Technical comment for alternative '+(index+1)+' on line '+line.line);
-   const save=node('button','Save Alternative Decision');save.type='button';
-   const result=node('span');result.setAttribute('role','status');
-   alternativeDraft.push({choice,changed:()=>Boolean(choice.value)&&(choice.value!==previous()||Boolean(comment.value.trim()))});
-   save.onclick=async()=>{
-    if(decisionWrites||routingBusy)return;
-    if(!choice.value){result.textContent='Choose Confirm or Reject for this alternative.';choice.focus();return;}
-    if(onBehalf(line)&&!roleReason?.value.trim()){result.textContent='Enter the reason for acting on behalf.';roleReason?.focus();return;}
-    save.disabled=choice.disabled=comment.disabled=true;++decisionWrites;
-    result.textContent='Saving alternative decision…';
-    try{
-     const data=await rpc('save_technical_alternative',{p_item_id:line.item_id,p_version:line.version,p_variant:key,
-      p_decision:choice.value,p_comment:comment.value.trim()||null,
-      ...(onBehalf(line)?{p_role_owner:line.role_owner_id,p_reason:roleReason.value.trim()}:{})});
-     if(data!==choice.value)throw Error('The decision could not be verified. Reopen this comparison.');
-     line.technical_alternatives[key]=data;
-     stateText.textContent=data==='confirmed'?'Technical: Confirmed':'Technical: Rejected';
-     comment.value='';result.textContent='Alternative decision saved. Original item unchanged.';
-    }catch(error){result.textContent=error.message;}
-    finally{--decisionWrites;save.disabled=choice.disabled=comment.disabled=false;}
-   };
-   const controls=node('div');controls.className='decision-actions';controls.append(choice,comment,save,result);
-   detail.append(controls);
-  }
   if(!technical){
-   const quoted=offers.filter(offer=>offer.id!=null&&offer.unit_price!=null);
+   const quoted=offers.filter(offer=>offer.id!=null&&offer.unit_price!=null&&offer.technical_selected!==false);
    if(quoted.length){
     const prices=node('ul');prices.className='review-alternative-offers';
     for(const offer of quoted){
@@ -522,14 +495,14 @@ function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,al
      prices.append(entry);
     }
     detail.append(prices);
-   }else detail.append(node('span','No quoted price'));
+   }else if(!line.technical_choice)detail.append(node('span','No quoted price'));
   }
   row.append(heading,detail);
   return row;
  });
 }
 function renderReviewGrid(lines,columns){
- const draft=[],alternativeDraft=[];
+ const draft=[];
  const technical=lines[0].stage==='project';
  const roleReason=lines.some(onBehalf)?roleReasonField():null;
  const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title pricing-review-heading';
@@ -555,7 +528,9 @@ function renderReviewGrid(lines,columns){
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
   const alternatives=SupplierComparisonReport.groupAlternativeOffers(line.offers);
-  if(alternatives.length)row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical,roleReason,alternativeDraft));
+  const priced=o=>o.unit_price!=null&&o.unit_price!=='';
+  const technicalVariants=technical?alternatives.filter(g=>g.offers.some(priced)):[];
+  if(alternatives.length)row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
   let delivery=null,unbindDelivery=null;
   const deliveryCell=showDelivery?row.cells[3]:null;
   if(technical&&line.can_act){
@@ -578,7 +553,7 @@ function renderReviewGrid(lines,columns){
    if(stage!==line.stage||!line.can_act){
     if(event){
      const offer=line.offers.find(entry=>String(entry.id)===String(event.recommended_offer_id));
-     reviewSummary(cell,event.action==='return'?'Rejected and returned':event.action==='cancel'?'Cancelled':stage==='project'?'Confirmed':offer?workflowOfferLabel(offer):'Accepted',line.stage==='project'?null:event.comment);
+     reviewSummary(cell,event.action==='return'?'Rejected and returned':event.action==='cancel'?'Cancelled':stage==='project'?(line.technical_choice?(line.offers.some(o=>o.technical_selected&&o.alternative_description)?'Alternative confirmed · Original excluded':'Original confirmed · Alternatives excluded'):'Confirmed'):offer?workflowOfferLabel(offer):'Accepted',line.stage==='project'?null:event.comment);
     }else if(stage===line.stage){
      reviewSummary(cell,actingAsFinance?'Role owner is not eligible for this step':'Assigned to another reviewer');
      if(financeMayAct&&!actingAsFinance){
@@ -600,13 +575,18 @@ function renderReviewGrid(lines,columns){
     quantityCell.replaceChildren(quantityInput);
     unbindQuantity=workflowDraft?.bind(key+'qty',quantityInput);
    }
-   const choices=technical?[['confirm','Confirmed'],['cancel','Cancel Item'],['return','Return for Repricing']]:
+   const choices=technical?[
+    ...(!technicalVariants.length||line.offers.some(o=>priced(o)&&!String(o.alternative_description??'').trim())?
+      [['confirm',technicalVariants.length?'Confirm Original':'Confirmed']]:[]),
+    ...technicalVariants.map(({name,offers},i)=>['variant:'+workflowVariantKey(offers[0]),'Confirm Alternative '+(i+1)+' · '+name]),
+    ['cancel','Cancel Item'],['return','Return for Repricing']]:
+
     [['return','Return for Revision'],['cancel','Cancel Item'],...line.offers.filter(offer=>
-     offer.id!=null&&offer.unit_price!=null&&!String(offer.alternative_description??'').trim()
+     offer.id!=null&&offer.unit_price!=null&&offer.technical_selected!==false&&!String(offer.alternative_description??'').trim()
     ).map(offer=>[String(offer.id),workflowOfferLabel(offer)])];
    const suggestion=technical?null:SupplierComparisonReport.rankedReportOffers({
-    offers:line.offers.filter(offer=>offer.id!=null&&!offer.alternative_key).map(offer=>({
-     id:offer.id,net_unit_price_sar:offer.unit_price,alternative_description:offer.alternative_description
+    offers:line.offers.filter(offer=>offer.id!=null&&offer.technical_selected!==false).map(offer=>({
+     id:offer.id,net_unit_price_sar:offer.unit_price,alternative_description:line.technical_choice?null:offer.alternative_description
     }))
    })[0];
    const suggestedId=suggestion?String(suggestion.id):'';
@@ -614,7 +594,7 @@ function renderReviewGrid(lines,columns){
    if(!technical){
     alternatives.forEach(({offers},index)=>{
      const group=node('optgroup');group.label='Alternative '+(index+1);
-     for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null&&technicalAlternativeDecision(line,entry)!=='rejected'))
+     for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null&&entry.technical_selected!==false&&(line.technical_choice||technicalAlternativeDecision(line,entry)!=='rejected')))
       group.append(new Option(workflowOfferLabel(offer),String(offer.id)));
      if(group.childElementCount)selection.append(group);
     });
@@ -637,7 +617,7 @@ function renderReviewGrid(lines,columns){
    cell.append(comment,offerPrice);
    const unbindChoice=workflowDraft?.bind(key+'choice',selection);
    const unbindNote=workflowDraft?.bind(key+'comment',comment);
-   draft.push({line,cell,quantityCell,quantityInput,deliveryCell,delivery,selection,comment,suggestedId,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();unbindDelivery?.();}});
+   draft.push({line,cell,quantityCell,quantityInput,deliveryCell,delivery,selection,comment,suggestedId,hasTechnicalVariants:technicalVariants.length>0,unbind(){unbindChoice?.();unbindNote?.();unbindQuantity?.();unbindDelivery?.();}});
   }
  }
  const controls=node('div');controls.className='review-submit pricing-review-footer';
@@ -650,13 +630,11 @@ function renderReviewGrid(lines,columns){
  send.type='button';send.className='primary';send.disabled=!draft.length;
  const stage=lines[0].stage;
  controls.append(send,status);
- const instructions=technical?node('p',draft.length?'Confirm, cancel, or return the item for repricing. When confirming, you can revise the quantity and enter the required delivery date. You can separately confirm or reject alternatives without choosing a supplier.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):(draft.length?node('p','The lowest net offer for the original item is selected by default. It is recorded only when you send decisions. Choose Leave undecided to skip an item. A reason is required if you change the suggested decision.'):null);
+ const instructions=technical?node('p',draft.length?'Confirm the original or one alternative from the same decision list. Sending the decision excludes all other specifications from Purchasing. You can revise the quantity or delivery date, cancel the item, or return it for repricing.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):(draft.length?node('p','The lowest eligible net offer is selected by default. It is recorded only when you send decisions. Choose Leave undecided to skip an item. A reason is required if you change the suggested decision.'):null);
  if(instructions)instructions.className='pricing-review-copy';
  reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
   if(decisionWrites)return;
-  const pendingAlternative=alternativeDraft.find(item=>item.changed());
-  if(pendingAlternative){status.textContent='Save the changed alternative decision before sending the original item.';pendingAlternative.choice.focus();return;}
   const decisions=draft.filter(item=>!item.sent&&item.selection.value);
   if(roleReason&&!roleReason.value.trim()){status.textContent='Enter the reason for acting on behalf.';roleReason.focus();return;}
   if(!decisions.length){status.textContent='Select at least one item decision.';return;}
@@ -752,11 +730,17 @@ async function applyReviewDecisions(decisions,destination,recipient,send,status,
    const picking=action==='accept';
    const label=action==='return'?(line.stage==='project'?'Returned for repricing':'Returned for revision'):action==='cancel'?'Cancelled':selection.selectedOptions[0]?.textContent;
    try{
-    const note=comment.value.trim()||(picking&&item.suggestedId===selection.value?'System suggestion accepted: lowest net unit price for the original item.':'');
+    const note=comment.value.trim()||(picking&&item.suggestedId===selection.value?'System suggestion accepted: lowest eligible net unit price.':'');
     const args={p_item_id:line.item_id,p_version:line.version,p_comment:note,
      p_offer_id:picking&&line.stage!=='project'?selection.value:null,p_recipient:picking?recipient:null,p_destination:picking?destination:null};
     const adjusted=picking&&item.quantityInput&&Number(item.quantityInput.value)!==Number(line.quantity);
-    if(onBehalf(line)){
+    if(picking&&line.stage==='project'&&item.hasTechnicalVariants){
+     const {p_offer_id,...technicalArgs}=args;
+     await rpc('project_confirm_choice',{...technicalArgs,
+      p_variant:selection.value==='confirm'?'original':selection.value.slice('variant:'.length),
+      p_quantity:adjusted?Number(item.quantityInput.value):null,p_required_delivery_date:item.delivery?.value||null,
+      ...(onBehalf(line)?{p_role_owner:line.role_owner_id,p_reason:roleReason.trim()}:{})});
+    }else if(onBehalf(line)){
      await rpc('finance_act_as_role',{...args,...roleModeArgs(line,roleReason),p_action:action,
       p_quantity:adjusted?Number(item.quantityInput.value):null,p_required_delivery_date:picking?item.delivery?.value||null:null});
     }else if(picking&&item.delivery?.value){

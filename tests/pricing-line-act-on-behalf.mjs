@@ -547,4 +547,41 @@ assert.deepEqual(altAudit,[{actor_id:assigned,owner:null,action:'technical_alter
  {actor_id:finance,owner:assigned,action:'technical_alternative_rejected'}]);
  console.log('PASS: independent blind alternative decisions, assigned PM and scoped Finance proxy, shared variant block, exact blind price notes and unchanged original path');
 
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209201000_pricing_technical_item_choice.sql',import.meta.url),'utf8'));
+await db.exec(`
+ insert into budget_v2.pricing_items(id,line_no,comparison_id,quantity,item_code,description,unit)
+ values(94,2,93,1,'ITEM-94','Original choice','EA'),(95,3,93,1,'ITEM-95','Alternative choice','EA');
+ insert into budget_v2.pricing_offers(id,item_id,comparison_id,comparison_supplier_id,alternative_key,alternative_description,quote_basis_qty,net_unit_price_sar,gross_unit_price_sar)
+ values(940,94,93,93,null,null,1,100,100),(941,94,93,94,'${variant}','Alternative specification',1,80,80),
+       (950,95,93,93,null,null,1,100,100),(951,95,93,93,'${variant}','Alternative specification',1,80,80),
+       (952,95,93,94,'${variant}','Alternative specification',1,85,85),(953,95,93,94,null,'Legacy variant',1,90,90);
+ insert into budget_v2.pricing_line_routes(item_id,comparison_id,stage,position_version,recipient_id,updated_at)
+ values(94,93,'project',1,'${assigned}',now()),(95,93,'project',1,'${assigned}',now());
+`);
+await role('authenticated');
+await setActor(assigned);
+const choose=(item,key,recipient,owner=null,reason=null)=>query(
+ "select public.budget_v2_pricing_project_confirm_choice($1,1,$2,'Technical choice',$3,'purchasing',null,null,$4,$5) as v",
+ [item,key,recipient,owner,reason]);
+await assert.rejects(()=>choose(94,'key:unknown',outsider),{code:'22023'});
+await assert.rejects(()=>query("select public.budget_v2_pricing_line_advance_for_review(94,1,'accept','Legacy bypass',$1,'purchasing',null,null) as v",[outsider]),/explicitly confirm/);
+assert.equal(await choose(94,'original',outsider),'purchasing');
+await setActor(finance);
+await assert.rejects(()=>choose(95,'key:'+variant,outsider,outsider,'Wrong owner'),{code:'42501'});
+await assert.rejects(()=>choose(95,'key:'+variant,assigned,assigned,'PM away'));
+assert.equal(await choose(95,'key:'+variant,outsider,assigned,'PM away'),'purchasing');
+await assert.rejects(()=>choose(95,'original',outsider,assigned,'Stale'),{code:'40001'});
+const eligible=(await query("select public.budget_v2_pricing_finance_role_inbox_with_technical_alternative('purchasing') as v")).items.filter(x=>x.item_id>=94);
+assert.deepEqual(eligible.find(x=>x.item_id===94).offers.filter(o=>o.technical_selected).map(o=>o.id),[940]);
+assert.deepEqual(eligible.find(x=>x.item_id===95).offers.filter(o=>o.technical_selected).map(o=>o.id).sort(),[951,952]);
+await assert.rejects(()=>modeAct(94,2,'purchasing',outsider,'accept','Buyer away',finance,'finance',941),/specification was not selected/);
+for(const blocked of [950,953])await assert.rejects(()=>modeAct(95,2,'purchasing',outsider,'accept','Buyer away',finance,'finance',blocked),/specification was not selected/);
+assert.equal(await modeAct(95,2,'purchasing',outsider,'accept','Buyer away',finance,'finance',951),'finance');
+await assert.rejects(()=>modeAct(95,3,'finance',finance,'accept','Finance decision',admin,'issue',950),/specification was not selected/);
+assert.equal(await modeAct(95,3,'finance',finance,'accept','Finance decision',admin,'issue',952),'issue');
+await db.exec('reset role');
+assert.deepEqual((await db.query("select item_id,actor_id,event_data#>>'{role_mode,role_owner_id}' owner,event_data->>'variant_key' choice from budget_v2.pricing_line_route_events where action='technical_specification_selected' order by item_id")).rows,
+ [{item_id:94,actor_id:assigned,owner:null,choice:'original'},{item_id:95,actor_id:finance,owner:assigned,choice:'key:'+variant}]);
+console.log('PASS: one technical specification, original or alternative, with normal/proxy audit and downstream award guard');
+
 await db.close();
