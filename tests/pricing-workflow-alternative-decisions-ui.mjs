@@ -33,6 +33,7 @@ try{
   });
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
+   if(fn==='line_inbox_with_technical_alternatives')return route.fulfill({status:404,json:{code:'PGRST202',message:'Legacy fixture'}});
    if(fn==='line_advance_for_review'){
     const payload=route.request().postDataJSON();
     assert.equal(payload.p_item_id,1);

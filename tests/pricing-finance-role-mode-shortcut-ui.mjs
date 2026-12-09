@@ -22,6 +22,7 @@ try{
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
    const p=route.request().postDataJSON();
+   if(fn==='line_inbox_with_technical_alternatives')return route.fulfill({status:404,json:{code:'PGRST202',message:'Legacy fixture'}});
    if(fn==='line_inbox_stages')return route.fulfill({json:['project']});
    if(fn==='line_inbox_with_delivery')return route.fulfill({json:[pending]});
    if(fn==='finance_role_inbox')return route.fulfill({json:{items:p.p_stage==='project'?[{...pending,role_owner_id:'reviewer',role_owner:'Kamel',role_can_act:true,

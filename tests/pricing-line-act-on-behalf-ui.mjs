@@ -19,6 +19,7 @@ try{
   });
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
+   if(fn==='line_inbox_with_technical_alternatives')return route.fulfill({status:404,json:{code:'PGRST202',message:'Legacy fixture'}});
    const response={
     access:{permissions:{can_read:true},pricing_admin:true,workflow_supervisor:true},
     line_inbox_stages:['purchasing'],
