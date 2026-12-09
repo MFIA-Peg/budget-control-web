@@ -405,6 +405,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <button type="button" id="saved-comparisons-shortcut" class="secondary" hidden>Saved Comparisons</button>
  <button type="button" id="sent-comparisons-shortcut" class="secondary" hidden>Sent Comparisons</button>
  <button type="button" id="add-new-comparison" hidden>Add New Comparison</button>
+ <a id="finance-movements-shortcut" href="./supplier-workflow.html?show=movements" hidden>Finance Workflow Movements</a>
 </div>
 <div hidden>
  <button type="button" id="purchasing-review-shortcut" disabled>Head of Purchasing Approval <span id="review-queue-count" hidden></span></button>
@@ -1343,6 +1344,7 @@ async function initializePricing(){
   throw Error('You do not have permission to enter Supplier Pricing.');
  }
  pricingAccess=access;
+ void rpc('pricing_finance_override_access').then(result=>{q('#finance-movements-shortcut').hidden=result!==true;}).catch(()=>{});
  const permissions=access.permissions||{};
  const preliminaryReportId=new URL(location.href).searchParams.get('preliminaryReport');
  const canEdit=!!(permissions.can_add||permissions.can_edit);
