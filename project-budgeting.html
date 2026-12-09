@@ -7,11 +7,29 @@
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 #workspace,.charts .panel{min-width:0}.primary{background:#174d86;color:#fff;border-color:#174d86}.primary:hover{background:#123f71}.record-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}.record-bar p{margin:0}.record-bar #save-status{grid-column:1/-1}.kpi{padding:10px;background:#f2f7fc;border:1px solid #dce8f3;border-radius:8px}.kpi span,.kpi strong{display:block}.kpi span{font-size:.83rem;color:#405b74}.kpis{margin-block:14px}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.charts .panel{margin-bottom:0}.legend span{display:inline-block;margin-right:10px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#1f5898;margin-right:4px}.legend span+span::before{background:#00796d}svg{display:block}.report-buttons{margin:10px 0}.record-bar .actions{align-items:end}@media(max-width:760px){.record-bar,.charts{grid-template-columns:minmax(0,1fr)}}@media print{header,nav,footer,.intro,.report-buttons,#workspace>section:first-child{display:none}.layout{display:block}.panel{border:0;box-shadow:none}.kpis{display:grid;grid-template-columns:repeat(3,1fr)}main{padding:0}}#nav{padding:10px}.main-tabs,.sub{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;white-space:nowrap;padding:4px 3px 6px}.main-tabs>button,.sub>button,#nav .sub>button{width:auto;margin:0;flex:none;white-space:nowrap}.sub{border-top:1px solid #dce5ee;margin-top:3px}.cost-scroll{max-width:100%;overflow:auto;margin-top:14px;border:1px solid #d7e3f0;border-radius:8px;scrollbar-width:auto}.cost-entry,.register{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}.cost-entry td,.cost-entry th,.register td,.register th{text-align:left;vertical-align:middle;border-bottom:1px solid #dce5ee;padding:7px 9px}.cost-entry thead th,.register thead th{background:#e7f0fa;color:#173b61}.cost-entry tbody th{position:sticky;left:0;background:#f4f8fc;z-index:1;box-shadow:1px 0 #dce5ee}.cost-entry tbody th small{display:block;font-weight:400}.cost-entry td .field{position:relative;min-width:148px;display:block}.cost-entry td .field input,.cost-entry td .field select,.cost-entry td>input{min-height:38px}.cost-entry td>input{width:115px;text-align:center;border-radius:6px;border:1px solid #aabed3}.cost-entry tbody tr:nth-child(even),.register tbody tr:nth-child(even){background:#f5f8fc}.register-head,.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}.register-head{justify-content:space-between;flex-wrap:wrap}.register-head h2{margin:0}.status{display:inline-block;padding:3px 9px;border-radius:14px;font-weight:650}.status.approved{background:#dff3e6;color:#115333}.status.pending{background:#fff0d2;color:#754700}button:disabled{opacity:.55;cursor:not-allowed}.sr-only{position:absolute;top:0;left:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}@media(max-width:760px){.main-tabs>button,#nav .sub>button{font-size:.85rem;padding:7px 9px}.main-tabs{gap:5px}}@media print{#nav{display:none}} body{min-width:0}#workspace,.panel{min-width:0}.filter-grid{grid-template-columns:repeat(auto-fit,minmax(188px,1fr));margin-bottom:12px}.report-chart{border:1px solid #dce8f3;border-radius:8px;padding:12px;margin:14px 0;break-inside:avoid}.rbar{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);gap:12px;border-top:1px solid #e3edf5;padding:7px 0;align-items:center}.bar-line{display:grid;grid-template-columns:minmax(35px,1fr) auto;align-items:center;gap:8px}.bar-line small{white-space:nowrap;font-variant-numeric:tabular-nums}.bar-track{height:10px;background:#edf2f8;border-radius:4px}.bar-track span{display:block;height:10px;border-radius:4px;background:#1f5898}.bar-line.is-actual span{background:#00796d}.table th,.table td{white-space:nowrap}.order-reference-help{font-weight:400}.chart-count{margin:5px 0 0}@media(max-width:520px){.rbar{grid-template-columns:1fr;gap:3px}.filter-grid{grid-template-columns:1fr}}.order-facts{margin:16px 0 20px;padding:14px;border:1px solid #dce8f3;border-radius:8px}.order-facts .kpi strong{font-size:.96rem;overflow-wrap:anywhere}@media print{.order-facts{break-inside:avoid}}.column-scroll{max-width:100%;overflow-x:auto;padding:20px 3px 3px}.column-frame{--plot-height:196px;width:100%;min-width:calc(68px + var(--groups) * 118px);display:grid;grid-template-columns:60px minmax(0,1fr)}.column-axis{height:var(--plot-height);position:relative;text-align:right;font-size:.76rem;color:#46617c;font-variant-numeric:tabular-nums}.axis-unit{position:absolute;right:9px;top:-20px;font-weight:700}.axis-tick{position:absolute;right:9px;transform:translateY(-50%)}.column-groups{display:grid;grid-template-columns:repeat(var(--groups),minmax(0,1fr));position:relative}.column-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);border-left:1px solid #a5bed8;pointer-events:none}.column-gridline,.column-zero{position:absolute;width:100%;border-top:1px solid #deE9f2}.column-zero{border-color:#8caac9}.column-group{display:grid;grid-template-rows:var(--plot-height) auto;min-width:0;position:relative}.column-track{position:relative}.report-column{position:absolute;width:min(28%,40px);background:#1f5898;border-radius:4px 4px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report-column.estimate{right:calc(50% + 2px)}.report-column.actual{left:calc(50% + 2px);background:#00796d}.column-caption{padding:8px 4px 0;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:.83rem;font-weight:650;color:#24415e}@media print{.column-scroll{overflow:visible}.column-frame{min-width:0;--plot-height:150px}.column-caption{font-size:8pt}.report-chart{break-inside:avoid}}
-.billing-section>h3{font-size:17px;color:#163c63}.billing-section{padding:12px;border:1px solid #dce8f3;border-radius:8px}.import-preview{max-height:26rem;overflow:auto}.import-preview td,.import-preview th{white-space:normal;vertical-align:top}.import-preview td:first-child{white-space:nowrap}</style></head><body>
+.billing-section>h3{font-size:17px;color:#163c63}.billing-section{padding:12px;border:1px solid #dce8f3;border-radius:8px}.import-preview{max-height:26rem;overflow:auto}.import-preview td,.import-preview th{white-space:normal;vertical-align:top}.import-preview td:first-child{white-space:nowrap}#budget-behalf-dialog,#budget-behalf-history{border:1px solid #cfdae7;border-radius:12px;padding:clamp(16px,4vw,26px);width:min(32rem,calc(100vw - 24px));color:#132742}#budget-behalf-dialog::backdrop,#budget-behalf-history::backdrop{background:#10243a88}#budget-behalf-dialog h2,#budget-behalf-history h2{margin-top:0}#budget-behalf-history-body td:last-child{white-space:normal;min-width:12rem;overflow-wrap:anywhere}#budget-behalf-dialog textarea{width:100%;font:inherit;padding:8px;border:1px solid #b7c7d8;border-radius:6px;resize:vertical}
+</style></head><body>
 <header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><span class="badge">Shared workspace</span></header>
 <main><p class="intro">Save once in the shared workspace. Access is governed by your Budget department permissions. <a href="./">Workspace Home</a></p>
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="workspace"></div>
 <footer>Project Budgeting · shared records in SAR</footer></main>
+<dialog id="budget-behalf-dialog" aria-labelledby="budget-behalf-title" aria-describedby="budget-behalf-context">
+  <form method="dialog">
+    <h2 id="budget-behalf-title">Act on Behalf</h2>
+    <p class="muted" id="budget-behalf-context"></p>
+    <p class="muted">This action is recorded under your account. Approval steps and checks still apply.</p>
+    <label class="field">Action<select id="budget-behalf-action" required></select></label>
+    <label class="field">Reason<textarea id="budget-behalf-reason" rows="4" maxlength="500" required></textarea></label>
+    <p id="budget-behalf-status" role="alert"></p>
+    <div class="actions"><button type="button" id="budget-behalf-close">Close</button><button type="submit" class="primary" id="budget-behalf-confirm">Confirm</button></div>
+  </form>
+</dialog>
+<dialog id="budget-behalf-history" aria-labelledby="budget-behalf-history-title" style="width:min(58rem,calc(100vw - 24px))">
+  <h2 id="budget-behalf-history-title">Act on Behalf History</h2>
+  <p class="muted" id="budget-behalf-history-context"></p>
+  <div id="budget-behalf-history-body" aria-live="polite"></div>
+  <div class="actions"><button type="button" id="budget-behalf-history-close">Close</button></div>
+</dialog>
 <script>
 'use strict';
 const E=id=>document.getElementById(id), M=new Intl.NumberFormat('en-SA',{minimumFractionDigits:2,maximumFractionDigits:2}), sar=v=>M.format(v)+' SAR';
@@ -427,12 +445,13 @@ function switchRecord(id){
 function primaryRef(o){return o.po?.trim()||(documentStatus(o)===STATUS_PRE?o.ref:'');}
 function requestTitle(o){return primaryRef(o)||'Purchase order number required';}
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>Active request</strong><p class="muted">'+esc(requestTitle(work))+' · '+esc(liveStatus(work))+'</p></div><div class="actions">'+(saved.length?'<label class="field">Open saved request<select id="record-select"><option value="">Unsaved request</option>'+saved.map(o=>option(o.id,requestTitle(o),work.id)).join('')+'</select></label>':'')+'<button id="new-record" '+(liveCatalog?.access?.can_input?'':'disabled')+'>New request</button><button id="save-record" class="primary">Save to Supabase</button></div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Reports use records shared with your authorized departments.')+'</p></section>';
+  return '<section class="panel record-bar"><div><strong>Active request</strong><p class="muted">'+esc(requestTitle(work))+' · '+esc(liveStatus(work))+'</p></div><div class="actions">'+(saved.length?'<label class="field">Open saved request<select id="record-select"><option value="">Unsaved request</option>'+saved.map(o=>option(o.id,requestTitle(o),work.id)).join('')+'</select></label>':'')+'<button id="new-record" '+(liveCatalog?.access?.can_input?'':'disabled')+'>New request</button><button id="save-record" class="primary">Save to Supabase</button>'+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Reports use records shared with your authorized departments.')+'</p></section>';
 }
 function bindRecord(){
  E('record-select')?.addEventListener('change',e=>switchRecord(e.target.value));
  E('new-record').onclick=()=>switchRecord('');
  E('save-record').onclick=liveSave;
+ E('save-budget-on-behalf')?.addEventListener('click',()=>openBudgetBehalf(work,[['save',page==='actual'?'Save actuals':'Save draft budget']],true));
 }
 function validTerms(o){
   const raw=[o.advancePct??0,o.retentionPct??0].map(Number);
@@ -1172,7 +1191,7 @@ function renderWorkspace(){
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
   }
   if(readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work))){
-    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#excel-import').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
   }
 }
@@ -1231,7 +1250,7 @@ async function liveSave(){
   finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
 }
 function upsertLive(o){saved= o.workflow==='archived'?saved.filter(x=>x.id!==o.id):[o,...saved.filter(x=>x.id!==o.id)];}
-function registryButtons(o){
+function registryActions(o){
   const acts=[];
   if(o.workflow==='draft'&&o.mayEdit)acts.push(['submit','Submit for review']);
   if(o.workflow==='submitted'&&o.mayReview)acts.push(['review','Complete review']);
@@ -1239,11 +1258,69 @@ function registryButtons(o){
   if(['submitted','reviewed'].includes(o.workflow)&&(o.mayReview||o.mayApprove))acts.push(['return','Return to draft']);
   if(o.workflow==='approved'&&o.mayReopen)acts.push(['reopen','Open budget revision']);
   if(o.workflow==='draft'&&o.mayArchive)acts.push(['archive','Archive']);
-  return acts.map(([k,label])=>'<button data-action="'+k+'" data-live-id="'+esc(o.id)+'">'+label+'</button>').join('');
+  return acts;
+}
+function registryButtons(o){
+  return registryActions(o).map(([k,label])=>'<button data-action="'+k+'" data-live-id="'+esc(o.id)+'">'+label+'</button>').join('');
+}
+const budgetBehalfStages={submit:'Draft submission',review:'Budget review',approve:'Final budget approval',return:'Return for correction',save:'Data entry'};
+function canActForBudget(){return !!(liveCatalog?.access?.finance_admin||liveCatalog?.access?.system_admin);}
+function budgetBehalfActions(o){return canActForBudget()?registryActions(o).filter(([action])=>['submit','review','approve','return'].includes(action)):[];}
+function openBudgetBehalf(o, actions, editing=false){
+  if(liveBusy||!o.version||!actions.length||!canActForBudget())return;
+  if(!editing&&work.id===o.id&&JSON.stringify(work)!==JSON.stringify(o)){
+    E('register-status').textContent='Save or discard your unsaved changes before acting on this saved budget.';
+    return;
+  }
+  const d=E('budget-behalf-dialog'), f=d.querySelector('form'), choice=E('budget-behalf-action'), reason=E('budget-behalf-reason'), status=E('budget-behalf-status');
+  const confirmButton=E('budget-behalf-confirm'),closeButton=E('budget-behalf-close');
+  E('budget-behalf-context').textContent=requestTitle(o)+' · '+liveStatus(o);
+  choice.replaceChildren(...actions.map(([key,label])=>new Option(key==='save'?label:budgetBehalfStages[key],key)));
+  reason.value='';status.textContent='';
+  closeButton.onclick=()=>{if(!liveBusy)d.close();};
+  d.oncancel=e=>{if(liveBusy)e.preventDefault();};
+  f.onsubmit=async e=>{
+    e.preventDefault();
+    if(liveBusy)return;
+    const why=reason.value.trim(), action=choice.value;
+    if(!why){status.textContent='Enter a reason to continue.';reason.focus();return;}
+    status.textContent='';liveBusy=true;confirmButton.disabled=true;closeButton.disabled=true;
+    try{
+      const result=await liveRpc('project_budget_act_on_behalf',{
+        p_id:o.id,p_version:o.version,p_action:action,p_reason:why,p_payload:editing?record(work):null
+      });
+      upsertLive(result);
+      if(work.id===o.id){work=structuredClone(result);readOnly=false;}
+      saveNotice='Action recorded on behalf · '+liveStatus(result)+'.';d.close();render();
+    }catch(error){status.textContent=error.message;}
+    finally{liveBusy=false;confirmButton.disabled=false;closeButton.disabled=false;}
+  };
+  d.showModal();
+  reason.focus();
+}
+const budgetBehalfRoles={budget_data_entry:'Budget data entry',budget_actuals_entry:'Actuals data entry',budget_reviewer:'Budget reviewer',budget_final_approver:'Final budget approver'};
+async function openBudgetBehalfHistory(o){
+  if(liveBusy||!canActForBudget())return;
+  const d=E('budget-behalf-history'), body=E('budget-behalf-history-body');
+  E('budget-behalf-history-context').textContent=requestTitle(o)+' · Up to 20 most recent actions';
+  E('budget-behalf-history-close').onclick=()=>d.close();
+  body.textContent='Loading history…';d.showModal();
+  // Avoid stale responses replacing details if the dialog is reopened.
+  const marker=crypto.randomUUID();d.dataset.load=marker;
+  try{
+    const history=await liveRpc('project_budget_on_behalf_history',{p_id:o.id});
+    if(!d.open||d.dataset.load!==marker)return;
+    if(!history.length){body.textContent='No actions on behalf have been recorded for this budget.';return;}
+    body.innerHTML=table(['Date and time','Performed by','Original role','Draft owner','Prior stage','Action','Reason'],history.map(r=>[
+      new Date(r.at).toLocaleString('en-SA',{timeZone:'Asia/Riyadh'})+' (Riyadh)',r.actor_name||r.actor,
+      budgetBehalfRoles[r.original_role]||r.original_role,r.owner_name||r.original_owner||'—',
+      liveStatus({workflow:r.prior_stage}),budgetBehalfStages[r.action]||r.action,r.reason
+    ]));
+  }catch(error){if(d.open&&d.dataset.load===marker)body.textContent=error.message;}
 }
 function liveRegister(){
   const rows=saved.map(o=>'<tr><th>'+esc(requestTitle(o))+'</th><td>'+esc(o.poDate||'—')+'</td><td>'+esc(o.customer)+'</td><td>'+esc(o.project)+'</td><td>'+esc(o.department)+'</td><td>'+esc(documentStatus(o))+'</td><td><span class="status '+(isApproved(o)?'approved':'pending')+'">'+liveStatus(o)+'</span></td><td><div class="actions row-actions"><button data-open-budget="'+esc(o.id)+'">Open</button>'+
-  (o.mayEdit&&o.workflow==='draft'?'<button data-edit-budget="'+esc(o.id)+'">Edit budget</button>':'')+(o.mayEdit?'<button data-actual-budget="'+esc(o.id)+'">Enter actuals</button>':'')+registryButtons(o)+'</div></td></tr>').join('');
+  (o.mayEdit&&o.workflow==='draft'?'<button data-edit-budget="'+esc(o.id)+'">Edit budget</button>':'')+(o.mayEdit?'<button data-actual-budget="'+esc(o.id)+'">Enter actuals</button>':'')+registryButtons(o)+(budgetBehalfActions(o).length?'<button type="button" data-budget-behalf="'+esc(o.id)+'">Act on Behalf</button>':'')+(canActForBudget()?'<button type="button" data-budget-behalf-history="'+esc(o.id)+'">Act on Behalf History</button>':'')+'</div></td></tr>').join('');
   return '<section class="panel"><h2>Budget Register</h2><p class="muted">Saved budgets are shared with authorized users. Submit and review the budget before final approval. An approved plan is locked; actuals can still be updated.</p><div class="cost-scroll" tabindex="0" aria-label="Budget register"><table class="register"><thead><tr><th>Client PO / estimate</th><th>Order date</th><th>Customer</th><th>Project</th><th>Department</th><th>Purchase order status</th><th>Budget status</th><th>Actions</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8">No budgets have been saved to this workspace.</td></tr>')+'</tbody></table></div><p id="register-status" role="status" class="muted">'+esc(saveNotice)+'</p></section>';
 }
 function bindLiveRegister(){
@@ -1255,6 +1332,12 @@ function bindLiveRegister(){
   document.querySelectorAll('[data-open-budget]').forEach(b=>b.onclick=()=>openSaved(b.dataset.openBudget,false));
   document.querySelectorAll('[data-edit-budget]').forEach(b=>b.onclick=()=>openSaved(b.dataset.editBudget,true));
   document.querySelectorAll('[data-actual-budget]').forEach(b=>b.onclick=()=>{openSaved(b.dataset.actualBudget,true);if(work.id===b.dataset.actualBudget)go('actual');});
+  document.querySelectorAll('[data-budget-behalf-history]').forEach(b=>b.onclick=()=>{
+    const o=saved.find(x=>x.id===b.dataset.budgetBehalfHistory);if(o)openBudgetBehalfHistory(o);
+  });
+  document.querySelectorAll('[data-budget-behalf]').forEach(b=>b.onclick=()=>{
+    const o=saved.find(x=>x.id===b.dataset.budgetBehalf);if(o)openBudgetBehalf(o,budgetBehalfActions(o));
+  });
   document.querySelectorAll('[data-live-id]').forEach(b=>b.onclick=async()=>{
     const o=saved.find(x=>x.id===b.dataset.liveId),action=b.dataset.action;
     if(liveBusy||!o||!confirm(b.textContent.trim()+' for '+requestTitle(o)+'?'))return;liveBusy=true;b.disabled=true;

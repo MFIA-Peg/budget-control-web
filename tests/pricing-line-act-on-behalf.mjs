@@ -1,0 +1,119 @@
+import assert from 'node:assert/strict';
+import fs from 'node:fs';
+import { PGlite } from '@electric-sql/pglite';
+const db = new PGlite();
+const actors = {
+  admin:'11111111-1111-1111-1111-111111111111',
+  finance:'22222222-2222-2222-2222-222222222222',
+  assigned:'33333333-3333-3333-3333-333333333333',
+  creator:'44444444-4444-4444-4444-444444444444',
+  outsider:'55555555-5555-5555-5555-555555555555'
+};
+const {admin,finance,assigned,creator,outsider}=actors;
+// Build the dependencies used by the migration. Normal membership predicates are
+// plain fixtures here; this is not a whole-portal deployment test.
+await db.exec(`
+ create role anon; create role authenticated;
+ create schema budget_v2; create schema auth;
+ create function auth.uid() returns uuid language sql stable as
+ $$select nullif(current_setting('request.jwt.claim.sub',true),'')::uuid$$;
+ create table budget_v2.members(user_id uuid primary key,active boolean,finance_admin boolean,system_admin boolean,display_name text,username text);
+ create table budget_v2.pricing_members(user_id uuid primary key,active boolean,can_read boolean);
+ create table budget_v2.member_department_access(user_id uuid,department_id bigint,can_view boolean);
+ create table budget_v2.pricing_comparisons(id bigint primary key,comparison_no text,status text,target_order_id bigint,project_id bigint,department_id bigint,is_preliminary boolean,created_by uuid);
+ create table budget_v2.pricing_items(id bigint primary key,line_no integer,comparison_id bigint,quantity numeric default 1);
+ create table budget_v2.pricing_comparison_suppliers(id bigint,comparison_id bigint,quote_discount_mode text,quote_discount_sar numeric);
+ create table budget_v2.pricing_offers(id bigint,item_id bigint,comparison_id bigint,comparison_supplier_id bigint,alternative_key uuid,alternative_description text,quote_basis_qty numeric,net_unit_price_sar numeric);
+ create table budget_v2.pricing_quote_discount_issuance(offer_id bigint,discount_sar numeric,net_total_sar numeric);
+ create table budget_v2.pricing_line_routes(item_id bigint primary key,comparison_id bigint,stage text,position_version integer,recipient_id uuid,finance_actor uuid,updated_at timestamptz,selected_offer_id bigint);
+ create table budget_v2.pricing_line_route_events(id bigint generated always as identity,item_id bigint,actor_id uuid,from_stage text,action text);
+ create function budget_v2.pricing_workflow_supervisor(uuid) returns boolean language sql stable as $$select false$$;
+ create function budget_v2.pricing_line_role(uuid,text,bigint,bigint,uuid) returns boolean language sql stable as $$select \$1='${assigned}'::uuid$$;
+ create function budget_v2.pricing_finance_overlap_granted(uuid) returns boolean language sql stable as $$select false$$;
+ create function budget_v2.project_manager_assigned_order(uuid,bigint,bigint) returns boolean language sql stable as $$select \$1='${assigned}'::uuid$$;
+ insert into budget_v2.members values ('${admin}',true,false,true,'Admin','admin'),('${finance}',true,true,false,'Finance','finance'),
+ ('${assigned}',true,false,false,'Assignee','assigned'),('${creator}',true,false,false,'Creator','creator'),('${outsider}',true,false,false,'Outsider','outsider');
+ insert into budget_v2.pricing_members values ('${finance}',true,true);
+ insert into budget_v2.member_department_access values ('${finance}',10,true);
+ insert into budget_v2.pricing_comparisons values
+ (1,'PR-001','line_workflow',10,1,10,false,'${creator}'),(2,'PR-002','line_workflow',11,2,11,false,'${creator}'),
+ (3,'PR-003','line_workflow',null,3,10,true,'${creator}');
+ insert into budget_v2.pricing_items values (10,1,1),(11,1,2),(12,2,1),(13,3,1),(14,1,3),(15,4,1),(16,5,1),(17,6,1),(18,7,1);
+ insert into budget_v2.pricing_line_routes(item_id,comparison_id,stage,position_version,recipient_id,finance_actor,updated_at) values
+ (10,1,'project',1,'${assigned}',null,now()),(11,2,'purchasing',1,'${assigned}',null,now()),
+ (12,1,'issue',2,'${assigned}','${admin}',now()),(13,1,'finance',2,'${assigned}',null,now()),
+ (14,3,'project',1,'${assigned}',null,now()),(15,1,'completed',2,'${assigned}',null,now()),
+ (16,1,'purchasing',1,'${assigned}',null,now()),(17,1,'issue',1,'${assigned}',null,now()),(18,1,'issue',1,'${assigned}',null,now());
+ insert into budget_v2.pricing_comparison_suppliers values(1,1,'full_quote_only',10);
+ insert into budget_v2.pricing_offers values (172,17,1,1,null,null,1,100),(182,18,1,1,null,null,1,100);
+ update budget_v2.pricing_line_routes set selected_offer_id=172 where item_id=17;
+ update budget_v2.pricing_line_routes set selected_offer_id=182 where item_id=18;
+
+ insert into budget_v2.pricing_line_route_events(item_id,actor_id,from_stage,action) values(13,'${admin}','purchasing','accept');
+`);
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209164100_pricing_line_act_on_behalf.sql',import.meta.url),'utf8'));
+const setActor = actor=>db.query("select set_config('request.jwt.claim.sub',$1,false)",[actor]);
+const role = role=>db.exec('set role '+role);
+const query = async (sql,params)=> (await db.query(sql,params)).rows[0]?.v;
+const queue = ()=>query("select public.budget_v2_pricing_workflow_takeover_queue() as v");
+const claim = (id,version,reason)=>query("select public.budget_v2_pricing_take_over_line($1,$2,$3) as v",[id,version,reason]);
+const active = ()=>query('select public.budget_v2_pricing_active_takeovers() as v');
+const restore = (id,version,reason)=>query('select public.budget_v2_pricing_restore_taken_line($1,$2,$3) as v',[id,version,reason]);
+const ids=rows=>rows.map(row=>row.item_id).sort((a,b)=>a-b);
+const action = (actor,id)=>query(`select budget_v2.pricing_line_can_act($1,r.item_id,r.stage,c.project_id,c.department_id,c.created_by,r.finance_actor) as v
+ from budget_v2.pricing_line_routes r join budget_v2.pricing_comparisons c on c.id=r.comparison_id where r.item_id=$2`,[actor,id]);
+await setActor(outsider);
+await role('authenticated');
+assert.deepEqual(await queue(),[]);
+await assert.rejects(()=>claim(10,1,'Cover absence'),{code:'42501'});
+await assert.rejects(()=>db.query('select * from budget_v2.pricing_line_takeovers'),{code:'42501'});
+
+await setActor(finance);
+assert.deepEqual(ids(await queue()),[10,12,13,16,17,18]);
+await assert.rejects(()=>claim(11,1,'Outside department'),{code:'42501'});
+await assert.rejects(()=>claim(10,1,'  '),{code:'22023'});
+assert.deepEqual(await claim(10,1,'Cover absence'),{stage:'project',item_id:10,version:2});
+await assert.rejects(()=>claim(10,1,'Stale'),{code:'40001'});
+
+await setActor(admin);
+assert.deepEqual(ids(await queue()),[11,16,17,18]);
+await assert.rejects(()=>claim(10,2,'Second takeover'),{code:'42501'});
+await assert.rejects(()=>claim(12,2,'Issuer must be independent'),{code:'42501'});
+await assert.rejects(()=>claim(13,2,'Reviewer must be independent'),{code:'42501'});
+await assert.rejects(()=>claim(14,1,'Preliminary'),{code:'42501'});
+await assert.rejects(()=>claim(15,2,'Completed'),{code:'42501'});
+assert.deepEqual(await claim(11,1,'Unblock purchasing'),{stage:'purchasing',item_id:11,version:2});
+assert.deepEqual(ids(await active()),[10,11]); // System Admin can recover another manager's stalled takeover.
+assert.deepEqual(await claim(17,1,'Cover issuer'),{stage:'issue',item_id:17,version:2});
+await setActor(assigned);
+assert.deepEqual(await active(),[]);
+await assert.rejects(()=>restore(17,2,'Not my override'),{code:'42501'});
+await setActor(admin);
+assert.deepEqual(await restore(17,2,'Issuer is back'),{stage:'issue',item_id:17,version:3});
+assert.deepEqual(await claim(17,3,'Cover issuer again'),{stage:'issue',item_id:17,version:4});
+await role('anon');
+await assert.rejects(queue,{code:'42501'});
+await db.exec('reset role');
+assert.equal(await action(assigned,10),false);
+assert.equal(await action(finance,10),true);
+assert.equal(await action(admin,10),false);
+assert.equal(await action(admin,11),true);
+assert.equal(await action(assigned,16),true);
+assert.equal(await action(admin,16),false);
+assert.equal(await action(admin,17),true);
+assert.equal(await action(assigned,18),true);
+assert.deepEqual((await db.query('select item_id,full_ready,issued_discount from budget_v2.pricing_quote_values(1) order by item_id')).rows,[
+ {item_id:17,full_ready:true,issued_discount:'5.00'},{item_id:18,full_ready:true,issued_discount:'5.00'}
+]);
+
+await db.exec(`update budget_v2.member_department_access set can_view=false where user_id='${finance}'`);
+assert.equal(await action(finance,10),false);
+await db.exec("update budget_v2.pricing_line_routes set stage='finance',position_version=3 where item_id=11");
+assert.equal(await action(admin,11),false);
+assert.deepEqual((await db.query('select item_id,comparison_id,route_version,stage,original_assignee,actor_id,reason from budget_v2.pricing_line_takeovers where item_id in (10,11) order by item_id')).rows,[
+ {item_id:10,comparison_id:1,route_version:2,stage:'project',original_assignee:assigned,actor_id:finance,reason:'Cover absence'},
+ {item_id:11,comparison_id:2,route_version:2,stage:'purchasing',original_assignee:assigned,actor_id:admin,reason:'Unblock purchasing'}
+]);
+assert.deepEqual((await db.query('select operation from budget_v2.pricing_line_takeovers where item_id=17 order by route_version')).rows.map(x=>x.operation),['takeover','restore','takeover']);
+console.log('PASS: audited takeover, disjoint roles, department scope, denied ordinary users/anon, concurrency ticket, stage scope, and independent checks');
+await db.close();
