@@ -17,6 +17,10 @@
   const companyForm = $('#company-form');
   const centerForm = $('#center-form');
   const newDraft = $('#new-draft');
+  const registry = $('#beneficiary-registry');
+  const registrySearch = $('#beneficiary-search');
+  const beneficiaryDialog = $('#beneficiary-dialog');
+  const beneficiaryForm = $('#beneficiary-form');
   const currencyList = typeof Intl.supportedValuesOf === 'function'
     ? Intl.supportedValuesOf('currency') : ['SAR', 'USD', 'EUR', 'GBP', 'AED'];
 
@@ -28,6 +32,12 @@
   let data;
   let draft;
   let savingDraft = false;
+  let registryPage = 0;
+  let registryRequest = 0;
+  let pickerRequest = 0;
+  let pickerTimer;
+  let registration;
+  let savingRegistration = false;
 
   function storedSession() {
     try {
@@ -214,6 +224,9 @@
     draftForm.elements.due.value = record?.due_date ?? '';
     feedback('#draft-form-feedback', '');
     draftDialog.showModal();
+    const selected = record?.beneficiary_id
+      ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
+    void refreshBeneficiaryPicker(selected);
   }
 
   function renderDrafts() {
@@ -223,10 +236,10 @@
       const row = rows.insertRow();
       const values = [
         record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
-        record.due_date, record.currency + ' ' + record.amount
+        record.beneficiary_name ?? '—', record.due_date, record.currency + ' ' + record.amount
       ];
       for (const value of values) row.insertCell().textContent = value;
-      row.cells[5].className = 'amount';
+      row.cells[6].className = 'amount';
       const cell = row.insertCell();
       if (record.editable) {
         const button = document.createElement('button');
@@ -277,6 +290,10 @@
     page = targetPage;
     renderDrafts();
     renderSettings();
+    const registryCompany = registrySearch.elements.company;
+    fillSelect(registryCompany, companyOptions(), 'Select company',
+      registryCompany.value || (data.companies.length === 1 ? data.companies[0].id : ''));
+    $('#new-beneficiary').disabled = !registryCompany.value;
     operations.hidden = false;
     return 'ready';
   }
@@ -285,6 +302,20 @@
     operations.hidden = true;
     mfaPanel.hidden = true;
     clearEnrollment();
+    ++registryRequest;
+    ++pickerRequest;
+    clearTimeout(pickerTimer);
+    registry.open = false;
+    registrySearch.reset();
+    registrySearch.elements.company.replaceChildren();
+    beneficiaryForm.reset();
+    if (beneficiaryDialog.open) beneficiaryDialog.close();
+    registration = undefined;
+    $('#beneficiary-company').textContent = '';
+    clearRegistryResults();
+    feedback('#beneficiary-feedback', '');
+    feedback('#beneficiary-form-feedback', '');
+    feedback('#draft-beneficiary-feedback', '');
     draft = undefined;
     data = undefined;
     if (draftDialog.open) draftDialog.close();
@@ -332,6 +363,161 @@
     }
   }
 
+  const beneficiaryStatus = { draft: 'Draft', pending_treasury: 'Pending Treasury Verification' };
+
+  function clearRegistryResults() {
+    $('#beneficiary-rows').replaceChildren();
+    $('#beneficiary-table').hidden = true;
+    $('#beneficiary-prev').hidden = true;
+    $('#beneficiary-next').hidden = true;
+  }
+
+  function showRegistryRows(records) {
+    const rows = $('#beneficiary-rows');
+    rows.replaceChildren();
+    for (const record of records.slice(0, 25)) {
+      const row = rows.insertRow();
+      const expiry = (record.document_expiry ?? '—') + (record.expired ? ' (Expired)' : '');
+      const values = [record.reference, record.name, record.beneficiary_type === 'company' ? 'Company' : 'Individual', expiry,
+        beneficiaryStatus[record.status] || record.status];
+      for (const value of values) row.insertCell().textContent = value;
+      const actions = row.insertCell();
+      if (!record.editable) continue;
+      const edit = document.createElement('button');
+      edit.type = 'button';
+      edit.textContent = 'Edit';
+      edit.onclick = () => openRegistration(record);
+      actions.append(edit);
+
+      const queue = document.createElement('button');
+      queue.type = 'button';
+      queue.textContent = 'Queue for Treasury Review';
+      queue.disabled = record.expired === true;
+      queue.onclick = async () => {
+        const id = generation;
+        const company = registrySearch.elements.company.value;
+        queue.disabled = true;
+        edit.disabled = true;
+        try {
+          await rpc('queue_beneficiary', { p_id: record.id, p_version: record.version });
+          if (id === generation && company === registrySearch.elements.company.value) {
+            await loadRegistry(registryPage, 'Registration queued for Treasury review.');
+          }
+        } catch (error) {
+          if (id === generation && company === registrySearch.elements.company.value) feedback('#beneficiary-feedback', error.message, true);
+        } finally {
+          queue.disabled = false;
+          edit.disabled = false;
+        }
+      };
+      actions.append(queue);
+    }
+    $('#beneficiary-table').hidden = !records.length;
+    $('#beneficiary-prev').hidden = registryPage === 0;
+    $('#beneficiary-next').hidden = records.length <= 25;
+  }
+
+  async function loadRegistry(targetPage = 0, message = '') {
+    const id = ++registryRequest;
+    const { company, query } = registrySearch.elements;
+    $('#new-beneficiary').disabled = !company.value;
+    clearRegistryResults();
+    feedback('#beneficiary-feedback', company.value ? 'Loading beneficiaries…' : 'Select a company to view its beneficiaries.');
+    if (!company.value) return;
+    try {
+      const records = await rpc('beneficiaries', {
+        p_company_id: company.value, p_query: query.value, p_page: targetPage, p_for_draft: false
+      });
+      if (id !== registryRequest) return;
+      registryPage = targetPage;
+      showRegistryRows(records);
+      feedback('#beneficiary-feedback', message || (records.length ? '' : 'No beneficiaries found.'));
+    } catch (error) {
+      if (id === registryRequest) feedback('#beneficiary-feedback', error.message, true);
+    }
+  }
+
+  function openRegistration(record) {
+    const company = data?.companies.find(item => item.id === registrySearch.elements.company.value);
+    if (!company) return;
+    registration = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null, company: company.id };
+    beneficiaryForm.reset();
+    beneficiaryForm.elements.namedItem('name').value = record?.name ?? '';
+    beneficiaryForm.elements.type.value = record?.beneficiary_type ?? '';
+    beneficiaryForm.elements.expiry.value = record?.document_expiry ?? '';
+    $('#beneficiary-company').textContent = company.code + ' · ' + company.name;
+    $('#beneficiary-title').textContent = record ? 'Edit Beneficiary Registration' : 'New Beneficiary';
+    feedback('#beneficiary-form-feedback', '');
+    beneficiaryDialog.showModal();
+  }
+
+  registry.addEventListener('toggle', () => { if (registry.open) void loadRegistry(); });
+  registrySearch.onsubmit = event => { event.preventDefault(); void loadRegistry(); };
+  registrySearch.elements.company.onchange = () => {
+    registrySearch.elements.query.value = '';
+    void loadRegistry();
+  };
+  $('#beneficiary-prev').onclick = () => loadRegistry(registryPage - 1);
+  $('#beneficiary-next').onclick = () => loadRegistry(registryPage + 1);
+  $('#new-beneficiary').onclick = () => openRegistration();
+  $('#close-beneficiary').onclick = () => beneficiaryDialog.close();
+  beneficiaryDialog.addEventListener('cancel', event => { if (savingRegistration) event.preventDefault(); });
+
+  beneficiaryForm.onsubmit = async event => {
+    event.preventDefault();
+    if (!registration || savingRegistration) return;
+    const id = generation;
+    const button = event.submitter;
+    const close = $('#close-beneficiary');
+    const fields = beneficiaryForm.elements;
+    savingRegistration = true;
+    button.disabled = true;
+    close.disabled = true;
+    feedback('#beneficiary-form-feedback', '');
+    try {
+      await rpc('save_beneficiary', {
+        p_id: registration.id, p_version: registration.version, p_company_id: registration.company,
+        p_name: fields.namedItem('name').value, p_type: fields.type.value, p_document_expiry: fields.expiry.value || null
+      });
+      if (id !== generation) return;
+      beneficiaryDialog.close();
+      registrySearch.elements.query.value = '';
+      await loadRegistry(0, 'Beneficiary registration draft saved.');
+    } catch (error) {
+      if (id === generation) feedback('#beneficiary-form-feedback', error.message, true);
+    } finally {
+      savingRegistration = false;
+      button.disabled = false;
+      close.disabled = false;
+    }
+  };
+
+  async function refreshBeneficiaryPicker(selected = null) {
+    clearTimeout(pickerTimer);
+    const id = ++pickerRequest;
+    const { company, beneficiary, beneficiary_query } = draftForm.elements;
+    const options = selected ? [selected] : [];
+    fillSelect(beneficiary, options, 'No beneficiary selected', selected?.[0]);
+    beneficiary.disabled = !company.value;
+    beneficiary_query.disabled = !company.value;
+    feedback('#draft-beneficiary-feedback', company.value ? 'Loading eligible registrations…' : '');
+    if (!company.value) return;
+    try {
+      const records = await rpc('beneficiaries', {
+        p_company_id: company.value, p_query: beneficiary_query.value, p_page: 0, p_for_draft: true
+      });
+      if (id !== pickerRequest || !draftDialog.open) return;
+      const current = beneficiary.value;
+      const rows = records.slice(0, 25).map(row => [row.id, row.reference + ' · ' + row.name]);
+      if (selected && !rows.some(([key]) => key === selected[0])) rows.unshift(selected);
+      fillSelect(beneficiary, rows, 'No beneficiary selected', current);
+      feedback('#draft-beneficiary-feedback', records.length > 25 ? 'Showing the first 25 results. Refine your search.'
+        : records.length ? '' : 'No matching registrations with pending Treasury review and current documents.');
+    } catch (error) {
+      if (id === pickerRequest) feedback('#draft-beneficiary-feedback', error.message, true);
+    }
+  }
+
   async function saveSetup(event, name, payload, savedMessage) {
     event.preventDefault();
     const form = event.currentTarget;
@@ -363,7 +549,19 @@
   }, 'Cost center added.');
 
   newDraft.onclick = () => openDraft();
-  draftForm.elements.company.onchange = () => fillDraftCenters();
+  draftForm.elements.company.onchange = () => {
+    fillDraftCenters();
+    draftForm.elements.beneficiary_query.value = '';
+    void refreshBeneficiaryPicker();
+  };
+  draftForm.elements.beneficiary_query.oninput = () => {
+    clearTimeout(pickerTimer);
+    ++pickerRequest;
+    const select = draftForm.elements.beneficiary;
+    pickerTimer = setTimeout(() => {
+      if (draftDialog.open) void refreshBeneficiaryPicker(select.value ? [select.value, select.selectedOptions[0].textContent] : null);
+    }, 250);
+  };
   $('#close-draft').onclick = () => draftDialog.close();
   draftDialog.addEventListener('cancel', event => { if (savingDraft) event.preventDefault(); });
   draftForm.onsubmit = async event => {
@@ -378,9 +576,10 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      await rpc('save_draft', {
+      await rpc('save_draft_with_beneficiary', {
         p_id: draft.id, p_version: draft.version, p_cost_center_id: center.value, p_purpose: purpose.value,
-        p_amount: amount.value, p_currency: currency.value, p_due_date: due.value
+        p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
+        p_beneficiary_id: draftForm.elements.beneficiary.value || null
       });
       if (id !== generation) return;
       draftDialog.close();

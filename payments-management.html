@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<script defer src="./payments-management.js?v=2"></script>
+<script defer src="./payments-management.js?v=3"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -29,9 +29,9 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
-  #draft-dialog::backdrop{background:#102a4380}
-  #draft-dialog .pras-actions{justify-content:flex-end}
+  #draft-dialog,#beneficiary-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop{background:#102a4380}
+  #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
   #mfa-qr:not([hidden]){width:160px;height:160px;display:block;margin:8px 0}
@@ -73,7 +73,7 @@
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
         <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
           <table>
-            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Action</th></tr></thead>
+            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Beneficiary</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Action</th></tr></thead>
             <tbody id="draft-rows"></tbody>
           </table>
         </div>
@@ -110,15 +110,36 @@
         </div>
         <p id="company-feedback" class="pras-feedback" role="status"></p>
       </details>
+      <details id="beneficiary-registry" class="panel pras-panel">
+        <summary>Beneficiaries</summary>
+        <p class="muted">Register a beneficiary and queue it for Treasury review. Pending registrations can be linked to payment drafts. Treasury review and beneficiary approval will be available in a later release.</p>
+        <form id="beneficiary-search" class="pras-form" role="search">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Search by Name or Reference <input name="query" type="search" maxlength="150"></label>
+          </div>
+          <div class="pras-actions">
+            <button type="submit">Search</button>
+            <button id="new-beneficiary" class="primary" type="button" disabled>New Beneficiary</button>
+          </div>
+        </form>
+        <p id="beneficiary-feedback" class="pras-feedback" role="status"></p>
+        <div id="beneficiary-table" class="table-wrap" tabindex="0" role="region" aria-label="Beneficiaries" hidden>
+          <table>
+            <thead><tr><th scope="col">Reference</th><th scope="col">Beneficiary</th><th scope="col">Type</th><th scope="col">Document Expiry</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="beneficiary-rows"></tbody>
+          </table>
+        </div>
+        <div class="pras-actions"><button id="beneficiary-prev" type="button" hidden>Previous</button><button id="beneficiary-next" type="button" hidden>Next</button></div>
+      </details>
     </div>
     <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
       <h2 id="overview-title">Payment Operations</h2>
-      <p class="muted">Request drafting is available to the System Administrator. Approvals, treasury, beneficiaries and reports are planned for future releases.</p>
+      <p class="muted">Request drafting is available to the System Administrator. Approvals, treasury and reports are planned for future releases.</p>
     </section>
     <section class="payments-grid" aria-label="Planned payment modules">
       <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
       <article class="card"><h3>Treasury</h3><p class="muted">Manage liquidity, record payment execution and retain proof of payment.</p></article>
-      <article class="card"><h3>Beneficiaries</h3><p class="muted">Maintain approved payees, bank accounts and verification records.</p></article>
       <article class="card"><h3>Reports</h3><p class="muted">Track outstanding requests, executed payments and approval history.</p></article>
     </section>
   </div>
@@ -129,6 +150,11 @@
         <label>Company <select name="company" required></select></label>
         <label>Cost Center <select name="center" required></select></label>
       </div>
+      <div class="pras-form-row">
+        <label>Beneficiary (Optional) <select name="beneficiary"></select></label>
+        <label>Find Beneficiary <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference"></label>
+      </div>
+      <p id="draft-beneficiary-feedback" class="pras-feedback" role="status"></p>
       <label>Payment Purpose <textarea name="purpose" rows="4" maxlength="1000" required></textarea></label>
       <div class="pras-form-row">
         <label>Amount <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
@@ -137,6 +163,19 @@
       </div>
       <p id="draft-form-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button id="close-draft" type="button">Close</button><button type="submit">Save Draft</button></div>
+    </form>
+  </dialog>
+  <dialog id="beneficiary-dialog" aria-labelledby="beneficiary-title">
+    <form id="beneficiary-form" class="pras-form">
+      <h2 id="beneficiary-title">New Beneficiary</h2>
+      <p id="beneficiary-company" class="muted"></p>
+      <label>Beneficiary Name <input name="name" maxlength="150" required></label>
+      <div class="pras-form-row">
+        <label>Type <select name="type" required><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>
+        <label>Document Expiry (Optional) <input name="expiry" type="date"></label>
+      </div>
+      <p id="beneficiary-form-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit">Save Registration Draft</button></div>
     </form>
   </dialog>
 </main>
