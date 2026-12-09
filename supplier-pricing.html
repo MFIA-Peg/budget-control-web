@@ -7,8 +7,8 @@
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=4"></script>
-<script src="./supplier-price-note.js?v=1"></script>
-<script src="./supplier-comparison-report.js?v=15"></script>
+<script src="./supplier-price-note.js?v=3"></script>
+<script src="./supplier-comparison-report.js?v=16"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <script src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script src="./supplier-pricing-print.js?v=13" defer></script>
@@ -94,7 +94,10 @@
 .entry-offer-extra .entry-offer-fields{display:grid;gap:.3rem;min-width:9rem;padding:.25rem}
 .entry-offer-extra textarea,.entry-offer-extra input{width:100%;min-width:0;font-size:.78rem}
 .entry-offer-extra [data-alternative-net]{color:#855600;font-weight:650}
-.entry-offer-note-preview{margin:.15rem 0}
+.entry-offer-price-box{display:flex;align-items:center;gap:.15rem}
+.entry-offer-price-box input{flex:1 1 auto;min-width:0}
+.entry-offer-note-preview{display:inline-flex}
+.entry-offer-note-preview:empty{display:none}
 .entry-offer-extra+.entry-offer-extra{border-top:1px solid #d9e4ed;padding-top:.25rem}
 
 .entry-supplier-totals{display:grid;gap:7px;margin:10px 0}
@@ -1974,15 +1977,16 @@ function readSupplierQuotes(row,strict){
  return [...readTenderBaseQuotes(row,strict),...readTenderAlternativeRows(row,strict).flatMap(alt=>alt.offers.map(offer=>({...offer,alternative_key:alt.key,alternative_description:alt.description})))];
 }
 function buildTenderPriceNote(cell,price,index,value){
- cell.insertAdjacentHTML('beforeend','<div class="entry-offer-note-preview"></div><details class="entry-offer-extra"><summary aria-label="Price note">Note</summary><label>Note for this price<textarea rows="2" maxlength="600" data-price-note="'+index+'">'+escape(value||'')+'</textarea></label></details>');
+ cell.insertAdjacentHTML('beforeend','<span class="entry-offer-note-preview"></span><details class="entry-offer-extra"><summary aria-label="Price note">Note</summary><label>Note for this price<textarea rows="2" maxlength="600" data-price-note="'+index+'">'+escape(value||'')+'</textarea></label></details>');
  const note=cell.querySelector('[data-price-note]'),preview=cell.querySelector('.entry-offer-note-preview');
+ const box=document.createElement('span');box.className='entry-offer-price-box';
+ price.before(box);box.append(price,preview);
  const update=()=>{
   preview.replaceChildren();
   if(note.value.trim()){
-   const marker=window.SupplierPriceNote?.create(note.value,{label:'Price note'});
+   const marker=window.SupplierPriceNote?.create(note.value,{label:'Price note',indicator:'★',clickOnly:true});
    if(marker)preview.append(marker);
-   price.title=note.value;
-  }else price.removeAttribute('title');
+  }
  };
  note.addEventListener('input',update);update();
 }

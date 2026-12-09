@@ -9,8 +9,8 @@
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
-<script src="./supplier-price-note.js?v=2"></script>
-<script src="./supplier-comparison-report.js?v=15"></script>
+<script src="./supplier-price-note.js?v=3"></script>
+<script src="./supplier-comparison-report.js?v=16"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -143,6 +143,18 @@ async function rpc(operation,args={}){
  if(!response.ok){const error=await response.json();throw Object.assign(Error(error.message||'Request failed.'),{code:error.code});}
  const body=await response.text();
  return body?JSON.parse(body):null;
+}
+async function inboxWithTechnicalAlternatives(args){
+ if(args)try{
+  const enhanced=await rpc('finance_role_inbox_with_technical_alternatives',args);
+  if(enhanced&&Array.isArray(enhanced.items))return enhanced;
+ }catch(error){if(error.code!=='PGRST202')throw error;}
+ if(args)return rpc('finance_role_inbox',args);
+ try{return await rpc('line_inbox_with_technical_alternatives');}
+ catch(error){if(error.code!=='PGRST202')throw error;}
+ try{return await rpc('line_inbox_with_delivery');}
+ catch(error){if(error.code!=='PGRST202')throw error;}
+ return rpc('line_inbox');
 }
 const getQueueContext=PricingQueueContext.create(comparisonId=>rpc('comparison_project_context',{p_comparison_id:comparisonId}));
 function queueHeading(heading,comparisonId){
@@ -278,7 +290,7 @@ function workflowOfferLabel(offer,{price=false,unit=''}={}){
 }
 function workflowOfferPrice(offer,allowNote=true){
  const value=offer.unit_price==null?'—':money.format(offer.unit_price);
- return globalThis.SupplierPriceNote?.price(value,allowNote?offer.price_note:null)||document.createTextNode(value);
+ return globalThis.SupplierPriceNote?.price(value,allowNote&&offer.unit_price!=null?offer.price_note:null)||document.createTextNode(value);
 }
 // Supplier names are saved snapshots and unique within each comparison.
 function supplierGroups(rows,offerFor){
@@ -308,21 +320,22 @@ function restrictedReport(lines,blind=null){
   [...new Map(lines.flatMap(line=>line.offers.map(offer=>[
    offer.supplier,{id:offer.supplier,name:technical?blindLabel(offer.supplier):offer.supplier,payment_terms:technical?null:offer.payment_terms,supply_terms:technical?null:offer.supply_terms,delivery_notes:technical?null:offer.delivery_notes}
   ]))).values()];
- const items=blind?.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
+ const useBlindOnly=blind&&!lines.every(line=>line.tech_price_notes===true);
+ const items=(useBlindOnly?blind.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
   id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total,
   alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
   quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar
- }))}))||lines.map(line=>({
+ }))})):null)||lines.map(line=>({
   id:line.item_id,line_no:line.line,item_code:line.code,description:line.description,quantity:line.quantity,unit:line.unit,
   offers:line.offers.map(offer=>({
    id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,
    line_total_sar:offer.line_total??(offer.unit_price==null?null:Math.round(Number(offer.unit_price)*Number(line.quantity)*100)/100),
    quote_discount_mode:offer.quote_discount_mode,quote_discount_allocated_sar:offer.quote_discount_allocated_sar,
    alternative_key:offer.alternative_key,alternative_description:offer.alternative_description,
-   price_note:line.stage==='project'?null:offer.price_note
+   price_note:!technical||line.tech_price_notes===true?offer.price_note:null
   }))
  }));
- return {comparison_no:lines[0].revision_no?workflowComparisonLabel(lines[0]):(blind?.number||lines[0].comparison),comparison_date:blind?.date||'',status:stages[lines[0].stage],suppliers,items};
+ return {comparison_no:lines[0].revision_no?workflowComparisonLabel(lines[0]):(blind?.number||lines[0].comparison),comparison_date:blind?.date||lines[0].comparison_date||'',status:stages[lines[0].stage],suppliers,items};
 }
 async function openComparison(lines,button,issuanceGroup=null){
  const request=++reportRequest,{comparison_id:id,stage}=lines[0];
@@ -355,7 +368,8 @@ async function openComparison(lines,button,issuanceGroup=null){
   const full=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
   const contextPromise=getQueueContext(id);
   let partialTechnicalReport=false;
-  const blindReport=technical&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
+  const scopedTechnicalPrices=technical&&lines.every(line=>line.tech_price_notes===true);
+  const blindReport=technical&&!scopedTechnicalPrices&&!isRevision&&lines.some(line=>line.can_act)?await rpc('project_manager_report',{p_comparison_id:id}).catch(()=>{partialTechnicalReport=true;return null;}):null;
   const report=technical?restrictedReport(lines,blindReport):
    full?await rpc('get_report',{p_comparison_id:id}):restrictedReport(lines);
   // A report RPC may also contain original items that did not reach this stage.
@@ -449,33 +463,58 @@ function reviewNoteMarker(values,label,heading){
  if(marker)marker.classList.add('pricing-creator-note','review-note-marker');
  return marker;
 }
-function reviewQuoteNotes(offers){
- return offers.flatMap(offer=>{
-  const note=String(offer.price_note??'').trim();
-  return note?[offer.supplier?offer.supplier+': '+note:note]:[];
- });
-}
-function reviewAlternativeRows(line,alternatives,columns,technical){
+const workflowVariantKey=offer=>offer?.alternative_key?'key:'+offer.alternative_key:'legacy:'+String(offer?.alternative_description??'').trim();
+const technicalAlternativeDecision=(line,offer)=>line.technical_alternatives?.[workflowVariantKey(offer)];
+function reviewAlternativeRows(line,alternatives,columns,technical,roleReason,alternativeDraft){
  return alternatives.map(({name,offers},index)=>{
   const row=node('tr');row.className='review-alternative-row';
   const heading=node('th');heading.scope='row';heading.className='review-item-col';
   const label=node('span','Alternative '+(index+1));label.className='review-alternative-label';
   heading.append(label,node('span',name));
-  if(!technical){
-   const note=reviewNoteMarker(reviewQuoteNotes(offers),'Notes for alternative '+(index+1)+' on line '+line.line,'Alternative Quote Notes');
-   if(note)heading.append(document.createTextNode(' '),note);
-  }
   const detail=node('td');detail.className='review-alternative-detail';detail.colSpan=columns-1;
-  const linked=node('span','For line '+line.line+' · Decision is recorded on the original item');
+  const linked=node('span','For line '+line.line);
   linked.className='review-alternative-context';
   detail.append(linked);
+  const key=workflowVariantKey(offers[0]);
+  const previous=()=>line.technical_alternatives?.[key]||'';
+  const stateText=node('strong',previous()==='confirmed'?'Technical: Confirmed':previous()==='rejected'?'Technical: Rejected':'Technical: Not assessed');
+  detail.append(document.createTextNode(' '),stateText);
+  if(technical&&line.can_act&&line.technical_alternatives){
+   const choice=select('Select an alternative decision',[['confirmed','Confirm Alternative'],['rejected','Reject Alternative']]);
+   choice.value=previous();
+   choice.setAttribute('aria-label','Technical decision for alternative '+(index+1)+' on line '+line.line);
+   const comment=node('textarea');comment.rows=2;comment.maxLength=2000;comment.placeholder='Optional technical comment';
+   comment.setAttribute('aria-label','Technical comment for alternative '+(index+1)+' on line '+line.line);
+   const save=node('button','Save Alternative Decision');save.type='button';
+   const result=node('span');result.setAttribute('role','status');
+   alternativeDraft.push({choice,changed:()=>Boolean(choice.value)&&(choice.value!==previous()||Boolean(comment.value.trim()))});
+   save.onclick=async()=>{
+    if(decisionWrites||routingBusy)return;
+    if(!choice.value){result.textContent='Choose Confirm or Reject for this alternative.';choice.focus();return;}
+    if(onBehalf(line)&&!roleReason?.value.trim()){result.textContent='Enter the reason for acting on behalf.';roleReason?.focus();return;}
+    save.disabled=choice.disabled=comment.disabled=true;++decisionWrites;
+    result.textContent='Saving alternative decision…';
+    try{
+     const data=await rpc('save_technical_alternative',{p_item_id:line.item_id,p_version:line.version,p_variant:key,
+      p_decision:choice.value,p_comment:comment.value.trim()||null,
+      ...(onBehalf(line)?{p_role_owner:line.role_owner_id,p_reason:roleReason.value.trim()}:{})});
+     if(data!==choice.value)throw Error('The decision could not be verified. Reopen this comparison.');
+     line.technical_alternatives[key]=data;
+     stateText.textContent=data==='confirmed'?'Technical: Confirmed':'Technical: Rejected';
+     comment.value='';result.textContent='Alternative decision saved. Original item unchanged.';
+    }catch(error){result.textContent=error.message;}
+    finally{--decisionWrites;save.disabled=choice.disabled=comment.disabled=false;}
+   };
+   const controls=node('div');controls.className='decision-actions';controls.append(choice,comment,save,result);
+   detail.append(controls);
+  }
   if(!technical){
    const quoted=offers.filter(offer=>offer.id!=null&&offer.unit_price!=null);
    if(quoted.length){
     const prices=node('ul');prices.className='review-alternative-offers';
     for(const offer of quoted){
      const entry=node('li');
-     entry.append(node('strong',offer.supplier),document.createTextNode(' · '),workflowOfferPrice(offer,false),document.createTextNode(line.unit?' / '+line.unit:''));
+     entry.append(node('strong',offer.supplier),document.createTextNode(' · '),workflowOfferPrice(offer),document.createTextNode(line.unit?' / '+line.unit:''));
      prices.append(entry);
     }
     detail.append(prices);
@@ -486,8 +525,9 @@ function reviewAlternativeRows(line,alternatives,columns,technical){
  });
 }
 function renderReviewGrid(lines,columns){
- const draft=[];
+ const draft=[],alternativeDraft=[];
  const technical=lines[0].stage==='project';
+ const roleReason=lines.some(onBehalf)?roleReasonField():null;
  const heading=node('h3','Decisions and Recommendations');heading.className='report-section-title pricing-review-heading';
  heading.id='review-decisions-heading';heading.tabIndex=-1;
  const showDelivery=technical||lines.some(line=>line.required_delivery_date);
@@ -511,7 +551,7 @@ function renderReviewGrid(lines,columns){
  for(const [index,row] of [...grid.querySelectorAll('tbody tr')].entries()){
   const line=lines[index];
   const alternatives=SupplierComparisonReport.groupAlternativeOffers(line.offers);
-  if(alternatives.length)row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical));
+  if(alternatives.length)row.after(...reviewAlternativeRows(line,alternatives,row.cells.length,technical,roleReason,alternativeDraft));
   let delivery=null,unbindDelivery=null;
   const deliveryCell=showDelivery?row.cells[3]:null;
   if(technical&&line.can_act){
@@ -522,9 +562,8 @@ function renderReviewGrid(lines,columns){
    deliveryCell.replaceChildren(delivery);
    unbindDelivery=workflowDraft?.bind(line.item_id+':'+line.version+':delivery',delivery);
   }
-  const originalNotes=technical?(Array.isArray(line.creator_comments)?line.creator_comments:[]):
-   reviewQuoteNotes(line.offers.filter(offer=>!String(offer.alternative_description??'').trim()));
-  const note=reviewNoteMarker(originalNotes,'Creator notes for line '+line.line,technical?'Creator Notes':'Creator Quote Notes');
+  const itemNotes=technical&&Array.isArray(line.creator_item_comments)?line.creator_item_comments:[];
+  const note=reviewNoteMarker(itemNotes,'Creator notes for line '+line.line,'Item Notes');
   if(note)row.cells[0].append(document.createTextNode(' '),note);
   const cycleStart=line.history.findLastIndex(entry=>entry.stage==='creator'&&entry.action==='resubmit');
   const cycle=line.history.slice(cycleStart+1);
@@ -571,7 +610,7 @@ function renderReviewGrid(lines,columns){
    if(!technical){
     alternatives.forEach(({offers},index)=>{
      const group=node('optgroup');group.label='Alternative '+(index+1);
-     for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null))
+     for(const offer of offers.filter(entry=>entry.id!=null&&entry.unit_price!=null&&technicalAlternativeDecision(line,entry)!=='rejected'))
       group.append(new Option(workflowOfferLabel(offer),String(offer.id)));
      if(group.childElementCount)selection.append(group);
     });
@@ -598,7 +637,6 @@ function renderReviewGrid(lines,columns){
   }
  }
  const controls=node('div');controls.className='review-submit pricing-review-footer';
- const roleReason=lines.some(onBehalf)?roleReasonField():null;
  if(roleReason){
   const owners=[...new Set(lines.filter(onBehalf).map(line=>line.role_owner||stages[line.stage]))];
   controls.append(node('p','Role owner: '+owners.join(', ')+'. Your own signed-in name will be recorded.'),field('Reason for acting on behalf',roleReason));
@@ -608,10 +646,13 @@ function renderReviewGrid(lines,columns){
  send.type='button';send.className='primary';send.disabled=!draft.length;
  const stage=lines[0].stage;
  controls.append(send,status);
- const instructions=technical?node('p',draft.length?'Confirm, cancel, or return the item for repricing. When confirming, you can revise the quantity and enter the required delivery date. Purchasing chooses the supplier.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):(draft.length?node('p','The lowest net offer for the original item is selected by default. It is recorded only when you send decisions. Choose Leave undecided to skip an item. A reason is required if you change the suggested decision.'):null);
+ const instructions=technical?node('p',draft.length?'Confirm, cancel, or return the item for repricing. When confirming, you can revise the quantity and enter the required delivery date. You can separately confirm or reject alternatives without choosing a supplier.':'This is a read-only view. Only the assigned Project Manager can record technical decisions.'):(draft.length?node('p','The lowest net offer for the original item is selected by default. It is recorded only when you send decisions. Choose Leave undecided to skip an item. A reason is required if you change the suggested decision.'):null);
  if(instructions)instructions.className='pricing-review-copy';
  reportActions.replaceChildren(heading,...(instructions?[instructions]:[]),grid,controls);
  send.onclick=async()=>{
+  if(decisionWrites)return;
+  const pendingAlternative=alternativeDraft.find(item=>item.changed());
+  if(pendingAlternative){status.textContent='Save the changed alternative decision before sending the original item.';pendingAlternative.choice.focus();return;}
   const decisions=draft.filter(item=>!item.sent&&item.selection.value);
   if(roleReason&&!roleReason.value.trim()){status.textContent='Enter the reason for acting on behalf.';roleReason.focus();return;}
   if(!decisions.length){status.textContent='Select at least one item decision.';return;}
@@ -1003,7 +1044,7 @@ function selectInboxStage(requested,updateUrl){
    more.onclick=async()=>{
     more.disabled=true;
     try{
-     const result=await rpc('finance_role_inbox',{p_stage:activeStage,p_before_item_id:cursor,p_limit:50});
+     const result=await inboxWithTechnicalAlternatives({p_stage:activeStage,p_before_item_id:cursor,p_limit:50});
      financeRoleCursors[activeStage]=result.next_before_item_id??null;
      inboxLines.push(...(result.items||[]).map(line=>({...line,finance_role_mode:true,can_act:line.role_can_act===true})));
      selectInboxStage(activeStage,false);
@@ -1130,7 +1171,7 @@ async function refresh(){
   };
   if(actingAsFinance){
    const access=await rpc('access');
-   const queues=await Promise.all(financeRoleStages.map(p_stage=>rpc('finance_role_inbox',{p_stage,p_limit:50})));
+   const queues=await Promise.all(financeRoleStages.map(p_stage=>inboxWithTechnicalAlternatives({p_stage,p_limit:50})));
    financeRoleCursors=Object.fromEntries(queues.map((q,i)=>[financeRoleStages[i],q.next_before_item_id??null]));
    const lines=queues.flatMap(q=>(q.items||[]).map(line=>({...line,finance_role_mode:true,can_act:line.role_can_act===true})));
    pricingPermissions=access;preliminaryInbox=[];activeTakeovers=[];takeoverQueue=[];
@@ -1143,7 +1184,7 @@ async function refresh(){
    if(error.code!=='PGRST202')takeoverQueueError=true;
    return [];
   });
-  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers]=await Promise.all([rpc('access'),rpc('line_inbox_with_delivery').catch(error=>{if(error.code==='PGRST202')return rpc('line_inbox');throw error;}),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue')]);
+  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers]=await Promise.all([rpc('access'),inboxWithTechnicalAlternatives(),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue')]);
   takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken)];
   activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id),...prelimCovers.filter(x=>x.taken)];
   preliminaryInbox=early;

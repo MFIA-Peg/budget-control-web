@@ -101,7 +101,7 @@ function reportPriceDeviation(price,baseline){
 }
 function reportPriceMarkup(price,note){
  const value=fmtReportAmount(price);
- return note?'<span data-supplier-price-note="'+escape(note)+'" title="'+escape(note)+'">'+value+'</span>':value;
+ return price!==null&&String(note??'').trim()?'<span data-supplier-price-note="'+escape(note)+'">'+value+'</span>':value;
 }
 function hydratePriceNotes(host){
  if(typeof window.SupplierPriceNote?.price!=='function')return;

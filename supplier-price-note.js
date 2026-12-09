@@ -5,6 +5,8 @@
   const states = new WeakMap();
   const styles = `
 .supplier-price-note-trigger{display:inline-flex;align-items:center;justify-content:center;gap:.25em;vertical-align:baseline;border:0;background:transparent;color:inherit;font:inherit;line-height:inherit;padding:0 .12em;margin:0;cursor:pointer}
+.supplier-price-note-price{display:inline-flex;align-items:baseline;white-space:nowrap}
+.supplier-price-note-star .supplier-price-note-indicator{color:#9b5c0b;border:0;font-size:.92em}
 .supplier-price-note-trigger:focus-visible{outline:2px solid #1859a0;outline-offset:2px;border-radius:2px}
 .supplier-price-note-indicator{display:inline-grid;place-items:center;box-sizing:border-box;width:1.2em;height:1.2em;border:1px solid currentColor;border-radius:50%;color:#1859a0;font:bold .78em/1 system-ui,sans-serif}
 .supplier-price-note-tooltip{position:fixed;z-index:2147483647;box-sizing:border-box;margin:0;padding:.55rem .72rem;max-width:min(26rem,calc(100vw - 20px));max-height:calc(100vh - 20px);overflow:auto;border-radius:.45rem;background:#172c43;color:white;box-shadow:0 4px 14px #0004;font:.84rem/1.4 system-ui,sans-serif;text-align:start;white-space:pre-wrap;overflow-wrap:anywhere}
@@ -126,10 +128,9 @@
     if (!note) return null;
     const button = document.createElement('button');
     button.type = 'button';
-    button.className = 'supplier-price-note-trigger';
+    button.className = 'supplier-price-note-trigger'+(options.indicator==='★'?' supplier-price-note-star':'');
     const label = options.label || 'Supplier price note';
     button.setAttribute('aria-label', priceText == null ? label : `${priceText} · ${label}`);
-    if (priceText != null) button.append(document.createTextNode(priceText));
     const indicator = document.createElement('span');
     indicator.className = 'supplier-price-note-indicator';
     indicator.setAttribute('aria-hidden', 'true');
@@ -143,7 +144,12 @@
     create: noteButton,
     price(value, note, options) {
       const priceText = String(value ?? '');
-      return noteButton(note, options, priceText) || document.createTextNode(priceText);
+      const star = noteButton(note, {indicator:'★',clickOnly:true,...options}, priceText);
+      if (!star) return document.createTextNode(priceText);
+      const group = document.createElement('span');
+      group.className = 'supplier-price-note-price';
+      group.append(document.createTextNode(priceText),star);
+      return group;
     }
   });
 })();

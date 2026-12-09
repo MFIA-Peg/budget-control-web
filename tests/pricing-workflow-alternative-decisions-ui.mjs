@@ -21,8 +21,8 @@ try{
   const history=stage==='finance'?[{stage:'purchasing',action:'accept',recommended_offer_id:11,comment:'Prefer revised specification'}]:[];
   const first={item_id:1,version:3,comparison_id:9,stage,comparison:'CMP-ALT',line:1,code:'100',
     description:'Original specification',quantity:2,unit:'EA',can_act:true,
-    creator_comments:technical?['Confirm dimensions before ordering.']:[],offers:[original,alternativeA,alternateASecondVendor,alternativeB],history};
-  const second={...first,item_id:2,line:2,code:'200',description:'Item without notes',creator_comments:[],offers:[],history:[]};
+    creator_item_comments:technical?['Confirm dimensions before ordering.']:[],offers:[original,alternativeA,alternateASecondVendor,alternativeB],history};
+  const second={...first,item_id:2,line:2,code:'200',description:'Item without notes',creator_item_comments:[],offers:[],history:[]};
   await page.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'fake',expires:Date.now()+100000})));
   await page.route('https://local.test/**',async route=>{
    const filename=new URL(route.request().url()).pathname.replace(/^\//,'');
@@ -33,6 +33,7 @@ try{
   });
   await page.route('https://intacxurcibujhozrxoq.supabase.co/**',async route=>{
    const fn=new URL(route.request().url()).pathname.split('/').at(-1).replace('budget_v2_pricing_','');
+   if(fn==='line_inbox_with_technical_alternatives')return route.fulfill({status:404,json:{code:'PGRST202',message:'Legacy fixture'}});
    if(fn==='line_advance_for_review'){
     const payload=route.request().postDataJSON();
     assert.equal(payload.p_item_id,1);
@@ -69,28 +70,44 @@ try{
   assert.equal(await rows.nth(3).locator('.review-note-marker').count(),0);
 
   const note=rows.nth(0).getByRole('button',{name:'Creator notes for line 1'});
-  assert.match(await note.textContent(),/Notes/);
-  await note.hover();
-  assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
-  await note.click();
-  await page.getByRole('tooltip').filter({visible:true}).waitFor();
-  assert.match(await page.getByRole('tooltip').textContent(),technical?/Confirm dimensions/:/Original freight is included/);
-  await page.keyboard.press('Escape');
-  assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
-  assert.equal(await page.locator('#comparison-dialog').isVisible(),true);
-  await note.click();
-  await grid.getByText('Stainless specification',{exact:true}).click();
-  assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+  if(technical){
+   assert.match(await note.textContent(),/Notes/);
+   await note.hover();
+   assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+   await note.click();
+   await page.getByRole('tooltip').filter({visible:true}).waitFor();
+   assert.match(await page.getByRole('tooltip').textContent(),/Confirm dimensions/);
+   await page.keyboard.press('Escape');
+   assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+   assert.equal(await page.locator('#comparison-dialog').isVisible(),true);
+   await note.click();
+   await grid.getByText('Stainless specification',{exact:true}).click();
+   assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+  }else{
+   assert.equal(await note.count(),0);
+   const report=page.locator('#report-content .report-pivot');
+   const originalStar=report.getByRole('button',{name:/80\.00 · Supplier price note/});
+   const alternativeStar=report.getByRole('button',{name:/50\.00 · Supplier price note/});
+   await originalStar.hover();
+   assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+   assert.equal(await originalStar.textContent(),'★');
+   await originalStar.click();
+   assert.equal(await page.getByRole('tooltip').textContent(),'Original freight is included');
+   await originalStar.click();
+   assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+   await alternativeStar.click();
+   assert.equal(await page.getByRole('tooltip').textContent(),'Alternative requires sample approval');
+   await report.getByText('Reinforced specification',{exact:true}).click();
+   assert.equal(await page.getByRole('tooltip').filter({visible:true}).count(),0);
+   assert.equal(await report.getByRole('button',{name:/55\.00 · Supplier price note|60\.00 · Supplier price note/}).count(),0);
+  }
   if(technical){
    assert.doesNotMatch(await rows.nth(1).textContent(),/Supplier 1|Supplier 2|Alternative requires sample approval/);
    assert.equal(await rows.nth(1).locator('.review-note-marker').count(),0);
    assert.equal(await rows.nth(0).locator('select option[value="11"]').count(),0);
    assert.equal(await rows.nth(0).locator('select option[value="confirm"]').count(),1);
   }else{
-   const altNote=rows.nth(1).getByRole('button',{name:'Notes for alternative 1 on line 1'});
-   await altNote.click();
-   assert.match(await page.getByRole('tooltip').textContent(),/Alternative Quote Vendor: Alternative requires sample approval/);
-   await page.keyboard.press('Escape');
+   assert.equal(await rows.nth(1).locator('.review-note-marker').count(),0);
    assert.equal(await rows.nth(2).locator('.review-note-marker').count(),0);
    const choice=rows.nth(0).locator('select');
    assert.equal(await choice.inputValue(),'10','The original quote is still suggested even when an alternative is cheaper');
@@ -108,5 +125,5 @@ try{
   assert.deepEqual(errors,[]);
   await page.close();
  }
- console.log('PASS: variants are separate read-only rows; Project stays blind; Purchasing and Finance can submit the exact alternative once; item/substitute note markers work on mobile and desktop.');
+ console.log('PASS: variants are separate read-only rows; Project stays blind; Purchasing and Finance can submit the exact alternative once; item comments and exact price stars remain separate on mobile and desktop.');
 }finally{await browser.close();}
