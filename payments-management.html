@@ -8,11 +8,12 @@
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=7"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
-<script defer src="./pras-treasury.js?v=3"></script>
+<script defer src="./pras-treasury.js?v=4"></script>
 <script defer src="./pras-payment-execution.js?v=1"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
-<script defer src="./payments-management.js?v=13"></script>
+<script defer src="./pras-treasury-receipts.js?v=1"></script>
+<script defer src="./payments-management.js?v=14"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -36,8 +37,8 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop{background:#102a4380}
+  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -201,6 +202,13 @@
         <p id="treasury-account-feedback" class="pras-feedback" role="status"></p>
         <ul id="treasury-account-list"></ul>
         <div class="pras-actions"><button type="button" id="treasury-account-prev" hidden>Previous</button><button type="button" id="treasury-account-next" hidden>Next</button></div>
+        <details id="treasury-receipts">
+          <summary>Treasury Receipts</summary>
+          <div class="pras-actions"><button type="button" id="receipt-refresh">Refresh Receipts</button></div>
+          <p id="receipt-list-feedback" class="pras-feedback" role="status"></p>
+          <ul id="receipt-list"></ul>
+          <div class="pras-actions"><button type="button" id="receipt-prev" hidden>Previous</button><button type="button" id="receipt-next" hidden>Next</button></div>
+        </details>
         <div id="treasury-payment-section" hidden>
           <h4>Payments for Treasury Allocation</h4>
           <p id="treasury-payment-feedback" class="pras-feedback" role="status"></p>
@@ -400,6 +408,22 @@
       <div class="pras-actions"><button type="button" id="treasury-close">Close</button><button type="submit" id="treasury-confirm">Confirm</button></div>
     </form>
     <p id="treasury-feedback" class="pras-feedback" role="status"></p>
+  </dialog>
+  <dialog id="receipt-dialog" aria-labelledby="receipt-title">
+    <form class="pras-form" id="receipt-form">
+      <h2 id="receipt-title">Record Treasury Receipt</h2>
+      <p id="receipt-record"></p>
+      <div id="receipt-entry" class="pras-form-row">
+        <label>Receipt Date <input type="date" name="date" min="1900-01-01"></label>
+        <label>Amount (SAR) <input type="number" name="amount" min="0.01" max="999999999999.99" step="0.01"></label>
+        <label>Payment Reference <input name="reference" maxlength="120"></label>
+        <label>Payer <input name="payer" maxlength="150"></label>
+      </div>
+      <label id="receipt-note" hidden>Review Note <textarea name="note" maxlength="500"></textarea></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p id="receipt-form-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button type="submit" id="receipt-submit">Send to Finance</button><button type="button" id="receipt-close">Close</button></div>
+    </form>
   </dialog>
   <dialog id="execution-dialog" aria-labelledby="execution-title">
     <h2 id="execution-title">Record Manual Payment</h2>

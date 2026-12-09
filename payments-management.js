@@ -44,7 +44,9 @@
   const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace });
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution });
+  const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
+    refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports });

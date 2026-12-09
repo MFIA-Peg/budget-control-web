@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -35,6 +35,9 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
         'Opening SAR ' + account.opening_sar,'Minimum SAR ' + account.minimum_sar,
         account.status === 'active' ? 'Available SAR ' + account.available_sar + ' · Reserved SAR ' + account.reserved_sar : '',
         account.decision_note].filter(Boolean).join(' · ') + ' ');
+      if (company.role === 'treasury' && account.status === 'active') {
+        line.append(button('Record Receipt', () => receipts.record(account)));
+      }
       if (company.role === 'finance' && account.status === 'pending_finance' && account.independent) {
         line.append(button('Approve Opening Balance', () => openDialog('approve', account)),
           button('Return', () => openDialog('return', account)));
@@ -57,6 +60,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     const id = ++request;
     company = assignment;
     if (refreshExecution) void execution.open(assignment);
+    receipts.selectCompany(assignment);
     const treasury = assignment?.role === 'treasury';
     const canView = treasury || assignment?.role === 'finance';
     panel.hidden = !canView;
