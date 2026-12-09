@@ -358,6 +358,9 @@
   if(editing&&!$('items-form').reportValidity())return;
   const candidates=data.recipients||[];
   $('reviewer').replaceChildren(new Option('Select a reviewer',''),...candidates.map(x=>new Option(x.name,x.id)));
+  if(candidates.length===1)$('reviewer').value=String(candidates[0].id);
+  const showReviewer=()=>{$('reissue-selected-reviewer').textContent=$('reviewer').value?'Selected reviewer: '+$('reviewer').selectedOptions[0].textContent:'';};
+  $('reviewer').onchange=showReviewer;showReviewer();
   $('first-stage').textContent=data.stage==='project'?'Project Manager':'Purchasing Manager';
   $('revision-note').value='';
   $('send-summary').textContent='Only included returned items will be reissued under your own account.';

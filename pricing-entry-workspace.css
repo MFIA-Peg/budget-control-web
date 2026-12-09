@@ -80,6 +80,13 @@
 #tender-dialog #supplier-terms>div{padding:.8rem;background:#f8fafc;border:1px solid #d8e4ed}
 #tender-dialog .portal-dialog__foot{position:relative;inset:auto;z-index:4;padding:.48rem clamp(.7rem,1.5vw,1.25rem);background:#fff}
 #tender-dialog .portal-dialog__foot .portal-dialog__feedback:not(:empty){margin:.2rem auto .2rem 0}
+#tender-dialog #tender-send-review + #tender-reissue[hidden]{display:none}
+@media(max-width:510px){
+ #tender-dialog .portal-dialog__foot{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:.35rem}
+ #tender-dialog .portal-dialog__foot .portal-dialog__feedback:not(:empty){grid-column:1/-1;margin:0}
+ #tender-dialog .portal-dialog__foot .portal-dialog__feedback:empty{display:none}
+ #tender-dialog .portal-dialog__foot button{min-width:0;white-space:normal;padding:.55rem .25rem}
+}
 #tender-dialog .entry-grid-tip{margin:0 0 .45rem;color:#4c6376;font-size:.76rem}
 @media(max-width:760px){
  #tender-dialog.entry-tender-dialog[open]{width:calc(100vw - 8px);height:calc(100dvh - 8px);border-radius:9px}

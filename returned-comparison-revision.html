@@ -48,7 +48,7 @@ dialog form{display:grid;gap:.55rem}
 <script defer src="./supplier-price-note.js?v=1"></script>
 <script defer src="./supplier-comparison-report.js?v=14"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
-<script defer src="./returned-comparison-revision.js?v=7"></script>
+<script defer src="./returned-comparison-revision.js?v=8"></script>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pricing-compact-table.css?v=5">
@@ -88,6 +88,7 @@ dialog form{display:grid;gap:.55rem}
   <h2 id="reissue-title">Reissue Revision</h2>
   <p id="send-summary"></p>
   <label><span id="first-stage">Reviewer</span><select id="reviewer" required></select></label>
+  <p id="reissue-selected-reviewer" role="status"></p>
   <label>Revision Note <textarea id="revision-note" rows="3" maxlength="2000" required></textarea></label>
   <p id="send-feedback" role="status"></p>
   <div class="actions"><button id="send" class="primary" type="submit">Reissue and Send</button><button id="cancel-send" type="button">Cancel</button></div>

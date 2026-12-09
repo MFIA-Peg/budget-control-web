@@ -42,6 +42,8 @@ try{
  assert.equal(calls.filter(x=>x.p_action==='reissue').length,0);
  // The sole authorized reviewer is selected, but submission still requires an explicit note and click.
  assert.equal(await page.locator('#tender-reissue-recipient').inputValue(),'project-reviewer');
+ await page.getByText('Selected reviewer: Assigned Project Manager',{exact:true}).waitFor();
+ await page.getByText('Original first review stage: Project Manager Review',{exact:true}).waitFor();
  await page.getByRole('button',{name:'Reissue and Send'}).click();
  assert.equal(calls.filter(x=>x.p_action==='reissue').length,0);
  await page.getByText('Enter a revision note before sending.',{exact:true}).waitFor();
