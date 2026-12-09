@@ -145,7 +145,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Browse suppliers, items, departments, projects, Client Purchase Requests, and customers.</small><span class="module-access">Shared registers</span></button><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and access to the Budget and Supplier Pricing portals.</small><span class="module-access">Finance Manager only</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Browse suppliers, items, departments, projects, Client Purchase Requests, and customers.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and workspace permissions.</small><span class="module-access">Finance Manager only</span></button></div></section>
 <section id="shared-history" hidden>
  <div class="shared-register-heading"><h2>Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
@@ -511,10 +511,11 @@ async function openSession(){
  const access=await rpc('access',{});
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
  const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
- const [projectManager,poIssuer]=await Promise.all([
-  rpc('pricing_project_manager_access',{}).catch(()=>false),rpc('pricing_line_inbox_access',{}).catch(()=>false)
+ const [projectManager,poIssuer,pras]=await Promise.all([
+  rpc('pricing_project_manager_access',{}).catch(()=>false),rpc('pricing_line_inbox_access',{}).catch(()=>false),
+  rpc('pras_access',{}).then(value=>value===true).catch(()=>false)
  ]);
- if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer){
+ if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras){
   const error=new Error('This account has no active workspace permission.');
   error.code='workspace_access_denied';
   throw error;
@@ -525,6 +526,7 @@ async function openSession(){
  byId('project-manager-module').hidden=!projectManager;
  byId('pricing-issuer-module').hidden=!poIssuer;
  byId('shared-history-module').hidden=!sharedHistory;
+ byId('pras-module').hidden=!pras;
  byId('admin-module').hidden=!(access.finance_admin||access.system_admin);
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';

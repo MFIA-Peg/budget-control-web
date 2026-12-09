@@ -1,0 +1,43 @@
+<!doctype html>
+<html lang="en" data-erp>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Payments Management (PRAS)</title>
+<link rel="stylesheet" href="./erp-theme.css?v=1">
+<script defer src="./payments-management.js?v=1"></script>
+<style>
+  .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
+  .payments-overview h2,.payments-grid h3{margin:0 0 6px}
+  .payments-overview p,.payments-grid p{margin:0}
+  .payments-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:16px}
+  .payments-grid article{border:1px solid var(--erp-line);padding:20px}
+  .payments-grid h3{font-size:16px}
+</style>
+</head>
+<body>
+<header style="display:flex;align-items:center;justify-content:space-between">
+  <h1>Payments Management (PRAS)</h1>
+  <nav class="actions" aria-label="Workspace navigation">
+    <a href="./">Workspace Home</a>
+    <button id="sign-out" type="button" hidden>Sign out</button>
+  </nav>
+</header>
+<main id="workspace">
+  <p id="access-status" role="status">Checking workspace access…</p>
+  <div id="payments-workspace" hidden>
+    <section class="panel payments-overview" aria-labelledby="overview-title">
+      <h2 id="overview-title">Payment Operations</h2>
+      <p class="muted">Workspace access is available. The payment workflow, registers and reporting are planned for future releases.</p>
+    </section>
+    <section class="payments-grid" aria-label="Planned payment modules">
+      <article class="card"><h3>Payment Requests</h3><p class="muted">Prepare requests with company, cost center, beneficiary and supporting documents.</p></article>
+      <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
+      <article class="card"><h3>Treasury</h3><p class="muted">Manage liquidity, record payment execution and retain proof of payment.</p></article>
+      <article class="card"><h3>Beneficiaries</h3><p class="muted">Maintain approved payees, bank accounts and verification records.</p></article>
+      <article class="card"><h3>Reports</h3><p class="muted">Track outstanding requests, executed payments and approval history.</p></article>
+    </section>
+  </div>
+</main>
+</body>
+</html>
