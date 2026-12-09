@@ -5,8 +5,9 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<script defer src="./pras-beneficiary-review.js?v=1"></script>
-<script defer src="./payments-management.js?v=4"></script>
+<script defer src="./pras-bank-accounts.js?v=1"></script>
+<script defer src="./pras-beneficiary-review.js?v=2"></script>
+<script defer src="./payments-management.js?v=5"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -30,8 +31,8 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop{background:#102a4380}
+  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -145,13 +146,19 @@
         </table>
       </div>
       <div class="pras-actions"><button id="review-prev" type="button" hidden>Previous</button><button id="review-next" type="button" hidden>Next</button></div>
+      <section id="bank-queue" hidden aria-labelledby="bank-queue-title">
+        <h3 id="bank-queue-title">Bank Account Review</h3>
+        <p id="bank-queue-feedback" class="pras-feedback" role="status"></p>
+        <ul id="bank-queue-list"></ul>
+        <div class="pras-actions"><button type="button" id="bank-queue-prev" hidden>Previous</button><button type="button" id="bank-queue-next" hidden>Next</button></div>
+      </section>
       <details id="review-settings" hidden>
         <summary>Reviewer Access</summary>
         <p class="muted">Assign one review role per company. Another System Administrator must approve role changes.</p>
         <form id="review-role-form" class="pras-form">
           <div class="pras-form-row">
             <label>User Email <input type="email" name="email" maxlength="254" required></label>
-            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="remove">Remove Review Role</option></select></label>
+            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="executive">Executive Bank Approver</option><option value="remove">Remove Review Role</option></select></label>
           </div>
           <div class="pras-actions"><button type="submit">Request Role Change</button></div>
         </form>
@@ -216,6 +223,49 @@
     </form>
     <p id="review-dialog-feedback" class="pras-feedback" role="status"></p>
     <div class="pras-actions"><button id="review-close" type="button">Close</button></div>
+  </dialog>
+  <dialog id="bank-dialog" aria-labelledby="bank-title">
+    <h2 id="bank-title">Beneficiary Bank Accounts</h2>
+    <p id="bank-subtitle" class="muted"></p>
+    <p id="bank-feedback" class="pras-feedback" role="status"></p>
+    <div id="bank-register" hidden>
+      <ul id="bank-register-list"></ul>
+      <div class="pras-actions">
+        <button type="button" id="bank-register-prev" hidden>Previous</button>
+        <button type="button" id="bank-register-next" hidden>Next</button>
+        <button type="button" id="new-bank">New Bank Account</button>
+      </div>
+    </div>
+    <form id="bank-form" class="pras-form" hidden autocomplete="off">
+      <p id="bank-form-label" class="muted"></p>
+      <div class="pras-form-row">
+        <label>Account Holder <input name="holder" maxlength="150" required></label>
+        <label>Bank Name <input name="bank" maxlength="150" required></label>
+        <label>Bank Country Code <input name="country" placeholder="SA" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+        <label>Currency Code <input name="currency" placeholder="SAR" maxlength="3" pattern="[A-Za-z]{3}" required></label>
+        <label>Bank SWIFT/BIC <input name="bic" maxlength="11"></label>
+        <label>Identifier Type <select name="kind" required><option value="iban">IBAN</option><option value="account">Account Number</option></select></label>
+      </div>
+      <label>IBAN or Account Number <input name="number" maxlength="48" required spellcheck="false"></label>
+      <div class="pras-form-row">
+        <label>Intermediary Bank <input name="intermediary" maxlength="150"></label>
+        <label>Intermediary SWIFT/BIC <input name="intermediary_bic" maxlength="11"></label>
+      </div>
+      <button type="submit">Submit for Bank Review</button>
+    </form>
+    <form id="bank-decision" class="pras-form" hidden>
+      <p id="bank-details"></p>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label>
+      <button id="bank-reveal" type="button" hidden>Verify Identity and View Identifier</button>
+      <p id="bank-number" hidden></p>
+      <label>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
+      <p class="muted">Keep account identifiers out of review notes.</p>
+      <div class="pras-actions">
+        <button type="submit" value="advance" id="bank-advance">Advance</button>
+        <button type="submit" value="return">Return</button>
+      </div>
+    </form>
+    <div class="pras-actions"><button type="button" id="bank-close">Close</button></div>
   </dialog>
 </main>
 </body>

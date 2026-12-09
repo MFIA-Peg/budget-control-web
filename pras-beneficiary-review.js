@@ -1,4 +1,4 @@
-window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReviewIdentity }) => {
+window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#beneficiary-review');
   const company = $('#review-company');
@@ -8,7 +8,7 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
   const decisionForm = $('#review-decision-form');
   const close = $('#review-close');
   const labels = {
-    treasury: 'Treasury Reviewer', finance: 'Finance Approver', remove: 'Remove Review Role',
+    treasury: 'Treasury Reviewer', finance: 'Finance Approver', executive: 'Executive Bank Approver', remove: 'Remove Review Role',
     pending_treasury: 'Pending Treasury Verification', pending_finance: 'Pending Finance Approval',
     returned: 'Returned', approved: 'Approved'
   };
@@ -53,13 +53,15 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     clearSettings();
     feedback('#review-feedback', '');
     feedback('#review-role-feedback', '');
+    bankAccounts.openQueue(assignment);
     if (!assignment) return;
+    const beneficiaryReviewer = ['treasury', 'finance'].includes(assignment.role);
 
     const filter = { p_company_id: assignment.id };
-    if (!assignment.role) feedback('#review-feedback', 'Select an assigned company to work on its review queue.');
+    if (!beneficiaryReviewer) feedback('#review-feedback', assignment.role === 'executive' ? 'Executive decisions are listed under Bank Account Review.' : 'Select an assigned company to work on its review queue.');
     else feedback('#review-feedback', 'Loading review queue…');
     const [queue, permissions] = await Promise.allSettled([
-      assignment.role ? rpc('beneficiary_review_queue', { ...filter, p_page: pageNumber }) : Promise.resolve(null),
+      beneficiaryReviewer ? rpc('beneficiary_review_queue', { ...filter, p_page: pageNumber }) : Promise.resolve(null),
       access.admin ? rpc('beneficiary_role_settings', filter) : Promise.resolve(null)
     ]);
     if (id !== request) return;
@@ -217,6 +219,7 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
   $('#review-next').onclick = () => load(page + 1);
 
   function reset() {
+    bankAccounts.reset();
     ++request;
     ++dialogRequest;
     page = 0;

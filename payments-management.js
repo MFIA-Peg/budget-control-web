@@ -38,7 +38,8 @@
   let pickerTimer;
   let registration;
   let savingRegistration = false;
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity });
+  const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts });
 
   function storedSession() {
     try {
@@ -421,6 +422,13 @@
         history.textContent = 'History';
         history.onclick = () => beneficiaryReview.history(record);
         actions.append(history);
+      }
+      if (record.status === 'approved') {
+        const accounts = document.createElement('button');
+        accounts.type = 'button';
+        accounts.textContent = 'Bank Accounts';
+        accounts.onclick = () => bankAccounts.openRegistry(registrySearch.elements.company.value, record);
+        actions.append(accounts);
       }
       if (!record.editable) continue;
       const edit = document.createElement('button');
