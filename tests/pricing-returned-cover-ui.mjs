@@ -46,6 +46,7 @@ try{
  assert.equal(saved,true);
  await page.getByRole('button',{name:'Reissue',exact:true}).click();
  await page.getByLabel('Purchasing Manager').selectOption('buyer');
+ await page.getByText('Selected reviewer: Purchasing Reviewer',{exact:true}).waitFor();
  await page.getByLabel('Revision Note').fill('Completed the creator revision');
  await page.getByRole('button',{name:'Reissue and Send'}).click();
  await page.getByText('Revision reissued. Only its included returned items were sent.').waitFor();
