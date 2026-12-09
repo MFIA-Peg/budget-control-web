@@ -11,7 +11,8 @@
 <script defer src="./pras-treasury.js?v=3"></script>
 <script defer src="./pras-payment-execution.js?v=1"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
-<script defer src="./payments-management.js?v=12"></script>
+<script defer src="./pras-payment-notifications.js?v=1"></script>
+<script defer src="./payments-management.js?v=13"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -71,6 +72,16 @@
       <p id="mfa-feedback" class="pras-feedback" role="status"></p>
     </section>
     <div id="pras-operations" hidden>
+      <details class="panel" id="payment-notifications">
+        <summary>Payment Notifications <span id="payment-notification-count"></span></summary>
+        <div class="pras-actions"><button type="button" id="payment-notification-refresh">Refresh</button></div>
+        <p id="payment-notification-feedback" class="pras-feedback" role="status"></p>
+        <ul id="payment-notification-items"></ul>
+        <div class="pras-actions">
+          <button type="button" id="payment-notification-prev" hidden>Newer Notifications</button>
+          <button type="button" id="payment-notification-next" hidden>Older Notifications</button>
+        </div>
+      </details>
       <section class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
           <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Prepare a draft and submit it to Finance against the available SAR budget. Other currencies can be saved as drafts.</p></div>

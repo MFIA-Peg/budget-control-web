@@ -45,6 +45,7 @@
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution });
+  const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports });
 
@@ -408,10 +409,12 @@
       registryCompany.value || (data.companies.length === 1 ? data.companies[0].id : ''));
     $('#new-beneficiary').disabled = !registryCompany.value;
     operations.hidden = false;
+    notifications.start();
     return 'ready';
   }
 
   function clearWorkspace() {
+    notifications.reset();
     beneficiaryReview.reset();
     operations.hidden = true;
     mfaPanel.hidden = true;
