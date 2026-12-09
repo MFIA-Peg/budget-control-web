@@ -7,9 +7,9 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=6"></script>
-<script defer src="./pras-payment-requests.js?v=3"></script>
-<script defer src="./pras-treasury.js?v=1"></script>
-<script defer src="./payments-management.js?v=9"></script>
+<script defer src="./pras-payment-requests.js?v=4"></script>
+<script defer src="./pras-treasury.js?v=2"></script>
+<script defer src="./payments-management.js?v=10"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -114,6 +114,22 @@
         </div>
         <p id="company-feedback" class="pras-feedback" role="status"></p>
       </details>
+      <details class="panel pras-panel" id="payment-approval-policy">
+        <summary>Payment Approval Workflow</summary>
+        <p class="muted">Finance is the final approver by default. Changes apply to requests the next time Finance approves them.</p>
+        <form id="payment-policy-form" class="pras-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Approvals <select name="mode" required disabled>
+              <option value="finance">Finance Approval Only</option>
+              <option value="executive">Finance + Two Executive Approvals</option>
+            </select></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
+          </div>
+          <div class="pras-actions"><button type="submit" disabled>Save Workflow</button></div>
+        </form>
+        <p id="payment-policy-feedback" class="pras-feedback" role="status"></p>
+      </details>
       <details id="payment-budget" class="panel pras-panel">
         <summary>Monthly Payment Budget</summary>
         <p class="muted">Record an approved SAR limit for the company, cost center and payment due month.</p>
@@ -208,7 +224,7 @@
     </section>
     <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
       <h2 id="overview-title">Payment Operations</h2>
-      <p class="muted">Payment requests pass through Finance, Treasury allocation and two sequential Executive approvals.</p>
+      <p class="muted">Finance approves payment requests before Treasury allocation. Companies can enable two additional Executive approvals.</p>
     </section>
     <section class="payments-grid" aria-label="Planned payment modules">
       <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>

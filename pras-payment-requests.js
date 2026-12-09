@@ -2,6 +2,8 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   const $ = selector => document.querySelector(selector);
   const budget = $('#payment-limit-form');
   const budgetSave = budget.querySelector('[type=submit]');
+  const policy = $('#payment-policy-form');
+  const policySave = policy.querySelector('[type=submit]');
   const budgetPanel = $('#payment-budget');
   const dialog = $('#payment-request-dialog');
   const decision = $('#payment-request-form');
@@ -22,6 +24,8 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   let queuePage = 0;
   let decisionBusy = false;
   let budgetBusy = false;
+  let policyBusy = false;
+  let policyRequest = 0;
 
   function button(text, action) {
     const element = document.createElement('button');
@@ -31,7 +35,9 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     return element;
   }
 
-  function statusLabel(code) {
+  function statusLabel(code, executiveRequired) {
+    if (executiveRequired === false && code === 'pending_treasury') return 'Finance Approved · Pending Treasury Allocation';
+    if (executiveRequired === false && code === 'approved') return 'Approved by Finance';
     return status[code] || status.draft;
   }
 
@@ -54,7 +60,58 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     fillSelect(select, data.companies.map(item => [item.id, item.code + ' · ' + item.name]),
       'Select company', select.value || (data.companies.length === 1 ? data.companies[0].id : ''));
     fillCenters();
+    const companies = data.companies.map(item => [item.id, item.code + ' · ' + item.name]);
+    const policyCompany = policy.elements.company;
+    fillSelect(policyCompany, companies, 'Select company',
+      policyCompany.value || (companies.length === 1 ? companies[0][0] : ''));
+    showPolicy();
   }
+
+  function showPolicy() {
+    const current = workspace?.companies.find(item => item.id === policy.elements.company.value);
+    policy.elements.mode.value = current?.executive_approval_enabled ? 'executive' : 'finance';
+    policy.elements.mode.disabled = !current || policyBusy;
+    policy.elements.code.disabled = !current || policyBusy;
+    policySave.disabled = !current || policyBusy;
+  }
+
+  policy.elements.company.onchange = () => {
+    ++policyRequest;
+    policy.elements.code.value = '';
+    feedback('#payment-policy-feedback', '');
+    showPolicy();
+  };
+
+  policy.onsubmit = async event => {
+    event.preventDefault();
+    const selected = workspace?.companies.find(item => item.id === policy.elements.company.value);
+    if (!selected || policyBusy) return;
+    const id = policyRequest;
+    const enabled = policy.elements.mode.value === 'executive';
+    const code = policy.elements.code.value;
+    policyBusy = true;
+    policy.elements.mode.disabled = true;
+    policySave.disabled = true;
+    feedback('#payment-policy-feedback', '');
+    try {
+      await confirmReviewIdentity(code);
+      if (id !== policyRequest) return;
+      const changed = await rpc('set_payment_approval_policy', {
+        p_company: selected.id, p_enabled: enabled, p_expected: selected.executive_approval_enabled
+      });
+      if (id !== policyRequest) return;
+      selected.executive_approval_enabled = enabled;
+      const message = changed ? 'Approval workflow saved.' : 'Approval workflow is already set.';
+      feedback('#payment-policy-feedback', message);
+      if (company?.id === selected.id && company.role === 'finance') await openQueue(company);
+    } catch (error) {
+      if (id === policyRequest) feedback('#payment-policy-feedback', error.message, true);
+    } finally {
+      policyBusy = false;
+      policy.elements.code.value = '';
+      showPolicy();
+    }
+  };
 
   async function readLimit(message = '') {
     const id = ++budgetRequest;
@@ -142,13 +199,14 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
             record.destination_blocked ? 'Payment details require correction' : '']
           : [destination, record.funding_note];
         line.textContent = [record.reference, record.beneficiary, record.purpose, record.cost_center, record.due_date,
-          'SAR ' + record.amount_sar, ...detail].filter(Boolean).join(' · ') + ' ';
+          'SAR ' + record.amount_sar, ...detail,
+          !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ';
         if (record.actionable && executive) {
           if (!record.destination_blocked) line.append(button('Approve', () => openDecision('exec_approve', record)));
           line.append(button('Return to Finance', () => openDecision('exec_return', record)));
         } else if (record.actionable) {
           const legacyApproval = record.finance_status === 'pending_treasury';
-          line.append(button(legacyApproval ? 'Select Funding Account' : 'Approve to Treasury', () => openDecision('approve', record)));
+          line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Final Finance Approval' : 'Approve to Treasury', () => openDecision('approve', record)));
           if (!legacyApproval) line.append(button('Return', () => openDecision('return', record)));
         }
         rows.append(line);
@@ -191,7 +249,9 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     goal = { kind, record };
     const review = !['submit','withdraw'].includes(kind);
     const title = {
-      submit: 'Submit to Finance', withdraw: 'Withdraw Payment Request', approve: 'Approve to Treasury', return: 'Return to Requester',
+      submit: 'Submit to Finance', withdraw: 'Withdraw Payment Request',
+      approve: record.finance_status === 'pending_treasury' ? 'Select Funding Account' : record.executive_approval_required === false
+        ? 'Final Finance Approval' : 'Approve to Treasury', return: 'Return to Requester',
       exec_approve: 'Confirm Executive Approval', exec_return: 'Return to Finance'
     }[kind];
     const hint = {
@@ -286,11 +346,16 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
 
   function reset() {
     ++budgetRequest;
+    ++policyRequest;
     ++dialogRequest;
     workspace = undefined;
     goal = undefined;
     loadedLimit = false;
     budget.reset();
+    policy.reset();
+    policy.elements.company.replaceChildren();
+    showPolicy();
+    feedback('#payment-policy-feedback', '');
     budget.elements.company.replaceChildren();
     budget.elements.center.replaceChildren();
     showBudgetFields(false);

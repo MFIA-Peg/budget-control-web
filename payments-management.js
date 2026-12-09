@@ -314,7 +314,7 @@
       const values = [
         record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
         record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount,
-        paymentRequests.statusLabel(record.request_status)
+        paymentRequests.statusLabel(record.request_status, record.executive_approval_required)
       ];
       for (const value of values) row.insertCell().textContent = value;
       row.cells[7].className = 'amount';

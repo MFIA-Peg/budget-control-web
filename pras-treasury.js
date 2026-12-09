@@ -170,7 +170,8 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity 
       dialog.close();
       form.reset();
       if (kind === 'allocate') {
-        message = 'Reserved SAR ' + result + ' of ' + record.amount_sar + '. Awaiting executive approval.';
+        const next = record.executive_approval_required === false ? 'Finance final approval recorded.' : 'Awaiting Executive approval.';
+        message = 'Reserved SAR ' + result + ' of ' + record.amount_sar + '. ' + next;
         if (Number(result)<Number(record.amount_sar)) message += ' Liquidity shortfall recorded.';
       }
       if (company?.id === selected.id) await open(selected,0,0,message);
