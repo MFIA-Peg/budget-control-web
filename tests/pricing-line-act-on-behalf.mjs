@@ -310,7 +310,7 @@ await db.exec(bodyFrom('20261208161516_project_technical_confirmation_only.sql',
 await db.exec(bodyFrom('20261208163543_supplier_quote_discount_allocation.sql','create function budget_v2.pricing_snapshot_quote_discount', '$snapshot$'));
 await db.exec(`create trigger pricing_snapshot_quote_discount before update of stage on budget_v2.pricing_line_routes
  for each row execute function budget_v2.pricing_snapshot_quote_discount();`);
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209172400_pricing_revision_commercial_terms.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209171150_pricing_revision_commercial_terms.sql',import.meta.url),'utf8'));
 const q7=async()=> (await db.query("select * from budget_v2.pricing_quote_values(7) order by item_id")).rows;
 assert.equal((await q7()).find(x=>x.item_id===32).issued_discount,'10.00');
 await role('authenticated');
