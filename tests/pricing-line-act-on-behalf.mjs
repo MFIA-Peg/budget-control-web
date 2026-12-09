@@ -479,8 +479,7 @@ assert.deepEqual((await db.query("select actor_id,event_data#>>'{role_mode,role_
  [{actor_id:finance,owner:admin},{actor_id:finance,owner:admin}]);
 console.log('PASS: issuer role records one full quote atomically under true Finance actor with real issuer attribution and unchanged discount snapshots');
 
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209190000_pricing_technical_alternative_decisions.sql',import.meta.url),'utf8'));
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209190100_pricing_blind_exact_price_notes.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209182605_pricing_alternative_decisions_and_price_notes.sql',import.meta.url),'utf8'));
 const variant='abcdefab-cdef-abcd-efab-cdefabcdefab';
 await db.exec(`
  insert into budget_v2.pricing_comparisons(id,comparison_no,status,target_order_id,project_id,department_id,is_preliminary,created_by)
