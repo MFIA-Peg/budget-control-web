@@ -405,7 +405,7 @@ await db.exec(`
 `);
 await db.exec(bodyFrom('20261208153357_pm_review_quantity.sql','create function public.budget_v2_pricing_line_approve_with_quantity', '$quantity_review$'));
 await db.exec(bodyFrom('20261208172900_project_required_delivery_date.sql','create function public.budget_v2_pricing_project_confirm_with_delivery', '$fn$'));
-await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209214000_pricing_finance_act_in_role.sql',import.meta.url),'utf8'));
+await db.exec(fs.readFileSync(new URL('../supabase/migrations/20261209180524_pricing_finance_act_in_role.sql',import.meta.url),'utf8'));
 const modeAccess=()=>query('select public.budget_v2_pricing_finance_role_mode_access() as v');
 const modeInbox=(stage)=>query('select public.budget_v2_pricing_finance_role_inbox($1) as v',[stage]);
 const modeChoices=(item,version,stage,owner)=>query('select public.budget_v2_pricing_finance_role_next_recipients($1,$2,$3,$4) as v',[item,version,stage,owner]);
