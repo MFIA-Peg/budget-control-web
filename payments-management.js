@@ -49,6 +49,7 @@
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
   const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement });
+  const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect, confirmReviewIdentity,
@@ -320,7 +321,7 @@
     for (const record of data.drafts.slice(0, 25)) {
       const row = rows.insertRow();
       const method = record.payment_method === 'cash' ? 'Cash' : record.payment_method === 'bank_transfer'
-        ? 'Bank Transfer · ' + record.payment_bank_name + ' · Ending ' + record.payment_bank_last_four : 'Undecided';
+        ? ['Bank Transfer',record.payment_bank_name,record.payment_bank_last_four && 'Ending ' + record.payment_bank_last_four].filter(Boolean).join(' · ') : 'Undecided';
       const values = [
         record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
         record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount,
@@ -374,7 +375,7 @@
     $('#draft-next').hidden = data.drafts.length <= 25;
     newDraft.disabled = !data.cost_centers.some(center => center.available);
     const message = newDraft.disabled
-      ? 'Add a cost center in Company Settings to create the first draft.'
+      ? data.administrator ? 'Add a cost center in Company Settings to create the first draft.' : 'No cost centers are available for your assigned departments.'
       : !data.drafts.length ? 'No payment drafts yet.' : '';
     feedback('#draft-feedback', message);
   }
@@ -409,8 +410,12 @@
     data = result;
     page = targetPage;
     renderDrafts();
-    renderSettings();
-    paymentRequests.updateBudgetSelectors(data);
+    for (const id of ['#company-settings','#payment-budget','#payment-approval-policy']) $(id).hidden = !data.administrator;
+    requesterAccess.configure(data);
+    if (data.administrator) {
+      renderSettings();
+      paymentRequests.updateBudgetSelectors(data);
+    }
     const registryCompany = registrySearch.elements.company;
     fillSelect(registryCompany, companyOptions(), 'Select company',
       registryCompany.value || (data.companies.length === 1 ? data.companies[0].id : ''));
@@ -422,6 +427,7 @@
 
   function clearWorkspace() {
     treasuryLimits.reset();
+    requesterAccess.reset();
     notifications.reset();
     beneficiaryReview.reset();
     operations.hidden = true;
@@ -534,7 +540,7 @@
         history.onclick = () => beneficiaryReview.history(record);
         actions.append(history);
       }
-      if (record.status === 'approved') {
+      if (data.administrator && record.status === 'approved') {
         const accounts = document.createElement('button');
         accounts.type = 'button';
         accounts.textContent = 'Bank Accounts';

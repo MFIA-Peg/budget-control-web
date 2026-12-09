@@ -16,7 +16,8 @@
 <script defer src="./pras-treasury-statement.js?v=2"></script>
 <script defer src="./pras-treasury-limits.js?v=1"></script>
 <script defer src="./pras-treasury-transfers.js?v=1"></script>
-<script defer src="./payments-management.js?v=17"></script>
+<script defer src="./pras-requester-access.js?v=1"></script>
+<script defer src="./payments-management.js?v=18"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -148,6 +149,21 @@
           <div class="pras-actions"><button type="submit" id="treasury-limit-save" disabled>Save Limits</button><button type="button" id="treasury-limit-refresh">Reload Limits</button></div>
         </form>
         <p class="pras-feedback" role="status" id="treasury-limit-feedback"></p>
+      </details>
+      <details id="requester-access" class="panel pras-panel" hidden>
+        <summary>Payment Requester Access</summary>
+        <form class="pras-form" id="requester-access-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Department <select name="department" required></select></label>
+            <label>User Email <input type="email" name="email" maxlength="254" required></label>
+            <label>Access <select name="action"><option value="grant">Grant Access</option><option value="remove">Remove Access</option></select></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+          </div>
+          <div class="pras-actions"><button type="submit">Save Access</button></div>
+        </form>
+        <p id="requester-access-feedback" class="pras-feedback" role="status"></p>
+        <ul id="requester-access-list" aria-label="Current requester access"></ul>
       </details>
       <details class="panel pras-panel" id="payment-approval-policy">
         <summary>Payment Approval Workflow</summary>
