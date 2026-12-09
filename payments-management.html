@@ -5,14 +5,37 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<script defer src="./payments-management.js?v=1"></script>
+<script defer src="./payments-management.js?v=2"></script>
 <style>
+  [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
   .payments-overview h2,.payments-grid h3{margin:0 0 6px}
   .payments-overview p,.payments-grid p{margin:0}
   .payments-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,260px),1fr));gap:16px;margin-top:16px}
   .payments-grid article{border:1px solid var(--erp-line);padding:20px}
   .payments-grid h3{font-size:16px}
+  .pras-panel{border:1px solid var(--erp-line);padding:clamp(14px,2vw,24px);margin-bottom:16px}
+  .pras-panel h2,.pras-panel h3{margin-top:0}
+  .pras-toolbar,.pras-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
+  .pras-toolbar{justify-content:space-between;margin-bottom:12px}
+  .pras-toolbar h2,.pras-toolbar p{margin:0}
+  .pras-panel table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
+  .pras-panel th,.pras-panel td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--erp-line)}
+  .pras-panel td:nth-child(2){min-width:14rem;overflow-wrap:anywhere}
+  .pras-panel th.amount,.pras-panel td.amount{text-align:right;white-space:nowrap}
+  .pras-panel caption{text-align:left;font-weight:650;margin-bottom:8px}
+  .pras-setup{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,320px),1fr));gap:16px}
+  .pras-form{display:grid;gap:12px}
+  .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
+  .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
+  .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
+  #draft-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog::backdrop{background:#102a4380}
+  #draft-dialog .pras-actions{justify-content:flex-end}
+  .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
+  .pras-feedback[data-error="true"]{color:var(--erp-danger)}
+  #mfa-qr:not([hidden]){width:160px;height:160px;display:block;margin:8px 0}
+  #mfa-secret{overflow-wrap:anywhere;user-select:all}
 </style>
 </head>
 <body>
@@ -26,18 +49,96 @@
 <main id="workspace">
   <p id="access-status" role="status">Checking workspace access…</p>
   <div id="payments-workspace" hidden>
-    <section class="panel payments-overview" aria-labelledby="overview-title">
+    <section id="pras-mfa" class="panel pras-panel" aria-labelledby="mfa-title" hidden>
+      <h2 id="mfa-title">Two-step verification</h2>
+      <p id="mfa-instructions">Use an authenticator app to open payment drafts and company settings.</p>
+      <button id="mfa-enroll" type="button" hidden>Set up authenticator</button>
+      <div id="mfa-setup" hidden>
+        <p>Scan this code or add the setup key to your authenticator app using time-based codes.</p>
+        <img id="mfa-qr" alt="Authenticator setup QR code" hidden>
+        <p>Setup key <code id="mfa-secret"></code></p>
+      </div>
+      <form id="mfa-form" class="pras-form" hidden>
+        <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+        <div class="pras-actions"><button type="submit">Verify and Open</button></div>
+      </form>
+      <p id="mfa-feedback" class="pras-feedback" role="status"></p>
+    </section>
+    <div id="pras-operations" hidden>
+      <section class="panel pras-panel" aria-labelledby="drafts-title">
+        <div class="pras-toolbar">
+          <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Prepare and edit drafts before the approval workflow is available.</p></div>
+          <button id="new-draft" class="primary" type="button">New Draft</button>
+        </div>
+        <p id="draft-feedback" class="pras-feedback" role="status"></p>
+        <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
+          <table>
+            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Action</th></tr></thead>
+            <tbody id="draft-rows"></tbody>
+          </table>
+        </div>
+        <div class="pras-actions"><button id="draft-prev" type="button" hidden>Previous</button><button id="draft-next" type="button" hidden>Next</button></div>
+      </section>
+      <details id="company-settings" class="panel pras-panel">
+        <summary>Company Settings</summary>
+        <p class="muted">Cost centers are company-specific and linked to departments from Shared Data.</p>
+        <div class="pras-setup">
+          <div>
+            <h3>Companies</h3>
+            <p id="company-summary" class="muted"></p>
+            <form class="pras-form" id="company-form">
+              <div class="pras-form-row">
+                <label>Company Code <input name="code" pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,15}" maxlength="16" required></label>
+                <label>Company Name <input name="name" maxlength="150" required></label>
+              </div>
+              <div class="pras-actions"><button type="submit">Add Company</button></div>
+            </form>
+          </div>
+          <div>
+            <h3>Cost Centers</h3>
+            <form class="pras-form" id="center-form">
+              <div class="pras-form-row">
+                <label>Company <select name="company" required></select></label>
+                <label>Department <select name="department" required></select></label>
+                <label>Cost Center Code <input name="code" pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,15}" maxlength="16" required></label>
+                <label>Cost Center Name <input name="name" maxlength="150" required></label>
+              </div>
+              <div class="pras-actions"><button type="submit">Add Cost Center</button></div>
+            </form>
+            <ul id="center-list"></ul>
+          </div>
+        </div>
+        <p id="company-feedback" class="pras-feedback" role="status"></p>
+      </details>
+    </div>
+    <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
       <h2 id="overview-title">Payment Operations</h2>
-      <p class="muted">Workspace access is available. The payment workflow, registers and reporting are planned for future releases.</p>
+      <p class="muted">Request drafting is available to the System Administrator. Approvals, treasury, beneficiaries and reports are planned for future releases.</p>
     </section>
     <section class="payments-grid" aria-label="Planned payment modules">
-      <article class="card"><h3>Payment Requests</h3><p class="muted">Prepare requests with company, cost center, beneficiary and supporting documents.</p></article>
       <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
       <article class="card"><h3>Treasury</h3><p class="muted">Manage liquidity, record payment execution and retain proof of payment.</p></article>
       <article class="card"><h3>Beneficiaries</h3><p class="muted">Maintain approved payees, bank accounts and verification records.</p></article>
       <article class="card"><h3>Reports</h3><p class="muted">Track outstanding requests, executed payments and approval history.</p></article>
     </section>
   </div>
+  <dialog id="draft-dialog" aria-labelledby="draft-title">
+    <form id="draft-form" class="pras-form">
+      <h2 id="draft-title">New Payment Draft</h2>
+      <div class="pras-form-row">
+        <label>Company <select name="company" required></select></label>
+        <label>Cost Center <select name="center" required></select></label>
+      </div>
+      <label>Payment Purpose <textarea name="purpose" rows="4" maxlength="1000" required></textarea></label>
+      <div class="pras-form-row">
+        <label>Amount <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
+        <label>Currency <select name="currency" required></select></label>
+        <label>Due Date <input name="due" type="date" required></label>
+      </div>
+      <p id="draft-form-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button id="close-draft" type="button">Close</button><button type="submit">Save Draft</button></div>
+    </form>
+  </dialog>
 </main>
 </body>
 </html>
