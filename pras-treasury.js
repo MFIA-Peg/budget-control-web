@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -53,9 +53,10 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity 
     });
   }
 
-  async function open(assignment, accountPage = 0, paymentPage = 0, message = '') {
+  async function open(assignment, accountPage = 0, paymentPage = 0, message = '', refreshExecution = true) {
     const id = ++request;
     company = assignment;
+    if (refreshExecution) void execution.open(assignment);
     const treasury = assignment?.role === 'treasury';
     const canView = treasury || assignment?.role === 'finance';
     panel.hidden = !canView;

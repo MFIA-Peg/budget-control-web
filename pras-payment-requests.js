@@ -11,7 +11,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   const status = {
     draft: 'Draft', pending_finance: 'Pending Finance Review', withdrawn: 'Withdrawn',
     returned: 'Returned by Finance', pending_treasury: 'Pending Treasury Allocation', pending_executive: 'Pending Executive Approval 1',
-    pending_executive_second: 'Pending Executive Approval 2', approved: 'Approved'
+    pending_executive_second: 'Pending Executive Approval 2', approved: 'Approved', paid: 'Paid'
   };
   let workspace;
   let company;
@@ -131,7 +131,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
       amount.value = record?.limit_sar ?? '';
       source.value = record?.source_reference ?? '';
       showBudgetFields(true);
-      const balance = record ? 'Available SAR ' + record.available_sar + ' · Reserved SAR ' + record.reserved_sar : 'No limit recorded for this month.';
+      const balance = record ? 'Available SAR ' + record.available_sar + ' · Reserved SAR ' + record.reserved_sar + ' · Spent SAR ' + (record.spent_sar || '0.00') : 'No limit recorded for this month.';
       feedback('#payment-limit-feedback', message ? message + ' ' + balance : balance);
     } catch (error) {
       if (id === budgetRequest) feedback('#payment-limit-feedback', error.message, true);

@@ -1,0 +1,172 @@
+window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, refreshTreasury }) => {
+  const $ = selector => document.querySelector(selector);
+  const dialog = $('#execution-dialog');
+  const form = $('#execution-form');
+  const close = $('#execution-close');
+  const mimeTypes = new Set(['application/pdf','image/png','image/jpeg']);
+  const movement = {cash:'Cash',local:'Local Transfer',international:'International Transfer',fast:'Fast Transfer',sadad:'SADAD'};
+  let company;
+  let page = 0;
+  let request = 0;
+  let dialogId = 0;
+  let task;
+  let saving = false;
+
+  function button(label, action) {
+    const control = document.createElement('button');
+    control.type = 'button';
+    control.textContent = label;
+    control.onclick = action;
+    return control;
+  }
+
+  function proofButton(id, feedbackId) {
+    return button('Download Payment Proof', async event => {
+      const control = event.currentTarget;
+      control.disabled = true;
+      try {
+        const proof = await rpc('payment_proof', {p_id:id});
+        if (!control.isConnected) return;
+        if (!mimeTypes.has(proof.mime)) throw new Error('Unsupported proof format.');
+        const file = new Blob([Uint8Array.from(atob(proof.content), character => character.charCodeAt(0))], {type:proof.mime});
+        const url = URL.createObjectURL(file);
+        const link = document.createElement('a');
+        link.href = url;
+        link.download = proof.name;
+        link.click();
+        setTimeout(() => URL.revokeObjectURL(url), 30000);
+      } catch (error) {
+        if (control.isConnected) feedback(feedbackId,error.message,true);
+      } finally {
+        control.disabled = false;
+      }
+    });
+  }
+
+  function listRow(record) {
+    const line = document.createElement('li');
+    const labels = [record.reference,record.beneficiary,record.purpose,'SAR ' + record.amount_sar,record.funding_account,
+      movement[record.movement_type],record.beneficiary_last_four ? 'Beneficiary account ending ' + record.beneficiary_last_four : ''];
+    if (record.paid) labels.push('Paid',record.executed_on,record.payment_reference);
+    else if (record.destination_blocked) labels.push('Payment details require reapproval');
+    else if (Number(record.shortfall_sar)>0) labels.push('Liquidity shortfall SAR ' + record.shortfall_sar);
+    else labels.push('Ready for manual payment');
+    line.textContent = labels.filter(Boolean).join(' · ') + ' ';
+    if (record.paid) line.append(proofButton(record.id,'#execution-queue-feedback'));
+    else if (record.actionable) {
+      if (!record.destination_blocked && Number(record.shortfall_sar)===0) line.append(button('Record Paid',() => openDialog('record',record)));
+      line.append(button('Return for Reapproval',() => openDialog('return',record)));
+    }
+    return line;
+  }
+
+  async function open(assignment, nextPage = 0, message = '') {
+    const id = ++request;
+    company = assignment;
+    const rows = $('#execution-list');
+    rows.replaceChildren();
+    $('#execution-prev').hidden = true;
+    $('#execution-next').hidden = true;
+    $('#execution-panel').hidden = assignment?.role !== 'treasury';
+    feedback('#execution-queue-feedback','');
+    if ($('#execution-panel').hidden) {
+      ++dialogId;
+      task = undefined;
+      form.reset();
+      if (dialog.open) dialog.close();
+      return;
+    }
+    feedback('#execution-queue-feedback','Loading payment records…');
+    try {
+      const items = await rpc('payment_execution_queue',{p_company:assignment.id,p_page:nextPage});
+      if (id !== request) return;
+      page = nextPage;
+      rows.replaceChildren(...items.slice(0,25).map(listRow));
+      $('#execution-prev').hidden = nextPage === 0;
+      $('#execution-next').hidden = items.length <= 25;
+      feedback('#execution-queue-feedback',message || (items.length ? '' : 'No approved or paid requests for this company.'));
+    } catch (error) {
+      if (id === request) feedback('#execution-queue-feedback',error.message,true);
+    }
+  }
+
+  function openDialog(kind,record) {
+    ++dialogId;
+    task = {kind,record,company};
+    form.reset();
+    const entry = kind === 'record';
+    $('#execution-proof-fields').hidden = !entry;
+    $('#execution-return-fields').hidden = entry;
+    for (const field of ['execution_date','reference','proof','reason','unpaid']) {
+      const enable = ['execution_date','reference','proof'].includes(field) === entry;
+      form.elements.namedItem(field).disabled = !enable;
+      form.elements.namedItem(field).required = enable;
+    }
+    const title = entry ? 'Record Manual Payment' : 'Return Payment for Reapproval';
+    $('#execution-title').textContent = title;
+    $('#execution-confirm').textContent = title;
+    $('#execution-description').textContent = [record.reference,record.beneficiary,'SAR ' + record.amount_sar,record.funding_account,
+      entry ? 'Enter the date and receipt for the completed manual payment.' : 'Returning releases the Treasury reservation and sends the request to Finance.'].join(' · ');
+    feedback('#execution-feedback','');
+    dialog.showModal();
+  }
+
+  async function readProof(file) {
+    if (!file || file.size>2097152) throw new Error('Attach proof up to 2 MB.');
+    const ext = file.name.split('.').at(-1).toLowerCase();
+    const mime = file.type || ({pdf:'application/pdf',png:'image/png',jpeg:'image/jpeg',jpg:'image/jpeg'})[ext];
+    if (!mimeTypes.has(mime)) throw new Error('Choose a PDF, PNG or JPEG proof.');
+    const bytes = new Uint8Array(await file.arrayBuffer());
+    let binary = '';
+    for (let pos = 0; pos < bytes.length; pos += 32768) binary += String.fromCharCode(...bytes.subarray(pos,pos+32768));
+    return {p_proof_name:file.name,p_proof_mime:mime,p_proof_base64:btoa(binary)};
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (!task || saving) return;
+    const {kind,record,company:selected} = task;
+    const id = dialogId;
+    const control = event.submitter;
+    const fields = form.elements;
+    saving = true;
+    control.disabled = true;
+    close.disabled = true;
+    feedback('#execution-feedback','');
+    try {
+      const params = {p_company:selected.id,p_id:record.id,p_version:record.version};
+      if (kind === 'record') {
+        params.p_executed_on = fields.namedItem('execution_date').value;
+        params.p_reference = fields.namedItem('reference').value;
+        Object.assign(params,await readProof(fields.namedItem('proof').files[0]));
+      } else {
+        if (!fields.namedItem('unpaid').checked) throw new Error('Confirm the request is unpaid before returning it.');
+        params.p_reason = fields.namedItem('reason').value;
+      }
+      if (id !== dialogId) return;
+      await confirmReviewIdentity(fields.namedItem('code').value);
+      if (id !== dialogId) return;
+      await rpc(kind === 'record' ? 'record_executed_payment' : 'return_approved_payment',params);
+      if (id !== dialogId) return;
+      form.reset();
+      dialog.close();
+      if (company?.id === selected.id) {
+        void refreshTreasury(selected);
+        await open(selected,0,kind === 'record' ? 'Payment recorded and balances updated.' : 'Unpaid request returned to Finance.');
+      }
+    } catch (error) {
+      if (id === dialogId) feedback('#execution-feedback',error.message,true);
+    } finally {
+      saving = false;
+      fields.namedItem('code').value = '';
+      close.disabled = false;
+      control.disabled = false;
+    }
+  };
+
+  close.onclick = () => { form.reset(); dialog.close(); };
+  dialog.addEventListener('cancel',event => { if (saving) event.preventDefault(); else form.reset(); });
+  $('#execution-prev').onclick = () => open(company,page-1);
+  $('#execution-next').onclick = () => open(company,page+1);
+  return {open,proofButton};
+};

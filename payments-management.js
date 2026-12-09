@@ -42,7 +42,9 @@
   let savingRegistration = false;
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
   const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity });
+  const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity,
+    refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution });
   const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury });
 
   function storedSession() {
@@ -334,6 +336,11 @@
         }
         row.cells[8].append(liquidity);
       }
+      if (record.executed_on) {
+        const paid = document.createElement('div');
+        paid.textContent = record.executed_on + ' · ' + record.execution_reference;
+        row.cells[8].append(paid);
+      }
       if (record.request_note) {
         const note = document.createElement('div');
         note.className = 'muted';
@@ -350,6 +357,9 @@
         cell.append(button);
       }
       paymentRequests.renderAction(cell, record);
+      if (record.can_view_proof) {
+        cell.append(execution.proofButton(record.id, '#draft-feedback'));
+      }
     }
     $('#draft-table-wrap').hidden = !data.drafts.length;
     $('#draft-prev').hidden = page === 0;
