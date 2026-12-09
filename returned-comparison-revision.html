@@ -46,7 +46,7 @@ dialog form{display:grid;gap:.55rem}
 <script defer src="./comparison-close-draft.js?v=2"></script>
 <script defer src="./procurement-report-print.js?v=4"></script>
 <script defer src="./supplier-price-note.js?v=1"></script>
-<script defer src="./supplier-comparison-report.js?v=14"></script>
+<script defer src="./supplier-comparison-report.js?v=15"></script>
 <script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
 <script defer src="./returned-comparison-revision.js?v=8"></script>
 
@@ -77,6 +77,7 @@ dialog form{display:grid;gap:.55rem}
  <div id="report-content" hidden aria-label="Comparison Report"></div>
  <form id="items-form" novalidate hidden>
  <div class="actions"><small>Edit the item, quantity, supplier and unit price below. Prices update as you type. Save the draft to regroup changed suppliers in the report.</small><button type="button" id="regroup">Regroup Suppliers</button></div>
+ <details id="revision-commercial-terms" hidden><summary>Terms &amp; Discounts</summary><p>Applies to the included returned items only.</p><div id="revision-commercial-fields"></div></details>
  <div class="table-wrap" tabindex="0" aria-label="Editable comparison table">
   <table class="report-pivot inline-revision-matrix"><thead id="items-head"></thead><tbody id="items"></tbody></table>
  </div>

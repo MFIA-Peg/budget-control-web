@@ -10,7 +10,7 @@
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=4"></script>
 <script src="./supplier-price-note.js?v=2"></script>
-<script src="./supplier-comparison-report.js?v=14"></script>
+<script src="./supplier-comparison-report.js?v=15"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <style>
 body{margin:0;background:#f0f4f8;color:#182a3e;font:15px system-ui,sans-serif}
@@ -288,7 +288,7 @@ function restrictedReport(lines,blind=null){
  const blindLabel=name=>SupplierComparisonReport.blindOfferLabel(/^Supplier (\d+)$/.exec(name)?.[1]);
  const suppliers=blind?.suppliers.map((_,index)=>({id:index+1,name:SupplierComparisonReport.blindOfferLabel(index+1)}))||
   [...new Map(lines.flatMap(line=>line.offers.map(offer=>[
-   offer.supplier,{id:offer.supplier,name:technical?blindLabel(offer.supplier):offer.supplier,payment_terms:technical?null:offer.payment_terms}
+   offer.supplier,{id:offer.supplier,name:technical?blindLabel(offer.supplier):offer.supplier,payment_terms:technical?null:offer.payment_terms,supply_terms:technical?null:offer.supply_terms,delivery_notes:technical?null:offer.delivery_notes}
   ]))).values()];
  const items=blind?.items.map(item=>({...item,line_no:item.line,offers:item.offers.map(offer=>({
   id:offer.id,supplier_id:offer.supplier,net_unit_price_sar:offer.unit_price,line_total_sar:offer.line_total,
