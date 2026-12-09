@@ -45,7 +45,10 @@
 #tender-comparison-preview table{min-width:590px}
 #tender-comparison-preview .preview-terms td:nth-last-child(-n+3){white-space:pre-wrap;overflow-wrap:anywhere}
 #supplier-terms :is(select:disabled,textarea[readonly]){color:#28435f;background:#edf2f7;opacity:1}
-#tender-reissue-dialog{width:min(475px,calc(100% - 22px));padding:1rem}
+#tender-reissue-dialog{box-sizing:border-box;flex:1;min-height:0;overflow:auto;padding:clamp(.65rem,2vw,1.5rem)}
+#tender-reissue-dialog[hidden],#tender-dialog.reissue-confirming>.entry-toolbar,#tender-dialog.reissue-confirming>.portal-dialog__content,#tender-dialog.reissue-confirming>.portal-dialog__foot,#tender-dialog.reissue-confirming .entry-actions{display:none!important}
+#tender-reissue-dialog form{max-width:34rem;margin-inline:auto}
+#tender-reissue-dialog .actions{position:sticky;bottom:0;background:white;padding:.5rem 0}
 #tender-reissue-dialog form{display:grid;gap:.65rem;padding:1rem}
 #tender-reissue-feedback[data-error]{color:#9b2626;font-weight:600}
 #comparison-status-filter{min-width:155px}
@@ -450,6 +453,18 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <div class="entry-heading"><span class="entry-step-label">Step 2 of 2 · Pricing</span><h2 id="tender-dialog-title">Supplier Offers</h2></div>
  <div class="entry-actions"><button id="tender-close" type="button" class="secondary">Back to Details</button><button id="tender-preview-open" type="button" class="secondary">View Report</button><button id="tender-exit" type="button" class="secondary">Close</button></div>
 </header>
+<section id="tender-reissue-dialog" role="region" aria-labelledby="tender-reissue-title" hidden>
+ <form id="tender-reissue-form" novalidate>
+  <h2 id="tender-reissue-title" tabindex="-1">Reissue Returned Items</h2>
+  <p id="tender-reissue-summary"></p>
+  <p id="tender-reissue-original-route" class="subtle"></p>
+  <p id="tender-reissue-selected-reviewer" role="status"></p>
+  <label><span id="tender-reissue-stage">Reviewer</span><select id="tender-reissue-recipient" required></select></label>
+  <label>Revision Note (required) <textarea id="tender-reissue-note" rows="3" maxlength="2000" aria-describedby="tender-reissue-feedback" required></textarea></label>
+  <p id="tender-reissue-feedback" role="status"></p>
+  <div class="actions"><button id="tender-reissue-send" type="submit">Reissue and Send</button><button id="tender-reissue-cancel" type="button">Cancel</button></div>
+ </form>
+</section>
 <div class="entry-toolbar">
  <div class="entry-tabs" role="group" aria-label="Pricing entry sections">
   <button id="entry-show-prices" type="button" aria-pressed="true" aria-controls="entry-offers-panel">Items &amp; Prices</button>
@@ -493,18 +508,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
   <div id="tender-comparison-preview"></div>
  </div>
 </dialog>
-<dialog id="tender-reissue-dialog" class="portal-dialog" aria-labelledby="tender-reissue-title">
- <form id="tender-reissue-form" novalidate>
-  <h2 id="tender-reissue-title">Reissue Returned Items</h2>
-  <p id="tender-reissue-summary"></p>
-  <p id="tender-reissue-original-route" class="subtle"></p>
-  <p id="tender-reissue-selected-reviewer" role="status"></p>
-  <label><span id="tender-reissue-stage">Reviewer</span><select id="tender-reissue-recipient" required></select></label>
-  <label>Revision Note (required) <textarea id="tender-reissue-note" rows="3" maxlength="2000" aria-describedby="tender-reissue-feedback" required></textarea></label>
-  <p id="tender-reissue-feedback" role="status"></p>
-  <div class="actions"><button id="tender-reissue-send" type="submit">Reissue and Send</button><button id="tender-reissue-cancel" type="button">Cancel</button></div>
- </form>
-</dialog>
+
 <section class="panel comparison-panel" id="pricing-offers" data-pricing-view="offers"><span class="panel-kicker">02 · Commercial evaluation</span><div class="panel-heading"><h2 id="items-and-offers-heading">Items and Offers / SAR</h2><button id="select-lowest" class="secondary" type="button">Fill Lowest Offer Recommendations</button></div><p class="notice">Enter the gross unit price before discount. Net unit price = gross price * (1 - discount % / 100). Leave an offer blank if none was received; enter 0% when there is no discount.</p><p class="entry-grid-tip">Enter unit prices, or leave blank if the supplier did not quote. Scroll sideways for more suppliers; item names stay in view.</p><div class="table-wrap" role="region" tabindex="0" aria-labelledby="items-and-offers-heading"><table class="offer-table"><thead id="head"></thead><tbody id="rows"></tbody></table></div><p class="subtle">The lowest net total is a recommendation only. The selected winner remains a user decision.</p></section>
 <section class="panel advisor-panel" id="decision-advisor" data-pricing-view="offers">
  <div class="advisor-topline"><div><span class="panel-kicker">Decision support</span><h2>Recommendation Brief</h2></div><span class="advisor-caption">Explainable rules · Final award stays with you</span></div>
@@ -2613,7 +2617,11 @@ tenderSendReview.onclick=async()=>{
 };
 q('#tender-close').onclick=()=>{if(!tenderSave.dataset.saving)tenderDialog.close();};
 q('#tender-exit').onclick=()=>leaveTender(()=>showPricingView('comparisons',true,'comparison-records',true));
-tenderDialog.addEventListener('cancel',event=>{event.preventDefault();q('#tender-exit').click();});
+tenderDialog.addEventListener('cancel',event=>{
+ event.preventDefault();
+ if(!numberedDialog.hidden){closeReissuePanel();return;}
+ q('#tender-exit').click();
+});
 window.enhancePortalDropdowns?.(q('#pricing-intake'));
 q('#add-item').onclick=()=>{
  captureTenderOffers();addItem();
@@ -2764,38 +2772,53 @@ async function saveNumberedTender(){
  numberedTender.record=await numberedCall('save',comparison,{p_revision_id:record.id,p_version:record.version,p_rows:rows,...revisionCommercialPayload(rows)});
  message(revisionNumber(numberedTender.record)+' saved as a draft. Nothing was sent.','ok');
 }
+let reissueLookupVersion=0;
+function closeReissuePanel(){
+ if(revisionSendPending)return;
+ reissueLookupVersion++;
+ numberedDialog.hidden=true;
+ tenderDialog.classList.remove('reissue-confirming');
+ if(tenderDialog.open)q('#tender-reissue').focus();
+}
+tenderDialog.addEventListener('close',()=>closeReissuePanel());
 q('#tender-reissue').onclick=async()=>{
- if(!numberedTender||revisionSendPending||tenderSave.dataset.saving)return;
- revisionSendPending=true;q('#tender-reissue').disabled=true;
- q('#tender-feedback').textContent='Checking the revision and its eligible reviewers…';
+ if(!numberedTender||revisionSendPending||tenderSave.dataset.saving||!numberedDialog.hidden)return;
+ const request=++reissueLookupVersion,{comparison,record}=numberedTender;
+ const picker=q('#tender-reissue-recipient'),send=q('#tender-reissue-send'),heading=q('#tender-reissue-title');
+ picker.replaceChildren(new Option('Loading eligible reviewers…',''));
+ picker.disabled=true;send.disabled=true;
+ q('#tender-reissue-summary').textContent=revisionNumber(record)+' · '+state.items.length+' returned items only';
+ q('#tender-reissue-original-route').textContent='';
+ q('#tender-reissue-selected-reviewer').textContent='';
+ numberedNote.value='';
+ reissueFeedback('Loading the original review route…');
+ numberedDialog.hidden=false;
+ tenderDialog.classList.add('reissue-confirming');
+ heading.focus();
  try{
   if(!state.items.length)throw Error('Include at least one returned item in the revision.');
-  revisionTenderRows(true);
-  if(!await confirmTenderSharedMasters()){q('#tender-feedback').textContent='Reissue cancelled. No items were sent.';return;}
-  const {comparison,record}=numberedTender,live=await numberedCall('read',comparison,{p_revision_id:record.id});
-  if(live.status!=='draft'||live.version!==record.version)throw Error('This revision changed. Reopen it before reissuing.');
-  const recipients=live.recipients||[],picker=q('#tender-reissue-recipient');
+  const live=await numberedCall('read',comparison,{p_revision_id:record.id});
+  if(request!==reissueLookupVersion||numberedDialog.hidden)return;
+  if(live.status!=='draft'||Number(live.version)!==Number(record.version))throw Error('This revision changed in another window. Go back and reopen it before reissuing.');
+  const recipients=live.recipients||[];
   picker.replaceChildren(new Option('Select a reviewer',''),...recipients.map(x=>new Option(x.name,x.id)));
   if(recipients.length===1)picker.value=String(recipients[0].id);
+  picker.disabled=!recipients.length;
   q('#tender-reissue-stage').textContent=revisionStageNames[live.stage]||'Reviewer';
   q('#tender-reissue-original-route').textContent=live.stage?'Original first review stage: '+(revisionStageNames[live.stage]||live.stage):'';
   const showReviewer=()=>{q('#tender-reissue-selected-reviewer').textContent=picker.value?'Selected reviewer: '+picker.selectedOptions[0].textContent:'';};
-  picker.onchange=showReviewer;
-  showReviewer();
-  q('#tender-reissue-summary').textContent=revisionNumber(record)+' · '+state.items.length+' returned items only';
+  picker.onchange=showReviewer;showReviewer();
   reissueFeedback(recipients.length?'Enter a revision note, then choose Reissue and Send.':'No eligible reviewer. Check the request or department assignment.',!recipients.length);
-  q('#tender-reissue-send').disabled=!recipients.length;
-  q('#tender-feedback').textContent='';
-  numberedNote.value='';numberedDialog.showModal();
-  if(recipients.length===1)numberedNote.focus();else if(recipients.length>1)picker.focus();
- }catch(error){q('#tender-feedback').textContent=error.message;}
- finally{revisionSendPending=false;q('#tender-reissue').disabled=false;}
+  send.disabled=!recipients.length;
+  if(document.activeElement===heading){
+   if(recipients.length===1)numberedNote.focus();else if(recipients.length>1)picker.focus();
+  }
+ }catch(error){if(request===reissueLookupVersion&&!numberedDialog.hidden)reissueFeedback(error.message,true);}
 };
-q('#tender-reissue-cancel').onclick=()=>{if(!revisionSendPending)numberedDialog.close();};
-numberedDialog.addEventListener('cancel',event=>{if(revisionSendPending)event.preventDefault();});
+q('#tender-reissue-cancel').onclick=closeReissuePanel;
 q('#tender-reissue-form').onsubmit=async event=>{
  event.preventDefault();
- if(!numberedTender||revisionSendPending)return;
+ if(!numberedTender||revisionSendPending||numberedDialog.hidden||q('#tender-reissue-send').disabled)return;
  const picker=q('#tender-reissue-recipient'),note=numberedNote.value.trim();
  if(!picker.value){reissueFeedback('Select a reviewer before sending.',true);picker.focus();return;}
  if(!note){reissueFeedback('Enter a revision note before sending.',true);numberedNote.focus();return;}
@@ -2803,10 +2826,12 @@ q('#tender-reissue-form').onsubmit=async event=>{
  revisionSendPending=true;q('#tender-reissue-send').disabled=true;q('#tender-reissue-cancel').disabled=true;
  try{
   const {comparison,record}=numberedTender;
+  revisionTenderRows(true);
+  if(!await confirmTenderSharedMasters()){reissueFeedback('Catalog confirmation cancelled. No items were sent.',true);return;}
   const rows=revisionTenderRows(true);
   await numberedCall('reissue',comparison,{p_revision_id:record.id,p_version:record.version,p_rows:rows,...revisionCommercialPayload(rows),
    p_recipient:picker.value,p_comment:note});
-  numberedDialog.close();tenderDialog.close();
+  numberedDialog.hidden=true;tenderDialog.classList.remove('reissue-confirming');tenderDialog.close();
   showPricingView('comparisons',true,'comparison-records',true);
   message(revisionNumber(record)+' reissued. Only the returned items in this revision were sent.','ok');
   await loadMyComparisons().catch(()=>{});
