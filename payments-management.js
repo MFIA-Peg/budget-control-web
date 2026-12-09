@@ -46,7 +46,9 @@
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts });
+  const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
+  const statement = window.createPrasTreasuryStatement({ rpc, feedback });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports });
@@ -380,6 +382,7 @@
     fillSelect(company, companyOptions(), 'Select company', company.value || (data.companies.length === 1 ? data.companies[0].id : ''));
     fillSelect(department, data.departments.map(item => [item.id, item.name]), 'Select shared department', department.value);
     centerForm.querySelector('[type=submit]').disabled = !data.departments.length;
+    treasuryLimits.setCompanies(companyOptions());
     $('#company-summary').textContent = data.companies.map(item => item.code + ' · ' + item.name).join(' / ');
     const list = $('#center-list');
     list.replaceChildren();
@@ -416,6 +419,7 @@
   }
 
   function clearWorkspace() {
+    treasuryLimits.reset();
     notifications.reset();
     beneficiaryReview.reset();
     operations.hidden = true;

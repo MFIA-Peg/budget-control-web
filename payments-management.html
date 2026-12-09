@@ -8,12 +8,14 @@
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=7"></script>
 <script defer src="./pras-payment-requests.js?v=5"></script>
-<script defer src="./pras-treasury.js?v=4"></script>
+<script defer src="./pras-treasury.js?v=5"></script>
 <script defer src="./pras-payment-execution.js?v=1"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=1"></script>
-<script defer src="./payments-management.js?v=14"></script>
+<script defer src="./pras-treasury-statement.js?v=1"></script>
+<script defer src="./pras-treasury-limits.js?v=1"></script>
+<script defer src="./payments-management.js?v=16"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -38,6 +40,13 @@
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
   #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #treasury-statement-dialog::backdrop{background:#102a4380}
+  #treasury-statement-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
+  #treasury-statement-table th,#treasury-statement-table td{text-align:left;padding:8px;border-bottom:1px solid var(--erp-line)}
+  #treasury-statement-table th:nth-last-child(-n+2),#treasury-statement-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap}
+  .statement-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
+  .statement-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
   #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
@@ -127,6 +136,17 @@
           </div>
         </div>
         <p id="company-feedback" class="pras-feedback" role="status"></p>
+        <h3>Treasury Account Limits</h3>
+        <form class="pras-form" id="treasury-limit-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Maximum Bank Accounts <input type="number" name="bank" min="0" max="2147483647" step="1" placeholder="Unlimited" disabled></label>
+            <label>Maximum Cash Boxes <input type="number" name="cash" min="0" max="2147483647" step="1" placeholder="Unlimited" disabled></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
+          </div>
+          <div class="pras-actions"><button type="submit" id="treasury-limit-save" disabled>Save Limits</button><button type="button" id="treasury-limit-refresh">Reload Limits</button></div>
+        </form>
+        <p class="pras-feedback" role="status" id="treasury-limit-feedback"></p>
       </details>
       <details class="panel pras-panel" id="payment-approval-policy">
         <summary>Payment Approval Workflow</summary>
@@ -408,6 +428,29 @@
       <div class="pras-actions"><button type="button" id="treasury-close">Close</button><button type="submit" id="treasury-confirm">Confirm</button></div>
     </form>
     <p id="treasury-feedback" class="pras-feedback" role="status"></p>
+  </dialog>
+  <dialog id="treasury-statement-dialog" aria-labelledby="treasury-statement-title">
+    <h2 id="treasury-statement-title">Treasury Account Statement</h2>
+    <form class="pras-form" id="treasury-statement-filter">
+      <div class="pras-form-row">
+        <label>From <input name="from" type="date" min="1900-01-01" max="9999-12-31"></label>
+        <label>To <input name="to" type="date" min="1900-01-01" max="9999-12-31"></label>
+      </div>
+      <div class="pras-actions"><button type="submit">Apply Dates</button></div>
+    </form>
+    <p class="pras-feedback" role="status" id="treasury-statement-feedback"></p>
+    <dl id="treasury-statement-totals" class="statement-totals"></dl>
+    <div class="table-wrap" tabindex="0" role="region" aria-label="Treasury statement movements">
+      <table id="treasury-statement-table" hidden>
+        <thead><tr><th scope="col">Date</th><th scope="col">Reference</th><th scope="col">Movement</th><th scope="col">Amount (SAR)</th><th scope="col">Balance (SAR)</th></tr></thead>
+        <tbody id="treasury-statement-rows"></tbody>
+      </table>
+    </div>
+    <div class="pras-actions">
+      <button type="button" id="treasury-statement-prev" hidden>Previous</button>
+      <button type="button" id="treasury-statement-next" hidden>Next</button>
+      <button type="button" id="treasury-statement-close">Close</button>
+    </div>
   </dialog>
   <dialog id="receipt-dialog" aria-labelledby="receipt-title">
     <form class="pras-form" id="receipt-form">

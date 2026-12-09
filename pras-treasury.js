@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -35,6 +35,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
         'Opening SAR ' + account.opening_sar,'Minimum SAR ' + account.minimum_sar,
         account.status === 'active' ? 'Available SAR ' + account.available_sar + ' · Reserved SAR ' + account.reserved_sar : '',
         account.decision_note].filter(Boolean).join(' · ') + ' ');
+      if (account.status === 'active') line.append(button('Account Statement', () => statement.open(company,account)));
       if (company.role === 'treasury' && account.status === 'active') {
         line.append(button('Record Receipt', () => receipts.record(account)));
       }
@@ -58,6 +59,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
 
   async function open(assignment, accountPage = 0, paymentPage = 0, message = '', refreshExecution = true) {
     const id = ++request;
+    if (company?.id !== assignment?.id || company?.role !== assignment?.role) statement.reset();
     company = assignment;
     if (refreshExecution) void execution.open(assignment);
     receipts.selectCompany(assignment);
