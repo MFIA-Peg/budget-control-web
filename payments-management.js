@@ -35,6 +35,8 @@
   let registryPage = 0;
   let registryRequest = 0;
   let pickerRequest = 0;
+  let paymentRequest = 0;
+  let paymentEligible = false;
   let pickerTimer;
   let registration;
   let savingRegistration = false;
@@ -238,11 +240,66 @@
     draftForm.elements.purpose.value = record?.purpose ?? '';
     draftForm.elements.amount.value = record?.amount ?? '';
     draftForm.elements.due.value = record?.due_date ?? '';
+    draftForm.elements.payment_method.value = record?.payment_method ?? '';
     feedback('#draft-form-feedback', '');
     draftDialog.showModal();
     const selected = record?.beneficiary_id
       ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
     void refreshBeneficiaryPicker(selected);
+    void refreshPaymentOptions(record?.bank_account_id, record?.payment_warning);
+  }
+
+  async function refreshPaymentOptions(currentBank = '', previousWarning = '') {
+    const id = ++paymentRequest;
+    const { company, beneficiary, currency, payment_method: method, bank_account: bank } = draftForm.elements;
+    const isTransfer = method.value === 'bank_transfer';
+    const show = $('#draft-bank-field');
+    show.hidden = !isTransfer;
+    bank.required = isTransfer;
+    bank.disabled = true;
+    paymentEligible = false;
+    fillSelect(bank, [], 'Select an approved account');
+
+    if (!method.value) {
+      feedback('#draft-payment-feedback', '');
+      return;
+    }
+    if (!company.value || !beneficiary.value) {
+      feedback('#draft-payment-feedback', 'Select an approved beneficiary for the payment method.');
+      return;
+    }
+    if (isTransfer && !currency.value) {
+      feedback('#draft-payment-feedback', 'Choose the payment currency.');
+      return;
+    }
+    feedback('#draft-payment-feedback', 'Checking payment options…');
+    try {
+      const result = await rpc('draft_payment_options', {
+        p_company_id: company.value, p_beneficiary_id: beneficiary.value, p_currency: currency.value
+      });
+      if (id !== paymentRequest || !draftDialog.open) return;
+      paymentEligible = result.eligible === true;
+      if (!paymentEligible) {
+        feedback('#draft-payment-feedback', 'The beneficiary must be approved and its documents current.', true);
+        return;
+      }
+      if (!isTransfer) {
+        feedback('#draft-payment-feedback', '');
+        return;
+      }
+      const options = result.accounts.map(account => [account.id, account.bank_name + ' · Ending ' + account.last_four]);
+      fillSelect(bank, options, 'Select an approved account', currentBank);
+      bank.disabled = !options.length;
+      if (!options.length) {
+        feedback('#draft-payment-feedback', 'There is no approved account for this beneficiary and currency.', true);
+      } else if (currentBank && !bank.value) {
+        feedback('#draft-payment-feedback', previousWarning || 'The previous account is unavailable. Select an approved account.', true);
+      } else {
+        feedback('#draft-payment-feedback', '');
+      }
+    } catch (error) {
+      if (id === paymentRequest) feedback('#draft-payment-feedback', error.message, true);
+    }
   }
 
   function renderDrafts() {
@@ -250,12 +307,21 @@
     rows.replaceChildren();
     for (const record of data.drafts.slice(0, 25)) {
       const row = rows.insertRow();
+      const method = record.payment_method === 'cash' ? 'Cash' : record.payment_method === 'bank_transfer'
+        ? 'Bank Transfer · ' + record.payment_bank_name + ' · Ending ' + record.payment_bank_last_four : 'Undecided';
       const values = [
         record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
-        record.beneficiary_name ?? '—', record.due_date, record.currency + ' ' + record.amount
+        record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount
       ];
       for (const value of values) row.insertCell().textContent = value;
-      row.cells[6].className = 'amount';
+      row.cells[7].className = 'amount';
+      if (record.payment_warning) {
+        const warning = document.createElement('div');
+        warning.className = 'pras-feedback';
+        warning.dataset.error = 'true';
+        warning.textContent = record.payment_warning;
+        row.cells[5].append(warning);
+      }
       const cell = row.insertCell();
       if (record.editable) {
         const button = document.createElement('button');
@@ -321,6 +387,8 @@
     clearEnrollment();
     ++registryRequest;
     ++pickerRequest;
+    ++paymentRequest;
+    paymentEligible = false;
     clearTimeout(pickerTimer);
     registry.open = false;
     registrySearch.reset();
@@ -333,6 +401,7 @@
     feedback('#beneficiary-feedback', '');
     feedback('#beneficiary-form-feedback', '');
     feedback('#draft-beneficiary-feedback', '');
+    feedback('#draft-payment-feedback', '');
     draft = undefined;
     data = undefined;
     if (draftDialog.open) draftDialog.close();
@@ -601,7 +670,12 @@
     fillDraftCenters();
     draftForm.elements.beneficiary_query.value = '';
     void refreshBeneficiaryPicker();
+    void refreshPaymentOptions();
   };
+  draftForm.elements.beneficiary.onchange = () => refreshPaymentOptions();
+  draftForm.elements.currency.onchange = () => refreshPaymentOptions();
+  draftForm.elements.payment_method.onchange = () => refreshPaymentOptions();
+  draftForm.elements.bank_account.onchange = () => feedback('#draft-payment-feedback', '');
   draftForm.elements.beneficiary_query.oninput = () => {
     clearTimeout(pickerTimer);
     ++pickerRequest;
@@ -616,7 +690,11 @@
     event.preventDefault();
     if (savingDraft || !draft) return;
     const id = generation;
-    const { center, purpose, amount, currency, due } = draftForm.elements;
+    const { center, purpose, amount, currency, due, beneficiary, payment_method: method, bank_account: bank } = draftForm.elements;
+    if (method.value && (!paymentEligible || (method.value === 'bank_transfer' && !bank.value))) {
+      feedback('#draft-form-feedback', 'Complete the payment details or select Decide Later.', true);
+      return;
+    }
     const button = event.submitter;
     const close = $('#close-draft');
     savingDraft = true;
@@ -624,10 +702,11 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      await rpc('save_draft_with_beneficiary', {
+      await rpc('save_draft_payment', {
         p_id: draft.id, p_version: draft.version, p_cost_center_id: center.value, p_purpose: purpose.value,
         p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
-        p_beneficiary_id: draftForm.elements.beneficiary.value || null
+        p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,
+        p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null
       });
       if (id !== generation) return;
       draftDialog.close();

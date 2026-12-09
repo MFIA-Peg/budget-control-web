@@ -7,7 +7,7 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=3"></script>
-<script defer src="./payments-management.js?v=5"></script>
+<script defer src="./payments-management.js?v=6"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -75,7 +75,7 @@
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
         <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
           <table>
-            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Beneficiary</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Action</th></tr></thead>
+            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Cost Center</th><th scope="col">Beneficiary</th><th scope="col">Payment Method</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Action</th></tr></thead>
             <tbody id="draft-rows"></tbody>
           </table>
         </div>
@@ -189,6 +189,13 @@
         <label>Find Beneficiary <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference"></label>
       </div>
       <p id="draft-beneficiary-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-form-row">
+        <label>Payment Method <select name="payment_method">
+          <option value="">Decide Later</option><option value="bank_transfer">Bank Transfer</option><option value="cash">Cash</option>
+        </select></label>
+        <label id="draft-bank-field" hidden>Approved Bank Account <select name="bank_account"></select></label>
+      </div>
+      <p id="draft-payment-feedback" class="pras-feedback" role="status"></p>
       <label>Payment Purpose <textarea name="purpose" rows="4" maxlength="1000" required></textarea></label>
       <div class="pras-form-row">
         <label>Amount <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
