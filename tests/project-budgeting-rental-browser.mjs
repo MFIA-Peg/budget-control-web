@@ -29,6 +29,13 @@ try {
   await page.goto('https://budget.example/project-budgeting.html');
   await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
   await page.getByRole('heading',{name:/Rental lifecycle/}).waitFor();
+  const metrics=page.locator('.charts .dashboard-chart-metrics');
+  assert.equal(await metrics.count(),6);
+  for(const element of await metrics.all()){
+    assert.deepEqual(await element.locator('dt').allTextContents(),['Cumulative Net Cash Flow','Funding Gap','Expected Cost Recovery']);
+  }
+  assert.equal(await page.locator('.charts .chart-axis-labels').count(),6);
+  assert.match(await page.locator('.charts .chart-axis-labels').first().innerText(),/Month.*SAR/);
   await page.getByRole('button',{name:'New Budget',exact:true}).click();
   await page.locator('[data-edit-budget]').click();
   await page.getByRole('button',{name:'Rental Setup',exact:true}).click();
@@ -75,6 +82,9 @@ try {
   assert.equal(await page.getByLabel('Start path').isDisabled(),true);
   current={...current,type:'Industrial Construction & Fabrication',rentalPlan:undefined,rentalActual:undefined};
   await page.reload();
+  await page.getByRole('heading',{name:'Dashboard',exact:true}).waitFor();
+  assert.equal(await page.locator('.dashboard-chart-metrics').count(),0);
+  assert.equal(await page.locator('.chart-axis-labels').count(),6);
   await page.getByRole('button',{name:'Enter Actuals',exact:true}).click();
   assert.equal(await page.getByRole('button',{name:'Rental Actuals',exact:true}).count(),0);
   assert.deepEqual(errors,[]);
