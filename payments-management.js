@@ -40,6 +40,8 @@
   let pickerTimer;
   let registration;
   let savingRegistration = false;
+  const sessionGuard = window.createPrasSessionGuard({touch:() => rpc('touch_session'), expire:expireSession});
+  const sessionAudit = window.createPrasSessionAudit({rpc,feedback});
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
   const paymentBackup = window.createPrasPaymentBackup({rpc, feedback, confirmReviewIdentity});
   const masterReviewBackup = window.createPrasMasterReviewBackup({root:$('#master-review-backup-mount'), rpc, confirmReviewIdentity});
@@ -92,7 +94,7 @@
     if (token) headers.Authorization = 'Bearer ' + token;
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(api + path, {
-      method, cache: 'no-store', headers,
+      method, cache: 'no-store', keepalive:path.endsWith('/budget_v2_pras_close_session'), headers,
       body: payload === undefined ? undefined : JSON.stringify(payload)
     });
     const result = await response.json().catch(() => null);
@@ -439,6 +441,7 @@
     requesterAccess.configure(data);
     projectLinks.configure(data);
     fiscal.configure(data);
+    sessionAudit.configure(data.administrator);
     fxPolicy.configure(data);
     approverLimit.configure(data);
     if (data.administrator) {
@@ -455,6 +458,8 @@
   }
 
   function clearWorkspace() {
+    sessionGuard.reset();
+    sessionAudit.reset();
     paymentBackup.reset();
     masterReviewBackup.reset();
     treasuryLimits.reset();
@@ -514,6 +519,19 @@
       return;
     }
     try {
+      const sessionState = await sessionGuard.start();
+      if (id !== generation) return;
+      if (sessionState === 'expired') { expireSession(); return; }
+      if (sessionState === 'denied') {
+        status.textContent = 'Your account does not have access to Payments Management.';
+        return;
+      }
+      if (sessionState === 'mfa_required') {
+        workspace.hidden = false;
+        status.hidden = true;
+        await showMfa(id);
+        return;
+      }
       const state = await loadWorkspace();
       if (id !== generation) return;
       if (state === 'denied') {
@@ -828,7 +846,19 @@
 
   $('#draft-prev').onclick = () => changePage(-1);
   $('#draft-next').onclick = () => changePage(1);
+  function expireSession() {
+    ++generation;
+    clearWorkspace();
+    workspace.hidden = true;
+    sessionStorage.removeItem(sessionKey);
+    signOut.hidden = true;
+    status.hidden = false;
+    status.textContent = 'Your PRAS session has expired. Sign in again from Workspace Home.';
+  }
+
   signOut.onclick = () => {
+    const token = storedSession()?.token;
+    if (token) void request('/rest/v1/rpc/budget_v2_pras_close_session',{},token).catch(() => {});
     ++generation;
     clearWorkspace();
     workspace.hidden = true;
