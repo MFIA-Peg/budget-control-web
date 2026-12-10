@@ -5,15 +5,16 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
+<link rel="stylesheet" href="./pras-stage-nav.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
-<script defer src="./pras-beneficiary-review.js?v=11"></script>
-<script defer src="./pras-payment-requests.js?v=8"></script>
-<script defer src="./pras-treasury.js?v=8"></script>
-<script defer src="./pras-payment-execution.js?v=6"></script>
-<script defer src="./pras-payment-reports.js?v=1"></script>
+<script defer src="./pras-beneficiary-review.js?v=12"></script>
+<script defer src="./pras-payment-requests.js?v=9"></script>
+<script defer src="./pras-treasury.js?v=9"></script>
+<script defer src="./pras-payment-execution.js?v=7"></script>
+<script defer src="./pras-payment-reports.js?v=2"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
-<script defer src="./pras-treasury-statement.js?v=3"></script>
+<script defer src="./pras-treasury-statement.js?v=4"></script>
 <script defer src="./pras-treasury-limits.js?v=1"></script>
 <script defer src="./pras-treasury-transfers.js?v=3"></script>
 <script defer src="./pras-requester-access.js?v=1"></script>
@@ -29,7 +30,9 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=1"></script>
 <script defer src="./pras-third-party-drafts.js?v=1"></script>
-<script defer src="./payments-management.js?v=29"></script>
+<script defer src="./pras-payment-handoff.js?v=1"></script>
+<script defer src="./payments-management.js?v=30"></script>
+<script defer src="./pras-stage-nav.js?v=1"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -97,8 +100,10 @@
       </form>
       <p id="mfa-feedback" class="pras-feedback" role="status"></p>
     </section>
-    <div id="pras-operations" hidden>
-      <details class="panel" id="payment-notifications">
+    <div id="pras-stages">
+    <div id="pras-stage-bar" class="pras-stage-bar" hidden><nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Payments Management sections"></nav></div>
+    <h2 id="pras-stage-heading" class="pras-stage-heading" tabindex="-1" hidden></h2>
+      <details class="panel" id="payment-notifications" hidden>
         <summary>Payment Notifications <span id="payment-notification-count"></span></summary>
         <div class="pras-actions"><button type="button" id="payment-notification-refresh">Refresh</button></div>
         <p id="payment-notification-feedback" class="pras-feedback" role="status"></p>
@@ -108,7 +113,12 @@
           <button type="button" id="payment-notification-next" hidden>Older Notifications</button>
         </div>
       </details>
-      <section class="panel pras-panel" aria-labelledby="drafts-title">
+    <div id="pras-operations" hidden>
+      <section id="pras-user-setup" class="panel pras-panel">
+        <h3>Users and Portal Access</h3>
+        <div class="pras-stage-actions"><a href="./user-admin.html">Open User Management</a></div>
+      </section>
+      <section id="pras-requester-panel" class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
           <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Submit payments against the available SAR budget. Foreign-currency bank transfers use an approved exchange quote.</p></div>
           <button id="new-draft" class="primary" type="button">New Draft</button>
@@ -132,6 +142,7 @@
       <details id="company-settings" class="panel pras-panel">
         <summary>Company Settings</summary>
         <p class="muted">Cost centers are company-specific and linked to departments from Shared Data.</p>
+        <div class="pras-stage-actions"><a href="./?view=shared-data&amp;register=departments">Manage Shared Departments</a></div>
         <div class="pras-setup">
           <div>
             <h3>Companies</h3>
@@ -159,6 +170,8 @@
           </div>
         </div>
         <p id="company-feedback" class="pras-feedback" role="status"></p>
+      </details>
+      <section id="pras-treasury-settings" class="panel pras-panel" hidden>
         <h3>Treasury Account Limits</h3>
         <form class="pras-form" id="treasury-limit-form">
           <div class="pras-form-row">
@@ -170,7 +183,7 @@
           <div class="pras-actions"><button type="submit" id="treasury-limit-save" disabled>Save Limits</button><button type="button" id="treasury-limit-refresh">Reload Limits</button></div>
         </form>
         <p class="pras-feedback" role="status" id="treasury-limit-feedback"></p>
-      </details>
+      </section>
       <details id="requester-access" class="panel pras-panel" hidden>
         <summary>Payment Requester Access</summary>
         <form class="pras-form" id="requester-access-form">
@@ -316,6 +329,7 @@
     <section id="beneficiary-review" class="panel pras-panel" aria-labelledby="review-heading" hidden>
       <div class="pras-toolbar"><h2 id="review-heading">Beneficiary Review</h2><button id="refresh-review" type="button">Refresh</button></div>
       <div class="pras-form"><label>Company <select id="review-company"></select></label></div>
+      <div id="beneficiary-review-area">
       <div id="reviewer-work" class="panel" hidden>
         <h3>Awaiting Your Action</h3>
         <p id="reviewer-work-summary" class="pras-feedback" role="status"></p>
@@ -328,8 +342,10 @@
         </table>
       </div>
       <div class="pras-actions"><button id="review-prev" type="button" hidden>Previous</button><button id="review-next" type="button" hidden>Next</button></div>
-      <section id="treasury-panel" hidden aria-labelledby="treasury-heading">
-        <h3 id="treasury-heading">Treasury Accounts and Allocation</h3>
+      </div>
+      <section id="treasury-panel" hidden aria-label="Treasury accounts and allocation">
+        <div id="treasury-account-area">
+        <h3 id="treasury-heading">Bank and Cash Accounts</h3>
         <div class="pras-actions"><button id="treasury-new" type="button" hidden>New Bank Account or Cash Box</button></div>
         <p id="treasury-account-feedback" class="pras-feedback" role="status"></p>
         <ul id="treasury-account-list"></ul>
@@ -348,6 +364,7 @@
           <ul id="overdraft-list"></ul>
           <div class="pras-actions"><button id="overdraft-prev" type="button" hidden>Previous</button><button id="overdraft-next" type="button" hidden>Next</button></div>
         </details>
+        </div>
         <div id="treasury-payment-section" hidden>
           <h4>Payments for Treasury Allocation</h4>
           <p id="treasury-payment-feedback" class="pras-feedback" role="status"></p>
@@ -370,8 +387,26 @@
         <ul id="fx-rate-list"></ul>
         <div class="pras-actions"><button type="button" id="fx-rate-prev" hidden>Previous</button><button type="button" id="fx-rate-next" hidden>Next</button></div>
       </details>
+      <section id="treasury-handoff-panel" hidden aria-labelledby="treasury-handoff-heading">
+        <h3 id="treasury-handoff-heading">Confirm Bank Upload or Cash Payment</h3>
+        <p id="treasury-handoff-feedback" class="pras-feedback" role="status"></p>
+        <ul id="treasury-handoff-list" class="pras-handoff-list"></ul>
+        <div class="pras-actions"><button type="button" id="treasury-handoff-prev" hidden>Previous</button><button type="button" id="treasury-handoff-next" hidden>Next</button></div>
+      </section>
+      <section id="bank-authorization-panel" hidden aria-labelledby="bank-authorization-heading">
+        <h3 id="bank-authorization-heading">Confirm Authorization in the Bank Portal</h3>
+        <p id="bank-authorization-feedback" class="pras-feedback" role="status"></p>
+        <ul id="bank-authorization-list" class="pras-handoff-list"></ul>
+        <div class="pras-actions"><button type="button" id="bank-authorization-prev" hidden>Previous</button><button type="button" id="bank-authorization-next" hidden>Next</button></div>
+      </section>
+      <section id="accounting-proof-panel" hidden aria-labelledby="accounting-proof-heading">
+        <h3 id="accounting-proof-heading">Received Payment Proof</h3>
+        <p id="accounting-proof-feedback" class="pras-feedback" role="status"></p>
+        <ul id="accounting-proof-list" class="pras-handoff-list"></ul>
+        <div class="pras-actions"><button type="button" id="accounting-proof-prev" hidden>Previous</button><button type="button" id="accounting-proof-next" hidden>Next</button></div>
+      </section>
       <section id="execution-panel" hidden aria-labelledby="execution-heading">
-        <h3 id="execution-heading">Manual Payment Records</h3>
+        <h3 id="execution-heading">Payment Confirmation and Proof</h3>
         <p id="execution-queue-feedback" class="pras-feedback" role="status"></p>
         <ul id="execution-list"></ul>
         <div class="pras-actions"><button type="button" id="execution-prev" hidden>Previous</button><button type="button" id="execution-next" hidden>Next</button></div>
@@ -403,6 +438,8 @@
         <form id="payment-report-filter" class="pras-form">
           <div class="pras-form-row">
             <label>Report <select name="view"><option value="outstanding">Outstanding Requests</option><option value="paid">Executed Payments</option></select></label>
+            <label>Filter By <select name="dimension"><option value="all">All Payments</option><option value="account">Bank or Cash Box</option><option value="beneficiary">Beneficiary</option><option value="department">Department</option><option value="center">Cost Center</option></select></label>
+            <label id="payment-report-term-label" hidden>Search Value <input name="term" type="search" maxlength="150"></label>
             <label><span id="payment-report-from-label">Submitted From</span> <input type="date" name="from" min="1900-01-01" max="9999-12-31"></label>
             <label><span id="payment-report-to-label">Submitted To</span> <input type="date" name="to" min="1900-01-01" max="9999-12-31"></label>
           </div>
@@ -411,7 +448,7 @@
         <p id="payment-report-feedback" class="pras-feedback" role="status"></p>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Payment report">
           <table id="payment-report-table" hidden>
-            <thead><tr><th scope="col">Request</th><th scope="col">Beneficiary</th><th scope="col">Cost Center</th><th scope="col">Amount (SAR)</th><th scope="col">Status</th><th scope="col" id="payment-report-date">Submitted</th><th scope="col" id="payment-report-reference">Due Date</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr><th scope="col">Request</th><th scope="col">Beneficiary</th><th scope="col">Funding Account</th><th scope="col">Department</th><th scope="col">Cost Center</th><th scope="col">Amount (SAR)</th><th scope="col">Status</th><th scope="col" id="payment-report-date">Submitted</th><th scope="col" id="payment-report-reference">Due Date</th><th scope="col">Actions</th></tr></thead>
             <tbody id="payment-report-rows"></tbody>
           </table>
         </div>
@@ -423,7 +460,7 @@
         <form id="review-role-form" class="pras-form">
           <div class="pras-form-row">
             <label>User Email <input type="email" name="email" maxlength="254" required></label>
-            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="executive">Executive Bank Approver</option><option value="executive_first">Payment Executive Approver 1</option><option value="executive_second">Payment Executive Approver 2</option><option value="remove">Remove Review Role</option></select></label>
+            <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="accounting">Accounting (read-only)</option><option value="executive">Executive Bank Approver</option><option value="executive_first">Payment Executive Approver 1</option><option value="executive_second">Payment Executive Approver 2</option><option value="remove">Remove Review Role</option></select></label>
             <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Role</button></div>
@@ -432,15 +469,19 @@
         <h3>Current Assignments</h3><ul id="review-role-list"></ul>
       </details>
     </section>
-    <section class="panel payments-overview" id="pras-overview" aria-labelledby="overview-title">
-      <h2 id="overview-title">Payment Operations</h2>
-      <p class="muted">Finance approves payment requests before Treasury allocation. Companies can enable two additional Executive approvals.</p>
-    </section>
-    <section class="payments-grid" aria-label="Planned payment modules">
-      <article class="card"><h3>Approvals</h3><p class="muted">Route requests through Finance, Treasury allocation and executive approvals.</p></article>
-      <article class="card"><h3>Treasury</h3><p class="muted">Manage liquidity, record payment execution and retain proof of payment.</p></article>
-    </section>
+    </div>
   </div>
+  <dialog id="pras-handoff-dialog" aria-labelledby="pras-handoff-title">
+    <form class="pras-form" id="pras-handoff-form">
+      <h2 id="pras-handoff-title"></h2>
+      <p id="pras-handoff-description" class="muted"></p>
+      <label id="pras-handoff-reference-label"><span id="pras-handoff-reference-title">Reference</span> <input name="handoff_reference" maxlength="120"></label>
+      <label><input type="checkbox" name="verified" required> <span id="pras-handoff-attestation"></span></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p id="pras-handoff-dialog-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button type="button" id="pras-handoff-close">Close</button><button type="submit">Confirm</button></div>
+    </form>
+  </dialog>
   <dialog id="payment-report-history" aria-labelledby="payment-report-history-title">
     <h2 id="payment-report-history-title">Approval History</h2>
     <p id="payment-report-history-feedback" class="pras-feedback" role="status"></p>
@@ -565,6 +606,7 @@
         <p class="muted" id="payment-request-quote"></p>
         <label>Estimated Transfer Fee (SAR) <input name="fx_fee" type="number" min="0" max="999999999999.99" step="0.01"></label>
       </div>
+      <label id="payment-date-label" hidden>Scheduled Payment Date <input type="date" name="payment_on" disabled></label>
       <label id="payment-funding-label" hidden>Approved Paying Bank or Cash Box <select name="funding" disabled></select></label>
       <label id="payment-request-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
       <label id="payment-request-code-label" hidden>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
@@ -601,6 +643,12 @@
     </form>
     <p class="pras-feedback" role="status" id="treasury-statement-feedback"></p>
     <dl id="treasury-statement-totals" class="statement-totals"></dl>
+    <section id="treasury-reconciliation" class="pras-reconciliation" hidden aria-labelledby="treasury-reconciliation-title">
+      <h3 id="treasury-reconciliation-title">Balance Reconciliation</h3>
+      <label id="treasury-reconciliation-label" for="treasury-observed-balance">Counted or Statement Balance (SAR)</label>
+      <input id="treasury-observed-balance" type="number" step="0.01" aria-describedby="treasury-reconciliation-result">
+      <p id="treasury-reconciliation-result" role="status"></p>
+    </section>
     <div class="table-wrap" tabindex="0" role="region" aria-label="Treasury statement movements">
       <table id="treasury-statement-table" hidden>
         <thead><tr><th scope="col">Date</th><th scope="col">Reference</th><th scope="col">Movement</th><th scope="col">Amount (SAR)</th><th scope="col">Balance (SAR)</th></tr></thead>
@@ -731,6 +779,7 @@
     <p id="execution-description" class="muted"></p>
     <form class="pras-form" id="execution-form">
       <div id="execution-proof-fields" class="pras-form-row" hidden>
+        <label id="execution-bank-verification" hidden><input name="bank_verified" type="checkbox" disabled> I verified the completed payment in the bank portal.</label>
         <label>Execution Date <input type="date" name="execution_date"></label>
         <label>Bank or Cash Receipt Reference <input name="reference" maxlength="120"></label>
         <label>Payment Proof (PDF, PNG or JPEG, up to 2 MB) <input name="proof" type="file" accept="application/pdf,image/png,image/jpeg"></label>

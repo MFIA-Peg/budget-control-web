@@ -13,6 +13,10 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
     ['Opening Balance','opening_sar'],['Receipts','receipts_sar'],['Payments','payments_sar'],['Transfers In','transfers_in_sar'],['Transfers Out','transfers_out_sar'],['Closing Balance','closing_sar'],
     ['Current Balance','current_balance_sar'],['Reserved Now','reserved_sar'],['Minimum Balance','minimum_sar'],['Overdraft Limit','overdraft_limit_sar'],['Overdraft Used','overdraft_used_sar'],['Available Now','available_sar']
   ];
+  const observed = $('#treasury-observed-balance');
+  const reconciliation = $('#treasury-reconciliation');
+  const difference = $('#treasury-reconciliation-result');
+  let closing;
   let filter;
   let account;
   let page = 0;
@@ -20,6 +24,8 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
 
   function clearResults() {
     table.hidden = true;
+    reconciliation.hidden = true;
+    closing = undefined;
     previous.hidden = true;
     next.hidden = true;
     totals.replaceChildren();
@@ -56,6 +62,9 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
       const data = await rpc('treasury_statement',{...filter,p_company:account.company,p_account:account.id,p_page:targetPage});
       if (id !== query || !dialog.open) return;
       page = targetPage;
+      closing = Number(data.closing_sar);
+      reconciliation.hidden = !Number.isFinite(closing);
+      reconcile();
       totals.replaceChildren(...fields.map(field => renderTotal(data,field)));
       rows.replaceChildren(...data.items.slice(0,25).map(renderMovement));
       table.hidden = data.items.length === 0;
@@ -72,6 +81,7 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
     const to = form.elements.to.value || null;
     form.elements.to.setCustomValidity(from && to && from>to ? 'Choose an end date on or after the start date.' : '');
     if (!form.reportValidity()) return;
+    observed.value = '';
     filter = {p_from:from,p_to:to};
     return load(0);
   }
@@ -90,11 +100,24 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
   function open(assignment,record) {
     reset();
     account = {company:assignment.id,id:record.id};
+    $('#treasury-reconciliation-label').textContent = record.account_type === 'cash' ? 'Counted Cash Balance (SAR)' : 'Bank Statement Closing Balance (SAR)';
     $('#treasury-statement-title').textContent = 'Treasury Account Statement · ' + record.label;
     dialog.showModal();
     return apply();
   }
 
+  function reconcile() {
+    if (observed.value === '' || !observed.validity.valid || !Number.isFinite(closing)) {
+      difference.textContent = 'Compare the observed amount with the ledger closing balance for the selected dates.';
+      return;
+    }
+    const actual = Math.round(observed.valueAsNumber * 100);
+    const expected = Math.round(closing * 100);
+    difference.textContent = actual === expected ? 'Balances match.'
+      : (actual > expected ? 'Surplus SAR ' : 'Shortfall SAR ') + numeric.format(Math.abs(actual-expected)/100);
+  }
+
+  observed.oninput = reconcile;
   form.oninput = () => form.elements.to.setCustomValidity('');
   form.onsubmit = event => { event.preventDefault(); return apply(); };
   previous.onclick = () => load(page-1);

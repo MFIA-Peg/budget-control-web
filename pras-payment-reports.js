@@ -22,10 +22,13 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
   const labels = {
     submitted:'Submitted', resubmitted:'Resubmitted', withdrawn:'Withdrawn',
     finance_approved:'Finance Approved', finance_returned:'Finance Returned for Correction',
+    pending_treasury:'Finance Approved and Sent to Treasury', returned:'Rejected and Returned for Correction',
     treasury_allocated:'Treasury Allocated', executive_approved:'Executive Approved',
     executive_first_approved:'Executive 1 Approved', executive_second_approved:'Executive 2 Approved',
     funding_selected:'Finance Selected Funding', treasury_returned:'Treasury Returned for Correction',
     executive_first_returned:'Executive 1 Returned for Correction', executive_second_returned:'Executive 2 Returned for Correction',
+    payment_scheduled:'Payment Scheduled', cash_payment_confirmed:'Cash Payment Confirmed',
+    bank_submission_confirmed:'Treasury Confirmed Bank Upload', bank_authorization_confirmed:'Finance Confirmed Bank Authorization',
     payment_recorded:'Payment Recorded', payment_returned_for_reapproval:'Returned for Reapproval'
   };
   let company;
@@ -46,7 +49,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
 
   function renderRow(record) {
     const row = document.createElement('tr');
-    for (const value of [record.reference,record.beneficiary,record.cost_center,amount.format(record.amount_sar),
+    for (const value of [record.reference,record.beneficiary,record.funding_account,record.department,record.cost_center,amount.format(record.amount_sar),
       statuses[record.status] || record.status,record.report_date,filters.p_view === 'paid' ? record.payment_reference : record.due_date]) {
       const cell = document.createElement('td');
       cell.textContent = value || '—';
@@ -70,6 +73,8 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
   }
 
   function describeDates() {
+    $('#payment-report-term-label').hidden = form.elements.dimension.value === 'all';
+    form.elements.term.disabled = form.elements.dimension.value === 'all';
     const title = form.elements.view.value === 'paid' ? 'Paid' : 'Submitted';
     $('#payment-report-from-label').textContent = title + ' From';
     $('#payment-report-to-label').textContent = title + ' To';
@@ -81,7 +86,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
     clearRows();
     feedback(summary,'Loading payment report…');
     try {
-      const result = await rpc('payment_report',{...filters,p_company:company,p_page:target});
+      const result = await rpc('payment_report_by',{...filters,p_company:company,p_page:target});
       if (current !== query) return;
       page = target;
       $('#payment-report-date').textContent = filters.p_view === 'paid' ? 'Paid On' : 'Submitted';
@@ -103,7 +108,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
     const to = form.elements.to.value || null;
     form.elements.to.setCustomValidity(from && to && from>to ? 'Choose an end date on or after the start date.' : '');
     if (!form.reportValidity()) return;
-    filters = {p_view:form.elements.view.value,p_from:from,p_to:to};
+    filters = {p_view:form.elements.view.value,p_from:from,p_to:to,p_dimension:form.elements.dimension.value,p_term:form.elements.term.value.trim() || null};
     return fetchPage(0);
   }
 
@@ -158,7 +163,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
   }
 
   function selectCompany(assignment) {
-    const selected = ['finance','treasury'].includes(assignment?.role) ? assignment.id : undefined;
+    const selected = ['finance','treasury','accounting'].includes(assignment?.role) ? assignment.id : undefined;
     if (selected === company) return;
     company = selected;
     ++query;

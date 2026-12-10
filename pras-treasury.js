@@ -18,6 +18,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     const element = document.createElement('button');
     element.type = 'button';
     element.textContent = text;
+    if (['Record Receipt','Request Overdraft','Approve Opening Balance','Return'].includes(text)) element.classList.add('pras-account-maintenance');
     element.onclick = handler;
     return element;
   }
@@ -69,7 +70,8 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     receipts.selectCompany(assignment);
     overdraft.selectCompany(assignment);
     const treasury = assignment?.role === 'treasury';
-    const canView = treasury || assignment?.role === 'finance';
+    const canView = treasury || ['finance','accounting'].includes(assignment?.role);
+    panel.dataset.role = assignment?.role || '';
     panel.hidden = !canView;
     $('#treasury-new').hidden = !treasury;
     $('#treasury-payment-section').hidden = !treasury;

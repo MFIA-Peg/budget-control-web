@@ -50,6 +50,7 @@
   const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace, documents });
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
+  const handoff = window.createPrasPaymentHandoff({rpc,feedback,confirmReviewIdentity,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
@@ -68,7 +69,7 @@
   const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,confirmReviewIdentity,loadWorkspace});
   const reviewerWork = window.createPrasReviewerWork({rpc});
   const fxRates = window.createPrasFxRates({rpc,feedback,confirmReviewIdentity});
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates });
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates, handoff });
 
   function storedSession() {
     try {
@@ -442,7 +443,7 @@
     data = result;
     page = targetPage;
     renderDrafts();
-    for (const id of ['#company-settings','#payment-budget','#payment-approval-policy']) $(id).hidden = !data.administrator;
+    for (const id of ['#company-settings','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
     projectLinks.configure(data);
     fiscal.configure(data);
@@ -458,6 +459,7 @@
       registryCompany.value || (data.companies.length === 1 ? data.companies[0].id : ''));
     $('#new-beneficiary').disabled = !registryCompany.value;
     operations.hidden = false;
+    $('#payment-notifications').hidden = false;
     notifications.start();
     return 'ready';
   }
@@ -476,6 +478,7 @@
     requesterAccess.reset();
     projectLinks.reset();
     notifications.reset();
+    $('#payment-notifications').hidden = true;
     beneficiaryReview.reset();
     operations.hidden = true;
     mfaPanel.hidden = true;
@@ -558,7 +561,13 @@
         const result = await rpc('beneficiary_review_access');
         if (id !== generation) return;
         if (result?.state === 'mfa_required') await showMfa(id);
-        if (result?.state === 'ready') beneficiaryReview.open(result);
+        if (result?.state === 'ready') {
+          beneficiaryReview.open(result);
+          if (state !== 'ready' && result.companies.some(item => item.role === 'accounting')) {
+            $('#payment-notifications').hidden = false;
+            notifications.start();
+          }
+        }
       } catch {
         if (id === generation) {
           status.hidden = false;

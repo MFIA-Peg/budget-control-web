@@ -48,6 +48,8 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     const line = document.createElement('li');
     const labels = [record.reference,record.beneficiary,record.purpose,'SAR ' + record.amount_sar,record.funding_account,
       movement[record.movement_type],record.beneficiary_last_four ? 'Beneficiary account ending ' + record.beneficiary_last_four : ''];
+    if (record.scheduled_payment_on) labels.push('Scheduled ' + record.scheduled_payment_on);
+    if (record.treasury_handoff_reference) labels.push('Submission reference ' + record.treasury_handoff_reference);
     if (record.third_party_original) labels.push('On behalf of ' + record.third_party_original);
     if (record.currency !== 'SAR') labels.push(record.currency + ' ' + record.original_amount);
     if (record.paid && record.actual_fx_rate) labels.push('Rate ' + record.actual_fx_rate,'Fees SAR ' + record.actual_fx_fee);
@@ -55,7 +57,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     else if (record.beneficiary_on_hold) labels.push('Beneficiary on payment hold');
     else if (record.destination_blocked) labels.push('Payment details require reapproval');
     else if (Number(record.shortfall_sar)>0) labels.push('Liquidity shortfall SAR ' + record.shortfall_sar);
-    else labels.push('Ready for manual payment');
+    else labels.push(record.payment_method === 'cash' ? 'Cash payment confirmed by Treasury' : 'Bank authorization confirmed by Finance');
     line.textContent = labels.filter(Boolean).join(' · ') + ' ';
     line.append(documents.button(record.id,record.reference));
     if (record.paid) line.append(proofButton(record.id,'#execution-queue-feedback'));
@@ -84,13 +86,13 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     }
     feedback('#execution-queue-feedback','Loading payment records…');
     try {
-      const items = await rpc('payment_execution_queue',{p_company:assignment.id,p_page:nextPage});
+      const items = await rpc('payment_execution_stage_queue',{p_company:assignment.id,p_page:nextPage,p_stage:'proof'});
       if (id !== request) return;
       page = nextPage;
       rows.replaceChildren(...items.slice(0,25).map(listRow));
       $('#execution-prev').hidden = nextPage === 0;
       $('#execution-next').hidden = items.length <= 25;
-      feedback('#execution-queue-feedback',message || (items.length ? '' : 'No approved or paid requests for this company.'));
+      feedback('#execution-queue-feedback',message || (items.length ? '' : 'No verified payments awaiting proof or recorded for this company.'));
     } catch (error) {
       if (id === request) feedback('#execution-queue-feedback',error.message,true);
     }
@@ -101,6 +103,14 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     task = {kind,record,company};
     form.reset();
     const entry = kind === 'record';
+    const date = form.elements.namedItem('execution_date');
+    date.min = entry ? record.scheduled_payment_on || '' : '';
+    if (entry) form.elements.namedItem('reference').value = record.treasury_handoff_reference || '';
+    const verifyBank = entry && record.payment_method === 'bank_transfer';
+    const confirmation = form.elements.namedItem('bank_verified');
+    confirmation.disabled = !verifyBank;
+    confirmation.required = verifyBank;
+    $('#execution-bank-verification').hidden = !verifyBank;
     const foreign = entry && record.currency !== 'SAR';
     $('#execution-fx').hidden = !foreign;
     $('#execution-fx-approval').textContent = foreign ? [record.currency + ' ' + record.original_amount,
@@ -118,7 +128,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
       form.elements.namedItem(field).disabled = !enable;
       form.elements.namedItem(field).required = enable;
     }
-    const title = entry ? 'Record Manual Payment' : 'Return Payment for Reapproval';
+    const title = entry ? 'Record Payment and Send Proof' : 'Return Payment for Reapproval';
     $('#execution-title').textContent = title;
     $('#execution-confirm').textContent = title;
     $('#execution-description').textContent = [record.reference,record.beneficiary,

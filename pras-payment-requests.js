@@ -178,10 +178,11 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     rows.replaceChildren();
     $('#payment-finance-prev').hidden = true;
     $('#payment-finance-next').hidden = true;
+    panel.dataset.reviewStage = executive ? 'final' : 'initial';
     panel.hidden = !executive && assignment?.role !== 'finance';
     if (panel.hidden) return;
     $('#payment-finance-heading').textContent = executive
-      ? 'Payment Executive Approval ' + (assignment.role === 'executive_first' ? '1' : '2') : 'Payment Finance Review';
+      ? 'Payment Executive Approval ' + (assignment.role === 'executive_first' ? '1' : '2') : 'Initial Finance Approval';
     feedback('#payment-finance-feedback', 'Loading payment requests…');
     try {
       const records = await rpc(executive ? 'payment_executive_queue' : 'payment_finance_queue',
@@ -208,7 +209,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
         } else if (record.actionable) {
           const legacyApproval = record.finance_status === 'pending_treasury';
           line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Final Finance Approval' : 'Approve to Treasury', () => openDecision('approve', record)));
-          if (!legacyApproval) line.append(button('Return', () => openDecision('return', record)));
+          if (!legacyApproval) line.append(button('Reject and Return', () => openDecision('return', record)));
         }
         line.append(documents.button(record.id,record.reference));
         rows.append(line);
@@ -293,7 +294,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     const title = {
       submit: 'Submit to Finance', withdraw: 'Withdraw Payment Request',
       approve: record.finance_status === 'pending_treasury' ? 'Select Funding Account' : record.executive_approval_required === false
-        ? 'Final Finance Approval' : 'Approve to Treasury', return: 'Return to Requester',
+        ? 'Final Finance Approval' : 'Approve to Treasury', return: 'Reject and Return to Requester',
       exec_approve: 'Confirm Executive Approval', exec_return: 'Return to Finance'
     }[kind];
     const hint = {
@@ -325,6 +326,15 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     decision.elements.fx_fee.disabled = !foreign;
     decision.elements.fx_fee.value = foreign ? '0.00' : '';
     $('#payment-funding-label').hidden = !funding;
+    $('#payment-date-label').hidden = !funding;
+    const paymentDate = decision.elements.payment_on;
+    paymentDate.disabled = !funding;
+    paymentDate.required = funding;
+    if (funding) {
+      const today = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
+      paymentDate.min = today;
+      paymentDate.value = record.due_date >= today ? record.due_date : today;
+    }
     decision.elements.funding.required = funding;
     decision.elements.funding.disabled = true;
     $('#payment-request-confirm').disabled = foreign || third;
@@ -358,6 +368,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
         if (kind === 'approve') {
           if (!decision.elements.funding.value) throw new Error('Select an approved funding source.');
           payload.p_account = decision.elements.funding.value;
+          payload.p_payment_on = decision.elements.payment_on.value;
         } else if (executive) {
           payload.p_company = currentQueue.id;
           payload.p_decision = kind === 'exec_approve' ? 'approve' : 'return';
@@ -366,7 +377,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
         await confirmReviewIdentity(decision.elements.code.value);
       }
       if (id !== dialogRequest) return;
-      let action = { approve: 'approve_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
+      let action = { approve: 'schedule_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
         exec_approve: 'decide_payment_executive', exec_return: 'decide_payment_executive' }[kind];
       if (kind === 'submit' && record.currency !== 'SAR') {
         if (!quote) throw new Error('Load the approved exchange quote first.');

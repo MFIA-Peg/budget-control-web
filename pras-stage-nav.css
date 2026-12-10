@@ -1,0 +1,14 @@
+.pras-stage-bar{margin-bottom:18px;background:#fff;border:1px solid #c9d7e1;border-radius:10px;overflow:hidden}
+.pras-stage-nav{display:flex;gap:4px;overflow-x:auto;padding:8px;scrollbar-color:#6a879d #e8eff4}
+.pras-stage-nav button{flex:none;min-height:42px;padding:8px 12px;border:1px solid transparent;border-radius:6px;background:#edf3f7;color:#17374e;white-space:nowrap;font-weight:600}
+.pras-stage-nav button[aria-pressed="true"]{background:#10354e;color:#fff;border-color:#10354e}
+.pras-stage-nav button:focus-visible{outline:2px solid #168a92;outline-offset:2px}
+.pras-stage-heading{margin:0 0 14px;color:#183d55;font-size:1.35rem}
+[data-pras-off]{display:none!important}
+#pras-stages[data-pras-stage="reports"] :is(#treasury-new,.pras-account-maintenance,#treasury-receipts,#overdraft-facilities){display:none}
+#pras-stages[data-pras-stage="system"] #review-heading{font-size:1.1rem}
+.pras-stage-actions{display:flex;gap:8px;flex-wrap:wrap;margin:12px 0}
+.pras-stage-actions a{display:inline-block;padding:8px 12px;border:1px solid #adc3d2;border-radius:6px;color:#133f5d;background:#fff}
+.pras-handoff-list li,.pras-stage-queue li{padding:.65rem .35rem}
+.pras-handoff-list button{margin-inline-start:.4rem}
+.pras-reconciliation{margin:14px 0;border-top:1px solid #c9d7e1;padding-top:10px}
