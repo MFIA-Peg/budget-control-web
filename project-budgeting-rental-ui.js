@@ -64,11 +64,10 @@ function bindRentalGenerate(){
     }catch(e){msg.textContent=e.message;}
   };
 }
-function rentalReport(order,range={}){
+function rentalCashSnapshot(order,range={}){
   const R=ProjectBudgetRental;
-  if(order?.type!==R.TYPE||!order.rentalPlan)return '';
+  if(order?.type!==R.TYPE||!order.rentalPlan)return null;
   const p=order.rentalPlan,a=order.rentalActual||{}, planned=[],actual=[],expected=[],receipts=[], assets=new Set();
-  const sizes=(lane,label)=>costLines(order,lane).lines.filter(x=>x.r.rentalPhase===label).reduce((s,x)=>s+x.cents,0);
   const plan=costLines(order,'plan').lines;
   const unclassified=plan.filter(x=>!Object.hasOwn(overheadGroups,x.key)&&!x.r.rentalPhase).reduce((v,x)=>v+x.cents,0);
   for(const x of plan){
@@ -91,19 +90,34 @@ function rentalReport(order,range={}){
   for(const r of posted)if(isCash(r))receipts.push({date:r.date,cents:grossC(r)});
   const {rows,gap,recovery}=R.cashSeries({plannedCosts:planned,actualPayments:actual,expected,receipts,...range});
   const missingAssets=[...assets].filter(r=>!R.date(r.due||r.date)).length;
+  return {p,a,posted,rows,gap,recovery,missingAssets,undatedExpected,unclassified,hasExpected:expected.length>0};
+}
+function rentalCashLabels(s){
+  const moneyOrDash=v=>v==null?'—':sar(v/100);
+  return [
+    ['Cumulative Net Cash Flow',s.rows.length?moneyOrDash(s.rows.at(-1).plan)+' planned':'Not available'],
+    ['Funding Gap',s.gap==null||s.missingAssets?'Incomplete cash dates':moneyOrDash(s.gap)],
+    ['Expected Cost Recovery',!s.missingAssets&&!s.undatedExpected&&s.hasExpected&&s.recovery?s.recovery:'Not established']
+  ];
+}
+function rentalReport(order,range={}){
+  const snapshot=rentalCashSnapshot(order,range);
+  if(!snapshot)return '';
+  const {p,a,posted,rows,missingAssets,undatedExpected,unclassified}=snapshot;
+  const sizes=(lane,label)=>costLines(order,lane).lines.filter(x=>x.r.rentalPhase===label).reduce((s,x)=>s+x.cents,0);
   const totalQty=Object.values(a.output||{}).reduce((s,v)=>s+Number(v),0), op=costLines(order,'actual').lines.filter(r=>r.r.rentalPhase==='Operations'&&r.key!=='assets'&&r.r.class!=='CAPEX / investment'), opMonths=new Set(op.map(x=>x.month));
   const opCost=op.reduce((s,r)=>s+r.cents,0), outputMonths=Object.keys(a.output||{}).sort();
   const covered=!!(totalQty>0&&op.length&&outputMonths.every(m=>opMonths.has(m))&&op.every(x=>Object.hasOwn(a.output||{},x.month)));
   const operatingInvoices=posted.filter(r=>r.kind===REG&&outputMonths.includes(r.rentalServiceMonth));
   const billedOp=operatingInvoices.reduce((s,r)=>s+grossC(r),0);
   const billedCoverage=outputMonths.every(m=>operatingInvoices.some(r=>r.rentalServiceMonth===m));
-  const fmtMoney=v=>v==null?'—':sar(v/100), facts=[['Planned commissioning',p.plannedStart],['Actual commissioning',a.commissioned||'Not recorded'],['Planned setup cost',fmtMoney(sizes('plan','Setup'))],['Planned operating cost',fmtMoney(sizes('plan','Operations'))],['Actual setup cost',fmtMoney(sizes('actual','Setup'))],['Actual operating cost',fmtMoney(sizes('actual','Operations'))],['Peak planned funding gap (month end)',gap==null||missingAssets? 'Incomplete cash dates':fmtMoney(gap)],['Sustained planned cash recovery',!missingAssets&&!undatedExpected&&expected.length&&recovery?recovery:'Not established'],['Accepted production (m³)',outputMonths.length?fmt(totalQty):'Not recorded'],['Actual direct OPEX per accepted m³',covered?fmtMoney(opCost/totalQty):'Not enough matched data'],['Billing less direct OPEX (matched months)',billedOp>0&&opCost&&covered&&billedCoverage?fmtMoney(billedOp-opCost):'Not enough data']];
+  const fmtMoney=v=>v==null?'—':sar(v/100), facts=[['Planned commissioning',p.plannedStart],['Actual commissioning',a.commissioned||'Not recorded'],['Planned setup cost',fmtMoney(sizes('plan','Setup'))],['Planned operating cost',fmtMoney(sizes('plan','Operations'))],['Actual setup cost',fmtMoney(sizes('actual','Setup'))],['Actual operating cost',fmtMoney(sizes('actual','Operations'))],...rentalCashLabels(snapshot),['Accepted production (m³)',outputMonths.length?fmt(totalQty):'Not recorded'],['Actual direct OPEX per accepted m³',covered?fmtMoney(opCost/totalQty):'Not enough matched data'],['Billing less direct OPEX (matched months)',billedOp>0&&opCost&&covered&&billedCoverage?fmtMoney(billedOp-opCost):'Not enough data']];
   const max=Math.max(1,...rows.flatMap(r=>[r.plan,r.actual??0])),min=Math.min(0,...rows.flatMap(r=>[r.plan,r.actual??0]));
   const w=Math.max(280,rows.length*62+44), xx=i=>22+i*62,yy=v=>14+(max-v)/(max-min)*125;
   const line=(k,color)=>{const ps=rows.flatMap((r,i)=>r[k]==null?[]:[xx(i)+','+yy(r[k])]);return ps.length?'<polyline points="'+ps.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="3"/>'+ps.map(pt=>{const [x,y]=pt.split(',');return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+color+'"/>';}).join(''):'';};
   return '<section class="panel rental-report"><h3>Rental lifecycle · '+esc(requestTitle(order))+'</h3><div class="grid kpis">'+facts.map(([k,v])=>'<div><span>'+esc(k)+'</span><strong>'+esc(v)+'</strong></div>').join('')+
     '</div><p class="muted">Excludes VAT, terminal sale proceeds and overhead allocations. Forecast uses supplier due dates where entered, otherwise estimated cost dates. Actual cash uses only recorded payments and receipts. Scope: one client purchase order; funding uses monthly closing balances.</p>'+
     (unclassified?' <p>Planned cost without a stage: '+fmtMoney(unclassified)+'. Tag the cost lines to include them in stage totals.</p>':'')+(missingAssets?' <p>Capital acquisition dates missing: '+missingAssets+'.</p>':'')+(undatedExpected?' <p>Undated expected collections: '+fmtMoney(undatedExpected)+'.</p>':'')+
-    (rows.length?'<h4>Cumulative net cash flow</h4><p class="legend"><span>Planned</span> <span>Actual recorded</span></p><div class="table"><svg width="'+w+'" height="166" role="img" aria-label="Cumulative net cash flow"><line x1="0" x2="'+w+'" y1="'+yy(0)+'" y2="'+yy(0)+'" stroke="#849caf"/>'+line('plan','#1f5898')+line('actual','#00796d')+rows.map((r,i)=>'<text x="'+xx(i)+'" y="158" font-size="10" fill="#37536d">'+r.m+'</text>').join('')+'</svg></div>'+
+    (rows.length?'<h4>Cumulative Net Cash Flow</h4><p class="legend"><span>Planned</span> <span>Actual recorded</span></p><div class="table"><svg width="'+w+'" height="166" role="img" aria-label="Cumulative net cash flow"><line x1="0" x2="'+w+'" y1="'+yy(0)+'" y2="'+yy(0)+'" stroke="#849caf"/>'+line('plan','#1f5898')+line('actual','#00796d')+rows.map((r,i)=>'<text x="'+xx(i)+'" y="158" font-size="10" fill="#37536d">'+r.m+'</text>').join('')+'</svg></div>'+
       '<details><summary>Monthly cash flow values</summary>'+table(['Month','Planned cash out','Actual paid','Expected collection','Actual receipt','Planned cumulative net','Recorded cumulative net'],rows.map(r=>[r.m,fmtMoney(r.plannedCosts),r.actual==null?'—':fmtMoney(r.actualPayments),fmtMoney(r.expected),r.actual==null?'—':fmtMoney(r.receipts),fmtMoney(r.plan),fmtMoney(r.actual)]))+'</details>':'<p>No dated cash flow in this period.</p>')+'</section>';
 }
