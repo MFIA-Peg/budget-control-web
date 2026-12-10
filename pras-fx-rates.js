@@ -3,6 +3,10 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
   const panel = $('#fx-rate-panel');
   const dialog = $('#fx-rate-dialog');
   const form = $('#fx-rate-form');
+  const lookup = $('#fx-rate-lookup');
+  const sourceLink = $('#fx-quote-source-link');
+  const referenceOrigin = 'https://api.frankfurter.dev';
+  const sourcePrefix = 'IMF via Frankfurter · ';
   const create = $('#fx-rate-new');
   const close = $('#fx-rate-close');
   const prev = $('#fx-rate-prev');
@@ -11,6 +15,7 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
   const status = '#fx-rate-feedback';
   const notice = '#fx-rate-action-feedback';
   let company, task, page = 0, query = 0, version = 0, saving = false;
+  let lookupRequest, importedSource;
 
   function label(item) {
     return [item.currency,item.quote_date,'SAR ' + item.sar_per_unit,item.source_reference].join(' · ');
@@ -56,8 +61,98 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     }
   }
 
+  function stopLookup() {
+    lookupRequest?.abort();
+    lookupRequest = undefined;
+    lookup.disabled = false;
+  }
+
+  function showSource(value) {
+    const candidate = value?.startsWith(sourcePrefix) ? value.slice(sourcePrefix.length) : '';
+    let url;
+    try { url = new URL(candidate); } catch {}
+    sourceLink.hidden = !(url?.origin === referenceOrigin && /^\/v2\/providers\/imf\/rate\/[a-z]{3}\/sar$/.test(url.pathname)
+      && !url.username && !url.password && validDate(url.searchParams.get('date'))
+      && [...url.searchParams.keys()].length===1);
+    if (sourceLink.hidden) sourceLink.removeAttribute('href');
+    else sourceLink.href = url.href;
+  }
+
+  function validDate(value) {
+    if (typeof value !== 'string' || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return false;
+    const date = new Date(value);
+    return Number.isFinite(date.valueOf()) && date.toISOString().slice(0,10) === value;
+  }
+
+  lookup.onclick = async () => {
+    if (task?.action !== 'submit' || saving || lookupRequest) return;
+    const field = name => form.elements.namedItem(name);
+    const currency = field('currency').value.trim().toUpperCase();
+    const requested = field('date').value;
+    if (!/^[A-Z]{3}$/.test(currency) || currency === 'SAR') {
+      feedback(notice,'Enter a foreign currency code such as USD or EUR.',true);
+      return;
+    }
+    if (requested && !validDate(requested)) {
+      feedback(notice,'Enter a valid quote date or leave it blank for the latest rate.',true);
+      return;
+    }
+    const url = new URL('/v2/providers/imf/rate/' + currency.toLowerCase() + '/sar',referenceOrigin);
+    if (requested) url.searchParams.set('date',requested);
+    const controller = new AbortController();
+    lookupRequest = controller;
+    lookup.disabled = true;
+    const timeout = setTimeout(() => controller.abort(),8000);
+    feedback(notice,'Loading the IMF reference rate…');
+    try {
+      const response = await fetch(url,{signal:controller.signal,credentials:'omit',referrerPolicy:'no-referrer'});
+      if (!response.ok) throw new Error('No IMF rate was returned. Open the SAMA bulletin or enter a bank quote.');
+      const quote = await response.json();
+      if (lookupRequest !== controller || !dialog.open) return;
+      const parts = new Intl.DateTimeFormat('en',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).formatToParts(new Date());
+      const datePart = name => parts.find(part => part.type===name).value;
+      const today = [datePart('year'),datePart('month'),datePart('day')].join('-');
+      if (quote?.base !== currency || quote?.quote !== 'SAR' || !validDate(quote.date) || quote.date>today
+        || typeof quote.rate !== 'number' || !Number.isFinite(quote.rate) || quote.rate<0.00000001 || quote.rate>=100000000) {
+        throw new Error('The reference response was invalid. Enter a verified quote.');
+      }
+      if (requested && requested !== quote.date) {
+        throw new Error('No IMF rate was published for that date. Clear the date to load the latest rate.');
+      }
+      url.searchParams.set('date',quote.date);
+      field('currency').value = currency;
+      field('date').value = quote.date;
+      field('rate').value = quote.rate.toFixed(8);
+      field('source').value = importedSource = sourcePrefix + url.href;
+      showSource(importedSource);
+      feedback(notice,'Reference rate loaded for ' + quote.date + '. Review it before submitting to Finance.');
+    } catch (error) {
+      if (lookupRequest === controller) {
+        feedback(notice,controller.signal.aborted ? 'The lookup timed out. Enter a verified quote or try again.' : error.message,true);
+      }
+    } finally {
+      clearTimeout(timeout);
+      if (lookupRequest === controller) stopLookup();
+    }
+  };
+
+  form.addEventListener('input',event => {
+    if (!['currency','date','rate','source'].includes(event.target.name)) return;
+    if (lookupRequest) { stopLookup(); feedback(notice,''); }
+    const source = form.elements.namedItem('source');
+    if (event.target.name !== 'source' && importedSource && source.value === importedSource) {
+      source.value = '';
+      feedback(notice,'Enter the source for the edited quote or load a new reference rate.');
+    }
+    importedSource = undefined;
+    showSource(source.value);
+  });
+
   function dismiss() {
     ++version;
+    stopLookup();
+    showSource();
+    importedSource = undefined;
     task = undefined;
     form.reset();
     feedback(notice,'');
@@ -72,6 +167,8 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     $('#fx-rate-title').textContent = {submit:'Submit Market Quote',approve:'Approve Market Quote',return:'Return Market Quote'}[action];
     $('#fx-rate-target').textContent = entry ? '' : label(item);
     $('#fx-rate-entry').hidden = !entry;
+    $('#fx-source-tools').hidden = !entry;
+    showSource(entry ? '' : item.source_reference);
     $('#fx-rate-note').hidden = entry;
     for (const field of ['currency','date','rate','source']) {
       form.elements.namedItem(field).disabled = !entry;
@@ -106,6 +203,7 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     const payload = {p_company:assignment.id,p_id:quote};
     if (submission) Object.assign(payload,{p_currency:value('currency'),p_date:value('date'),p_rate:value('rate'),p_source:value('source')});
     else Object.assign(payload,{p_approve:action==='approve',p_note:value('note') || null});
+    stopLookup();
     saving = true;
     const submit = event.submitter;
     close.disabled = true;

@@ -20,7 +20,7 @@
 <script defer src="./pras-financial-controls.js?v=1"></script>
 <script defer src="./pras-approver-limits.js?v=1"></script>
 <script defer src="./pras-reviewer-work.js?v=4"></script>
-<script defer src="./pras-fx-rates.js?v=1"></script>
+<script defer src="./pras-fx-rates.js?v=2"></script>
 <script defer src="./pras-project-cost-centers.js?v=1"></script>
 <script defer src="./pras-payment-backup.js?v=2"></script>
 <script defer src="./pras-master-review-backup.js?v=1"></script>
@@ -638,6 +638,11 @@
         <label>SAR per 1 Currency Unit <input name="rate" type="number" min="0.00000001" max="99999999.99999999" step="0.00000001"></label>
         <label>Market Source <input name="source" maxlength="250"></label>
       </div>
+            <div id="fx-source-tools" class="pras-actions" hidden>
+        <button id="fx-rate-lookup" type="button">Load IMF Reference Rate</button>
+        <a href="https://sama.gov.sa/en-US/Currency/FinExc/Pages/Currency.aspx" target="_blank" rel="noopener noreferrer">Open SAMA Bulletin</a>
+      </div>
+      <p><a id="fx-quote-source-link" target="_blank" rel="noopener noreferrer" hidden>Open Reference Rate</a></p>
       <label id="fx-rate-note">Review Note <textarea name="note" maxlength="500"></textarea></label>
       <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="fx-rate-action-feedback" class="pras-feedback" role="status"></p>
