@@ -1,6 +1,13 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="admin" dir="ltr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>User Administration | Project Budgeting</title>
+<script>
+if (new URLSearchParams(location.search).get('embed') === 'pras' && parent !== window) {
+  try {
+    if (parent.location.origin === location.origin) document.documentElement.dataset.prasEmbed = 'true';
+  } catch {}
+}
+</script>
 <style>
 *{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#16283f;font:15px system-ui}header{background:#10273e;color:#fff;padding:20px max(22px,calc((100vw - 1180px)/2));display:flex;justify-content:space-between;align-items:center;gap:12px}main{max-width:1180px;margin:22px auto;padding:0 16px}section,.card{background:#fff;border:1px solid #d9e3ef;border-radius:14px;padding:18px;margin-bottom:14px}h1,h2,h3{margin:0 0 12px}button,input,select{font:inherit;padding:9px 11px;border:1px solid #aebed0;border-radius:7px}button{background:#15517b;color:#fff;cursor:pointer}button.secondary{background:#edf3fa;color:#183653}button.danger{background:#9b2c2c}button:disabled{opacity:.5}label{display:grid;gap:5px}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}.actions{display:flex;gap:8px;flex-wrap:wrap;align-items:center}.muted{color:#61758b}.table-wrap{overflow:auto}table{border-collapse:collapse;width:100%;min-width:850px}th,td{padding:9px;border-bottom:1px solid #e0e7ef;text-align:start;vertical-align:middle}th{background:#eef4fb}.dept-list{display:grid;grid-template-columns:repeat(auto-fit,minmax(280px,1fr));gap:8px}.dept{border:1px solid #d5e0eb;border-radius:9px;padding:10px}.caps{display:flex;gap:10px;flex-wrap:wrap;margin-top:8px}.caps label{display:flex;align-items:center;gap:5px;font-size:13px}.caps input{padding:0}.status{padding:10px;border-radius:8px;background:#eff5fc;margin-bottom:12px}.status.error{background:#fff0f0;color:#8e2020}.status.ok{background:#eaf8f1;color:#17623d}dialog{width:min(900px,calc(100vw - 24px));max-height:90vh;overflow:auto;border:1px solid #cbd5e1;border-radius:14px;padding:20px}dialog::backdrop{background:#10273e99}.hint{background:#f3f7fc;padding:10px;border-radius:8px}.inline{display:flex;align-items:center;gap:8px}.inline input{width:auto} [hidden]{display:none!important}
 
@@ -20,6 +27,10 @@
 .sim-heading h2{margin:5px 0 0}.sim-steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0}.sim-steps li{border:1px solid #d9e3ef;border-radius:6px;padding:4px 8px}.sim-steps li[aria-current]{background:#15517b;color:#fff;border-color:#15517b}.sim-footer{margin:12px 0}.sim-line-actions select,.sim-line-actions textarea{width:100%;min-width:180px;margin-bottom:5px}.sim-line-actions label{display:inline-grid;margin:0 6px 4px 0;font-size:.8rem}.sim-line-actions input{width:100px}.sim-line-actions~td small,#training-sim-rows td small{display:block;color:#61758b}
 #training-sim-issue{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}#training-sim-rows ul{margin:0;padding-inline-start:16px}#training-sim-events{max-height:230px;overflow:auto;margin:0;padding-inline-start:30px}#training-sim-events li{margin-bottom:4px}
 .sim-revised-qty{max-width:11ch;text-align:center}
+html[data-pras-embed] body{background:#fff}
+html[data-pras-embed] body>header,html[data-pras-embed] #training-demo{display:none!important}
+html[data-pras-embed] body>main{margin:0;max-width:none;padding:0}
+html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
@@ -269,7 +280,7 @@ function setPortalFieldsDisabled(disabled){
  for(const field of $('#form').querySelectorAll('[name=budget],[name=pricing],[name=pras],.dept-choice input,.dept-permission input,[name=budget_role],[name=pricing_role]'))field.disabled=disabled;
 }
 function lockAdminForm(){setPortalFieldsDisabled(true);$('#system-admin-notice').hidden=false}
-async function init(){if(!sess?.token){location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
+async function init(){if(!sess?.token){if(document.documentElement.dataset.prasEmbed){msg('Sign in from the Payments Management workspace to continue.','error');return}location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
 const userActionIcons={
  edit:'M13.5 6.5l4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20z',
  password:'M15.5 13a4.5 4.5 0 1 0-4.3-5.8L4 14.5V20h5v-3h3l2.1-2.1M16 8h.01',
@@ -1034,5 +1045,5 @@ const trainingSim=(()=>{
  dialog.addEventListener('close',()=>{++loadId;});
  return {open,invalidate};
 })();
-init().then(initTrainingDemo);
+init().then(() => { if (!document.documentElement.dataset.prasEmbed) return initTrainingDemo(); });
 </script></html>

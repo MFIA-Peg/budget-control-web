@@ -12,3 +12,15 @@
 .pras-handoff-list li,.pras-stage-queue li{padding:.65rem .35rem}
 .pras-handoff-list button{margin-inline-start:.4rem}
 .pras-reconciliation{margin:14px 0;border-top:1px solid #c9d7e1;padding-top:10px}
+
+.pras-stage-nav[hidden]{display:none}
+.pras-section-nav{background:#f3f7fa;border-top:1px solid #dce6ed;gap:6px;padding:8px 10px}
+.pras-section-nav button{min-height:36px;background:#fff;border-color:#ccdae4;font-weight:500}
+.pras-section-nav button[aria-pressed="true"]{background:#d8e9f0;border-color:#5293a2;color:#10394e;font-weight:700}
+.pras-master-filters{display:flex;gap:10px;flex-wrap:wrap;align-items:end;margin:12px 0}
+.pras-master-filters label{display:grid;gap:4px}
+.pras-master-actions{white-space:nowrap}
+.pras-master-actions button+button{margin-inline-start:.4rem}
+button.pras-delete-control{background:#fff;color:#9b242b;border-color:#d8a3a7}
+.pras-user-setup{padding:0;overflow:hidden}
+.pras-user-setup iframe{display:block;width:100%;height:clamp(520px,76vh,950px);border:0;background:#fff}

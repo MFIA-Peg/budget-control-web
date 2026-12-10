@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pras-stage-nav.css?v=1">
+<link rel="stylesheet" href="./pras-stage-nav.css?v=2">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=12"></script>
 <script defer src="./pras-payment-requests.js?v=9"></script>
@@ -31,8 +31,9 @@
 <script defer src="./pras-payment-documents.js?v=1"></script>
 <script defer src="./pras-third-party-drafts.js?v=1"></script>
 <script defer src="./pras-payment-handoff.js?v=1"></script>
-<script defer src="./payments-management.js?v=30"></script>
-<script defer src="./pras-stage-nav.js?v=1"></script>
+<script defer src="./pras-master-data.js?v=1"></script>
+<script defer src="./payments-management.js?v=31"></script>
+<script defer src="./pras-stage-nav.js?v=2"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -101,7 +102,10 @@
       <p id="mfa-feedback" class="pras-feedback" role="status"></p>
     </section>
     <div id="pras-stages">
-    <div id="pras-stage-bar" class="pras-stage-bar" hidden><nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Payments Management sections"></nav></div>
+    <div id="pras-stage-bar" class="pras-stage-bar" hidden>
+      <nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Main sections"></nav>
+      <nav id="pras-section-nav" class="pras-stage-nav pras-section-nav" aria-label="Subsections" hidden></nav>
+    </div>
     <h2 id="pras-stage-heading" class="pras-stage-heading" tabindex="-1" hidden></h2>
       <details class="panel" id="payment-notifications" hidden>
         <summary>Payment Notifications <span id="payment-notification-count"></span></summary>
@@ -114,9 +118,8 @@
         </div>
       </details>
     <div id="pras-operations" hidden>
-      <section id="pras-user-setup" class="panel pras-panel">
-        <h3>Users and Portal Access</h3>
-        <div class="pras-stage-actions"><a href="./user-admin.html">Open User Management</a></div>
+      <section id="pras-user-setup" class="panel pras-panel pras-user-setup" aria-label="User Management" hidden>
+        <iframe id="pras-users-frame" title="User Management"></iframe>
       </section>
       <section id="pras-requester-panel" class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
@@ -139,38 +142,28 @@
         <ul id="pras-audit-list"></ul>
         <div class="pras-actions"><button id="pras-audit-prev" type="button" hidden>Previous</button><button id="pras-audit-next" type="button" hidden>Next</button></div>
       </details>
-      <details id="company-settings" class="panel pras-panel">
-        <summary>Company Settings</summary>
-        <p class="muted">Cost centers are company-specific and linked to departments from Shared Data.</p>
-        <div class="pras-stage-actions"><a href="./?view=shared-data&amp;register=departments">Manage Shared Departments</a></div>
-        <div class="pras-setup">
-          <div>
-            <h3>Companies</h3>
-            <p id="company-summary" class="muted"></p>
-            <form class="pras-form" id="company-form">
-              <div class="pras-form-row">
-                <label>Company Code <input name="code" pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,15}" maxlength="16" required></label>
-                <label>Company Name <input name="name" maxlength="150" required></label>
-              </div>
-              <div class="pras-actions"><button type="submit">Add Company</button></div>
-            </form>
-          </div>
-          <div>
-            <h3>Cost Centers</h3>
-            <form class="pras-form" id="center-form">
-              <div class="pras-form-row">
-                <label>Company <select name="company" required></select></label>
-                <label>Department <select name="department" required></select></label>
-                <label>Cost Center Code <input name="code" pattern="[A-Za-z0-9][A-Za-z0-9\-]{1,15}" maxlength="16" required></label>
-                <label>Cost Center Name <input name="name" maxlength="150" required></label>
-              </div>
-              <div class="pras-actions"><button type="submit">Add Cost Center</button></div>
-            </form>
-            <ul id="center-list"></ul>
-          </div>
+      <section id="pras-master-data" class="panel pras-panel" aria-labelledby="pras-master-title" hidden>
+        <div class="pras-toolbar">
+          <h3 id="pras-master-title"></h3>
+          <button type="button" class="primary" id="pras-master-add" disabled>Add New</button>
         </div>
-        <p id="company-feedback" class="pras-feedback" role="status"></p>
-      </details>
+        <div class="pras-master-filters">
+          <label>Search <input id="pras-master-search" type="search" disabled></label>
+          <button type="button" id="pras-master-reload">Refresh</button>
+        </div>
+        <p class="pras-feedback" id="pras-master-feedback" role="status"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Administration records">
+          <table id="pras-master-table" hidden>
+            <thead><tr id="pras-master-columns"></tr></thead>
+            <tbody id="pras-master-rows"></tbody>
+          </table>
+        </div>
+        <div class="pras-actions">
+          <button id="pras-master-prev" type="button" disabled>Previous</button>
+          <button id="pras-master-next" type="button" disabled>Next</button>
+          <span id="pras-master-count" role="status"></span>
+        </div>
+      </section>
       <section id="pras-treasury-settings" class="panel pras-panel" hidden>
         <h3>Treasury Account Limits</h3>
         <form class="pras-form" id="treasury-limit-form">
@@ -471,6 +464,18 @@
     </section>
     </div>
   </div>
+  <dialog id="pras-master-dialog" aria-labelledby="pras-master-dialog-title">
+    <form class="pras-form" id="pras-master-form">
+      <h2 id="pras-master-dialog-title"></h2>
+      <p id="pras-master-description" hidden></p>
+      <div class="pras-form-row" id="pras-master-fields"></div>
+      <p class="pras-feedback" role="status" id="pras-master-dialog-feedback"></p>
+      <div class="pras-actions">
+        <button id="pras-master-cancel" type="button">Cancel</button>
+        <button id="pras-master-save" type="submit" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="pras-handoff-dialog" aria-labelledby="pras-handoff-title">
     <form class="pras-form" id="pras-handoff-form">
       <h2 id="pras-handoff-title"></h2>

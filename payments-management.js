@@ -14,8 +14,6 @@
   const enrollButton = $('#mfa-enroll');
   const draftDialog = $('#draft-dialog');
   const draftForm = $('#draft-form');
-  const companyForm = $('#company-form');
-  const centerForm = $('#center-form');
   const newDraft = $('#new-draft');
   const registry = $('#beneficiary-registry');
   const registrySearch = $('#beneficiary-search');
@@ -51,6 +49,7 @@
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,confirmReviewIdentity,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
+  const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
@@ -413,21 +412,12 @@
     feedback('#draft-feedback', message);
   }
 
-  function renderSettings() {
-    const { company, department } = centerForm.elements;
-    fillSelect(company, companyOptions(), 'Select company', company.value || (data.companies.length === 1 ? data.companies[0].id : ''));
-    fillSelect(department, data.departments.map(item => [item.id, item.name]), 'Select shared department', department.value);
-    centerForm.querySelector('[type=submit]').disabled = !data.departments.length;
-    treasuryLimits.setCompanies(companyOptions());
-    $('#company-summary').textContent = data.companies.map(item => item.code + ' · ' + item.name).join(' / ');
-    const list = $('#center-list');
-    list.replaceChildren();
-    const codes = new Map(data.companies.map(item => [item.id, item.code]));
-    for (const center of data.cost_centers) {
-      const item = document.createElement('li');
-      item.textContent = [codes.get(center.company_id), center.code + ' · ' + center.name, center.department + (center.available ? '' : ' (Unavailable)')].join(' / ');
-      list.append(item);
-    }
+  async function refreshMasterWorkspace() {
+    const id = generation;
+    const selected = $('#review-company').value;
+    if (await loadWorkspace(page) !== 'ready' || id !== generation) return;
+    const result = await rpc('beneficiary_review_access');
+    if (id === generation && result.state === 'ready') beneficiaryReview.open(result,selected);
   }
 
   async function loadWorkspace(targetPage = 0) {
@@ -443,7 +433,7 @@
     data = result;
     page = targetPage;
     renderDrafts();
-    for (const id of ['#company-settings','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
+    for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
     projectLinks.configure(data);
     fiscal.configure(data);
@@ -451,7 +441,7 @@
     fxPolicy.configure(data);
     approverLimit.configure(data);
     if (data.administrator) {
-      renderSettings();
+      treasuryLimits.setCompanies(companyOptions());
       paymentRequests.updateBudgetSelectors(data);
     }
     const registryCompany = registrySearch.elements.company;
@@ -466,6 +456,10 @@
 
   function clearWorkspace() {
     sessionGuard.reset();
+    masterData.reset();
+    $('#pras-master-data').hidden = true;
+    $('#pras-user-setup').hidden = true;
+    $('#pras-users-frame').removeAttribute('src');
     documents.reset();
     thirdParty.reset();
     sessionAudit.reset();
@@ -504,16 +498,11 @@
     data = undefined;
     if (draftDialog.open) draftDialog.close();
     draftForm.reset();
-    companyForm.reset();
-    centerForm.reset();
-    for (const select of [...draftForm.querySelectorAll('select'), ...centerForm.querySelectorAll('select')]) {
+    for (const select of draftForm.querySelectorAll('select')) {
       select.replaceChildren();
     }
     $('#draft-rows').replaceChildren();
-    $('#center-list').replaceChildren();
-    $('#company-summary').textContent = '';
     feedback('#draft-form-feedback', '');
-    feedback('#company-feedback', '');
     feedback('#draft-feedback', '');
   }
 
@@ -753,36 +742,6 @@
       if (id === pickerRequest) feedback('#draft-beneficiary-feedback', error.message, true);
     }
   }
-
-  async function saveSetup(event, name, payload, savedMessage) {
-    event.preventDefault();
-    const form = event.currentTarget;
-    const button = event.submitter;
-    if (button.disabled) return;
-    const id = generation;
-    button.disabled = true;
-    feedback('#company-feedback', '');
-    try {
-      await rpc(name, payload);
-      if (id !== generation) return;
-      form.reset();
-      feedback('#company-feedback', savedMessage);
-      await loadWorkspace(page);
-    } catch (error) {
-      if (id === generation) feedback('#company-feedback', error.message, true);
-    } finally {
-      button.disabled = form === centerForm && !data?.departments.length;
-    }
-  }
-
-  companyForm.onsubmit = event => saveSetup(event, 'create_company', {
-    p_code: companyForm.elements.code.value, p_name: companyForm.elements.namedItem('name').value
-  }, 'Company added.');
-  centerForm.onsubmit = event => saveSetup(event, 'create_cost_center', {
-    p_company_id: centerForm.elements.company.value,
-    p_department_id: centerForm.elements.department.value,
-    p_code: centerForm.elements.code.value, p_name: centerForm.elements.namedItem('name').value
-  }, 'Cost center added.');
 
   newDraft.onclick = () => openDraft();
   draftForm.elements.center.onchange = () => fillDraftProjects(draftForm.elements.project.value);
