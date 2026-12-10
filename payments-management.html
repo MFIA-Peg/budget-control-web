@@ -9,7 +9,7 @@
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=12"></script>
 <script defer src="./pras-payment-requests.js?v=9"></script>
-<script defer src="./pras-treasury.js?v=9"></script>
+<script defer src="./pras-treasury.js?v=10"></script>
 <script defer src="./pras-payment-execution.js?v=7"></script>
 <script defer src="./pras-payment-reports.js?v=2"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
@@ -31,9 +31,9 @@
 <script defer src="./pras-payment-documents.js?v=1"></script>
 <script defer src="./pras-third-party-drafts.js?v=1"></script>
 <script defer src="./pras-payment-handoff.js?v=1"></script>
-<script defer src="./pras-master-data.js?v=1"></script>
+<script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./payments-management.js?v=31"></script>
-<script defer src="./pras-stage-nav.js?v=2"></script>
+<script defer src="./pras-stage-nav.js?v=3"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -339,7 +339,7 @@
       <section id="treasury-panel" hidden aria-label="Treasury accounts and allocation">
         <div id="treasury-account-area">
         <h3 id="treasury-heading">Bank and Cash Accounts</h3>
-        <div class="pras-actions"><button id="treasury-new" type="button" hidden>New Bank Account or Cash Box</button></div>
+        <div class="pras-actions"><button id="treasury-new" type="button" hidden>Submit Opening Balance</button></div>
         <p id="treasury-account-feedback" class="pras-feedback" role="status"></p>
         <ul id="treasury-account-list"></ul>
         <div class="pras-actions"><button type="button" id="treasury-account-prev" hidden>Previous</button><button type="button" id="treasury-account-next" hidden>Next</button></div>
@@ -624,8 +624,7 @@
     <p id="treasury-description" class="muted"></p>
     <form class="pras-form" id="treasury-form">
       <div id="treasury-create-fields" class="pras-form-row" hidden>
-        <label>Type <select name="kind"><option value="bank">Bank Account</option><option value="cash">Cash Box</option></select></label>
-        <label>Account Label <input name="label" maxlength="120"></label>
+        <label>Defined Account <select name="definition" disabled></select></label>
         <label>Opening Balance (SAR) <input name="opening" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
         <label>Minimum Balance (SAR) <input name="minimum" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
         <label>Opening Balance Evidence Reference <input name="evidence" maxlength="150"></label>

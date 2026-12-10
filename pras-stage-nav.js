@@ -19,6 +19,8 @@
       pane('centers','Cost Centers','pras-master-data'),
       pane('projects','Projects','pras-master-data','project-cost-centers'),
       pane('users','Users','pras-user-setup'),
+      pane('banks','Bank Accounts','pras-master-data'),
+      pane('cash_boxes','Cash Boxes','pras-master-data'),
       pane('access','Access and Roles','requester-access','review-settings','master-review-backup-mount'),
       pane('audit','Session Audit','pras-session-audit'),
       pane('budgets','Budgets and Periods','payment-budget','fiscal-periods'),

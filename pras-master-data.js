@@ -19,12 +19,15 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     companies:{title:'Companies',one:'Company',columns:[['code','Code'],['name','Company Name']]},
     departments:{title:'Departments',one:'Department',columns:[['code','Code'],['name','Department Name']]},
     centers:{title:'Cost Centers',one:'Cost Center',columns:[['code','Code'],['name','Cost Center Name'],['company','Company'],['department','Department']]},
-    projects:{title:'Projects',one:'Project',columns:[['name','Project Name'],['customer','Customer'],['department','Department'],['status','Status']]}
+    projects:{title:'Projects',one:'Project',columns:[['name','Project Name'],['customer','Customer'],['department','Department'],['status','Status']]},
+    banks:{title:'Bank Accounts',one:'Bank Account',treasuryKind:'bank',columns:[['name','Bank Account Name'],['company','Company'],['status','Status']]},
+    cash_boxes:{title:'Cash Boxes',one:'Cash Box',treasuryKind:'cash',columns:[['name','Cash Box Name'],['company','Company'],['status','Status']]}
   };
   const projectStatuses = [
     {id:'planned',name:'Planned'},{id:'active',name:'Active'},{id:'on_hold',name:'On Hold'},
     {id:'completed',name:'Completed'},{id:'cancelled',name:'Cancelled'}
   ];
+  const treasuryStatuses = {defined:'Defined',pending_finance:'Pending Finance Approval',active:'Active',returned:'Returned'};
   const pageSize = 25;
   let register;
   let directory;
@@ -49,7 +52,8 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
 
   function value(record,name) {
     if (name==='department') return projectDepartment(record);
-    if (name==='status') return projectStatuses.find(item => item.id===record.status)?.name || record.status;
+    if (name==='status') return registers[register].treasuryKind ? treasuryStatuses[record.status] || record.status
+      : projectStatuses.find(item => item.id===record.status)?.name || record.status;
     return record[name];
   }
 
@@ -73,6 +77,10 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
       const remove = control('Delete',() => open('delete',record),'pras-delete-control');
       edit.setAttribute('aria-label','Edit '+record.name);
       remove.setAttribute('aria-label','Delete '+record.name);
+      if (settings.treasuryKind && record.status!=='defined') {
+        remove.disabled = true;
+        remove.title = 'Only definitions that have not entered Finance approval can be deleted.';
+      }
       actions.append(edit,remove);
       rows.append(line);
     }
@@ -93,7 +101,9 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     count.textContent = '';
     feedback('#pras-master-feedback','Loading records…');
     try {
-      const list = await rpc('admin_records',{p_register:key});
+      const treasuryKind = registers[key]?.treasuryKind;
+      const list = treasuryKind ? await rpc('treasury_definitions',{p_kind:treasuryKind})
+        : await rpc('admin_records',{p_register:key});
       if (id!==request) return;
       directory = list;
       add.disabled = false;
@@ -158,9 +168,13 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     if (!deleting) {
       const data = record ?? {};
       const shared = ['departments','projects'].includes(register);
-      appendInput('name',settings.one+' Name',data.name,{required:true,max:150});
-      if (register!=='projects') appendInput('code',settings.one+' Code',data.code,
+      appendInput('name',settings.one+' Name',data.name,{required:true,max:settings.treasuryKind ? 120 : 150});
+      if (register!=='projects' && !settings.treasuryKind) appendInput('code',settings.one+' Code',data.code,
         shared ? {max:50} : {max:16,pattern:'[A-Za-z0-9](?:[A-Za-z0-9]|-){1,15}',required:true});
+      if (settings.treasuryKind) {
+        const company = appendInput('company_id','Company',data.company_id,{choices:directory.companies,required:true});
+        company.disabled = !!record;
+      }
       if (register==='centers') {
         const company = appendInput('company_id','Company',data.company_id,{choices:directory.companies,required:true});
         const departments = data.department_missing && data.in_use
@@ -187,12 +201,18 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     const current = task;
     const {action,record,key} = current;
     const params = {p_register:key,p_id:record ? String(record.id) : null};
+    const treasuryKind = registers[key].treasuryKind;
     busy = true;
     save.disabled = true;
     $('#pras-master-cancel').disabled = true;
     feedback('#pras-master-dialog-feedback','');
     try {
-      if (action==='delete') await rpc('delete_admin_record',params);
+      if (treasuryKind) {
+        if (action==='delete') await rpc('delete_treasury_definition',{p_kind:treasuryKind,p_id:params.p_id});
+        else await rpc('save_treasury_definition',{p_kind:treasuryKind,p_id:params.p_id,
+          p_company:record?.company_id ?? form.elements.company_id.value,p_name:form.elements.namedItem('name').value,
+          p_expected_name:record?.name ?? null});
+      } else if (action==='delete') await rpc('delete_admin_record',params);
       else {
         const data = Object.fromEntries(new FormData(form));
         if (key==='centers' && record?.in_use) {
@@ -206,7 +226,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
       const message = action==='delete' ? 'Record deleted.' : 'Record saved.';
       await load(message);
       try {
-        await refreshWorkspace();
+        if (!treasuryKind) await refreshWorkspace();
       } catch (error) {
         if (register===key) feedback('#pras-master-feedback',message+' Refresh the workspace to update other lists.',true);
       }

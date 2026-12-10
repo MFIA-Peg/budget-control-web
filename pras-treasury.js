@@ -115,15 +115,15 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
 
   function openDialog(kind, record) {
     ++dialogRequest;
-    task = {kind, record, company, accountId:kind === 'create' ? crypto.randomUUID() : null};
-    const title = {create:'Register Treasury Account',approve:'Approve Opening Balance',return:'Return Opening Balance',allocate:'Reserve Liquidity',return_payment:'Return Payment to Finance'}[kind];
+    task = {kind, record, company};
+    const title = {create:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance',allocate:'Reserve Liquidity',return_payment:'Return Payment to Finance'}[kind];
     const create = kind === 'create';
     const allocate = kind === 'allocate';
     const returnPayment = kind === 'return_payment';
     form.reset();
-    for (const field of ['kind','label','opening','minimum','evidence']) configure(field,create);
+    for (const field of ['definition','opening','minimum','evidence']) configure(field,create);
     if (create) {
-      form.elements.namedItem('kind').value = 'bank';
+      form.elements.namedItem('definition').disabled = true;
       form.elements.namedItem('minimum').value = '0';
     }
     configure('movement',allocate);
@@ -137,6 +137,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     $('#treasury-note-label').hidden = kind !== 'return' && kind !== 'approve' && !returnPayment;
     $('#treasury-title').textContent = title;
     $('#treasury-confirm').textContent = title;
+    $('#treasury-confirm').disabled = create;
     $('#treasury-description').textContent = create ? company.label : allocate
       ? [record.reference,record.account_label,'Requested SAR ' + record.amount_sar,
         'Available SAR ' + record.available_sar,'Partial or zero coverage is recorded as a shortfall.'].join(' · ')
@@ -144,20 +145,38 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
       : [record.label,'Opening SAR ' + record.opening_sar,'Minimum SAR ' + record.minimum_sar,'Evidence: ' + record.evidence_reference].join(' · ');
     feedback('#treasury-feedback', '');
     dialog.showModal();
+    if (create) void loadOpeningAccounts(dialogRequest,company.id);
+  }
+
+  async function loadOpeningAccounts(id,companyId) {
+    const select = form.elements.namedItem('definition');
+    const confirm = $('#treasury-confirm');
+    fillSelect(select,[],'Loading defined accounts…');
+    confirm.disabled = true;
+    try {
+      const accounts = await rpc('pending_opening_accounts',{p_company:companyId});
+      if (id!==dialogRequest || !dialog.open) return;
+      fillSelect(select,accounts.map(account=>[account.id,account.label+' · '+(account.account_type==='cash' ? 'Cash Box' : 'Bank Account')]),
+        'Select a defined account');
+      select.disabled = confirm.disabled = accounts.length===0;
+      if (!accounts.length) feedback('#treasury-feedback','Define an account in System Administration before submitting its opening balance.');
+    } catch (error) {
+      if (id===dialogRequest && dialog.open) feedback('#treasury-feedback',error.message,true);
+    }
   }
 
   form.onsubmit = async event => {
     event.preventDefault();
     if (!task || busy) return;
     const id = dialogRequest;
-    const {kind,record,company: selected,accountId} = task;
+    const {kind,record,company: selected} = task;
     const value = name => form.elements.namedItem(name).value;
     const button = event.submitter;
     const payload = {p_company:selected.id};
     let action, message;
     if (kind === 'create') {
-      action = 'submit_treasury_account';
-      Object.assign(payload,{p_id:accountId,p_kind:value('kind'),p_label:value('label'),
+      action = 'submit_treasury_opening_balance';
+      Object.assign(payload,{p_id:value('definition'),
         p_opening:value('opening'),p_minimum:value('minimum'),p_evidence:value('evidence')});
       message = 'Opening balance sent to Finance.';
     } else if (kind === 'allocate') {
