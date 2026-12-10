@@ -11,7 +11,7 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
   const numeric = new Intl.NumberFormat('en-SA',{minimumFractionDigits:2,maximumFractionDigits:2});
   const fields = [
     ['Opening Balance','opening_sar'],['Receipts','receipts_sar'],['Payments','payments_sar'],['Transfers In','transfers_in_sar'],['Transfers Out','transfers_out_sar'],['Closing Balance','closing_sar'],
-    ['Current Balance','current_balance_sar'],['Reserved Now','reserved_sar'],['Minimum Balance','minimum_sar'],['Available Now','available_sar']
+    ['Current Balance','current_balance_sar'],['Reserved Now','reserved_sar'],['Minimum Balance','minimum_sar'],['Overdraft Limit','overdraft_limit_sar'],['Overdraft Used','overdraft_used_sar'],['Available Now','available_sar']
   ];
   let filter;
   let account;

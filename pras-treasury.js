@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -34,10 +34,13 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
       const line = row([account.label,type,status[account.status],
         'Opening SAR ' + account.opening_sar,'Minimum SAR ' + account.minimum_sar,
         account.status === 'active' ? 'Available SAR ' + account.available_sar + ' · Reserved SAR ' + account.reserved_sar : '',
+        Number(account.overdraft_limit_sar)>0 ? 'Overdraft Limit SAR ' + account.overdraft_limit_sar : '',
+        Number(account.overdraft_used_sar)>0 ? 'Overdraft Used SAR ' + account.overdraft_used_sar : '',
         account.decision_note].filter(Boolean).join(' · ') + ' ');
       if (account.status === 'active') line.append(button('Account Statement', () => statement.open(company,account)));
       if (company.role === 'treasury' && account.status === 'active') {
         line.append(button('Record Receipt', () => receipts.record(account)));
+        if (account.account_type==='bank') line.append(button('Request Overdraft',() => overdraft.requestFacility(account)));
       }
       if (company.role === 'finance' && account.status === 'pending_finance' && account.independent) {
         line.append(button('Approve Opening Balance', () => openDialog('approve', account)),
@@ -63,6 +66,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     company = assignment;
     if (refreshExecution) void execution.open(assignment);
     receipts.selectCompany(assignment);
+    overdraft.selectCompany(assignment);
     const treasury = assignment?.role === 'treasury';
     const canView = treasury || assignment?.role === 'finance';
     panel.hidden = !canView;

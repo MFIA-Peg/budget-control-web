@@ -2,7 +2,7 @@ window.createPrasReviewerWork = ({rpc}) => {
   const panel = document.querySelector('#reviewer-work');
   const summary = document.querySelector('#reviewer-work-summary');
   const labels = {payments:'Payments for review',execution:'Payments for execution',transfers:'Treasury transfers',incoming_transfers:'Incoming transfers',cash_receipts:'Receipts',fx_rates:'FX quotes',
-    opening_balances:'Opening balances',beneficiaries:'Beneficiaries',bank_accounts:'Bank accounts'};
+    overdrafts:'Overdraft facilities',opening_balances:'Opening balances',beneficiaries:'Beneficiaries',bank_accounts:'Bank accounts'};
   let selected, version = 0, timer;
 
   async function refresh() {

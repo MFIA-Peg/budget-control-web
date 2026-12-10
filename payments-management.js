@@ -50,7 +50,8 @@
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement });
+  const overdraft = window.createPrasOverdraft({ rpc, feedback, confirmReviewIdentity, refreshAccounts: assignment => treasury.open(assignment) });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft });
   const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,confirmReviewIdentity,loadWorkspace});
   const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });

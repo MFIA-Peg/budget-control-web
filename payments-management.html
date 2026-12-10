@@ -8,24 +8,25 @@
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=11"></script>
 <script defer src="./pras-payment-requests.js?v=6"></script>
-<script defer src="./pras-treasury.js?v=5"></script>
+<script defer src="./pras-treasury.js?v=6"></script>
 <script defer src="./pras-payment-execution.js?v=4"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
-<script defer src="./pras-treasury-statement.js?v=2"></script>
+<script defer src="./pras-treasury-statement.js?v=3"></script>
 <script defer src="./pras-treasury-limits.js?v=1"></script>
 <script defer src="./pras-treasury-transfers.js?v=3"></script>
 <script defer src="./pras-requester-access.js?v=1"></script>
 <script defer src="./pras-financial-controls.js?v=1"></script>
 <script defer src="./pras-approver-limits.js?v=1"></script>
-<script defer src="./pras-reviewer-work.js?v=3"></script>
+<script defer src="./pras-reviewer-work.js?v=4"></script>
 <script defer src="./pras-fx-rates.js?v=1"></script>
 <script defer src="./pras-project-cost-centers.js?v=1"></script>
 <script defer src="./pras-payment-backup.js?v=1"></script>
 <script defer src="./pras-master-review-backup.js?v=1"></script>
 <script defer src="./pras-fx-payment-policy.js?v=1"></script>
-<script defer src="./payments-management.js?v=25"></script>
+<script defer src="./pras-overdraft.js?v=1"></script>
+<script defer src="./payments-management.js?v=26"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -49,7 +50,7 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog::backdrop{background:#102a4380}
   #treasury-statement-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -57,7 +58,7 @@
   #treasury-statement-table th:nth-last-child(-n+2),#treasury-statement-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap}
   .statement-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
   .statement-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop{background:#102a4380}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -329,6 +330,13 @@
           <p id="receipt-list-feedback" class="pras-feedback" role="status"></p>
           <ul id="receipt-list"></ul>
           <div class="pras-actions"><button type="button" id="receipt-prev" hidden>Previous</button><button type="button" id="receipt-next" hidden>Next</button></div>
+        </details>
+        <details id="overdraft-facilities">
+          <summary>Overdraft Facilities</summary>
+          <div class="pras-actions"><button id="overdraft-refresh" type="button">Refresh Facilities</button></div>
+          <p id="overdraft-feedback" class="pras-feedback" role="status"></p>
+          <ul id="overdraft-list"></ul>
+          <div class="pras-actions"><button id="overdraft-prev" type="button" hidden>Previous</button><button id="overdraft-next" type="button" hidden>Next</button></div>
         </details>
         <div id="treasury-payment-section" hidden>
           <h4>Payments for Treasury Allocation</h4>
@@ -625,6 +633,22 @@
       <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="fx-rate-action-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit">Save</button><button type="button" id="fx-rate-close">Close</button></div>
+    </form>
+  </dialog>
+  <dialog id="overdraft-dialog" aria-labelledby="overdraft-title">
+    <form class="pras-form" id="overdraft-form">
+      <h2 id="overdraft-title">Overdraft Facility</h2>
+      <p id="overdraft-description"></p>
+      <div class="pras-form-row" id="overdraft-fields">
+        <label>Bank Limit (SAR) <input name="limit" type="number" min="0.01" max="999999999999.99" step="0.01"></label>
+        <label>Effective Date <input name="start" type="date"></label>
+        <label>Expiry Date <input name="end" type="date"></label>
+        <label>Bank Agreement Reference <input name="reference" maxlength="150"></label>
+      </div>
+      <label id="overdraft-note">Review Note <textarea name="note" maxlength="500"></textarea></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p id="overdraft-action-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button type="submit">Save</button><button type="button" id="overdraft-close">Close</button></div>
     </form>
   </dialog>
   <dialog id="receipt-dialog" aria-labelledby="receipt-title">
