@@ -2,6 +2,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
   const $ = selector => document.querySelector(selector);
   const dialog = $('#execution-dialog');
   const form = $('#execution-form');
+  const check = $('#execution-fx-check');
   const close = $('#execution-close');
   const mimeTypes = new Set(['application/pdf','image/png','image/jpeg']);
   const movement = {cash:'Cash',local:'Local Transfer',international:'International Transfer',fast:'Fast Transfer',sadad:'SADAD'};
@@ -47,6 +48,8 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     const line = document.createElement('li');
     const labels = [record.reference,record.beneficiary,record.purpose,'SAR ' + record.amount_sar,record.funding_account,
       movement[record.movement_type],record.beneficiary_last_four ? 'Beneficiary account ending ' + record.beneficiary_last_four : ''];
+    if (record.currency !== 'SAR') labels.push(record.currency + ' ' + record.original_amount);
+    if (record.paid && record.actual_fx_rate) labels.push('Rate ' + record.actual_fx_rate,'Fees SAR ' + record.actual_fx_fee);
     if (record.paid) labels.push('Paid',record.executed_on,record.record_number,record.payment_reference);
     else if (record.beneficiary_on_hold) labels.push('Beneficiary on payment hold');
     else if (record.destination_blocked) labels.push('Payment details require reapproval');
@@ -55,7 +58,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     line.textContent = labels.filter(Boolean).join(' · ') + ' ';
     if (record.paid) line.append(proofButton(record.id,'#execution-queue-feedback'));
     else if (record.actionable) {
-      if (!record.destination_blocked && Number(record.shortfall_sar)===0) line.append(button('Record Paid',() => openDialog('record',record)));
+      if (!record.destination_blocked && (record.currency !== 'SAR' || Number(record.shortfall_sar)===0)) line.append(button(record.currency !== 'SAR' ? 'Check or Record FX Payment' : 'Record Paid',() => openDialog('record',record)));
       line.append(button('Return for Reapproval',() => openDialog('return',record)));
     }
     return line;
@@ -96,6 +99,16 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     task = {kind,record,company};
     form.reset();
     const entry = kind === 'record';
+    const foreign = entry && record.currency !== 'SAR';
+    $('#execution-fx').hidden = !foreign;
+    $('#execution-fx-approval').textContent = foreign ? [record.currency + ' ' + record.original_amount,
+      'Approved SAR per unit ' + record.approved_rate,'Estimated fees SAR ' + record.fx_estimated_fee,
+      'Rate tolerance ' + record.fx_rate_tol + '%','Additional fee tolerance SAR ' + record.fx_fee_tol].join(' · ') : '';
+    for (const name of ['actual_rate','actual_fee']) {
+      const field = form.elements.namedItem(name);
+      field.disabled = !foreign;
+      field.required = foreign;
+    }
     $('#execution-proof-fields').hidden = !entry;
     $('#execution-return-fields').hidden = entry;
     for (const field of ['execution_date','reference','proof','reason','unpaid']) {
@@ -107,7 +120,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     $('#execution-title').textContent = title;
     $('#execution-confirm').textContent = title;
     $('#execution-description').textContent = [record.reference,record.beneficiary,'SAR ' + record.amount_sar,record.funding_account,
-      entry ? 'Enter the date and receipt for the completed manual payment.' : 'Returning releases the Treasury reservation and sends the request to Finance.'].join(' · ');
+      entry ? foreign ? 'Check the bank terms before paying, then attach proof after payment.' : 'Enter the date and receipt for the completed manual payment.' : 'Returning releases the Treasury reservation and sends the request to Finance.'].join(' · ');
     feedback('#execution-feedback','');
     dialog.showModal();
   }
@@ -123,6 +136,32 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     return {p_proof_name:file.name,p_proof_mime:mime,p_proof_base64:btoa(binary)};
   }
 
+  check.onclick = async () => {
+    if (!task || task.kind!=='record' || task.record.currency==='SAR' || saving) return;
+    const {record,company:selected} = task;
+    const id = dialogId;
+    const [date,rate,fee] = ['execution_date','actual_rate','actual_fee'].map(name => form.elements.namedItem(name));
+    if (![date,rate,fee].every(field => field.reportValidity())) return;
+    const values = [date.value,rate.value,fee.value];
+    const stillCurrent = () => id === dialogId && dialog.open && [date,rate,fee].every((field,index) => field.value===values[index]);
+    check.disabled = true;
+    feedback('#execution-feedback','Checking payment terms…');
+    try {
+      await rpc('check_fx_payment',{p_company:selected.id,p_id:record.id,p_version:record.version,
+        p_executed_on:date.value,p_rate:rate.value,p_fee:fee.value});
+      if (stillCurrent()) feedback('#execution-feedback',
+        'Quote passed the current budget, liquidity and approval checks. Checks run again when payment is recorded.');
+    } catch (error) {
+      if (id === dialogId && dialog.open) feedback('#execution-feedback',error.message,true);
+    } finally {
+      check.disabled = false;
+    }
+  };
+
+  form.addEventListener('input',event => {
+    if (['execution_date','actual_rate','actual_fee'].includes(event.target.name)) feedback('#execution-feedback','');
+  });
+
   form.onsubmit = async event => {
     event.preventDefault();
     if (!task || saving) return;
@@ -130,6 +169,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     const id = dialogId;
     const control = event.submitter;
     const fields = form.elements;
+    const foreign = kind === 'record' && record.currency !== 'SAR';
     saving = true;
     control.disabled = true;
     close.disabled = true;
@@ -139,6 +179,10 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
       if (kind === 'record') {
         params.p_executed_on = fields.namedItem('execution_date').value;
         params.p_reference = fields.namedItem('reference').value;
+        if (foreign) {
+          params.p_rate = fields.namedItem('actual_rate').value;
+          params.p_fee = fields.namedItem('actual_fee').value;
+        }
         Object.assign(params,await readProof(fields.namedItem('proof').files[0]));
       } else {
         if (!fields.namedItem('unpaid').checked) throw new Error('Confirm the request is unpaid before returning it.');
@@ -147,7 +191,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
       if (id !== dialogId) return;
       await confirmReviewIdentity(fields.namedItem('code').value);
       if (id !== dialogId) return;
-      await rpc(kind === 'record' ? 'record_executed_payment' : 'return_approved_payment',params);
+      await rpc(kind === 'record' ? foreign ? 'record_fx_payment' : 'record_executed_payment' : 'return_approved_payment',params);
       if (id !== dialogId) return;
       form.reset();
       dialog.close();

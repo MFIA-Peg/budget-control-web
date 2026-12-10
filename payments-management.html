@@ -7,9 +7,9 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=11"></script>
-<script defer src="./pras-payment-requests.js?v=5"></script>
+<script defer src="./pras-payment-requests.js?v=6"></script>
 <script defer src="./pras-treasury.js?v=5"></script>
-<script defer src="./pras-payment-execution.js?v=3"></script>
+<script defer src="./pras-payment-execution.js?v=4"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
@@ -24,7 +24,8 @@
 <script defer src="./pras-project-cost-centers.js?v=1"></script>
 <script defer src="./pras-payment-backup.js?v=1"></script>
 <script defer src="./pras-master-review-backup.js?v=1"></script>
-<script defer src="./payments-management.js?v=24"></script>
+<script defer src="./pras-fx-payment-policy.js?v=1"></script>
+<script defer src="./payments-management.js?v=25"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -105,7 +106,7 @@
       </details>
       <section class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
-          <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Prepare a draft and submit it to Finance against the available SAR budget. Other currencies can be saved as drafts.</p></div>
+          <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Submit payments against the available SAR budget. Foreign-currency bank transfers use an approved exchange quote.</p></div>
           <button id="new-draft" class="primary" type="button">New Draft</button>
         </div>
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
@@ -233,6 +234,19 @@
         </form>
         <p id="fiscal-period-feedback" class="pras-feedback" role="status"></p>
         <ul id="fiscal-period-list"></ul>
+      </details>
+      <details id="fx-payment-policy" class="panel pras-panel" hidden>
+        <summary>FX Payment Tolerances</summary>
+        <form id="fx-payment-policy-form" class="pras-form">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Rate Variance (%) <input name="rate" type="number" min="0" max="100" step="0.0001" required disabled></label>
+            <label>Additional Fees (SAR) <input name="fee" type="number" min="0" max="999999999999.99" step="0.01" required disabled></label>
+            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
+          </div>
+          <div class="pras-actions"><button type="submit" disabled>Save Tolerances</button><button id="fx-policy-reload" type="button">Reload</button></div>
+        </form>
+        <p id="fx-policy-feedback" class="pras-feedback" role="status"></p>
       </details>
       <details id="payment-budget" class="panel pras-panel">
         <summary>Monthly Payment Budget</summary>
@@ -517,6 +531,10 @@
     <h2 id="payment-request-title">Payment Request</h2>
     <p id="payment-request-description" class="muted"></p>
     <form id="payment-request-form" class="pras-form">
+      <div id="payment-request-fx" hidden>
+        <p class="muted" id="payment-request-quote"></p>
+        <label>Estimated Transfer Fee (SAR) <input name="fx_fee" type="number" min="0" max="999999999999.99" step="0.01"></label>
+      </div>
       <label id="payment-funding-label" hidden>Approved Paying Bank or Cash Box <select name="funding" disabled></select></label>
       <label id="payment-request-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
       <label id="payment-request-code-label" hidden>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
@@ -653,6 +671,14 @@
         <label>Execution Date <input type="date" name="execution_date"></label>
         <label>Bank or Cash Receipt Reference <input name="reference" maxlength="120"></label>
         <label>Payment Proof (PDF, PNG or JPEG, up to 2 MB) <input name="proof" type="file" accept="application/pdf,image/png,image/jpeg"></label>
+      </div>
+      <div id="execution-fx" hidden>
+        <p id="execution-fx-approval" class="muted"></p>
+        <div class="pras-form-row">
+          <label>Actual SAR per Unit <input name="actual_rate" type="number" min="0.00000001" max="99999999.99999999" step="0.00000001"></label>
+          <label>Actual Transfer Fees (SAR) <input name="actual_fee" type="number" min="0" max="999999999999.99" step="0.01"></label>
+        </div>
+        <div class="pras-actions"><button id="execution-fx-check" type="button">Check Before Paying</button></div>
       </div>
       <div id="execution-return-fields" hidden>
         <label>Return Reason <textarea name="reason" rows="3" maxlength="1000"></textarea></label>

@@ -199,7 +199,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
             record.destination_blocked ? 'Payment details require correction' : '']
           : [destination, record.funding_note];
         line.textContent = [record.reference, record.beneficiary, record.purpose, record.cost_center, record.due_date,
-          'SAR ' + record.amount_sar, ...detail,
+          'SAR ' + record.amount_sar, record.currency !== 'SAR' ? record.currency + ' ' + record.original_amount + ' · Estimated fees SAR ' + record.fx_estimated_fee : '', ...detail,
           !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ';
         if (record.actionable && executive) {
           if (!record.destination_blocked) line.append(button('Approve', () => openDecision('exec_approve', record)));
@@ -221,7 +221,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
 
   function renderAction(cell, record) {
     if (record.can_withdraw) cell.append(button('Withdraw', () => openDecision('withdraw', record)));
-    if (record.editable && record.payment_method && !record.payment_warning && record.currency === 'SAR') {
+    if (record.editable && record.payment_method && !record.payment_warning && (record.currency === 'SAR' || record.payment_method === 'bank_transfer')) {
       cell.append(button('Submit to Finance', () => openDecision('submit', record)));
     }
   }
@@ -241,6 +241,23 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
       if (!rows.length) feedback('#payment-request-feedback', 'No approved funding source matches this payment method.', true);
     } catch (error) {
       if (id === dialogRequest && dialog.open) feedback('#payment-request-feedback', error.message, true);
+    }
+  }
+
+  async function loadFxQuote(record, id) {
+    try {
+      const quote = await rpc('payment_fx_quote',{p_id:record.id});
+      if (id !== dialogRequest || !dialog.open) return;
+      if (!quote) {
+        feedback('#payment-request-feedback','An approved exchange quote is required for this currency.',true);
+        return;
+      }
+      goal.quote = quote;
+      $('#payment-request-quote').textContent = ['SAR ' + quote.principal_sar + ' before fees',
+        quote.rate + ' SAR per ' + record.currency,quote.date,quote.source].join(' · ');
+      $('#payment-request-confirm').disabled = false;
+    } catch (error) {
+      if (id === dialogRequest && dialog.open) feedback('#payment-request-feedback',error.message,true);
     }
   }
 
@@ -264,15 +281,21 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     }[kind];
     $('#payment-request-title').textContent = title;
     $('#payment-request-description').textContent = [
-      record.reference || record.request_reference, record.purpose, record.due_date, 'SAR ' + (record.amount_sar || record.amount), hint
+      record.reference || record.request_reference, record.purpose, record.due_date, record.amount_sar ? 'SAR ' + record.amount_sar : record.currency + ' ' + record.amount, hint
     ].filter(Boolean).join(' · ');
     $('#payment-request-confirm').textContent = title;
     decision.reset();
     const funding = kind === 'approve';
+    const foreign = kind === 'submit' && record.currency !== 'SAR';
+    $('#payment-request-fx').hidden = !foreign;
+    $('#payment-request-quote').textContent = '';
+    decision.elements.fx_fee.required = foreign;
+    decision.elements.fx_fee.disabled = !foreign;
+    decision.elements.fx_fee.value = foreign ? '0.00' : '';
     $('#payment-funding-label').hidden = !funding;
     decision.elements.funding.required = funding;
     decision.elements.funding.disabled = true;
-    $('#payment-request-confirm').disabled = false;
+    $('#payment-request-confirm').disabled = foreign;
     decision.elements.note.required = kind === 'return' || kind === 'exec_return';
     decision.elements.code.required = review;
     $('#payment-request-note-label').hidden = !review;
@@ -280,12 +303,13 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     feedback('#payment-request-feedback', '');
     dialog.showModal();
     if (funding) void loadFundingOptions(record, dialogRequest);
+    if (foreign) void loadFxQuote(record,dialogRequest);
   }
 
   decision.onsubmit = async event => {
     event.preventDefault();
     if (!goal || decisionBusy || event.submitter.disabled) return;
-    const {kind, record} = goal;
+    const {kind, record, quote} = goal;
     const id = dialogRequest;
     const currentQueue = company;
     const button = event.submitter;
@@ -309,8 +333,14 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
         await confirmReviewIdentity(decision.elements.code.value);
       }
       if (id !== dialogRequest) return;
-      const action = { approve: 'approve_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
+      let action = { approve: 'approve_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
         exec_approve: 'decide_payment_executive', exec_return: 'decide_payment_executive' }[kind];
+      if (kind === 'submit' && record.currency !== 'SAR') {
+        if (!quote) throw new Error('Load the approved exchange quote first.');
+        action = 'submit_fx_payment';
+        payload.p_quote = quote.id;
+        payload.p_fee = decision.elements.fx_fee.value;
+      }
       const result = await rpc(action, payload);
       if (id !== dialogRequest) return;
       dialog.close();

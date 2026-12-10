@@ -58,6 +58,7 @@
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect, confirmReviewIdentity,
     refreshTreasury: assignment => treasury.open(assignment) });
   const approverLimit = window.createPrasApproverLimits({rpc,feedback,fillSelect,confirmReviewIdentity});
+  const fxPolicy = window.createPrasFxPaymentPolicy({rpc,feedback,fillSelect,confirmReviewIdentity});
   const fiscal = window.createPrasFiscalPeriods({rpc,feedback,fillSelect,confirmReviewIdentity});
   const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,confirmReviewIdentity,loadWorkspace});
   const reviewerWork = window.createPrasReviewerWork({rpc});
@@ -351,6 +352,7 @@
         project.textContent = record.project_name;
         row.cells[1].append(project);
       }
+      if (record.fx_total_sar) row.cells[7].append(' · Approved SAR ' + record.fx_total_sar);
       if (record.payment_warning) {
         const warning = document.createElement('div');
         warning.className = 'pras-feedback';
@@ -361,15 +363,15 @@
       if (record.covered_liquidity_sar != null) {
         const liquidity = document.createElement('div');
         liquidity.className = 'muted';
-        liquidity.textContent = 'Liquidity reserved: SAR ' + record.covered_liquidity_sar + ' of ' + record.amount;
-        if (record.request_status === 'approved' && Number(record.covered_liquidity_sar) < Number(record.amount)) {
+        liquidity.textContent = 'Liquidity reserved: SAR ' + record.covered_liquidity_sar + ' of ' + (record.fx_total_sar ?? record.amount);
+        if (record.request_status === 'approved' && Number(record.covered_liquidity_sar) < Number(record.fx_total_sar ?? record.amount)) {
           liquidity.textContent += ' · Awaiting full liquidity';
         }
         row.cells[8].append(liquidity);
       }
       if (record.executed_on) {
         const paid = document.createElement('div');
-        paid.textContent = record.executed_on + ' · ' + record.execution_reference;
+        paid.textContent = record.executed_on + ' · ' + record.execution_reference + (record.currency !== 'SAR' && record.paid_sar ? ' · Paid SAR ' + record.paid_sar : '');
         row.cells[8].append(paid);
       }
       if (record.request_note) {
@@ -436,6 +438,7 @@
     requesterAccess.configure(data);
     projectLinks.configure(data);
     fiscal.configure(data);
+    fxPolicy.configure(data);
     approverLimit.configure(data);
     if (data.administrator) {
       renderSettings();
@@ -455,6 +458,7 @@
     masterReviewBackup.reset();
     treasuryLimits.reset();
     fiscal.reset();
+    fxPolicy.reset();
     approverLimit.reset();
     requesterAccess.reset();
     projectLinks.reset();
