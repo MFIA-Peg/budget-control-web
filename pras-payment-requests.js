@@ -1,4 +1,4 @@
-window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace }) => {
+window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace, documents }) => {
   const $ = selector => document.querySelector(selector);
   const budget = $('#payment-limit-form');
   const budgetSave = budget.querySelector('[type=submit]');
@@ -209,6 +209,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
           line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Final Finance Approval' : 'Approve to Treasury', () => openDecision('approve', record)));
           if (!legacyApproval) line.append(button('Return', () => openDecision('return', record)));
         }
+        line.append(documents.button(record.id,record.reference));
         rows.append(line);
       }
       $('#payment-finance-prev').hidden = page === 0;

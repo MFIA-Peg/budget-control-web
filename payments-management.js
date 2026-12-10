@@ -43,17 +43,18 @@
   const sessionGuard = window.createPrasSessionGuard({touch:() => rpc('touch_session'), expire:expireSession});
   const sessionAudit = window.createPrasSessionAudit({rpc,feedback});
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
-  const paymentBackup = window.createPrasPaymentBackup({rpc, feedback, confirmReviewIdentity});
+  const documents = window.createPrasPaymentDocuments({rpc,feedback});
+  const paymentBackup = window.createPrasPaymentBackup({rpc, feedback, confirmReviewIdentity, documents});
   const masterReviewBackup = window.createPrasMasterReviewBackup({root:$('#master-review-backup-mount'), rpc, confirmReviewIdentity});
-  const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace });
-  const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity,
+  const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace, documents });
+  const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
   const overdraft = window.createPrasOverdraft({ rpc, feedback, confirmReviewIdentity, refreshAccounts: assignment => treasury.open(assignment) });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents });
   const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,confirmReviewIdentity,loadWorkspace});
   const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
@@ -393,6 +394,7 @@
         cell.append(button);
       }
       paymentRequests.renderAction(cell, record);
+      if (record.can_view_documents) cell.append(documents.button(record.id,values[0]));
       if (record.can_view_proof) {
         cell.append(execution.proofButton(record.id, '#draft-feedback'));
       }
@@ -459,6 +461,7 @@
 
   function clearWorkspace() {
     sessionGuard.reset();
+    documents.reset();
     sessionAudit.reset();
     paymentBackup.reset();
     masterReviewBackup.reset();

@@ -1,4 +1,4 @@
-window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, refreshTreasury }) => {
+window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, refreshTreasury, documents }) => {
   const $ = selector => document.querySelector(selector);
   const dialog = $('#execution-dialog');
   const form = $('#execution-form');
@@ -56,6 +56,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     else if (Number(record.shortfall_sar)>0) labels.push('Liquidity shortfall SAR ' + record.shortfall_sar);
     else labels.push('Ready for manual payment');
     line.textContent = labels.filter(Boolean).join(' · ') + ' ';
+    line.append(documents.button(record.id,record.reference));
     if (record.paid) line.append(proofButton(record.id,'#execution-queue-feedback'));
     else if (record.actionable) {
       if (!record.destination_blocked && (record.currency !== 'SAR' || Number(record.shortfall_sar)===0)) line.append(button(record.currency !== 'SAR' ? 'Check or Record FX Payment' : 'Record Paid',() => openDialog('record',record)));

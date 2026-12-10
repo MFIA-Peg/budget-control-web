@@ -1,4 +1,4 @@
-window.createPrasPaymentBackup = ({rpc, feedback, confirmReviewIdentity}) => {
+window.createPrasPaymentBackup = ({rpc, feedback, confirmReviewIdentity, documents}) => {
   const $ = id => document.getElementById('payment-backup-' + id);
   const panel = $('panel');
   const company = $('company');
@@ -127,6 +127,9 @@ window.createPrasPaymentBackup = ({rpc, feedback, confirmReviewIdentity}) => {
         button.textContent = 'Act on Behalf';
         button.onclick = () => open(entry);
         cell.append(button);
+        if (['pending_finance','finance_funding','pending_treasury','pending_executive','pending_executive_second','approved'].includes(entry.stage)) {
+          cell.append(documents.button(entry.id,entry.reference));
+        }
         rows.append(row);
       }
       $('table').hidden = !rows.children.length;

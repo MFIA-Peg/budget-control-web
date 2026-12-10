@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -54,6 +54,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     return records.slice(0,25).map(record => {
       const line = row([record.reference,record.purpose,record.account_label,'Payment SAR ' + record.amount_sar,
         'Available SAR ' + record.available_sar].join(' · ') + ' ');
+      line.append(documents.button(record.id,record.reference));
       if (record.actionable) line.append(button('Allocate', () => openDialog('allocate', record)),
         button('Return to Finance', () => openDialog('return_payment', record)));
       return line;
