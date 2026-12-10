@@ -7,9 +7,9 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=11"></script>
-<script defer src="./pras-payment-requests.js?v=7"></script>
-<script defer src="./pras-treasury.js?v=7"></script>
-<script defer src="./pras-payment-execution.js?v=5"></script>
+<script defer src="./pras-payment-requests.js?v=8"></script>
+<script defer src="./pras-treasury.js?v=8"></script>
+<script defer src="./pras-payment-execution.js?v=6"></script>
 <script defer src="./pras-payment-reports.js?v=1"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
@@ -28,7 +28,8 @@
 <script defer src="./pras-overdraft.js?v=1"></script>
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=1"></script>
-<script defer src="./payments-management.js?v=28"></script>
+<script defer src="./pras-third-party-drafts.js?v=1"></script>
+<script defer src="./payments-management.js?v=29"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -465,6 +466,14 @@
         </select></label>
         <label id="draft-bank-field" hidden>Approved Bank Account <select name="bank_account"></select></label>
       </div>
+      <label><input type="checkbox" name="third_party"> Pay a third party</label>
+      <div class="pras-form-row" id="draft-third-party-fields" hidden>
+        <label>Find Original Beneficiary <input name="original_search" type="search" maxlength="150"></label>
+        <label>Original Beneficiary <select name="original_beneficiary"></select></label>
+        <label>Reason for Third-Party Payment <textarea name="third_party_reason" maxlength="500" rows="2"></textarea></label>
+        <p id="draft-third-party-feedback" class="pras-feedback" role="status"></p>
+        <p class="muted">Select the actual recipient as the beneficiary above. Attach the authorization under Documents after saving.</p>
+      </div>
       <p id="draft-payment-feedback" class="pras-feedback" role="status"></p>
       <label>Payment Purpose <textarea name="purpose" rows="4" maxlength="1000" required></textarea></label>
       <div class="pras-form-row">
@@ -548,6 +557,10 @@
     <h2 id="payment-request-title">Payment Request</h2>
     <p id="payment-request-description" class="muted"></p>
     <form id="payment-request-form" class="pras-form">
+      <div id="payment-request-third-party" hidden>
+        <label>Third-Party Authorization <select name="authorization_document"></select></label>
+        <p id="payment-request-authorization-feedback" class="pras-feedback" role="status"></p>
+      </div>
       <div id="payment-request-fx" hidden>
         <p class="muted" id="payment-request-quote"></p>
         <label>Estimated Transfer Fee (SAR) <input name="fx_fee" type="number" min="0" max="999999999999.99" step="0.01"></label>

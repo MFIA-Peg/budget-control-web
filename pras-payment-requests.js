@@ -199,6 +199,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
             record.destination_blocked ? 'Payment details require correction' : '']
           : [destination, record.funding_note];
         line.textContent = [record.reference, record.beneficiary, record.purpose, record.cost_center, record.due_date,
+          record.third_party_original ? 'On behalf of ' + record.third_party_original : '',
           'SAR ' + record.amount_sar, record.currency !== 'SAR' ? record.currency + ' ' + record.original_amount + ' · Estimated fees SAR ' + record.fx_estimated_fee : '', ...detail,
           !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ';
         if (record.actionable && executive) {
@@ -245,6 +246,29 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     }
   }
 
+  function updateSubmitButton() {
+    const {record,quote,authorizationLoaded} = goal;
+    $('#payment-request-confirm').disabled = (record.currency !== 'SAR' && !quote)
+      || (record.third_party_original_id && !authorizationLoaded);
+  }
+
+  async function loadAuthorization(record,id) {
+    const select = decision.elements.authorization_document;
+    fillSelect(select,[],'Select the authorization document');
+    feedback('#payment-request-authorization-feedback','Loading attached documents…');
+    try {
+      const data = await rpc('payment_documents',{p_draft:record.id});
+      if (id !== dialogRequest || !dialog.open) return;
+      fillSelect(select,data.items.map(file => [file.id,file.name]),'Select the authorization document');
+      goal.authorizationLoaded = data.items.length>0;
+      select.disabled = !goal.authorizationLoaded;
+      updateSubmitButton();
+      feedback('#payment-request-authorization-feedback',data.items.length ? '' : 'Attach the authorization in Documents first.',!data.items.length);
+    } catch (error) {
+      if (id === dialogRequest && dialog.open) feedback('#payment-request-authorization-feedback',error.message,true);
+    }
+  }
+
   async function loadFxQuote(record, id) {
     try {
       const quote = await rpc('payment_fx_quote',{p_id:record.id});
@@ -256,7 +280,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
       goal.quote = quote;
       $('#payment-request-quote').textContent = ['SAR ' + quote.principal_sar + ' before fees',
         quote.rate + ' SAR per ' + record.currency,quote.date,quote.source].join(' · ');
-      $('#payment-request-confirm').disabled = false;
+      updateSubmitButton();
     } catch (error) {
       if (id === dialogRequest && dialog.open) feedback('#payment-request-feedback',error.message,true);
     }
@@ -282,12 +306,19 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     }[kind];
     $('#payment-request-title').textContent = title;
     $('#payment-request-description').textContent = [
-      record.reference || record.request_reference, record.purpose, record.due_date, record.amount_sar ? 'SAR ' + record.amount_sar : record.currency + ' ' + record.amount, hint
+      record.reference || record.request_reference, record.purpose, record.due_date,
+      record.third_party_original || record.third_party_original_name ? 'Original beneficiary: ' + (record.third_party_original || record.third_party_original_name) : '',
+      record.third_party_reason ? 'Third-party reason: ' + record.third_party_reason : '',
+      record.third_party_authorization ? 'Authorization: ' + record.third_party_authorization : '', record.amount_sar ? 'SAR ' + record.amount_sar : record.currency + ' ' + record.amount, hint
     ].filter(Boolean).join(' · ');
     $('#payment-request-confirm').textContent = title;
     decision.reset();
     const funding = kind === 'approve';
     const foreign = kind === 'submit' && record.currency !== 'SAR';
+    const third = kind === 'submit' && !!record.third_party_original_id;
+    $('#payment-request-third-party').hidden = !third;
+    decision.elements.authorization_document.required = third;
+    decision.elements.authorization_document.disabled = true;
     $('#payment-request-fx').hidden = !foreign;
     $('#payment-request-quote').textContent = '';
     decision.elements.fx_fee.required = foreign;
@@ -296,7 +327,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     $('#payment-funding-label').hidden = !funding;
     decision.elements.funding.required = funding;
     decision.elements.funding.disabled = true;
-    $('#payment-request-confirm').disabled = foreign;
+    $('#payment-request-confirm').disabled = foreign || third;
     decision.elements.note.required = kind === 'return' || kind === 'exec_return';
     decision.elements.code.required = review;
     $('#payment-request-note-label').hidden = !review;
@@ -305,6 +336,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     dialog.showModal();
     if (funding) void loadFundingOptions(record, dialogRequest);
     if (foreign) void loadFxQuote(record,dialogRequest);
+    if (third) void loadAuthorization(record,dialogRequest);
   }
 
   decision.onsubmit = async event => {
@@ -341,6 +373,13 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
         action = 'submit_fx_payment';
         payload.p_quote = quote.id;
         payload.p_fee = decision.elements.fx_fee.value;
+      }
+      if (kind === 'submit' && record.third_party_original_id) {
+        if (!decision.elements.authorization_document.value) throw new Error('Choose the authorization attachment.');
+        action = 'submit_third_party_payment';
+        payload.p_document = decision.elements.authorization_document.value;
+        payload.p_quote = payload.p_quote ?? null;
+        payload.p_fee = payload.p_fee ?? null;
       }
       const result = await rpc(action, payload);
       if (id !== dialogRequest) return;

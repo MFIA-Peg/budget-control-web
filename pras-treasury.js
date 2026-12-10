@@ -52,7 +52,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
 
   function paymentRows(records) {
     return records.slice(0,25).map(record => {
-      const line = row([record.reference,record.purpose,record.account_label,'Payment SAR ' + record.amount_sar,
+      const line = row([record.reference,record.purpose,record.third_party_original ? 'On behalf of ' + record.third_party_original : '',record.account_label,'Payment SAR ' + record.amount_sar,
         'Available SAR ' + record.available_sar].join(' · ') + ' ');
       line.append(documents.button(record.id,record.reference));
       if (record.actionable) line.append(button('Allocate', () => openDialog('allocate', record)),

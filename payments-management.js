@@ -40,6 +40,7 @@
   let pickerTimer;
   let registration;
   let savingRegistration = false;
+  const thirdParty = window.createPrasThirdPartyDrafts({rpc,feedback,fillSelect,draftForm,draftDialog});
   const sessionGuard = window.createPrasSessionGuard({touch:() => rpc('touch_session'), expire:expireSession});
   const sessionAudit = window.createPrasSessionAudit({rpc,feedback});
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
@@ -277,6 +278,7 @@
     draftForm.elements.due.value = record?.due_date ?? '';
     draftForm.elements.payment_method.value = record?.payment_method ?? '';
     draftDialog.showModal();
+    thirdParty.open(record);
     const selected = record?.beneficiary_id
       ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
     void refreshBeneficiaryPicker(selected);
@@ -356,6 +358,7 @@
         project.textContent = record.project_name;
         row.cells[1].append(project);
       }
+      if (record.third_party_original_name) row.cells[4].append(' · On behalf of ' + record.third_party_original_name);
       if (record.fx_total_sar) row.cells[7].append(' · Approved SAR ' + record.fx_total_sar);
       if (record.payment_warning) {
         const warning = document.createElement('div');
@@ -462,6 +465,7 @@
   function clearWorkspace() {
     sessionGuard.reset();
     documents.reset();
+    thirdParty.reset();
     sessionAudit.reset();
     paymentBackup.reset();
     masterReviewBackup.reset();
@@ -775,6 +779,7 @@
   draftForm.elements.center.onchange = () => fillDraftProjects(draftForm.elements.project.value);
   draftForm.elements.company.onchange = () => {
     fillDraftCenters();
+    thirdParty.changeCompany();
     draftForm.elements.beneficiary_query.value = '';
     void refreshBeneficiaryPicker();
     void refreshPaymentOptions();
@@ -809,12 +814,14 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      await rpc('save_project_payment_draft', {
+      await rpc('save_payment_with_third_party', {
         p_id: draft.id, p_version: draft.version, p_cost_center_id: center.value, p_purpose: purpose.value,
         p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
         p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,
         p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null,
-        p_project: draftForm.elements.project.value || null
+        p_project: draftForm.elements.project.value || null,
+        p_original: draftForm.elements.third_party.checked ? draftForm.elements.original_beneficiary.value : null,
+        p_reason: draftForm.elements.third_party.checked ? draftForm.elements.third_party_reason.value : null
       });
       if (id !== generation) return;
       draftDialog.close();
