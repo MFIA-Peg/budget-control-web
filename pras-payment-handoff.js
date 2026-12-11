@@ -71,7 +71,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
     const row = document.createElement('li');
     row.textContent = describe(record) + ' ';
     row.append(documents.button(record.id,record.reference));
-    if (treasury && (!record.actionable || record.destination_blocked || Number(record.shortfall_sar) > 0)) {
+    if (treasury && (!record.actionable || record.can_approve===false || record.destination_blocked || Number(record.shortfall_sar) > 0)) {
       row.append(record.destination_blocked ? 'Payment details require review.' : Number(record.shortfall_sar)>0
         ? 'Full liquidity is required.' : 'An independent Treasury operator is required.');
       return row;

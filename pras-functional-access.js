@@ -1,0 +1,253 @@
+window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
+  const $ = id => document.getElementById(id);
+  const panel = $('pras-functional-configuration');
+  const dialog = $('pras-functional-dialog');
+  const form = $('pras-functional-form');
+  const fields = $('pras-functional-fields');
+  const table = $('pras-functional-table');
+  const save = $('pras-functional-save');
+  const cancel = $('pras-functional-cancel');
+  const labels = {create:'Create',review:'Review',initial_approval:'Initial Approval',final_approval:'Final Approval'};
+  const actions = {new:'New',edit:'Edit',delete:'Delete'};
+  const sections = {
+    roles:{title:'Functional Roles',unit:'Functional Role',columns:['Role','Permissions']},
+    units:{title:'Management Units',unit:'Management Unit',columns:['Management Unit','Company','Departments']},
+    assignments:{title:'User Assignments',unit:'User Assignment',columns:['User','Role','Company','Management Unit','Department','Project']}
+  };
+  let section;
+  let directory;
+  let request = 0;
+  let task;
+  let busy = false;
+
+  function element(tag,text,parent) {
+    const node = document.createElement(tag);
+    if (text) node.textContent = text;
+    if (parent) parent.append(node);
+    return node;
+  }
+
+  function present(entries,id,fallback = '—') {
+    return entries.find(item=>String(item.id)===String(id))?.name || fallback;
+  }
+
+  function values(row) {
+    if (section==='roles') return [row.name,Object.entries(row.permissions)
+      .map(([key,value])=>labels[key]+' ('+value.map(action=>actions[action]).join(', ')+')').join(' · ') || 'No permissions'];
+    if (section==='units') return [row.name,present(directory.companies,row.company_id),
+      row.departments.map(id=>present(directory.departments,id)).join(', ')];
+    return [row.user_name || row.user_email,present(directory.roles,row.role_id),present(directory.companies,row.company_id),
+      present(directory.units,row.unit_id,'All Management Units'),present(directory.departments,row.department_id,'All Departments'),
+      present(directory.projects,row.project_id,'All Projects')];
+  }
+
+  function render() {
+    const names = sections[section].columns;
+    const records = directory[section];
+    const columns = $('pras-functional-columns');
+    const body = $('pras-functional-rows');
+    columns.replaceChildren();
+    body.replaceChildren();
+    for (const name of [...names,'Actions']) element('th',name,columns).scope='col';
+    for (const row of records) {
+      const line = element('tr',null,body);
+      for (const value of values(row)) element('td',value,line);
+      const cell = element('td',null,line);
+      cell.className = 'pras-master-actions';
+      const edit = element('button','Edit',cell);
+      const remove = element('button','Delete',cell);
+      edit.type = remove.type = 'button';
+      remove.className = 'pras-delete-control';
+      edit.onclick = () => open('edit',row);
+      remove.onclick = () => open('delete',row);
+    }
+    table.hidden = records.length===0;
+    if (!records.length) feedback('#pras-functional-feedback','No records found.');
+  }
+
+  async function load(message = '') {
+    const id = ++request;
+    directory = undefined;
+    $('pras-functional-add').disabled = true;
+    table.hidden = true;
+    feedback('#pras-functional-feedback','Loading…');
+    try {
+      const result = await rpc('functional_directory');
+      if (id!==request) return;
+      directory = result;
+      $('pras-functional-add').disabled = false;
+      feedback('#pras-functional-feedback',message);
+      render();
+    } catch (error) {
+      if (id===request) feedback('#pras-functional-feedback',error.message,true);
+    }
+  }
+
+  function selectOptions(control,choices,empty,value = control.value) {
+    control.replaceChildren();
+    if (empty!==null) control.append(new Option(empty,''));
+    for (const item of choices) control.append(new Option(item.name,item.id));
+    if (Array.isArray(value)) {
+      for (const option of control.options) option.selected = value.includes(option.value);
+    } else {
+      control.value = value ?? '';
+      if (!control.value && empty!==null) control.selectedIndex = 0;
+    }
+  }
+
+  function input(name,label,value = '') {
+    const control = element('input',null,element('label',label,fields));
+    control.name = name;
+    control.value = value;
+    control.required = true;
+    control.maxLength = 100;
+    return control;
+  }
+
+  function dropdown(name,label,choices,empty,value = '',multiple = false) {
+    const control = element('select',null,element('label',label,fields));
+    control.name = name;
+    control.required = empty?.startsWith('Select') || multiple;
+    control.multiple = multiple;
+    if (multiple) control.size = Math.min(Math.max(choices.length,4),8);
+    selectOptions(control,choices,empty,value);
+    return control;
+  }
+
+  function roleForm(row) {
+    input('name','Role Name',row?.name);
+    const matrix = element('table',null,fields);
+    matrix.className = 'pras-permission-matrix';
+    const header = element('tr',null,element('thead',null,matrix));
+    element('th','Permission',header).scope='col';
+    for (const title of Object.values(actions)) element('th',title,header).scope='col';
+    const body = element('tbody',null,matrix);
+    for (const [key,label] of Object.entries(labels)) {
+      const line = element('tr',null,body);
+      element('th',label,line).scope='row';
+      for (const [value,action] of Object.entries(actions)) {
+        const check = element('input',null,element('td',null,line));
+        check.type = 'checkbox';
+        check.name = key;
+        check.value = value;
+        check.disabled = value==='delete' && key!=='create';
+        check.checked = !check.disabled && !!row?.permissions[key]?.includes(value);
+        check.setAttribute('aria-label',label+' · '+action);
+      }
+    }
+  }
+
+  function assignmentForm(row) {
+    const users = directory.users.map(user=>({...user,name:[user.name,user.email].filter(Boolean).join(' · ')}));
+    const user = dropdown('user','User',users,'Select a PRAS user',row?.user_id);
+    user.disabled = !!row;
+    dropdown('role','Functional Role',directory.roles,'Select a role',row?.role_id);
+    const company = dropdown('company','Company',directory.companies,'Select a company',row?.company_id);
+    const unit = dropdown('unit','Management Unit',[],'All Management Units');
+    const department = dropdown('department','Department',[],'All Departments');
+    const project = dropdown('project','Project',[],'All Projects');
+    function syncProjects(selected = project.value) {
+      selectOptions(project,directory.projects.filter(p=>p.departments?.includes(department.value)),'All Projects',selected);
+      project.disabled = !department.value;
+    }
+    function syncDepartments(selected = department.value,projectId = project.value) {
+      const selectedUnit = directory.units.find(item=>item.id===unit.value);
+      selectOptions(department,company.value ? directory.departments.filter(item=>!selectedUnit || selectedUnit.departments.includes(item.id)) : [],
+        'All Departments',selected);
+      department.disabled = !company.value;
+      syncProjects(projectId);
+    }
+    function syncUnits(unitId = unit.value,departmentId = department.value,projectId = project.value) {
+      selectOptions(unit,directory.units.filter(item=>item.company_id===company.value),'All Management Units',unitId);
+      unit.disabled = !company.value;
+      syncDepartments(departmentId,projectId);
+    }
+    company.onchange = () => syncUnits('','','');
+    unit.onchange = () => syncDepartments('','');
+    department.onchange = () => syncProjects('');
+    syncUnits(row?.unit_id,row?.department_id,row?.project_id);
+  }
+
+  function open(action,row) {
+    if (!directory || busy) return;
+    task = {section,action,row};
+    form.reset();
+    fields.replaceChildren();
+    const remove = action==='delete';
+    $('pras-functional-dialog-title').textContent = (remove ? 'Delete ' : row ? 'Edit ' : 'Add New ')+sections[section].unit;
+    save.textContent = remove ? 'Delete' : 'Save';
+    save.classList.toggle('pras-delete-control',remove);
+    feedback('#pras-functional-dialog-feedback','');
+    if (remove) element('p','Delete '+(row.name || row.user_name || row.user_email)+'?',fields);
+    else if (section==='roles') roleForm(row);
+    else if (section==='assignments') assignmentForm(row);
+    else {
+      input('name','Management Unit Name',row?.name);
+      dropdown('company','Company',directory.companies,'Select a company',row?.company_id).disabled=!!row;
+      dropdown('departments','Departments',directory.departments,null,row?.departments ?? [],true);
+    }
+    dialog.showModal();
+  }
+
+  form.onsubmit = async event => {
+    event.preventDefault();
+    if (!task || busy) return;
+    const current = task;
+    const {section:key,action,row} = current;
+    const data = new FormData(form);
+    const token = data.get('code');
+    const value = name => data.get(name) || null;
+    const id = row?.id ?? null;
+    busy = true;
+    save.disabled = cancel.disabled = true;
+    feedback('#pras-functional-dialog-feedback','');
+    try {
+      await confirmReviewIdentity(token);
+      if (task!==current || !dialog.open) return;
+      if (action==='delete') {
+        await rpc('remove_functional_entry',{p_kind:{roles:'role',units:'unit',assignments:'assignment'}[key],p_id:id});
+      } else if (key==='roles') {
+        const permissions = Object.fromEntries(Object.keys(labels).map(name=>[name,data.getAll(name)]).filter(([,options])=>options.length));
+        await rpc('save_functional_role',{p_id:id,p_name:value('name'),p_permissions:permissions});
+      } else if (key==='units') {
+        await rpc('save_management_unit',{p_id:id,p_company:row?.company_id ?? value('company'),p_name:value('name'),p_departments:data.getAll('departments')});
+      } else {
+        await rpc('save_functional_assignment',{p_id:id,p_user:row?.user_id ?? value('user'),p_role:value('role'),p_company:value('company'),
+          p_unit:value('unit'),p_department:value('department'),p_project:value('project')});
+      }
+      if (task!==current) return;
+      dialog.close();
+      await load(action==='delete' ? 'Record deleted.' : 'Record saved.');
+    } catch (error) {
+      if (task===current) feedback('#pras-functional-dialog-feedback',error.message,true);
+    } finally {
+      busy = false;
+      save.disabled = cancel.disabled = false;
+      form.elements.code.value = '';
+    }
+  };
+
+  $('pras-functional-add').onclick = () => open('add');
+  $('pras-functional-refresh').onclick = () => load();
+  cancel.onclick = () => dialog.close();
+  dialog.addEventListener('cancel',event=>{if (busy) event.preventDefault();});
+  dialog.addEventListener('close',()=>{task=undefined;fields.replaceChildren();});
+  panel.addEventListener('pras-functional-section',event=>{
+    if (panel.hidden || !sections[event.detail]) return;
+    section = event.detail;
+    $('pras-functional-title').textContent = sections[section].title;
+    $('pras-functional-add').textContent = 'Add New '+sections[section].unit;
+    $('pras-functional-guidance').hidden = section!=='roles';
+    void load();
+  });
+  function configure(admin) {
+    panel.hidden = !admin;
+    if (admin) return;
+    ++request;
+    section = directory = task = undefined;
+    if (dialog.open) dialog.close();
+    $('pras-functional-rows').replaceChildren();
+    table.hidden = true;
+  }
+  return {configure};
+};

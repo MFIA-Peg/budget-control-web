@@ -204,12 +204,12 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
           'SAR ' + record.amount_sar, record.currency !== 'SAR' ? record.currency + ' ' + record.original_amount + ' · Estimated fees SAR ' + record.fx_estimated_fee : '', ...detail,
           !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ';
         if (record.actionable && executive) {
-          if (!record.destination_blocked) line.append(button('Approve', () => openDecision('exec_approve', record)));
-          line.append(button('Return to Finance', () => openDecision('exec_return', record)));
+          if (!record.destination_blocked && record.can_approve!==false) line.append(button('Approve', () => openDecision('exec_approve', record)));
+          if (record.can_return!==false) line.append(button('Return to Finance', () => openDecision('exec_return', record)));
         } else if (record.actionable) {
           const legacyApproval = record.finance_status === 'pending_treasury';
-          line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Final Finance Approval' : 'Approve to Treasury', () => openDecision('approve', record)));
-          if (!legacyApproval) line.append(button('Reject and Return', () => openDecision('return', record)));
+          if (record.can_approve!==false) line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Final Finance Approval' : 'Approve to Treasury', () => openDecision('approve', record)));
+          if (!legacyApproval && record.can_return!==false) line.append(button('Reject and Return', () => openDecision('return', record)));
         }
         line.append(documents.button(record.id,record.reference));
         rows.append(line);
@@ -224,7 +224,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
 
   function renderAction(cell, record) {
     if (record.can_withdraw) cell.append(button('Withdraw', () => openDecision('withdraw', record)));
-    if (record.editable && record.payment_method && !record.payment_warning && (record.currency === 'SAR' || record.payment_method === 'bank_transfer')) {
+    if ((record.can_submit ?? record.editable) && record.payment_method && !record.payment_warning && (record.currency === 'SAR' || record.payment_method === 'bank_transfer')) {
       cell.append(button('Submit to Finance', () => openDecision('submit', record)));
     }
   }

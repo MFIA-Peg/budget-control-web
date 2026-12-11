@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents, refreshHandoff }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -56,8 +56,8 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
       const line = row([record.reference,record.purpose,record.third_party_original ? 'On behalf of ' + record.third_party_original : '',record.account_label,'Payment SAR ' + record.amount_sar,
         'Available SAR ' + record.available_sar].join(' · ') + ' ');
       line.append(documents.button(record.id,record.reference));
-      if (record.actionable) line.append(button('Allocate', () => openDialog('allocate', record)),
-        button('Return to Finance', () => openDialog('return_payment', record)));
+      if (record.actionable && record.can_approve!==false) line.append(button('Allocate', () => openDialog('allocate', record)));
+      if (record.actionable && record.can_return!==false) line.append(button('Return to Finance', () => openDialog('return_payment', record)));
       return line;
     });
   }
@@ -207,7 +207,13 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
         message = 'Reserved SAR ' + result + ' of ' + record.amount_sar + '. ' + next;
         if (Number(result)<Number(record.amount_sar)) message += ' Liquidity shortfall recorded.';
       }
-      if (company?.id === selected.id) await open(selected,0,0,message);
+      if (company?.id === selected.id && company.role === selected.role) {
+        if (kind === 'allocate') {
+          await Promise.all([open(selected,0,0,message),refreshHandoff(selected)]);
+        } else {
+          await open(selected,0,0,message);
+        }
+      }
     } catch (error) {
       if (id === dialogRequest) feedback('#treasury-feedback',error.message,true);
     } finally {
