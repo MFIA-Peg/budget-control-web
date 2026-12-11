@@ -24,3 +24,8 @@
 button.pras-delete-control{background:#fff;color:#9b242b;border-color:#d8a3a7}
 .pras-user-setup{padding:0;overflow:hidden}
 .pras-user-setup iframe{display:block;width:100%;height:clamp(520px,76vh,950px);border:0;background:#fff}
+
+.pras-permission-matrix{width:100%;border-collapse:collapse}
+.pras-permission-matrix th,.pras-permission-matrix td{padding:8px;text-align:start;border-bottom:1px solid #d9e4eb}
+.pras-permission-matrix input[type="checkbox"]{width:auto;min-width:16px;min-height:16px}
+#pras-functional-fields select[multiple]{min-width:230px;max-width:100%}

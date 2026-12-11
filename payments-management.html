@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pras-stage-nav.css?v=2">
+<link rel="stylesheet" href="./pras-stage-nav.css?v=3">
 <script defer src="./pras-bank-accounts.js?v=1"></script>
 <script defer src="./pras-beneficiary-review.js?v=12"></script>
-<script defer src="./pras-payment-requests.js?v=9"></script>
-<script defer src="./pras-treasury.js?v=10"></script>
-<script defer src="./pras-payment-execution.js?v=7"></script>
+<script defer src="./pras-payment-requests.js?v=10"></script>
+<script defer src="./pras-treasury.js?v=20261211-pras-queue"></script>
+<script defer src="./pras-payment-execution.js?v=8"></script>
 <script defer src="./pras-payment-reports.js?v=2"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
@@ -30,10 +30,11 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=1"></script>
 <script defer src="./pras-third-party-drafts.js?v=1"></script>
-<script defer src="./pras-payment-handoff.js?v=1"></script>
+<script defer src="./pras-payment-handoff.js?v=2"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
-<script defer src="./payments-management.js?v=31"></script>
-<script defer src="./pras-stage-nav.js?v=3"></script>
+<script defer src="./pras-functional-access.js?v=1"></script>
+<script defer src="./payments-management.js?v=20261211-pras-queue"></script>
+<script defer src="./pras-stage-nav.js?v=20261211-system-treasury"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -118,6 +119,23 @@
         </div>
       </details>
     <div id="pras-operations" hidden>
+      <section id="pras-functional-configuration" class="panel pras-panel" aria-labelledby="pras-functional-title" hidden>
+        <div class="pras-toolbar">
+          <h3 id="pras-functional-title"></h3>
+          <div class="pras-actions">
+            <button id="pras-functional-refresh" type="button">Refresh</button>
+            <button id="pras-functional-add" class="primary" type="button" disabled>Add New</button>
+          </div>
+        </div>
+        <p id="pras-functional-guidance" class="muted" hidden>Functional roles set the payment request actions allowed in each assignment. Finance, Treasury and Executive workflow roles are assigned separately under Access and Roles.</p>
+        <p id="pras-functional-feedback" class="pras-feedback" role="status"></p>
+        <div class="table-wrap" tabindex="0" role="region" aria-label="Functional access records">
+          <table id="pras-functional-table" hidden>
+            <thead><tr id="pras-functional-columns"></tr></thead>
+            <tbody id="pras-functional-rows"></tbody>
+          </table>
+        </div>
+      </section>
       <section id="pras-user-setup" class="panel pras-panel pras-user-setup" aria-label="User Management" hidden>
         <iframe id="pras-users-frame" title="User Management"></iframe>
       </section>
@@ -464,6 +482,18 @@
     </section>
     </div>
   </div>
+  <dialog id="pras-functional-dialog" aria-labelledby="pras-functional-dialog-title">
+    <form class="pras-form" id="pras-functional-form">
+      <h2 id="pras-functional-dialog-title"></h2>
+      <div class="pras-form-row" id="pras-functional-fields"></div>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <p id="pras-functional-dialog-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions">
+        <button type="button" id="pras-functional-cancel">Cancel</button>
+        <button type="submit" id="pras-functional-save" class="primary">Save</button>
+      </div>
+    </form>
+  </dialog>
   <dialog id="pras-master-dialog" aria-labelledby="pras-master-dialog-title">
     <form class="pras-form" id="pras-master-form">
       <h2 id="pras-master-dialog-title"></h2>

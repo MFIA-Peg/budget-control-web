@@ -62,8 +62,8 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     line.append(documents.button(record.id,record.reference));
     if (record.paid) line.append(proofButton(record.id,'#execution-queue-feedback'));
     else if (record.actionable) {
-      if (!record.destination_blocked && (record.currency !== 'SAR' || Number(record.shortfall_sar)===0)) line.append(button(record.currency !== 'SAR' ? 'Check or Record FX Payment' : 'Record Paid',() => openDialog('record',record)));
-      line.append(button('Return for Reapproval',() => openDialog('return',record)));
+      if (record.can_approve!==false && !record.destination_blocked && (record.currency !== 'SAR' || Number(record.shortfall_sar)===0)) line.append(button(record.currency !== 'SAR' ? 'Check or Record FX Payment' : 'Record Paid',() => openDialog('record',record)));
+      if (record.can_return!==false) line.append(button('Return for Reapproval',() => openDialog('return',record)));
     }
     return line;
   }

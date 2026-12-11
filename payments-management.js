@@ -50,12 +50,13 @@
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,confirmReviewIdentity,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
+  const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback,confirmReviewIdentity});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
   const overdraft = window.createPrasOverdraft({ rpc, feedback, confirmReviewIdentity, refreshAccounts: assignment => treasury.open(assignment) });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents, refreshHandoff: assignment => handoff.open(assignment) });
   const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,confirmReviewIdentity,loadWorkspace});
   const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect, confirmReviewIdentity });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
@@ -245,9 +246,21 @@
     return data.companies.map(company => [company.id, company.code + ' · ' + company.name]);
   }
 
+  function draftProjectOptions(center,mode) {
+    return (data?.project_options ?? []).filter(item => item.center===center
+      && (!data.scoped_roles || (mode==='new' ? item.can_create : item.can_edit)));
+  }
+
+  function canUseDraftCenter(center,mode) {
+    if (!center.available) return false;
+    if (!data.scoped_roles) return true;
+    return (mode==='new' ? center.can_create_without_project : center.can_edit_without_project)
+      || draftProjectOptions(center.id,mode).length>0;
+  }
+
   function fillDraftCenters(current = '', project = '') {
     const company = draftForm.elements.company.value;
-    const rows = data.cost_centers.filter(center => center.company_id === company && center.available);
+    const rows = data.cost_centers.filter(center => center.company_id === company && canUseDraftCenter(center,draft?.version ? 'edit' : 'new'));
     fillSelect(draftForm.elements.center, rows.map(center => [center.id, center.code + ' · ' + center.name]), 'Select cost center', current);
     draftForm.elements.center.disabled = !rows.length;
     draftForm.querySelector('[type=submit]').disabled = !rows.length;
@@ -256,13 +269,16 @@
 
   function fillDraftProjects(selected = '') {
     const {center,project} = draftForm.elements;
-    const options = (data.project_options ?? []).filter(item => item.center===center.value);
-    fillSelect(project,options.map(item => [item.id,item.name]),'No project',selected);
-    if (selected && !project.value) feedback('#draft-form-feedback','The previous project link is unavailable. Choose an available project or save without one.',true);
+    const mode = draft?.version ? 'edit' : 'new';
+    const options = draftProjectOptions(center.value,mode);
+    const record = data.cost_centers.find(item=>item.id===center.value);
+    project.required = !!record && data.scoped_roles && !(mode==='new' ? record.can_create_without_project : record.can_edit_without_project);
+    fillSelect(project,options.map(item => [item.id,item.name]),project.required ? 'Select an assigned project' : 'No project',selected);
+    if (selected && !project.value) feedback('#draft-form-feedback','Choose a project available in your assigned scope.',true);
   }
 
   function openDraft(record) {
-    if (!data?.cost_centers.some(center => center.available) && !record) return;
+    if (!data?.cost_centers.some(center => canUseDraftCenter(center,'new')) && !record) return;
     draft = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null };
     draftForm.reset();
     $('#draft-title').textContent = record ? 'Edit Payment Draft' : 'New Payment Draft';
@@ -396,6 +412,26 @@
         button.onclick = () => openDraft(record);
         cell.append(button);
       }
+      if (record.can_delete) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.textContent = 'Delete';
+        remove.className = 'pras-delete-control';
+        remove.setAttribute('aria-label','Delete unsubmitted payment draft '+values[0]);
+        remove.onclick = async () => {
+          if (!confirm('Delete this unsubmitted payment draft?')) return;
+          remove.disabled = true;
+          try {
+            await rpc('delete_unused_draft',{p_id:record.id,p_version:record.version});
+            await loadWorkspace(page);
+            feedback('#draft-feedback','Draft deleted.');
+          } catch (error) {
+            feedback('#draft-feedback',error.message,true);
+            remove.disabled = false;
+          }
+        };
+        cell.append(remove);
+      }
       paymentRequests.renderAction(cell, record);
       if (record.can_view_documents) cell.append(documents.button(record.id,values[0]));
       if (record.can_view_proof) {
@@ -405,9 +441,9 @@
     $('#draft-table-wrap').hidden = !data.drafts.length;
     $('#draft-prev').hidden = page === 0;
     $('#draft-next').hidden = data.drafts.length <= 25;
-    newDraft.disabled = !data.cost_centers.some(center => center.available);
+    newDraft.disabled = !data.cost_centers.some(center => canUseDraftCenter(center,'new'));
     const message = newDraft.disabled
-      ? data.administrator ? 'Add a cost center in Company Settings to create the first draft.' : 'No cost centers are available for your assigned departments.'
+      ? data.administrator ? 'Add a cost center in Company Settings to create the first draft.' : 'No cost centers are available for creating requests in your assigned scope.'
       : !data.drafts.length ? 'No payment drafts yet.' : '';
     feedback('#draft-feedback', message);
   }
@@ -435,6 +471,7 @@
     renderDrafts();
     for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
+    functionalAccess.configure(data.administrator);
     projectLinks.configure(data);
     fiscal.configure(data);
     sessionAudit.configure(data.administrator);
@@ -457,6 +494,7 @@
   function clearWorkspace() {
     sessionGuard.reset();
     masterData.reset();
+    functionalAccess.configure(false);
     $('#pras-master-data').hidden = true;
     $('#pras-user-setup').hidden = true;
     $('#pras-users-frame').removeAttribute('src');

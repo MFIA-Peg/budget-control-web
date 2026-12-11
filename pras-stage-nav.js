@@ -19,15 +19,18 @@
       pane('centers','Cost Centers','pras-master-data'),
       pane('projects','Projects','pras-master-data','project-cost-centers'),
       pane('users','Users','pras-user-setup'),
+      pane('assignments','User Assignments','pras-functional-configuration'),
+      pane('roles','Functional Roles','pras-functional-configuration'),
+      pane('units','Management Units','pras-functional-configuration'),
       pane('banks','Bank Accounts','pras-master-data'),
       pane('cash_boxes','Cash Boxes','pras-master-data'),
+      pane('treasury_limits','Treasury Account Limits','pras-treasury-settings'),
       pane('access','Access and Roles','requester-access','review-settings','master-review-backup-mount'),
       pane('audit','Session Audit','pras-session-audit'),
       pane('budgets','Budgets and Periods','payment-budget','fiscal-periods'),
       pane('policy','Approval Settings','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes',
       pane('register','Bank and Cash Accounts','treasury-account-area'),
-      pane('limits','Treasury Account Limits','pras-treasury-settings'),
       pane('transfers','Treasury Transfers','internal-transfers'),
       pane('rates','Exchange Rates','fx-rate-panel')),
     stage('beneficiaries','Beneficiaries',
@@ -54,9 +57,11 @@
   ];
   const panels = [...new Set(stages.flatMap(item=>item.sections.flatMap(section=>section.ids)))].map(get);
   const [initial,initialSection] = location.hash.slice(1).split('/');
-  let active = initial==='company' ? 'system' : initial;
-  let selected = initial==='company' ? 'companies' : initialSection;
+  const previousLimitsLink = initial==='accounts' && initialSection==='limits';
+  let active = initial==='company' || previousLimitsLink ? 'system' : initial;
+  let selected = previousLimitsLink ? 'treasury_limits' : initial==='company' ? 'companies' : initialSection;
   let previousMaster;
+  let previousFunctional;
 
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
@@ -114,6 +119,7 @@
     secondary.hidden = !child;
     if (!child) {
       previousMaster = undefined;
+      previousFunctional = undefined;
       if (frame.hasAttribute('src')) frame.removeAttribute('src');
       return;
     }
@@ -134,6 +140,12 @@
     const currentMaster = shown.has(master) ? child.key : undefined;
     if (currentMaster && currentMaster!==previousMaster) master.dispatchEvent(new CustomEvent('pras-register',{detail:currentMaster}));
     previousMaster = currentMaster;
+    const functional = get('pras-functional-configuration');
+    const functionalSection = shown.has(functional) ? child.key : undefined;
+    if (functionalSection && previousFunctional!==functionalSection) {
+      functional.dispatchEvent(new CustomEvent('pras-functional-section',{detail:functionalSection}));
+    }
+    previousFunctional = functionalSection;
     if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras';
     if (interactive) {
       history.replaceState(history.state,'','#'+item.key+'/'+child.key);
