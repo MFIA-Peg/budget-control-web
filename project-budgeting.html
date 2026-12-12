@@ -1251,10 +1251,22 @@ async function liveRpc(rpc,body){
   catch(e){if(e.status===401)return liveRequest(url,body,await liveToken(true));throw e;}
 }
 async function fetchBudgets(){
-  const all=[];let after=null;
+  const all=[], cursors=new Set();
+  let after=null,limit=50;
   do{
-    const r=await liveRpc('project_budget_list',{p_after:after,p_limit:25});
-    all.push(...(r?.records||[]));after=r?.after||null;
+    let result;
+    try{
+      result=await liveRpc('project_budget_list',{p_after:after,p_limit:limit});
+    }catch(error){
+      if(limit===25||![413,502,504].includes(error.status))throw error;
+      limit=25;
+      result=await liveRpc('project_budget_list',{p_after:after,p_limit:limit});
+    }
+    if(!Array.isArray(result?.records))throw Error('Could not load the complete budget register. Refresh and try again.');
+    all.push(...result.records);
+    after=result.after||null;
+    if(after&&(cursors.has(after)||!result.records.length))throw Error('The budget register could not advance to the next page.');
+    if(after)cursors.add(after);
   }while(after);
   return all;
 }
