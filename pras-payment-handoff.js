@@ -3,6 +3,10 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
   const dialog = $('#pras-handoff-dialog');
   const form = $('#pras-handoff-form');
   const prefix = {treasury:'treasury-handoff',finance:'bank-authorization',accounting:'accounting-proof'};
+  const bankOperations = {
+    internal:'Within Bank',local:'Local Transfer',international:'International Transfer',
+    government:'Government Payment',sadad:'SADAD Bill Payment',fast:'Fast Local Payment',payroll:'Payroll File'
+  };
   let company;
   let page = 0;
   let query = 0;
@@ -56,14 +60,15 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
   }
 
   function title(record, treasury) {
-    if (!treasury) return 'Confirm Bank Authorization';
+    if (!treasury) return 'Record Initial Bank Approval and Route Payment';
     return record.payment_method === 'cash' ? 'Confirm Cash Payment' : 'Confirm Bank Upload';
   }
 
   function describe(record) {
     return [record.reference,record.beneficiary,record.purpose,record.funding_account,'SAR ' + record.amount_sar,
       record.scheduled_payment_on && 'Scheduled ' + record.scheduled_payment_on,
-      record.treasury_handoff_reference && 'Submission reference ' + record.treasury_handoff_reference
+      record.treasury_handoff_reference && 'Bank or receipt reference ' + record.treasury_handoff_reference,
+      bankOperations[record.bank_operation],record.bank_beneficiary_name && 'Bank beneficiary: ' + record.bank_beneficiary_name
     ].filter(Boolean).join(' · ');
   }
 
@@ -88,6 +93,13 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
     task = {record,treasury,assignment:company};
     form.reset();
     const cash = record.payment_method === 'cash';
+    const showBankFields = treasury && !cash;
+    const {bank_operation,bank_beneficiary_name} = form.elements;
+    $('#pras-handoff-bank-fields').hidden = !showBankFields;
+    for (const field of [bank_operation,bank_beneficiary_name]) {
+      field.required = showBankFields;
+      field.disabled = !showBankFields;
+    }
     const reference = form.elements.handoff_reference;
     reference.required = treasury;
     reference.disabled = !treasury;
@@ -95,7 +107,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
     $('#pras-handoff-reference-title').textContent = cash ? 'Cash Receipt Reference' : 'Bank Submission Reference';
     $('#pras-handoff-title').textContent = title(record,treasury);
     $('#pras-handoff-description').textContent = describe(record);
-    $('#pras-handoff-attestation').textContent = !treasury ? 'I verified the authorization in the bank portal.'
+    $('#pras-handoff-attestation').textContent = !treasury ? 'I completed the initial approval and routed the payment to the final approver in the bank portal.'
       : cash ? 'I confirm that the cash payment was made.' : 'I confirm that this payment was uploaded to the bank portal.';
     feedback('#pras-handoff-dialog-feedback','');
     dialog.showModal();
@@ -111,11 +123,13 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
     try {
       await confirmReviewIdentity(form.elements.code.value);
       if (!dialog.open || current !== task) return;
-      await rpc('confirm_payment_handoff',{p_company:assignment.id,p_id:record.id,p_version:record.version,
-        p_step:treasury ? 'treasury' : 'bank',p_reference:treasury ? form.elements.handoff_reference.value : null});
+      await rpc('record_payment_handoff',{p_company:assignment.id,p_id:record.id,p_version:record.version,
+        p_step:treasury ? 'treasury' : 'bank',p_reference:treasury ? form.elements.handoff_reference.value : null,
+        p_bank_operation:treasury ? form.elements.bank_operation.value || null : null,
+        p_bank_beneficiary_name:treasury ? form.elements.bank_beneficiary_name.value || null : null});
       if (current !== task) return;
       dialog.close();
-      const message = !treasury ? 'Bank authorization recorded. Treasury can now verify and attach proof.'
+      const message = !treasury ? 'Initial bank approval recorded. Bank staff can follow the final approval and submit proof after payment.'
         : record.payment_method === 'cash' ? 'Cash payment confirmed. Treasury can now attach proof.'
         : 'Bank upload confirmed. Finance can now verify authorization.';
       void open(assignment,0,message);

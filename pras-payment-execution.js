@@ -227,5 +227,5 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
   dialog.addEventListener('cancel',event => { if (saving) event.preventDefault(); else form.reset(); });
   $('#execution-prev').onclick = () => open(company,page-1);
   $('#execution-next').onclick = () => open(company,page+1);
-  return {open,proofButton};
+  return {open,proofButton,readProof};
 };

@@ -48,6 +48,8 @@
   const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace, documents });
   const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
+  const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,confirmReviewIdentity,
+    documents,readProof:execution.readProof,loadWorkspace});
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,confirmReviewIdentity,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback,confirmReviewIdentity});
@@ -472,6 +474,7 @@
     renderDrafts();
     for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
+    workflow.configure(data.administrator,companyOptions());
     functionalAccess.configure(data.administrator);
     projectLinks.configure(data);
     fiscal.configure(data);
@@ -509,6 +512,7 @@
     fxPolicy.reset();
     approverLimit.reset();
     requesterAccess.reset();
+    workflow.reset();
     projectLinks.reset();
     notifications.reset();
     $('#payment-notifications').hidden = true;
@@ -583,6 +587,7 @@
         await showMfa(id);
         return;
       }
+      void workflow.refresh();
       void paymentBackup.initialize();
       void masterReviewBackup.initialize();
       try {
