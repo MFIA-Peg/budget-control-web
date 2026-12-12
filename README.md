@@ -27,7 +27,7 @@ Direct client access to Pricing tables is revoked. The browser calls the public 
 
 ## Current rollout state
 
-The Supplier Pricing workspace is merged into `main`. Its migrations are applied to the existing `Budget Controlling` project in the `budget_v2` schema. They add isolated Pricing tables and RPCs without changing existing Budget records. Confirm the Cloudflare Pages deployment before using the workspace.
+The Supplier Pricing workspace is merged into `main`. Its migrations are applied to the existing `Budget Controlling` project in the `budget_v2` schema. They add isolated Pricing tables and RPCs without changing existing Budget records. Confirm the GitHub Pages deployment before using the workspace.
 
 Transfer of approved comparisons into Budget is intentionally deferred.
 
@@ -44,3 +44,13 @@ In **User Administration → Edit user → Workflow Role**, a System Administrat
 ### Supplier alternatives and price notes
 
 Use **Add alternative** below the original item code in Supplier Offers. Each alternative is a separate colored row under the original item, without an item code, with its own name and delete button. Add as many rows as needed and enter quotes for one or more suppliers on each row. Use **Price note** near any original or alternative price. The **Net % vs lowest** column compares with the lowest current original offer. Alternative rows use a single net price and the optional price note, with no discount field or historical comparison. Alternatives are excluded from original-price ranking and never create catalog items. The item-by-item workflow still approves at most one of the offers for the requested item. Issuance identifies the selected alternative, and blind review continues to omit free-text price notes.
+
+## النشر والرجوع إلى الإصدار السابق
+
+1. افتح **GitHub → Settings → Pages** وسجّل مصدر النشر. سجّل SHA لآخر نشر ناجح من **Actions** أو **Deployments**.
+2. جهّز مشروع Supabase منفصلًا للاختبار. إذا استضفت واجهة الاختبار على نطاق مختلف، أضف منشأها الكامل إلى سر `USER_ADMIN_ALLOWED_ORIGINS` في **Edge Functions → Secrets**. افصل المناشئ بفاصلة. منشأ GitHub Pages المعتمد للتطبيق مسموح افتراضيًا.
+3. تحقّق من نسخة احتياطية قابلة للاستعادة ومن نسخة مستقلة لملفات **Storage** المطلوبة. جرّب الاستعادة في المشروع المعزول وسجّل ترحيلات قاعدة البيانات وإصدارات **Edge Functions** المرتبطة بإصدار الواجهة.
+4. طبّق ترحيلات Supabase ونسخ **Edge Functions** المعتمدة على بيئة الاختبار بالترتيب المحدد للإصدار، ثم انشر واجهة الاختبار. تحقّق من تسجيل الدخول ومن قراءة الميزانيات ومسارات الصلاحيات باستخدام حسابات اختبار قبل طلب النشر الإنتاجي.
+5. عند تعطل الواجهة، جهّز `git revert` للتغيير المسبب على مصدر النشر المعتمد عبر مسار المراجعة المعتاد. تحقّق من توافق الواجهة الراجعة مع مخطط Supabase النشط. عند تعطل الترحيل أو **Edge Function**، جرّب إصلاحًا متوافقًا أو استعادة في بيئة الاختبار واطلب موافقة المالك قبل أي استعادة إنتاجية. أبقِ حارس أول تسجيل دخول مفعّلًا ما دامت هناك حسابات تنتظر تعيين كلمة المرور.
+
+[مصدر نشر GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site) · [النسخ الاحتياطية في Supabase](https://supabase.com/docs/guides/platform/backups)
