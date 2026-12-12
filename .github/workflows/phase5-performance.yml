@@ -7,12 +7,18 @@ permissions:
 jobs:
   browser:
     runs-on: ubuntu-24.04
-    timeout-minutes: 8
+    timeout-minutes: 10
     env:
       BUDGET_CHROME: /usr/bin/google-chrome
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262
         with:
           persist-credentials: false
-      - name: Measure cold browser startup
-        run: node tests/phase5-browser.mjs . 9
+          fetch-depth: 0
+      - name: Measure before and after on the same runner
+        run: |
+          git worktree add --detach "$RUNNER_TEMP/phase5-baseline" 75108f068cb4888963f6dc47b546e5b6737b087e
+          node tests/phase5-browser.mjs "$RUNNER_TEMP/phase5-baseline" 11
+          node tests/phase5-browser.mjs . 11 --expect-lazy
+      - name: Run application regressions
+        run: node --test tests/project-budgeting-page-load.mjs tests/project-budgeting-rental-math.mjs tests/supplier-pricing-new-master.test.mjs

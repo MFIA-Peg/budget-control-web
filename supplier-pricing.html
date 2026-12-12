@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-N2rF96/B7HUFVCJy+g3vY7sSO3hkvWb7Uqsx1+xGHs4='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-LwtPm6itxSvGWuKvFNxFWEnuHrfJTEOJGZzFOKC7G5o='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=6"></script>
@@ -13,8 +13,7 @@
 <script src="./supplier-pricing-new-master.js?v=1"></script>
 <script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
-<script src="./vendor/exceljs-4.4.0.min.js"></script>
-<script src="./pricing-excel-import.js?v=1"></script>
+<script src="./pricing-excel-import.js?v=2"></script>
 <script src="./supplier-pricing-print.js?v=14" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=3"></script>
 <style>
@@ -854,8 +853,8 @@ q('#download-tender-template').addEventListener('click',async event=>{
  const button=event.currentTarget;
  button.disabled=true;
  try{
-  if(typeof ExcelJS==='undefined')throw Error('The Excel library did not load. Refresh the page and try again.');
-  const workbook=new ExcelJS.Workbook();
+  const {Workbook}=await PricingExcelImport.loadLibrary();
+  const workbook=new Workbook();
   const sheet=workbook.addWorksheet('Items');
   sheet.columns=[
    {header:'Item Code',width:22,style:{numFmt:'@'}},
@@ -890,7 +889,6 @@ tenderExcelInput.addEventListener('change',async()=>{
  setTenderExcelStatus('Reading '+file.name+'…');
  try{
   if(!/\.xlsx$/i.test(file.name))throw Error('Choose an .xlsx file. Save older .xls files as .xlsx first.');
-  if(typeof ExcelJS==='undefined')throw Error('The Excel reader did not load. Refresh the page and try again.');
   const workbook=await PricingExcelImport.read(file);
   if(request!==tenderImportVersion)return;
   const items=readTenderExcelItems(workbook).map(item=>({...item,id:crypto.randomUUID()}));
@@ -1170,7 +1168,8 @@ q('#load-history').onclick=loadHistoryReports;
 q('#export-report').onclick=()=>exportReportXlsx();
 async function exportHistoryXlsx(){
  try{
-  const data=await rpc('pricing_history'),wb=new ExcelJS.Workbook(),ih=wb.addWorksheet('Approved Item History'),sh=wb.addWorksheet('Supplier History');
+  const [data,{Workbook}]=await Promise.all([rpc('pricing_history'),PricingExcelImport.loadLibrary()]);
+  const wb=new Workbook(),ih=wb.addWorksheet('Approved Item History'),sh=wb.addWorksheet('Supplier History');
   ih.addRow(['Item Code','Item','Comparison No','Date','Supplier']);
   for(const x of data.item_history||[])ih.addRow([x.item_code||'',x.description,x.comparison_no,x.comparison_date,x.supplier_name]);
   sh.addRow(['Supplier','Approved Comparisons Participated In','Comparisons Won','Win Rate %','Item Wins']);
@@ -1747,7 +1746,8 @@ async function exportReportXlsx(){
   const numeric=v=>v==null||v===''||!Number.isFinite(Number(v))?null:Number(v);
   const lookup=(list,id)=>list.find(entry=>String(entry.id)===String(id));
   const order=lookup(pricingMaster.orders,detail?.order_id);
-  const wb=new ExcelJS.Workbook();
+  const {Workbook}=await PricingExcelImport.loadLibrary();
+  const wb=new Workbook();
   const header=(sheet,labels)=>{
    const row=sheet.addRow(labels);
    row.font={bold:true,color:{argb:'FFFFFFFF'}};
