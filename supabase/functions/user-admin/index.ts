@@ -7,15 +7,36 @@ const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 const requestUpstream = (endpoint: string, options: RequestInit) =>
   fetch(endpoint, { ...options, signal: AbortSignal.timeout(8000) });
 
-const cors = {
-  "Access-Control-Allow-Origin": "*",
-  "Access-Control-Allow-Headers": "authorization, apikey, content-type",
-  "Access-Control-Allow-Methods": "POST, OPTIONS",
-  "Content-Type": "application/json",
-  "Cache-Control": "no-store",
-};
-const reply = (status: number, body: Record<string, unknown>) =>
-  new Response(JSON.stringify(body), { status, headers: cors });
+const allowedOrigins = new Set([
+  "https://mfia-peg.github.io",
+  ...(Deno.env.get("USER_ADMIN_ALLOWED_ORIGINS") ?? "").split(",").map(origin => origin.trim()).filter(Boolean),
+]);
+const maxRequestBytes = 16 * 1024;
+
+async function readPayload(request: Request): Promise<Record<string, unknown> | null> {
+  if (!request.body) return null;
+  const reader = request.body.getReader();
+  const bytes = new Uint8Array(maxRequestBytes);
+  let length = 0;
+  try {
+    for (;;) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      if (value.byteLength > maxRequestBytes - length) {
+        await reader.cancel().catch(() => undefined);
+        return null;
+      }
+      bytes.set(value, length);
+      length += value.byteLength;
+    }
+    const parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes.subarray(0, length)));
+    return parsed && typeof parsed === "object" && !Array.isArray(parsed) ? parsed : null;
+  } catch {
+    return null;
+  } finally {
+    reader.releaseLock();
+  }
+}
 const message = async (response: Response) => {
   try { const body = await response.json(); return body?.msg ?? body?.message ?? "Request failed"; }
   catch { return "Request failed"; }
@@ -48,11 +69,28 @@ const validPassword = (value: unknown): value is string =>
 const validUserId = (value: string) => /^[0-9a-f]{8}(?:-[0-9a-f]{4}){3}-[0-9a-f]{12}$/i.test(value);
 
 Deno.serve(async (req: Request) => {
-  if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
+  const origin = req.headers.get("Origin");
+  const headers = new Headers({
+    "Access-Control-Allow-Headers": "authorization, apikey, content-type",
+    "Access-Control-Allow-Methods": "POST, OPTIONS",
+    "Content-Type": "application/json",
+    "Cache-Control": "no-store",
+    "Vary": "Origin",
+  });
+  const reply = (status: number, body: Record<string, unknown>) =>
+    new Response(JSON.stringify(body), { status, headers });
+  if (origin) {
+    if (!allowedOrigins.has(origin)) return reply(403, { error: "Origin not allowed" });
+    headers.set("Access-Control-Allow-Origin", origin);
+  }
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers });
   if (req.method !== "POST") return reply(405, { error: "POST required" });
 
   const authorization = req.headers.get("Authorization") ?? "";
   if (!authorization.startsWith("Bearer ")) return reply(401, { error: "Sign in required" });
+  if (!url || !anonKey || !serviceKey) return reply(503, { error: "User administration is unavailable." });
+  const declaredLength = Number(req.headers.get("Content-Length"));
+  if (declaredLength > maxRequestBytes) return reply(413, { error: "Request is too large." });
 
   try {
     const callerResponse = await requestUpstream(url + "/auth/v1/user", {
@@ -61,8 +99,9 @@ Deno.serve(async (req: Request) => {
     if (!callerResponse.ok) return reply(401, { error: "Sign in again before managing users" });
     const caller = await callerResponse.json();
 
-    const payload = await req.json();
-    const action = payload?.action;
+    const payload = await readPayload(req);
+    if (!payload) return reply(400, { error: "Send a valid JSON object no larger than 16 KB." });
+    const action = payload.action;
     const adminHeaders = { apikey: serviceKey, Authorization: "Bearer " + serviceKey, "Content-Type": "application/json" };
     if (action === "complete_first_login") {
       const generation = caller.app_metadata?.[generationKey];
