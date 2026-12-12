@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/pre-launch-supabase.yml'
       - 'tests/user-admin-permission-api.mjs'
+      - 'tests/rehearse-budget-backup.sh'
       - 'user-admin.html'
       - 'tests/report-git-secret-findings.mjs'
       - 'tests/gitleaks-public-supabase.toml'
@@ -39,6 +40,8 @@ jobs:
           fi
       - name: Verify Auth, REST RPC and database grants
         run: node --test tests/user-admin-permission-api.mjs
+      - name: Rehearse backup and restore in a separate database
+        run: bash tests/rehearse-budget-backup.sh
       - name: Stop disposable Supabase
         if: always()
         run: |
