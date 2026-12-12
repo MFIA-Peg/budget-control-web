@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-+oZK5uhGvntipVUpkfZIBsczG0FNNttfczPrT77CxLM='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-N2rF96/B7HUFVCJy+g3vY7sSO3hkvWb7Uqsx1+xGHs4='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=6"></script>
@@ -14,6 +14,7 @@
 <script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <script src="./vendor/exceljs-4.4.0.min.js"></script>
+<script src="./pricing-excel-import.js?v=1"></script>
 <script src="./supplier-pricing-print.js?v=14" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=3"></script>
 <style>
@@ -837,16 +838,6 @@ function readTenderExcelItems(workbook){
  if(generic)return readTenderExcelRows(generic.sheet,generic.index,generic.columns);
  throw Error('No item table was found. Include Description, Quantity and Unit columns in the .xlsx file.');
 }
-async function loadTenderExcelWorkbook(data){
- const workbook=new ExcelJS.Workbook();
- try{
-  return await workbook.xlsx.load(data);
- }catch(error){
-  if(error?.message!=='Cannot merge already merged cells')throw error;
-  // Item import reads cell values. Overlapping print-layout merges can be ignored.
-  return new ExcelJS.Workbook().xlsx.load(data,{ignoreNodes:['mergeCells']});
- }
-}
 function setTenderExcelStatus(value,error=false){
  tenderExcelStatus.textContent=value;
  tenderExcelStatus.classList.toggle('error',error);
@@ -900,7 +891,7 @@ tenderExcelInput.addEventListener('change',async()=>{
  try{
   if(!/\.xlsx$/i.test(file.name))throw Error('Choose an .xlsx file. Save older .xls files as .xlsx first.');
   if(typeof ExcelJS==='undefined')throw Error('The Excel reader did not load. Refresh the page and try again.');
-  const workbook=await loadTenderExcelWorkbook(await file.arrayBuffer());
+  const workbook=await PricingExcelImport.read(file);
   if(request!==tenderImportVersion)return;
   const items=readTenderExcelItems(workbook).map(item=>({...item,id:crypto.randomUUID()}));
   captureTenderOffers();

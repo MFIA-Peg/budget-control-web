@@ -2,11 +2,12 @@
 <html lang="en" data-erp data-erp-guide="history">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-HvOX8GwsujKky05uG3NHjYc4EeB/E3ztBambTA22xgg='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-e+0boutCg39J72FoG0uSXg4yE1Ca9EHYmJ/kYzRFUfI='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Historical Material Prices | Supplier Pricing</title>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=5"></script>
 <script src="./vendor/exceljs-4.4.0.min.js"></script>
+<script src="./pricing-excel-import.js?v=1"></script>
 <style>
 html[data-embedded] header{display:none}html[data-embedded] main{margin:0 auto;padding:0}html[data-embedded] .hero{margin-top:0}
 :root{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#17283d;background:#f3f6fa;--navy:#10243a;--blue:#2864ad;--line:#d9e3ee;--muted:#60758b;--white:#fff}
@@ -56,7 +57,28 @@ function refreshGroupSelects(){const mains=groups.filter(g=>!g.parent_group_id),
 function headerLabels(){return activeSheet.getRow(headerNo).values.slice(1).map(cellValue)}
 function renderMapping(){const headers=headerLabels();$('#mapping').innerHTML=fields.map(([key,label,required,aliases])=>{const idx=headers.findIndex(h=>aliases.some(a=>norm(h).includes(norm(a))));return '<label>'+esc(label)+(required?' *':'')+'<select data-map="'+key+'"><option value="">Not mapped</option>'+headers.map((h,i)=>'<option value="'+i+'" '+(i===idx?'selected':'')+'>'+esc(String(h||'Column '+(i+1)))+'</option>').join('')+'</select></label>'}).join('');$('#preview').disabled=false;$('#import').disabled=false}
 function loadSheet(){activeSheet=workbook.worksheets[Number($('#sheet').value)];const headers=[];for(let n=1;n<=Math.min(activeSheet.rowCount,40);n++){const vals=activeSheet.getRow(n).values.slice(1).map(cellValue);if(vals.some(v=>String(v??'').trim()))headers.push({n,vals})}$('#header').innerHTML=headers.map(h=>'<option value="'+h.n+'">Row '+h.n+' · '+esc(h.vals.filter(Boolean).slice(0,5).join(' / '))+'</option>').join('');const score=h=>fields.reduce((s,f)=>s+(h.vals.some(c=>f[3].some(a=>norm(c).includes(norm(a))))?1:0),0);headerNo=(headers.sort((a,b)=>score(b)-score(a))[0]||{n:1}).n;$('#header').value=headerNo;renderMapping()}
-$('#file').onchange=async e=>{try{const f=e.target.files[0];if(!f)return;workbook=new ExcelJS.Workbook();await workbook.xlsx.load(await f.arrayBuffer());$('#sheet').innerHTML=workbook.worksheets.map((s,i)=>'<option value="'+i+'">'+esc(s.name)+'</option>').join('');$('#sheet').disabled=$('#header').disabled=false;$('#sheet').onchange=loadSheet;$('#header').onchange=()=>{headerNo=Number($('#header').value);renderMapping()};loadSheet();status('Workbook loaded. Confirm the worksheet and column mapping.','ok')}catch(err){status('Could not read this workbook: '+err.message,'error')}};
+$('#file').onchange=async event=>{
+ const file=event.target.files[0];
+ workbook=null;activeSheet=null;rows=[];deptMap={};
+ $('#sheet').replaceChildren();$('#header').replaceChildren();$('#mapping').replaceChildren();
+ $('#preview-host').replaceChildren();$('#dept-mapping').hidden=true;
+ for(const id of ['sheet','header','preview','import'])$('#'+id).disabled=true;
+ if(!file){PricingExcelImport.cancel();return}
+ status('Reading workbook…','');
+ try{
+  const loaded=await PricingExcelImport.read(file);
+  if($('#file').files[0]!==file)return;
+  workbook=loaded;
+  $('#sheet').innerHTML=workbook.worksheets.map((sheet,index)=>'<option value="'+index+'">'+esc(sheet.name)+'</option>').join('');
+  $('#sheet').disabled=$('#header').disabled=false;
+  $('#sheet').onchange=loadSheet;
+  $('#header').onchange=()=>{headerNo=Number($('#header').value);renderMapping()};
+  loadSheet();
+  status('Workbook loaded. Confirm the worksheet and column mapping.','ok');
+ }catch(error){
+  if($('#file').files[0]===file)status('Could not read this workbook: '+error.message,'error');
+ }
+};
 function rowsFromSheet(){const selected=Object.fromEntries([...document.querySelectorAll('[data-map]')].map(s=>[s.dataset.map,s.value]));for(const [key,label,required] of fields)if(required&&key!=='unit_price'&&selected[key]==='')throw Error('Map the required column: '+label+'.');if(selected.unit_price===''&&selected.line_amount==='')throw Error('Map either Unit price or Line purchase amount.');const headers=headerLabels(),out=[];activeSheet.eachRow((r,n)=>{if(n<=headerNo)return;const vals=r.values.slice(1).map(cellValue),get=k=>selected[k]===''?null:vals[Number(selected[k])];const description=String(get('description')??'').trim(),supplier=String(get('supplier_name')??'').trim(),date=asDate(get('purchase_date')),qty=Number(get('quantity')),directPrice=get('unit_price'),lineAmount=get('line_amount'),price=directPrice!==null&&String(directPrice).trim()!==''?Number(directPrice):Number(lineAmount)/qty;if(!description&&!supplier&&!get('purchase_date')&&!get('quantity')&&!get('unit_price'))return;if(!description||!supplier||!date||!(qty>0)||!Number.isFinite(price)||price<0)throw Error('Row '+n+' has a missing required value or an invalid date, quantity, or price.');const original={};headers.forEach((h,i)=>original[String(h||'Column '+(i+1))]=vals[i]??null);out.push({item_code:String(get('item_code')??'').trim(),description,supplier_name:supplier,purchase_date:date,purchase_voucher_no:String(get('purchase_voucher_no')??'').trim(),quantity:qty,unit:String(get('unit')??'').trim(),unit_price:price,currency:String(get('currency')??'SAR').trim().toUpperCase()||'SAR',department_name:String(get('department_name')??'').trim(),main_group:String(get('main_group')??'').trim(),sub_group:String(get('sub_group')??'').trim(),source_row:n,source_data:original})});return out}
 function renderDeptMap(){const names=[...new Set(rows.map(r=>r.department_name).filter(Boolean))],host=$('#dept-mapping');if(!names.length){host.hidden=true;$('#import').disabled=false;return}host.hidden=false;host.innerHTML='<h3>Map workbook departments to system departments</h3><p class="hint">Unmapped departments cannot be assigned safely. You may leave a source department out of this import and import it later.</p><table><thead><tr><th>Workbook department</th><th>System department</th></tr></thead><tbody>'+names.map(name=>{const exact=departments.find(d=>norm(d.name)===norm(name));if(exact&&!deptMap[name])deptMap[name]=String(exact.id);const opts='<option value="">Select a department</option>'+departments.map(d=>'<option value="'+d.id+'" '+(String(deptMap[name]||'')===String(d.id)?'selected':'')+'>'+esc(d.name)+'</option>').join('')+'<option value="__skip__" '+(deptMap[name]==='__skip__'?'selected':'')+'>Leave out of this import</option>';return '<tr><td>'+esc(name)+'</td><td><select data-dept-map="'+esc(name)+'">'+opts+'</select></td></tr>'}).join('')+'</tbody></table>';host.querySelectorAll('[data-dept-map]').forEach(s=>s.onchange=()=>{deptMap[s.dataset.deptMap]=s.value;updateImportReady()});updateImportReady()}function updateImportReady(){const names=[...new Set(rows.map(r=>r.department_name).filter(Boolean))];$('#import').disabled=names.some(n=>!deptMap[n])||(!access?.can_enter&&!access?.can_manage)}
 $('#preview').onclick=()=>{try{rows=rowsFromSheet();renderDeptMap();$('#preview-host').innerHTML='<p class="hint">'+rows.length+' purchase rows ready. Review the first 20 before import.</p><table><thead><tr><th>Row</th><th>Item code</th><th>Description</th><th>Supplier</th><th>Date</th><th>Voucher</th><th>Quantity</th><th>Unit price</th><th>Currency</th><th>Department</th></tr></thead><tbody>'+rows.slice(0,20).map(r=>'<tr><td>'+r.source_row+'</td><td>'+esc(r.item_code)+'</td><td>'+esc(r.description)+'</td><td>'+esc(r.supplier_name)+'</td><td>'+r.purchase_date+'</td><td>'+esc(r.purchase_voucher_no)+'</td><td>'+r.quantity+'</td><td>'+r.unit_price+'</td><td>'+esc(r.currency)+'</td><td>'+esc(r.department_name)+'</td></tr>').join('')+'</tbody></table>';status(rows.length+' rows validated for import.','ok')}catch(e){status(e.message,'error')}};
