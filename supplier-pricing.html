@@ -1645,7 +1645,6 @@ function collectDepartmentAssignments(){
  });
 }
 let pricingDepartmentRows=[];
-function renderDeptRows(rows){pricingDepartmentRows=rows||[];renderDepartmentAssignments(pricingDepartmentRows)}
 const originalRenderDepartmentAssignments=renderDepartmentAssignments;
 renderDepartmentAssignments=(rows)=>{pricingDepartmentRows=rows||[];originalRenderDepartmentAssignments(pricingDepartmentRows)};
 q('#member-form').onsubmit=async e=>{

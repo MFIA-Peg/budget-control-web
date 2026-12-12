@@ -1,7 +1,7 @@
 name: Isolated Supabase acceptance
 on:
   push:
-    branches: [pre-launch-fixes]
+    branches: [pre-launch-fixes, phase-4-cleanup]
     paths:
       - '.github/workflows/pre-launch-supabase.yml'
       - 'tests/user-admin-permission-api.mjs'

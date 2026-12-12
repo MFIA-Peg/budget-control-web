@@ -49,7 +49,7 @@ let page='dashboard',section='header';
 
 
 const DAY=86400000, classes=['Fixed OPEX','Variable OPEX','CAPEX / investment'];
-let accessError=false, saveNotice='', scope='request', scopeValue='', detail=false;
+let saveNotice='', scope='request', scopeValue='', detail=false;
 
 const STATUS_PO='Purchase order received',STATUS_PRE='Preliminary — awaiting purchase order';
 const documentStatus=o=>o.orderStatus||(o.po?.trim()?STATUS_PO:STATUS_PRE);
@@ -387,7 +387,6 @@ const costKeys=Object.keys(groups).filter(k=>k!=='billing');
 const overheadGroups={admin:'Administrative costs',finance:'Financing costs',reserve:'Contingency reserve'};
 const reportKeys=[...costKeys,...Object.keys(overheadGroups)];
 const laneCurrent=()=>page==='actual'?'actual':'plan';
-const budgetBody=o=>({customer:o.customer,project:o.project,po:o.po,type:o.type,...(o.department?.trim()?{department:o.department.trim()}:{}),...(Number(o.advancePct||0)?{advancePct:Number(o.advancePct)}:{}),...(Number(o.retentionPct||0)?{retentionPct:Number(o.retentionPct)}:{}),...(o.poDate?{poDate:o.poDate}:{}),...(o.projectStart?{projectStart:o.projectStart}:{}),...(o.projectEnd?{projectEnd:o.projectEnd}:{}),...(o.allocationDepartments?.length?{allocationDepartments:o.allocationDepartments}:{}),...(o.departmentAllocation&&Object.keys(o.departmentAllocation).length?{departmentAllocation:o.departmentAllocation}:{}),plan:o.data.plan,rates:o.rates?.plan||{}});
 const isApproved=o=>o.workflow==='approved';
 function overheadRate(o,l,k){return n(o.rates?.[l]?.[k]);}
 function lineMonths(key,r,lane){
