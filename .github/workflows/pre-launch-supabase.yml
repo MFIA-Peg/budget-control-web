@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/pre-launch-supabase.yml'
       - 'tests/user-admin-permission-api.mjs'
+      - 'tests/report-git-secret-findings.mjs'
       - 'supabase/migrations/20261206080333_show_user_technical_and_issuer_departments.sql'
       - 'supabase/migrations/20261212100000_user_admin_permission_pages.sql'
       - 'supabase/migrations/20261207181704_project_budget_live.sql'
@@ -78,15 +79,5 @@ jobs:
             echo 'Redacted Gitleaks findings: 0'
             exit 0
           fi
-          node --input-type=module - "$report_dir/history.json" <<'NODE'
-          import {readFileSync} from 'node:fs';
-          const findings = JSON.parse(readFileSync(process.argv[2], 'utf8'));
-          const rules = new Map();
-          for (const item of findings) {
-            const key = String(item.RuleID ?? 'unknown').replace(/[^a-zA-Z0-9_-]/g, '');
-            rules.set(key, (rules.get(key) ?? 0) + 1);
-          }
-          console.log('Redacted Gitleaks findings: ' + findings.length);
-          for (const [rule, count] of rules) console.log(rule + ': ' + count);
-          NODE
-          exit "$result"
+          node tests/report-git-secret-findings.mjs "$report_dir/history.json"
+
