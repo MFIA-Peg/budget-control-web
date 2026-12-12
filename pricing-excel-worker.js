@@ -5,7 +5,7 @@ const maxExpandedSize = 64 * 1024 * 1024;
 const maxRows = 75000;
 const maxColumns = 512;
 const maxCells = 300000;
-const ignoredNodes = ['dataValidations', 'mergeCells', 'drawing', 'legacyDrawing', 'extLst', 'conditionalFormatting', 'tableParts'];
+const ignoredNodes = ['dataValidations', 'drawing', 'legacyDrawing', 'extLst', 'conditionalFormatting', 'tableParts'];
 const decoder = new TextDecoder('utf-8', {fatal: true});
 
 function invalidArchive() {
@@ -19,6 +19,20 @@ function worksheetColumn(letters) {
 }
 
 function inspectSheet(xml, totals) {
+  for (const merge of xml.matchAll(/<(?:[\w.-]+:)?mergeCell(?=[\s/>])[^>]*>/g)) {
+    const range = /\sref\s*=\s*["']([A-Z]+)(\d+):([A-Z]+)(\d+)["']/.exec(merge[0]);
+    if (!range) invalidArchive();
+    const [, firstColumn, firstRow, lastColumn, lastRow] = range;
+    const startColumn = worksheetColumn(firstColumn);
+    const endColumn = worksheetColumn(lastColumn);
+    const startRow = Number(firstRow);
+    const endRow = Number(lastRow);
+    if (startRow < 1 || endRow < startRow || endRow > maxRows || endColumn < startColumn || endColumn > maxColumns) {
+      throw new Error('The workbook contains an oversized merged range.');
+    }
+    totals.merged += (endColumn - startColumn + 1) * (endRow - startRow + 1);
+    if (totals.merged > maxCells) throw new Error('The workbook contains too many merged cells.');
+  }
   for (const row of xml.matchAll(/<(?:[\w.-]+:)?row(?=[\s/>])[^>]*>/g)) {
     const rowNumber = /\sr\s*=\s*["'](\d+)["']/.exec(row[0]);
     if (++totals.rows > maxRows || Number(rowNumber?.[1]) > maxRows) {
@@ -85,7 +99,7 @@ async function inspectWorkbook(buffer) {
   if (!entries || entries > 1024 || entries !== u16(end + 8) || start + u32(end + 12) !== end) invalidArchive();
 
   const names = new Set();
-  const totals = {rows: 0, cells: 0};
+  const totals = {rows: 0, cells: 0, merged: 0};
   let expanded = 0;
   let offset = start;
   for (let i = 0; i < entries; i++) {
@@ -121,8 +135,14 @@ self.onmessage = async ({data}) => {
   try {
     await inspectWorkbook(data);
     importScripts('./vendor/exceljs-4.4.0.min.js');
-    const workbook = new self.ExcelJS.Workbook();
-    await workbook.xlsx.load(data, {ignoreNodes: ignoredNodes});
+    let workbook = new self.ExcelJS.Workbook();
+    try {
+      await workbook.xlsx.load(data, {ignoreNodes: ignoredNodes});
+    } catch (error) {
+      if (error.message !== 'Cannot merge already merged cells') throw error;
+      workbook = new self.ExcelJS.Workbook();
+      await workbook.xlsx.load(data, {ignoreNodes: [...ignoredNodes, 'mergeCells']});
+    }
     const model = workbook.model;
     if (!model.worksheets.length) throw new Error('The workbook contains no worksheets.');
     // Only worksheet values and their styles are needed by the import forms.
@@ -130,7 +150,7 @@ self.onmessage = async ({data}) => {
     model.media = [];
     for (const sheet of model.worksheets) {
       sheet.media = [];
-      sheet.merges = [];
+      sheet.mergeCells = sheet.merges;
     }
     self.postMessage({model});
   } catch (error) {
