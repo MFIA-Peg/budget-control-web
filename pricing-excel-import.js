@@ -7,6 +7,7 @@
   const timeout = 20000;
 
   const exportTimeout = 45000;
+  const backgroundExportRows = 1000;
   let exportTail = Promise.resolve();
   let pending;
   let libraryLoad;
@@ -82,6 +83,8 @@
   }
 
   function writeWorkbook(workbook) {
+    const rows = workbook.worksheets.reduce((total, sheet) => total + sheet.rowCount, 0);
+    if (rows < backgroundExportRows) return workbook.xlsx.writeBuffer();
     const model = workbook.model;
     const deadline = Date.now() + exportTimeout;
     const job = exportTail.then(() => new Promise((resolve, reject) => {

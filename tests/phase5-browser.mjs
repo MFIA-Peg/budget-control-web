@@ -139,7 +139,15 @@ try{
     if(typeof PricingExcelImport.writeWorkbook==='function'){
       const order=[];
       const first=new Excel.Workbook(),second=new Excel.Workbook();
-      first.addWorksheet('First').addRow(['one']);second.addWorksheet('Second').addRow(['two']);
+      const firstSheet=first.addWorksheet('First'),secondSheet=second.addWorksheet('Second');
+      for(let i=0;i<1000;i++){firstSheet.addRow(['one',i]);secondSheet.addRow(['two',i]);}
+      const small=new Excel.Workbook();
+      small.addWorksheet('Small').addRow(['small']);
+      const writeSmall=small.xlsx.writeBuffer.bind(small.xlsx);
+      let usedDirect=false;
+      small.xlsx.writeBuffer=()=>{usedDirect=true;return writeSmall();};
+      await emit(small);
+      if(!usedDirect)throw new Error('Small workbook should use the original path');
       await Promise.all([emit(first).then(()=>order.push(1)),emit(second).then(()=>order.push(2))]);
       if(order.join(',')!=='1,2')throw new Error('Export queue did not preserve order');
     }
