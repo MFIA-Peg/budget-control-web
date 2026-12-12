@@ -177,13 +177,41 @@ Deno.serve(async (req: Request) => {
       if (!created.ok) return reply(400, { error: await message(created) });
       const account = await created.json();
 
-      const provisioned = await fetch(url + "/rest/v1/rpc/budget_v2_provision_auth_member", {
-        method: "POST", headers: adminHeaders,
-        body: JSON.stringify({ p_user_id: account.id, p_username: username }),
-      });
+      const reconciliationRequired = (step: string, status?: number) => {
+        console.error("user-admin provisioning requires reconciliation", { userId: account.id, step, status });
+        return reply(502, {
+          error: "Account setup could not be confirmed. Contact a System Administrator before retrying.",
+          reference: account.id,
+        });
+      };
+
+      let provisioned: Response;
+      try {
+        provisioned = await fetch(url + "/rest/v1/rpc/budget_v2_provision_auth_member", {
+          method: "POST", headers: adminHeaders,
+          body: JSON.stringify({ p_user_id: account.id, p_username: username }),
+        });
+      } catch {
+        return reconciliationRequired("provision");
+      }
       if (!provisioned.ok) {
-        await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(account.id), { method: "DELETE", headers: adminHeaders });
-        return reply(400, { error: await message(provisioned) });
+        const error = await provisioned.json().catch(() => null);
+        // Only a confirmed database rejection is safe to roll back.
+        if (provisioned.status >= 500 || typeof error?.code !== "string" || !/^(22|23|28|42|P0)[A-Z0-9]{3}$/.test(error.code)) {
+          return reconciliationRequired("provision", provisioned.status);
+        }
+        try {
+          const cleanup = await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(account.id), {
+            method: "DELETE",
+            headers: adminHeaders,
+          });
+          if (!cleanup.ok && cleanup.status !== 404) {
+            return reconciliationRequired("rollback", cleanup.status);
+          }
+        } catch {
+          return reconciliationRequired("rollback");
+        }
+        return reply(400, { error: error.message || "Membership could not be created." });
       }
       return reply(200, { success: true, user_id: account.id, email, username, temporary_password: password });
     }
