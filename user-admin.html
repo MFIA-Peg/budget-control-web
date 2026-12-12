@@ -65,7 +65,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
  <p id="training-demo-feedback" role="status" aria-live="polite"></p>
 </section>
-<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Portals</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div></section></main>
+<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Portals</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button type="button" id="user-previous" class="secondary" disabled>Previous</button><span id="user-page-status" role="status" aria-live="polite"></span><button type="button" id="user-next" class="secondary" disabled>Next</button><button type="button" id="user-page-retry" class="secondary" hidden>Retry page</button></div></section></main>
 <dialog id="training-sim-dialog" aria-labelledby="training-sim-title">
  <div class="actions sim-heading">
   <div><span class="sim-tag">TRAINING SIMULATION</span><h2 id="training-sim-title">Practice all pricing roles</h2></div>
@@ -217,7 +217,7 @@ async function adminToken(){
  })().finally(()=>{tokenRefresh=null;});
  return tokenRefresh;
 }
-async function req(path,body){const h={'apikey':KEY,'Authorization':'Bearer '+await adminToken(),'Content-Type':'application/json'};const r=await fetch(API+path,{method:'POST',headers:h,body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.message||j?.msg||'Request could not be completed');return j}
+async function req(path,body){const h={'apikey':KEY,'Authorization':'Bearer '+await adminToken(),'Content-Type':'application/json'};const r=await fetch(API+path,{method:'POST',headers:h,body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Object.assign(Error(j?.message||j?.msg||'Request could not be completed'),{code:j?.code});return j}
 const rpc=(name,body={})=>req('/rest/v1/rpc/budget_v2_'+name,body);
 async function edge(body){const r=await fetch(API+'/functions/v1/user-admin',{method:'POST',headers:{apikey:KEY,Authorization:'Bearer '+await adminToken(),'Content-Type':'application/json'},body:JSON.stringify(body)});const j=await r.json().catch(()=>null);if(!r.ok)throw Error(j?.error||j?.message||'Action could not be completed');return j}
 function esc(x){return String(x??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]))}
@@ -299,13 +299,54 @@ function userRowAction(label,icon,style,name,handler){
  button.onclick=()=>handler(button);
  return button;
 }
+const membersPerPage=20;
+let memberPage=0,memberPageRequest=0;
 async function load(){
+ const request=++memberPageRequest;
  const [members,prasGrants]=await Promise.all([rpc('members'),rpc('pras_portal_grants')]);
+ if(request!==memberPageRequest)return;
  const prasUsers=new Set(prasGrants);
  users=members.map(user=>({...user,pras_portal:prasUsers.has(user.user_id)}));
- const details=await Promise.all(users.map(u=>rpc('user_portal_department_permissions',{p_email:u.email})));const body=$('#rows');body.replaceChildren();for(let n=0;n<users.length;n++){const u=users[n],cfg=details[n],budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Project Budgeting':'',u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':'',u.system_admin||u.pras_portal?'Payments Management':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(caps)+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
+ await loadMemberPage(memberPage);
+}
+async function pagePermissions(members){
+ if(!members.length)return [];
+ try{
+  const result=await rpc('user_portal_department_permissions_batch',{p_emails:members.map(user=>user.email)});
+  if(!Array.isArray(result)||result.length!==members.length)throw Error('Unexpected member permissions response.');
+  return result;
+ }catch(error){
+  if(error.code!=='PGRST202')throw error;
+  const results=await Promise.allSettled(members.map(user=>rpc('user_portal_department_permissions',{p_email:user.email})));
+  return results.map(result=>result.status==='fulfilled'?result.value:null);
+ }
+}
+async function loadMemberPage(page){
+ const request=++memberPageRequest;
+ const last=Math.max(0,Math.ceil(users.length/membersPerPage)-1);
+ memberPage=Math.min(last,Math.max(0,page));
+ const start=memberPage*membersPerPage;
+ const members=users.slice(start,start+membersPerPage);
+ const body=$('#rows'),status=$('#user-page-status'),retry=$('#user-page-retry');
+ $('#user-previous').disabled=true;$('#user-next').disabled=true;
+ retry.hidden=true;
+ body.replaceChildren();
+ status.textContent='Loading user permissions…';
+ let details;
+ try{details=await pagePermissions(members);}
+ catch{details=members.map(()=>null);}
+ if(request!==memberPageRequest)return;
+ const missing=details.filter(detail=>!detail).length;
+ retry.hidden=missing===0;
+ status.textContent=(members.length?(start+1)+'–'+(start+members.length)+' of '+users.length:'No users')+
+  (missing?' · Permissions unavailable for '+missing:'');
+ $('#user-previous').disabled=memberPage===0;
+ $('#user-next').disabled=memberPage===last;
+ for(let n=0;n<members.length;n++){
+  const u=members[n],available=!!details[n],cfg=details[n]||{};
+  const budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');tr.innerHTML='<td>'+esc(u.username||u.display_name)+'</td><td>'+esc(u.email)+'</td><td>'+[u.system_admin||u.budget_portal?'Project Budgeting':'',u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':'',u.system_admin||u.pras_portal?'Payments Management':''].filter(Boolean).join(' / ')+'</td><td>'+esc(roles||'No role')+'</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+'</td><td><div class="user-row-actions"></div></td>';const actions=tr.querySelector('.user-row-actions');
  const name=u.username||u.display_name||u.email;
- actions.append(userRowAction('Edit user','edit','secondary',name,()=>openEdit(u,cfg)));
+ if(available)actions.append(userRowAction('Edit user','edit','secondary',name,()=>openEdit(u,cfg)));
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
  if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
  actions.append(u.active
@@ -314,7 +355,12 @@ async function load(){
  if(isSystemAdministrator()&&!u.self){
   actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
  }
- body.append(tr)}}
+ body.append(tr);
+ }
+}
+$('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
+$('#user-next').onclick=()=>loadMemberPage(memberPage+1);
+$('#user-page-retry').onclick=()=>loadMemberPage(memberPage);
 function openNew(){editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
 function openEdit(u,cfg){
  editing=u;editingPermissions=cfg;pendingNewUser=null;
