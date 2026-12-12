@@ -76,5 +76,40 @@ const reloaded=await db.query('select public.project_budget_list() as o');
 assert.deepEqual(reloaded.rows[0].o.records[0].rentalActual,rentalActual);
 await as(7);await assert.rejects(save(o.version,{...o,rentalActual:{commissioned:'2027-02-10'}}),{code:'42501'});
 await as(0,'anon');await assert.rejects(save(o.version,o),{code:'42501'});
+await db.exec(`RESET ROLE;
+ insert into budget_v2.customers values(10,'Local fixture client');
+ insert into budget_v2.projects values(11,1,10,'Operations only'),(22,2,10,'Outside only');
+ insert into budget_v2.orders values
+   (11,11,10,1,'{}',null,null,'PO-OPS'),
+   (22,22,10,2,'{}',null,null,'PO-OUT'),
+   (33,11,10,1,'{2}',null,null,'PO-JOINT');
+ insert into project_budget_live.budgets(id,temporary_ref,source_order_id,department_ids,document,created_by) values
+   ('30000000-0000-0000-0000-000000000011','EST-ABCDEF0011',11,'{1}','{}','${actor(3)}'),
+   ('30000000-0000-0000-0000-000000000022','EST-ABCDEF0022',22,'{2}','{}','${actor(3)}'),
+   ('30000000-0000-0000-0000-000000000033','EST-ABCDEF0033',33,'{1}','{}','${actor(3)}');
+`);
+const catalog=()=>db.query('select public.project_budget_catalog() as data').then(r=>r.rows[0].data);
+async function getPages(){
+ const records=[];let after=null;
+ do {
+  const result=await db.query('select public.project_budget_list($1,1) as data',[after]).then(r=>r.rows[0].data);
+  records.push(...result.records);
+  after=result.after;
+ } while(after&&records.length<5);
+ return records;
+}
+for(const [user,expected] of [[1,'PO-OPS'],[7,'PO-OUT']]){
+ await as(user);
+ assert.deepEqual((await catalog()).orders.map(order=>order.po),[expected]);
+ assert.deepEqual((await getPages()).map(record=>record.sharedOrderId).filter(Boolean),[user===1?11:22]);
+ await assert.rejects(db.query('select * from project_budget_live.budgets'),{code:'42501'});
+}
+await as(3);
+assert.deepEqual((await catalog()).orders.map(order=>order.po).sort(),['PO-JOINT','PO-OPS','PO-OUT']);
+await as(6);
+await assert.rejects(catalog(),{code:'42501'});
+await as(0,'anon');
+await assert.rejects(catalog(),{code:'42501'});
+console.log('Two department accounts, linked orders, joint scope, RLS and paginated visibility verified.');
 await db.close();
 console.log('Rental migration: persisted plan/actual; approved plan locked; duplicates, invalid dates and unrelated actors denied.');

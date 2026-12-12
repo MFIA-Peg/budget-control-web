@@ -59,7 +59,7 @@ create function pras_private.payment_project_name(p_project bigint,p_center uuid
  const db=await PGlite.create();
  try{
   await db.exec('set check_function_bodies=off;'+schema);
-  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261210164400_pras_functional_access.sql'),'utf8'));
+  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261211160454_pras_functional_access.sql'),'utf8'));
   await db.exec(fs.readFileSync(path.join(__dirname,'pras-functional-access-fixtures.sql'),'utf8'));
   console.log('PASS local PostgreSQL functional roles, action and project scope tests');
  }catch(error){
