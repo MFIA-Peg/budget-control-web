@@ -1,11 +1,13 @@
 (function () {
   'use strict';
 
-  const workerUrl = new URL('./pricing-excel-worker.js?v=1', document.currentScript.src);
+  const workerUrl = new URL('./pricing-excel-worker.js?v=2', document.currentScript.src);
   const libraryUrl = new URL('./vendor/exceljs-4.4.0.min.js', document.currentScript.src);
   const fileLimit = 20 * 1024 * 1024;
   const timeout = 20000;
 
+  const exportTimeout = 45000;
+  let exportTail = Promise.resolve();
   let pending;
   let libraryLoad;
 
@@ -79,5 +81,31 @@
     }
   }
 
-  window.PricingExcelImport = {read, cancel, loadLibrary};
+  function writeWorkbook(workbook) {
+    const model = workbook.model;
+    const deadline = Date.now() + exportTimeout;
+    const job = exportTail.then(() => new Promise((resolve, reject) => {
+      const timeLeft = deadline - Date.now();
+      const timeoutError = new Error('Preparing this workbook took too long. Try a smaller report.');
+      if (timeLeft <= 0) { reject(timeoutError); return; }
+      const worker = new Worker(workerUrl);
+      const timer = setTimeout(() => finish(reject, timeoutError), timeLeft);
+      function finish(done, result) {
+        clearTimeout(timer);
+        worker.terminate();
+        done(result);
+      }
+      worker.onmessage = ({data}) => {
+        if (data?.bytes instanceof ArrayBuffer) finish(resolve, data.bytes);
+        else finish(reject, new Error(data?.error || 'The workbook could not be prepared.'));
+      };
+      worker.onerror = worker.onmessageerror = () => finish(reject, new Error('The workbook exporter could not start. Try again.'));
+      try { worker.postMessage({action: 'write', model}); }
+      catch (error) { finish(reject, error); }
+    }));
+    exportTail = job.catch(() => {});
+    return job;
+  }
+
+  window.PricingExcelImport = {read, cancel, loadLibrary, writeWorkbook};
 })();

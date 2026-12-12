@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-LwtPm6itxSvGWuKvFNxFWEnuHrfJTEOJGZzFOKC7G5o='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-wDnn4NjlLPxMggwp/X+SCjQ+IMG5TXXzotY4vCLvhDY='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=6"></script>
@@ -13,7 +13,7 @@
 <script src="./supplier-pricing-new-master.js?v=1"></script>
 <script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
-<script src="./pricing-excel-import.js?v=2"></script>
+<script src="./pricing-excel-import.js?v=3"></script>
 <script src="./supplier-pricing-print.js?v=14" defer></script>
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=3"></script>
 <style>
@@ -1175,7 +1175,7 @@ async function exportHistoryXlsx(){
   sh.addRow(['Supplier','Approved Comparisons Participated In','Comparisons Won','Win Rate %','Item Wins']);
   for(const x of data.supplier_history||[])sh.addRow([x.name,Number(x.quote_count),Number(x.win_count),x.quote_count?Number((100*x.win_count/x.quote_count).toFixed(2)):0,Number(x.item_wins||0)]);
   for(const ws of [ih,sh])ws.columns.forEach(c=>c.width=28);sh.getColumn(4).numFmt='0.00';
-  const buffer=await wb.xlsx.writeBuffer(),link=document.createElement('a');
+  const buffer=await PricingExcelImport.writeWorkbook(wb),link=document.createElement('a');
   link.href=URL.createObjectURL(new Blob([buffer]));link.download='supplier-pricing-history.xlsx';link.click();URL.revokeObjectURL(link.href);
  }catch(error){message(error.message,'error');}
 }
@@ -1815,7 +1815,7 @@ async function exportReportXlsx(){
    }
    sheet.columns.forEach(c=>c.width=28);sheet.getColumn(7).numFmt='0.00%';
   }
-  const b=await wb.xlsx.writeBuffer(),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download=(r.comparison_no||'comparison')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
+  const b=await PricingExcelImport.writeWorkbook(wb),a=document.createElement('a');a.href=URL.createObjectURL(new Blob([b]));a.download=(r.comparison_no||'comparison')+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),1000);
  }catch(e){message(e.message,'error')}
  finally{button.disabled=false;}
 }

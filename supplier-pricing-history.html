@@ -2,11 +2,11 @@
 <html lang="en" data-erp data-erp-guide="history">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-LDqmtUx+o6ugOwQp9Tr7NUtWdqRzwjJttrWJx7PgexA='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-PlhklFNJB4eKbOPIK6t3CgIxCWpkHIC16zJLJeqKh3w='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Historical Material Prices | Supplier Pricing</title>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=5"></script>
-<script src="./pricing-excel-import.js?v=2"></script>
+<script src="./pricing-excel-import.js?v=3"></script>
 <style>
 html[data-embedded] header{display:none}html[data-embedded] main{margin:0 auto;padding:0}html[data-embedded] .hero{margin-top:0}
 :root{font-family:Inter,"Segoe UI",system-ui,sans-serif;color:#17283d;background:#f3f6fa;--navy:#10243a;--blue:#2864ad;--line:#d9e3ee;--muted:#60758b;--white:#fff}
@@ -228,7 +228,7 @@ $('#export').onclick=()=>withReportOutput(async({key,data,labels})=>{
  });
  const meta=wb.addWorksheet('Report criteria');meta.getColumn(1).width=90;
  [reportNames[key],methods[key],...labels].forEach(line=>meta.addRow([line]));
- const bytes=await wb.xlsx.writeBuffer(),a=document.createElement('a');
+ const bytes=await PricingExcelImport.writeWorkbook(wb),a=document.createElement('a');
  const url=URL.createObjectURL(new Blob([bytes],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
  a.href=url;a.download='historical-purchases-'+key+'.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
 });

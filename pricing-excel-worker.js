@@ -133,6 +133,18 @@ async function inspectWorkbook(buffer) {
 
 self.onmessage = async ({data}) => {
   try {
+    if (data?.action === 'write') {
+      importScripts('./vendor/exceljs-4.4.0.min.js');
+      const workbook = new self.ExcelJS.Workbook();
+      for (const sheet of data.model.worksheets) sheet.mergeCells = sheet.merges;
+      workbook.model = data.model;
+      const output = await workbook.xlsx.writeBuffer();
+      const bytes = ArrayBuffer.isView(output)
+        ? output.buffer.slice(output.byteOffset, output.byteOffset + output.byteLength)
+        : output;
+      self.postMessage({bytes}, [bytes]);
+      return;
+    }
     await inspectWorkbook(data);
     importScripts('./vendor/exceljs-4.4.0.min.js');
     let workbook = new self.ExcelJS.Workbook();

@@ -80,7 +80,7 @@ try{
       const response=waitFor('Page.loadEventFired');
       await send('Page.navigate',{url:origin+'/'+route});
       await response;
-      const measurements=await evaluate("(()=>{const n=performance.getEntriesByType('navigation')[0],rs=performance.getEntriesByType('resource'),scripts=rs.filter(x=>/\\.js(?:\\?|$)/.test(x.name));return {document:location.pathname,load:n.loadEventEnd,dom:n.domContentLoadedEventEnd,serverMs:n.responseStart-n.requestStart,htmlBytes:n.encodedBodySize,scriptBytes:scripts.reduce((t,x)=>t+x.encodedBodySize,0),requests:rs.length,imageBytes:rs.filter(x=>/\.png(?:\?|$)/.test(x.name)).reduce((t,x)=>t+x.encodedBodySize,0),rpcCalls:window.phase5Rpc||[],excelScripts:scripts.filter(x=>x.name.includes('/exceljs-')).length}})()");
+      const measurements=await evaluate("(()=>{const n=performance.getEntriesByType('navigation')[0],rs=performance.getEntriesByType('resource'),scripts=rs.filter(x=>/\\.js(?:\\?|$)/.test(x.name));return {document:location.pathname,load:n.loadEventEnd,dom:n.domContentLoadedEventEnd,serverMs:n.responseStart-n.requestStart,htmlBytes:n.encodedBodySize,scriptBytes:scripts.reduce((t,x)=>t+x.encodedBodySize,0),requests:rs.length,imageBytes:rs.filter(x=>new URL(x.name).pathname.endsWith('.png')).reduce((t,x)=>t+x.encodedBodySize,0),rpcCalls:window.phase5Rpc||[],excelScripts:scripts.filter(x=>x.name.includes('/exceljs-')).length}})()");
       assert.equal(measurements.document,'/'+route.split('?')[0]);
       const {metrics}=await send('Performance.getMetrics');
       if(run)samples.push({route,run,...measurements,heapBytes:metrics.find(x=>x.name==='JSHeapUsedSize').value});
@@ -113,6 +113,37 @@ try{
     assert.equal(state.excelLibraryLoads,1);
     Object.assign(regression,state);
   }
+  const lastPage=waitFor('Page.loadEventFired');
+  await send('Page.navigate',{url:origin+'/supplier-pricing-history.html?view=reports'});
+  await lastPage;
+  regression.exportSamples=await evaluate(`(async()=>{
+    const Excel=window.ExcelJS??await PricingExcelImport.loadLibrary();
+    const emit=workbook=>typeof PricingExcelImport.writeWorkbook==='function'?PricingExcelImport.writeWorkbook(workbook):workbook.xlsx.writeBuffer();
+    const samples=[];
+    for(let attempt=0;attempt<3;attempt++){
+      const workbook=new Excel.Workbook(),sheet=workbook.addWorksheet('Purchases');
+      sheet.columns=[{width:20},{width:35},{width:20},{width:16},{width:10},{width:15},{width:12},{width:18}];
+      for(let i=0;i<7569;i++)sheet.addRow(['ITM-'+i,'Industrial reference '+i,'Vendor '+(i%265),new Date('2025-04-17'),i,2.55*i,'SAR','Dept '+(i%12)]);
+      sheet.getCell('A1').font={bold:true};
+      const start=performance.now();let last=start,maxGap=0,ticks=0;
+      const timer=setInterval(()=>{const now=performance.now();maxGap=Math.max(maxGap,now-last);last=now;ticks++;},16);
+      const bytes=await emit(workbook);
+      const elapsed=performance.now()-start;
+      maxGap=Math.max(maxGap,performance.now()-last);clearInterval(timer);
+      const verify=new Excel.Workbook();await verify.xlsx.load(bytes);
+      const result=verify.getWorksheet('Purchases');
+      if(result.rowCount!==7569||result.getCell('A7569').value!=='ITM-7568'||!result.getCell('A1').font.bold)throw new Error('Export workbook did not preserve rows or styles');
+      samples.push({elapsed,bytes:bytes.byteLength,maxGap,ticks});
+    }
+    if(typeof PricingExcelImport.writeWorkbook==='function'){
+      const order=[];
+      const first=new Excel.Workbook(),second=new Excel.Workbook();
+      first.addWorksheet('First').addRow(['one']);second.addWorksheet('Second').addRow(['two']);
+      await Promise.all([emit(first).then(()=>order.push(1)),emit(second).then(()=>order.push(2))]);
+      if(order.join(',')!=='1,2')throw new Error('Export queue did not preserve order');
+    }
+    return samples;
+  })()`);
   console.log('PHASE5_BROWSER='+JSON.stringify({root,host:'Chromium CDP; no-cache; local static server; external APIs stubbed',chrome:(await send('Browser.getVersion')).product,samples,regression}));
 }finally{
   ws?.close();
