@@ -91,6 +91,9 @@ test('disposable Supabase enforces batch permissions over Auth, REST and Postgre
  const unauthenticated=await batch([memberEmail]);
  assert.ok([401,403].includes(unauthenticated.status));
  assert.equal(unauthenticated.body.code,'42501');
+ const fullPage=await batch(Array(20).fill(memberEmail),tokens[managerEmail]);
+ assert.equal(fullPage.status,200);
+ assert.equal(fullPage.body.length,20);
  const oversized=await batch(Array(21).fill(memberEmail),tokens[managerEmail]);
  assert.equal(oversized.status,400);
  assert.equal(oversized.body.code,'22023');
