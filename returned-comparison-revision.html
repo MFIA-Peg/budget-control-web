@@ -2,6 +2,7 @@
 <html lang="en" data-erp data-erp-guide="revision">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self'; object-src 'none'; base-uri 'none'; worker-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Returned Comparison Revision</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
@@ -47,7 +48,7 @@ dialog form{display:grid;gap:.55rem}
 <script defer src="./procurement-report-print.js?v=5"></script>
 <script defer src="./supplier-price-note.js?v=3"></script>
 <script defer src="./supplier-comparison-report.js?v=17"></script>
-<script defer src="https://cdn.jsdelivr.net/npm/exceljs@4.4.0/dist/exceljs.min.js"></script>
+<script defer src="./vendor/exceljs-4.4.0.min.js"></script>
 <script defer src="./returned-comparison-revision.js?v=8"></script>
 
 <link rel="stylesheet" href="./erp-theme.css?v=1">
