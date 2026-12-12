@@ -1,11 +1,20 @@
 import {spawn} from 'node:child_process';
 import {createServer} from 'node:http';
-import {readFile,mkdtemp,rm} from 'node:fs/promises';
+import {readFile,writeFile,mkdtemp,rm} from 'node:fs/promises';
 import {join,resolve,extname,sep} from 'node:path';
 import {tmpdir} from 'node:os';
 import assert from 'node:assert/strict';
+import {createHash} from 'node:crypto';
 const root=resolve(process.argv[2]??'before');
 const iterations=Number(process.argv[3]??7);
+if(process.argv.includes('--repair-phase4-baseline')){
+  const target=join(root,'supplier-pricing.html');
+  const original=await readFile(target,'utf8');
+  const inline=[...original.matchAll(/<script\b([^>]*)>([\s\S]*?)<\/script>/gi)].filter(x=>!/src\s*=/.test(x[1]));
+  assert.equal(inline.length,1);
+  const hash=createHash('sha256').update(inline[0][2].replace(/\r\n?/g,'\n')).digest('base64');
+  await writeFile(target,original.replace(/'sha256-[^']+'/, "'sha256-"+hash+"'"));
+}
 const expectLazy=process.argv.includes('--expect-lazy');
 const chrome=process.env.BUDGET_CHROME??'C:/Program Files/Google/Chrome/Application/chrome.exe';
 const mime={'.html':'text/html; charset=utf-8','.js':'text/javascript; charset=utf-8','.css':'text/css','.png':'image/png'};
@@ -62,7 +71,7 @@ try{
   await send('Network.setBlockedURLs',{urls:['https://*','http://*supabase*']});
   await send('Page.addScriptToEvaluateOnNewDocument',{source:
     "sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic',expires:Date.now()+3600000}));"+
-    "window.phase5Rpc=[];const nativeFetch=window.fetch.bind(window);window.fetch=(input,opts)=>{const url=String(input?.url??input);if(!url.startsWith('https://'))return nativeFetch(input,opts);const key=url.split('/').pop();window.phase5Rpc.push(key);const value=key==='pricing_access'?{can_enter:true,can_read:true,can_add:true,can_edit:true,is_admin:false}:key==='pricing_historical_reports_v2'?{metrics:{rows:1,items:1,suppliers:1,groups:1},items:[],suppliers:[],groups:[]}:key==='pricing_historical_rows_v2'?[{id:1,item_code:'TEST-ITEM',description:'Synthetic material',purchase_date:'2026-01-01'}]:key==='user'?{email:'synthetic@example.test'}:[];return Promise.resolve(new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}}));};"
+    "window.phase5Rpc=[];const nativeFetch=window.fetch.bind(window);window.fetch=(input,opts)=>{const url=String(input?.url??input);if(!url.startsWith('https://'))return nativeFetch(input,opts);const key=url.split('/').pop().replace(/^budget_v2_/,'');window.phase5Rpc.push(key);const value=key==='pricing_access'?{can_enter:true,can_read:true,can_add:true,can_edit:true,is_admin:false}:key==='pricing_historical_reports_v2'?{metrics:{rows:1,items:1,suppliers:1,groups:1},items:[],suppliers:[],groups:[]}:key==='pricing_historical_rows_v2'?[{id:1,item_code:'TEST-ITEM',description:'Synthetic material',purchase_date:'2026-01-01'}]:key==='user'?{email:'synthetic@example.test'}:[];return Promise.resolve(new Response(JSON.stringify(value),{headers:{'Content-Type':'application/json'}}));};"
   });
   const routes=['supplier-pricing.html','supplier-pricing-history.html?view=reports','index.html','project-budgeting.html','payments-management.html'];
   const samples=[];
@@ -71,7 +80,7 @@ try{
       const response=waitFor('Page.loadEventFired');
       await send('Page.navigate',{url:origin+'/'+route});
       await response;
-      const measurements=await evaluate("(()=>{const n=performance.getEntriesByType('navigation')[0],rs=performance.getEntriesByType('resource'),scripts=rs.filter(x=>/\\.js(?:\\?|$)/.test(x.name));return {document:location.pathname,load:n.loadEventEnd,dom:n.domContentLoadedEventEnd,serverMs:n.responseStart-n.requestStart,htmlBytes:n.encodedBodySize,scriptBytes:scripts.reduce((t,x)=>t+x.encodedBodySize,0),requests:rs.length,rpcCalls:window.phase5Rpc||[],excelScripts:scripts.filter(x=>x.name.includes('/exceljs-')).length}})()");
+      const measurements=await evaluate("(()=>{const n=performance.getEntriesByType('navigation')[0],rs=performance.getEntriesByType('resource'),scripts=rs.filter(x=>/\\.js(?:\\?|$)/.test(x.name));return {document:location.pathname,load:n.loadEventEnd,dom:n.domContentLoadedEventEnd,serverMs:n.responseStart-n.requestStart,htmlBytes:n.encodedBodySize,scriptBytes:scripts.reduce((t,x)=>t+x.encodedBodySize,0),requests:rs.length,imageBytes:rs.filter(x=>/\.png(?:\?|$)/.test(x.name)).reduce((t,x)=>t+x.encodedBodySize,0),rpcCalls:window.phase5Rpc||[],excelScripts:scripts.filter(x=>x.name.includes('/exceljs-')).length}})()");
       assert.equal(measurements.document,'/'+route.split('?')[0]);
       const {metrics}=await send('Performance.getMetrics');
       if(run)samples.push({route,run,...measurements,heapBytes:metrics.find(x=>x.name==='JSHeapUsedSize').value});
@@ -85,7 +94,7 @@ try{
     const state=await evaluate(`(async()=>{
       const pause=()=>new Promise(resolve=>setTimeout(resolve,25));
       for(let i=0;i<80&&!phase5Rpc.includes('pricing_historical_reports_v2');i++)await pause();
-      if(!phase5Rpc.includes('pricing_historical_reports_v2'))throw new Error('Summary endpoint not reached');
+      if(!phase5Rpc.includes('pricing_historical_reports_v2'))throw new Error('Summary endpoint not reached: '+JSON.stringify(phase5Rpc)+' / '+document.querySelector('#status')?.textContent);
       if(phase5Rpc.includes('pricing_historical_rows_v2')||window.ExcelJS)throw new Error('Eager history detail or Excel library');
       document.querySelector('[data-report=purchases]').click();
       for(let i=0;i<80&&!document.querySelector('#report-host').textContent.includes('TEST-ITEM');i++)await pause();
