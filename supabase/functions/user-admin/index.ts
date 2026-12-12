@@ -4,6 +4,9 @@ const url = Deno.env.get("SUPABASE_URL")!;
 const anonKey = Deno.env.get("SUPABASE_ANON_KEY") ?? Deno.env.get("SUPABASE_PUBLISHABLE_KEY")!;
 const serviceKey = Deno.env.get("SUPABASE_SERVICE_ROLE_KEY")!;
 
+const requestUpstream = (endpoint: string, options: RequestInit) =>
+  fetch(endpoint, { ...options, signal: AbortSignal.timeout(8000) });
+
 const cors = {
   "Access-Control-Allow-Origin": "*",
   "Access-Control-Allow-Headers": "authorization, apikey, content-type",
@@ -52,7 +55,7 @@ Deno.serve(async (req: Request) => {
   if (!authorization.startsWith("Bearer ")) return reply(401, { error: "Sign in required" });
 
   try {
-    const callerResponse = await fetch(url + "/auth/v1/user", {
+    const callerResponse = await requestUpstream(url + "/auth/v1/user", {
       headers: { apikey: anonKey, Authorization: authorization },
     });
     if (!callerResponse.ok) return reply(401, { error: "Sign in again before managing users" });
@@ -73,7 +76,7 @@ Deno.serve(async (req: Request) => {
 
       // Supabase's current_password field is enforced only for projects that enable
       // its associated Auth setting. Always verify the current password explicitly.
-      const signedIn = await fetch(url + "/auth/v1/token?grant_type=password", {
+      const signedIn = await requestUpstream(url + "/auth/v1/token?grant_type=password", {
         method: "POST", headers: { apikey: anonKey, "Content-Type": "application/json" },
         body: JSON.stringify({ email: caller.email, password: current }),
       });
@@ -92,17 +95,17 @@ Deno.serve(async (req: Request) => {
         if (verified.user?.id !== caller.id || verified.user?.app_metadata?.[flag] !== true ||
             verified.user?.app_metadata?.[generationKey] !== generation)
           return reply(409, { error: "Your account setup changed. Sign in again." });
-        const updated = await fetch(url + "/auth/v1/user", {
+        const updated = await requestUpstream(url + "/auth/v1/user", {
           method: "PUT", headers: authHeaders,
           body: JSON.stringify({ password: next, current_password: current }),
         });
         if (!updated.ok) return reply(updated.status >= 500 ? 502 : 400, { error: await message(updated) });
         changedPassword = true;
         // Revoke sessions obtained with the temporary password before removing the database gate.
-        const logout = await fetch(url + "/auth/v1/logout?scope=global", { method: "POST", headers: authHeaders });
+        const logout = await requestUpstream(url + "/auth/v1/logout?scope=global", { method: "POST", headers: authHeaders });
         if (!logout.ok) return retry();
         revoked = true;
-        const completed = await fetch(url + firstLoginRPC, {
+        const completed = await requestUpstream(url + firstLoginRPC, {
           method: "POST", headers: adminHeaders,
           body: JSON.stringify({ p_user_id: caller.id, p_generation: generation }),
         });
@@ -110,12 +113,12 @@ Deno.serve(async (req: Request) => {
       } catch {
         return changedPassword ? retry() : reply(502, { error: "Could not set your password. Try again." });
       } finally {
-        if (!revoked) await fetch(url + "/auth/v1/logout?scope=local", { method: "POST", headers: authHeaders }).catch(() => undefined);
+        if (!revoked) await requestUpstream(url + "/auth/v1/logout?scope=local", { method: "POST", headers: authHeaders }).catch(() => undefined);
       }
       return reply(200, { success: true });
     }
 
-    const managerResponse = await fetch(url + "/rest/v1/rpc/budget_v2_can_manage_users", {
+    const managerResponse = await requestUpstream(url + "/rest/v1/rpc/budget_v2_can_manage_users", {
       method: "POST",
       headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
       body: "{}",
@@ -134,7 +137,7 @@ Deno.serve(async (req: Request) => {
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
         return reply(400, { error: "Enter a valid email address" });
       }
-      const membersResponse = await fetch(url + "/rest/v1/rpc/budget_v2_members", {
+      const membersResponse = await requestUpstream(url + "/rest/v1/rpc/budget_v2_members", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
         body: "{}",
@@ -153,7 +156,7 @@ Deno.serve(async (req: Request) => {
         return reply(409, { error: "This user's email changed. Reload the list and try again." });
       }
 
-      const updated = await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(userId), {
+      const updated = await requestUpstream(url + "/auth/v1/admin/users/" + encodeURIComponent(userId), {
         method: "PUT",
         headers: adminHeaders,
         body: JSON.stringify({ email, email_confirm: true }),
@@ -170,7 +173,7 @@ Deno.serve(async (req: Request) => {
       if (!/^[\p{L}\p{N}._-]{3,60}$/u.test(username)) return reply(400, { error: "Username must be 3–60 letters, numbers, dots, underscores, or hyphens" });
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a valid email address" });
 
-      const created = await fetch(url + "/auth/v1/admin/users", {
+      const created = await requestUpstream(url + "/auth/v1/admin/users", {
         method: "POST", headers: adminHeaders,
         body: JSON.stringify({ email, password, email_confirm: true, app_metadata: pendingMetadata(), user_metadata: { username, display_name: username } }),
       });
@@ -187,7 +190,7 @@ Deno.serve(async (req: Request) => {
 
       let provisioned: Response;
       try {
-        provisioned = await fetch(url + "/rest/v1/rpc/budget_v2_provision_auth_member", {
+        provisioned = await requestUpstream(url + "/rest/v1/rpc/budget_v2_provision_auth_member", {
           method: "POST", headers: adminHeaders,
           body: JSON.stringify({ p_user_id: account.id, p_username: username }),
         });
@@ -201,7 +204,7 @@ Deno.serve(async (req: Request) => {
           return reconciliationRequired("provision", provisioned.status);
         }
         try {
-          const cleanup = await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(account.id), {
+          const cleanup = await requestUpstream(url + "/auth/v1/admin/users/" + encodeURIComponent(account.id), {
             method: "DELETE",
             headers: adminHeaders,
           });
@@ -222,7 +225,7 @@ Deno.serve(async (req: Request) => {
     if (action === "reset_with_temporary_password") {
       const userId = typeof payload?.user_id === "string" ? payload.user_id : "";
       if (!validUserId(userId)) return reply(400, { error: "Select a valid user" });
-      const membersResponse = await fetch(url + "/rest/v1/rpc/budget_v2_members", {
+      const membersResponse = await requestUpstream(url + "/rest/v1/rpc/budget_v2_members", {
         method: "POST",
         headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
         body: "{}",
@@ -236,7 +239,7 @@ Deno.serve(async (req: Request) => {
         return reply(404, { error: "Select an active account from User Administration." });
 
       const password = temporaryPassword();
-      const updated = await fetch(url + "/auth/v1/admin/users/" + encodeURIComponent(userId), {
+      const updated = await requestUpstream(url + "/auth/v1/admin/users/" + encodeURIComponent(userId), {
         method: "PUT",
         headers: adminHeaders,
         body: JSON.stringify({
@@ -249,7 +252,10 @@ Deno.serve(async (req: Request) => {
     }
 
     return reply(400, { error: "Unsupported user administration action" });
-  } catch (_error) {
+  } catch (error) {
+    if (error instanceof DOMException && error.name === "TimeoutError") {
+      return reply(504, { error: "User administration timed out. Try again later." });
+    }
     return reply(500, { error: "User administration failed. Please check the input and try again." });
   }
 });

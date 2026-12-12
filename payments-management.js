@@ -98,6 +98,7 @@
     if (payload !== undefined) headers['Content-Type'] = 'application/json';
     const response = await fetch(api + path, {
       method, cache: 'no-store', keepalive:path.endsWith('/budget_v2_pras_close_session'), headers,
+      signal: AbortSignal.timeout(20000),
       body: payload === undefined ? undefined : JSON.stringify(payload)
     });
     const result = await response.json().catch(() => null);

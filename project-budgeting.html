@@ -1230,7 +1230,7 @@ function liveSession(){try{return JSON.parse(sessionStorage.getItem(SESSION));}c
 async function liveRequest(path,body,token){
   const h={'Content-Type':'application/json',apikey:LIVE.key};
   if(token)h.Authorization='Bearer '+token;
-  const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store'});
+  const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});
   let data;try{data=await r.json();}catch{}
   if(!r.ok){const err=Error(data?.message||data?.msg||'Connection failed ('+r.status+').');err.status=r.status;throw err;}
   return data;
