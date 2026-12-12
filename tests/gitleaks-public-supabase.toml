@@ -1,0 +1,10 @@
+[extend]
+useDefault = true
+
+[[rules]]
+id = "generic-api-key"
+
+[[rules.allowlists]]
+description = "Documented Supabase publishable keys included in browser code"
+regexTarget = "secret"
+regexes = ['''^sb_publishable_[A-Za-z0-9_-]{31}$''']

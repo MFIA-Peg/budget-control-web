@@ -6,6 +6,7 @@ on:
       - '.github/workflows/pre-launch-supabase.yml'
       - 'tests/user-admin-permission-api.mjs'
       - 'tests/report-git-secret-findings.mjs'
+      - 'tests/gitleaks-public-supabase.toml'
       - 'supabase/migrations/20261206080333_show_user_technical_and_issuer_departments.sql'
       - 'supabase/migrations/20261212100000_user_admin_permission_pages.sql'
       - 'supabase/migrations/20261207181704_project_budget_live.sql'
@@ -61,23 +62,26 @@ jobs:
           image='ghcr.io/gitleaks/gitleaks@sha256:c00b6bd0aeb3071cbcb79009cb16a60dd9e0a7c60e2be9ab65d25e6bc8abbb7f'
           echo "Reachable Git commits: $(git rev-list --all --count)"
           docker pull "$image"
-          set +e
-          docker run --rm --network none --read-only --tmpfs /tmp \
-            --user "$(id -u):$(id -g)" -e HOME=/tmp \
-            -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/scan \
-            -v "$PWD:/scan:ro" -v "$report_dir:/report" "$image" \
-            git --no-banner --log-level error --redact=100 --exit-code 13 \
-            --log-opts="--all --full-history" --report-format json --report-path /report/history.json /scan \
-            > "$report_dir/scan.log" 2>&1
-          result=$?
-          set -e
-          if [ "$result" != 0 ] && [ "$result" != 13 ]; then
-            echo "Gitleaks execution failed with exit code $result"
-            exit "$result"
-          fi
-          if [ "$result" = 0 ] && [ ! -s "$report_dir/history.json" ]; then
-            echo 'Redacted Gitleaks findings: 0'
-            exit 0
-          fi
-          node tests/report-git-secret-findings.mjs "$report_dir/history.json"
-
+          scan() {
+            local name="$1"
+            shift
+            local result=0
+            docker run --rm --network none --read-only --tmpfs /tmp \
+              --user "$(id -u):$(id -g)" -e HOME=/tmp \
+              -e GIT_CONFIG_COUNT=1 -e GIT_CONFIG_KEY_0=safe.directory -e GIT_CONFIG_VALUE_0=/scan \
+              -v "$PWD:/scan:ro" -v "$report_dir:/report" "$image" \
+              git --no-banner --log-level error --redact=100 --exit-code 13 \
+              --log-opts="--all --full-history" --report-format json --report-path "/report/$name.json" \
+              "$@" /scan > "$report_dir/$name.log" 2>&1 || result=$?
+            if [ "$result" != 0 ] && [ "$result" != 13 ]; then
+              echo "Gitleaks $name execution failed with exit code $result"
+              exit "$result"
+            fi
+            if [ "$result" = 13 ] && [ ! -s "$report_dir/$name.json" ]; then
+              echo "Gitleaks $name returned findings without a report"
+              exit 1
+            fi
+          }
+          scan history
+          scan actionable --config /scan/tests/gitleaks-public-supabase.toml
+          node tests/report-git-secret-findings.mjs "$report_dir/history.json" "$report_dir/actionable.json"
