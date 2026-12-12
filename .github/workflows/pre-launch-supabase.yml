@@ -5,6 +5,7 @@ on:
     paths:
       - '.github/workflows/pre-launch-supabase.yml'
       - 'tests/user-admin-permission-api.mjs'
+      - 'user-admin.html'
       - 'tests/report-git-secret-findings.mjs'
       - 'tests/gitleaks-public-supabase.toml'
       - 'supabase/migrations/20261206080333_show_user_technical_and_issuer_departments.sql'

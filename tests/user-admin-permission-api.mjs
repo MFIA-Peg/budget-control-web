@@ -65,7 +65,6 @@ test('disposable Supabase enforces user administration and Budget permissions ov
   insert into budget_v2.portal_department_permissions(user_id,portal_code,department_id,role_code,can_view)
    values ('${users[memberEmail]}','budget',1,'data_entry',true),('${users[secondEmail]}','budget',2,'reviewer',true);
   ${migration('20261206080333_show_user_technical_and_issuer_departments.sql')}
-  ${migration('20261212100000_user_admin_permission_pages.sql')}
   create function budget_v2.require_budget_view() returns void language plpgsql stable as $$
   begin
    if not exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active and (m.finance_admin or m.system_admin))
@@ -100,6 +99,47 @@ test('disposable Supabase enforces user administration and Budget permissions ov
   assert.ok(typeof login.body?.access_token==='string','Expected an Auth access token');
   tokens[email]=login.body.access_token;
  }
+ const legacy='user_portal_department_permissions';
+ const batchFunction='user_portal_department_permissions_batch';
+ const rpcUrl=name=>'/rest/v1/rpc/budget_v2_'+name;
+ const screen=readFileSync(new URL('../user-admin.html',import.meta.url),'utf8');
+ const begin=screen.indexOf('async function pagePermissions(members)');
+ const end=screen.indexOf('async function loadMemberPage(',begin);
+ assert.ok(begin>=0&&end>begin,'Expected the live User Administration permissions loader');
+ const makePagePermissions=new Function('rpc',screen.slice(begin,end)+'\nreturn pagePermissions;');
+ const calls=[];
+ const pagePermissions=makePagePermissions(async(name,body)=>{
+  const response=await post(api,rpcUrl(name),anon,body,tokens[managerEmail]);
+  calls.push({name,status:response.status,code:response.body?.code});
+  if(response.status!==200)throw Object.assign(new Error('Permissions request failed'),{code:response.body?.code});
+  return response.body;
+ });
+ const verifiedEmails=[secondEmail,memberEmail];
+ const members=[secondEmail,'absent@example.com',memberEmail].map(email=>({email}));
+ const readLegacy=email=>post(api,rpcUrl(legacy),anon,{p_email:email},tokens[managerEmail]);
+ const baseline=[];
+ for(const email of verifiedEmails){
+  let response;
+  for(let attempt=0;attempt<6;attempt++){
+   response=await readLegacy(email);
+   if(response.body?.code!=='PGRST202')break;
+   await delay(1000);
+  }
+  assert.equal(response.status,200,'The existing permissions endpoint is available before migration');
+  baseline.push(response.body);
+ }
+ const expected=[baseline[0],null,baseline[1]];
+ await t.test('the new permissions loader falls back before the additive migration',async()=>{
+  assert.deepEqual(await pagePermissions(members),expected);
+  assert.deepEqual(calls.map(call=>call.name),[batchFunction,legacy,legacy,legacy]);
+  assert.equal(calls[0].status,404);
+  assert.equal(calls[0].code,'PGRST202');
+  console.log('Release rehearsal: the new loader used the previous permissions RPC before migration.');
+ });
+ applySql(`begin;
+ ${migration('20261212100000_user_admin_permission_pages.sql')}
+ notify pgrst, 'reload schema';
+ commit;`);
  const endpoint='/rest/v1/rpc/budget_v2_user_portal_department_permissions_batch';
  const batch=(emails,token)=>post(api,endpoint,anon,{p_emails:emails},token);
  let allowed;
@@ -111,6 +151,19 @@ test('disposable Supabase enforces user administration and Budget permissions ov
  assert.equal(allowed.status,200,'Manager request returned '+allowed.body?.code);
  assert.deepEqual(allowed.body.map(entry=>entry?.budget.find(row=>row.can_view)?.department_name??null),
   ['Services',null,'Operations']);
+ await t.test('the new and previous permissions loaders both work after the migration',async()=>{
+  calls.length=0;
+  assert.deepEqual(await pagePermissions(members),expected);
+  assert.deepEqual(calls.map(call=>call.name),[batchFunction]);
+  assert.equal(calls[0].status,200);
+  const rollback=await Promise.all(verifiedEmails.map(readLegacy));
+  assert.ok(rollback.every(response=>response.status===200));
+  assert.deepEqual(rollback.map(response=>response.body),baseline);
+  const denied=await post(api,rpcUrl(legacy),anon,{p_email:memberEmail},tokens[memberEmail]);
+  assert.equal(denied.status,403,'The previous endpoint retains its role guard');
+  assert.equal(denied.body.code,'42501');
+  console.log('Rollback rehearsal: legacy permissions remain identical after the additive migration, with role checks intact.');
+ });
  const staff=await batch([memberEmail],tokens[memberEmail]);
  assert.equal(staff.status,403);
  assert.equal(staff.body.code,'42501');
