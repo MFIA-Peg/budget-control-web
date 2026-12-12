@@ -32,13 +32,14 @@ const origin='http://127.0.0.1:'+server.address().port;
 const profile=await mkdtemp(join(tmpdir(),'budget-phase5-chrome-'));
 let proc,args,ws;
 try{
-  args=['--headless=new','--disable-gpu','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'];
+  args=['--headless=new','--disable-gpu','--disable-dev-shm-usage','--disable-background-networking','--disable-extensions','--no-first-run','--no-default-browser-check','--remote-debugging-port=0','--user-data-dir='+profile,'about:blank'];
   proc=spawn(chrome,args,{stdio:['ignore','ignore','pipe'],windowsHide:true});
   const browserAddress=await new Promise((ok,fail)=>{
-    const deadline=setTimeout(()=>fail(new Error('DevTools startup timed out')),12000);
+    let diagnostics='';
+    const deadline=setTimeout(()=>fail(new Error('DevTools startup timed out: '+diagnostics.slice(-1600))),35000);
     proc.on('error',error=>{clearTimeout(deadline);fail(error);});
     proc.on('exit',code=>{clearTimeout(deadline);fail(new Error('Chrome exited '+code));});
-    proc.stderr.on('data',chunk=>{const address=chunk.toString().match(/DevTools listening on (ws:\/\/\S+)/);if(address){clearTimeout(deadline);ok(address[1]);}});
+    proc.stderr.on('data',chunk=>{diagnostics+=chunk.toString();const address=diagnostics.match(/DevTools listening on (ws:\/\/\S+)/);if(address){clearTimeout(deadline);ok(address[1]);}});
   });
   const debug=new URL(browserAddress);debug.protocol='http:';debug.pathname='/json/list';
   const [tab]=await (await fetch(debug)).json();
