@@ -636,6 +636,12 @@
       const values = [record.reference, record.name, record.beneficiary_type === 'company' ? 'Company' : 'Individual', expiry,
         (record.payment_hold ? 'Payment Hold' : beneficiaryStatus[record.status]) || record.status];
       for (const value of values) row.insertCell().textContent = value;
+      if (record.contact) {
+        const contact = document.createElement('div');
+        contact.className = 'muted';
+        contact.textContent = Object.values(record.contact).filter(Boolean).join(' · ');
+        row.cells[1].append(contact);
+      }
       const actions = row.insertCell();
       if (record.status !== 'draft') {
         const history = document.createElement('button');
@@ -706,11 +712,40 @@
     }
   }
 
-  function openRegistration(record) {
-    const company = data?.companies.find(item => item.id === registrySearch.elements.company.value);
-    if (!company) return;
-    registration = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null, company: company.id };
+  const registrationBanks = $('#registration-banks');
+  function addRegistrationBank() {
+    const group = $('#registration-bank').content.firstElementChild.cloneNode(true);
+    const {country,iban,account,bic,holder,bank} = group.elements;
+
+    function requirements() {
+      const domestic = country.value.trim().toUpperCase() === 'SA';
+      const started = [bank,holder,iban,account,bic].some(field => field.value.trim());
+      bank.required = holder.required = started;
+      iban.required = started && (domestic || !account.value.trim());
+      bic.required = started && !domestic;
+    }
+    group.addEventListener('input',requirements);
+    group.querySelector('button').onclick = () => group.remove();
+    requirements();
+    registrationBanks.append(group);
+  }
+  $('#registration-add-bank').onclick = addRegistrationBank;
+  $('#draft-add-beneficiary').onclick = () => openRegistration(null,true);
+  beneficiaryDialog.addEventListener('close',() => {
+    registrationBanks.replaceChildren();
     beneficiaryForm.reset();
+  });
+
+  function openRegistration(record,fromDraft = false) {
+    const companyId = (fromDraft ? draftForm : registrySearch).elements.company.value;
+    const company = data?.companies.find(item => item.id === companyId);
+    if (!company) return;
+    registration = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null, company: company.id, fromDraft };
+    beneficiaryForm.reset();
+    registrationBanks.replaceChildren();
+    for (const key of ['phone','alternate','email']) beneficiaryForm.elements[key].value = record?.contact?.[key] ?? '';
+    $('#registration-add-bank').hidden = !!record;
+    if (!record) addRegistrationBank();
     beneficiaryForm.elements.namedItem('name').value = record?.name ?? '';
     beneficiaryForm.elements.type.value = record?.beneficiary_type ?? '';
     beneficiaryForm.elements.expiry.value = record?.document_expiry ?? '';
@@ -744,14 +779,37 @@
     close.disabled = true;
     feedback('#beneficiary-form-feedback', '');
     try {
-      await rpc('save_beneficiary', {
+      const accounts = Array.from(registrationBanks.children,group => {
+        const {bank,holder,country,currency,bic,account,iban} = group.elements;
+        const internationalNumber = iban.value.trim();
+        return {bank:bank.value,holder:holder.value,country:country.value,currency:currency.value,bic:bic.value,
+          kind:internationalNumber ? 'iban' : 'account',number:internationalNumber || account.value,
+          account_number:internationalNumber ? account.value : null};
+      }).filter(item => item.bank.trim() || item.number.trim() || item.holder.trim() || item.bic.trim());
+      const queue = button.value === 'queue';
+      const savedName = fields.namedItem('name').value.trim();
+      const reference = await rpc('register_payee', {
+        p_contact:{phone:fields.phone.value,alternate:fields.alternate.value,email:fields.email.value},
+        p_accounts:accounts,p_queue:queue,
         p_id: registration.id, p_version: registration.version, p_company_id: registration.company,
         p_name: fields.namedItem('name').value, p_type: fields.type.value, p_document_expiry: fields.expiry.value || null
       });
       if (id !== generation) return;
       beneficiaryDialog.close();
-      registrySearch.elements.query.value = '';
-      await loadRegistry(0, 'Beneficiary registration draft saved.');
+      const message = reference + (queue ? ' sent to Treasury for review.' : ' saved in the Beneficiary Register.');
+      if (registration.fromDraft) {
+        if (queue) {
+          draftForm.elements.beneficiary_query.value = '';
+          draftForm.elements.payment_method.value = '';
+          await refreshBeneficiaryPicker([registration.id,reference + ' · ' + savedName]);
+          if (id !== generation || !draftDialog.open) return;
+          await refreshPaymentOptions();
+        }
+        feedback('#draft-beneficiary-feedback',message + (queue ? ' Save as Decide Later until approval.' : ''));
+      } else {
+        registrySearch.elements.query.value = '';
+        await loadRegistry(0,message);
+      }
     } catch (error) {
       if (id === generation) feedback('#beneficiary-form-feedback', error.message, true);
     } finally {
@@ -769,6 +827,7 @@
     fillSelect(beneficiary, options, 'No beneficiary selected', selected?.[0]);
     beneficiary.disabled = !company.value;
     beneficiary_query.disabled = !company.value;
+    $('#draft-add-beneficiary').disabled = !company.value;
     feedback('#draft-beneficiary-feedback', company.value ? 'Loading eligible registrations…' : '');
     if (!company.value) return;
     try {

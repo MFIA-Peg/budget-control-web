@@ -159,4 +159,41 @@ await runAs(5,proof,[company(1),draft(1),7,date,'BANK-REF','proof.pdf','applicat
 await setIdentity(7);
 assert.equal((await scalar(report,[company(1),'paid']))[0].payment_reference,'BANK-REF');
 console.log('PASS Bank manager approval gates Finance, and Accounting sees bank payment only after proof');
+// Local adapter for the Supabase Vault interface. All identifiers here are synthetic.
+await db.exec(`
+  reset role;
+  create schema vault;
+  create table vault.decrypted_secrets(id uuid primary key default gen_random_uuid(), decrypted_secret text);
+  create function vault.create_secret(text,text,text,uuid) returns uuid language sql as $$
+    insert into vault.decrypted_secrets(decrypted_secret) values($1) returning id;
+  $$;
+`);
+const payeeId = beneficiary(95);
+const register = (id,accounts) => runAs(1,
+  'select public.budget_v2_pras_register_payee($1,$2,$3,$4,null,$5,$6,true,null)',
+  [id,company(1),'Sample Payee','company',{phone:'+966 500000000',email:'test@example.invalid'},JSON.stringify(accounts)]);
+const domestic = {bank:'Test Bank',holder:'Sample Payee',country:'SA',currency:'SAR',bic:'TESTSARI',
+  kind:'iban',number:'SA0380000000608010167519',account_number:'123456789'};
+const foreignAccount = {bank:'Second Bank',holder:'Sample Payee',country:'US',currency:'USD',
+  bic:'TESTUS33',kind:'account',number:'000001234'};
+await fail(register(beneficiary(96),[domestic,{...foreignAccount,bic:'invalid'}]),'22023','Check the bank');
+await db.exec('reset role');
+assert.equal(await scalar('select count(*)::int from pras_private.beneficiaries where id=$1',[beneficiary(96)]),0);
+await register(payeeId,[domestic,foreignAccount]);
+await register(payeeId,[domestic,foreignAccount]);
+const registry = await scalar("select public.budget_v2_pras_beneficiaries($1,'Sample Payee',0,false)",[company(1)]);
+assert.equal(registry[0].contact.email,'test@example.invalid');
+assert.equal(registry[0].status,'pending_treasury');
+await setIdentity(5);
+const banks = await scalar('select public.budget_v2_pras_bank_records($1,null,0)',[company(1)]);
+assert.equal(banks.filter(item=>item.beneficiary_name==='Sample Payee').length,2);
+const first = banks.find(item=>item.bank_name==='Test Bank');
+assert.equal(first.blocked,true);
+await fail(runAs(5,'select public.budget_v2_pras_bank_reveal($1,1)',[first.id]),'42501','independent Treasury');
+await db.exec('reset role');
+await db.query("update pras_private.beneficiaries set status='approved' where id=$1",[payeeId]);
+await setIdentity(5);
+assert.equal(await scalar('select public.budget_v2_pras_bank_reveal($1,1)',[first.id]),
+  'IBAN '+domestic.number+' · Account '+domestic.account_number);
+console.log('PASS creator registration, contacts, multiple bank accounts, rollback, retry and restricted reveal');
 await db.close();

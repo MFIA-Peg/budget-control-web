@@ -200,15 +200,14 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
     const run = ++queue.run;
     const status = '#pras-'+kind+'-status';
     try {
-      const result = await rpc(queue.action,{p_page:page});
+      const result = await rpc(queue.action,{p_page:page,p_scope:queue.scope});
       if (run !== queue.run) return;
       const rows = kind === 'cash' ? result.batches : result;
       queue.page = page;
       if (kind === 'cash') {
         centers = result.centers;
-        get('pras-cash-create').hidden = !centers.length;
-        get('pras-cash-batches').hidden = !rows.length && !centers.length && page === 0;
-      } else get('pras-manager-payments').hidden = !rows.length && page === 0;
+        get('pras-cash-create').hidden = !centers.length || queue.scope !== 'cash';
+      }
       get('pras-'+kind+'-list').replaceChildren(...rows.slice(0,25).map(record => {
         const line = document.createElement('li');
         line.textContent = (kind === 'cash'
@@ -253,12 +252,25 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
   get('pras-workflow-review-close').onclick = () => reviewDialog.close();
   reviewDialog.addEventListener('close',() => {review = undefined; reviewForm.reset();});
   for (const kind of Object.keys(queues)) {
+    const panel = get(kind==='cash' ? 'pras-cash-batches' : 'pras-manager-payments');
+    panel.addEventListener('pras-queue-scope',event => {
+      queues[kind].scope = event.detail;
+      get('pras-'+kind+'-list').replaceChildren();
+      get('pras-cash-create').hidden = true;
+      feedback('#pras-'+kind+'-status','Loading…');
+      void loadQueue(kind);
+    });
     get('pras-'+kind+'-refresh').onclick = () => loadQueue(kind);
     get('pras-'+kind+'-prev').onclick = () => loadQueue(kind,queues[kind].page-1);
     get('pras-'+kind+'-next').onclick = () => loadQueue(kind,queues[kind].page+1);
   }
   return {
-    refresh: () => Promise.all([loadQueue('manager'),loadQueue('cash')]),
+    refresh() {
+      for (const id of ['pras-cash-batches','pras-manager-payments']) {
+        get(id).dataset.ready = 'yes';
+        get(id).hidden = false;
+      }
+    },
     configure(administrator,companies) {
       get('pras-line-managers').hidden = !administrator;
       if (administrator) fillSelect(managerForm.elements.company,companies,'Select company',
@@ -273,7 +285,11 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
         feedback('#pras-'+kind+'-status','');
       }
       centers = [];
-      for (const id of ['pras-cash-batches','pras-manager-payments','pras-line-managers']) get(id).hidden = true;
+      for (const id of ['pras-cash-batches','pras-manager-payments','pras-line-managers']) {
+        get(id).hidden = true;
+        delete get(id).dataset.ready;
+        delete get(id).dataset.scope;
+      }
       if (createDialog.open) createDialog.close();
       if (reviewDialog.open) reviewDialog.close();
       for (const form of [createForm,reviewForm,managerForm]) {

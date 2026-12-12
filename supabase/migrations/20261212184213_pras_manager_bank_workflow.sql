@@ -96,7 +96,7 @@ $$;
 create trigger pras_manager_submission_route before insert or update of status on pras_private.payment_request_submissions
 for each row execute function pras_private.route_payment_to_manager();
 
-create function public.budget_v2_pras_manager_payment_queue(p_page integer)
+create function public.budget_v2_pras_manager_payment_queue(p_page integer,p_scope text default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
   if not public.budget_v2_pras_access() or not pras_private.review_mfa_ok()
@@ -113,6 +113,7 @@ begin
       join budget_v2.members m on m.user_id=d.created_by
       left join pras_private.beneficiaries b on b.id=d.beneficiary_id
       where s.status='pending_manager' and s.manager_id=auth.uid()
+        and (p_scope is null or p_scope=case when d.project_id is null then 'department' else 'project' end)
       order by s.submitted_at,d.id limit 26 offset 25*p_page
     ) q
   ),'[]'::jsonb);
@@ -161,10 +162,10 @@ $$;
 
 revoke all on function pras_private.route_payment_to_manager(),
   public.budget_v2_pras_set_line_manager(uuid,text,text),
-  public.budget_v2_pras_manager_payment_queue(integer),
+  public.budget_v2_pras_manager_payment_queue(integer,text),
   public.budget_v2_pras_decide_manager_payment(uuid,integer,boolean,text) from public,anon,authenticated;
 grant execute on function public.budget_v2_pras_set_line_manager(uuid,text,text),
-  public.budget_v2_pras_manager_payment_queue(integer),
+  public.budget_v2_pras_manager_payment_queue(integer,text),
   public.budget_v2_pras_decide_manager_payment(uuid,integer,boolean,text) to authenticated;
 
 create or replace function pras_private.guard_functional_payment_stage()
@@ -389,7 +390,7 @@ returns text language sql stable set search_path='' as $$
   end;
 $$;
 
-create function public.budget_v2_pras_cash_batch_workspace(p_page integer)
+create function public.budget_v2_pras_cash_batch_workspace(p_page integer,p_scope text default null)
 returns jsonb language plpgsql stable security definer set search_path='' as $$
 begin
   if not public.budget_v2_pras_access() or not pras_private.review_mfa_ok()
@@ -415,6 +416,12 @@ begin
       from pras_private.cash_batches b join pras_private.cost_centers cc on cc.id=b.center_id
       left join budget_v2.projects p on p.id=b.project_id
       where pras_private.cash_batch_role(b) is not null
+        and (p_scope is null or p_scope=case pras_private.cash_batch_role(b)
+          when 'creator' then 'cash'
+          when 'manager' then case when b.project_id is null then 'department' else 'project' end
+          when 'finance' then 'initial'
+          when 'accounting' then case when b.status='accounting_audit' then 'audit' else 'posting' end
+        end)
       order by b.created_at desc,b.id limit 26 offset 25*p_page
     ) q),'[]'::jsonb));
 end;
@@ -576,12 +583,12 @@ end;
 $$;
 
 revoke all on function pras_private.cash_batch_role(pras_private.cash_batches),
-  public.budget_v2_pras_cash_batch_workspace(integer),
+  public.budget_v2_pras_cash_batch_workspace(integer,text),
   public.budget_v2_pras_submit_cash_batch(uuid,uuid,bigint,text,jsonb),
   public.budget_v2_pras_cash_batch_detail(uuid),
   public.budget_v2_pras_cash_batch_document(uuid,integer,integer),
   public.budget_v2_pras_decide_cash_batch(uuid,integer,boolean,text) from public,anon,authenticated;
-grant execute on function public.budget_v2_pras_cash_batch_workspace(integer),
+grant execute on function public.budget_v2_pras_cash_batch_workspace(integer,text),
   public.budget_v2_pras_submit_cash_batch(uuid,uuid,bigint,text,jsonb),
   public.budget_v2_pras_cash_batch_detail(uuid),
   public.budget_v2_pras_cash_batch_document(uuid,integer,integer),
