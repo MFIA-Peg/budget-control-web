@@ -37,7 +37,7 @@ function applySql(sql){
   {input:sql,stdio:['pipe','ignore','inherit']});
 }
 
-test('disposable Supabase enforces batch permissions over Auth, REST and Postgres',{skip:!allowLocalStack},async()=>{
+test('disposable Supabase enforces user administration and Budget permissions over REST',{skip:!allowLocalStack},async(t)=>{
  const {api,anon,service}=settings();
  const users={};
  for(const email of [managerEmail,memberEmail,secondEmail]){
@@ -52,23 +52,49 @@ test('disposable Supabase enforces batch permissions over Auth, REST and Postgre
   create schema budget_v2;
   create table budget_v2.members(user_id uuid, active bool, finance_admin bool, system_admin bool);
   create table budget_v2.departments(id bigint, name text);
-  create table budget_v2.projects(id bigint, department_id bigint);
-  create table budget_v2.orders(id bigint, project_id bigint, project_manager_id uuid, primary_department_id bigint);
+  create table budget_v2.customers(id bigint primary key, name text);
+  create table budget_v2.projects(id bigint primary key, department_id bigint, customer_id bigint, name text);
+  create table budget_v2.orders(id bigint primary key, project_id bigint, project_manager_id uuid, primary_department_id bigint,
+   customer_id bigint, secondary_department_ids bigint[], start_date date, end_date date, order_number text);
   create table budget_v2.order_departments(order_id bigint, department_id bigint);
   create table budget_v2.pricing_po_issuers(user_id uuid, department_id bigint);
   create table budget_v2.portal_department_permissions(user_id uuid, portal_code text, department_id bigint, role_code text,
    can_view bool, can_add bool, can_edit bool, can_delete bool, can_review bool, can_final_approve bool, can_export bool);
-  insert into budget_v2.members values ('${users[managerEmail]}',true,true,false),('${users[memberEmail]}',true,false,false);
+  insert into budget_v2.members values ('${users[managerEmail]}',true,true,false),('${users[memberEmail]}',true,false,false),('${users[secondEmail]}',true,false,false);
   insert into budget_v2.departments values (1,'Operations'),(2,'Services');
   insert into budget_v2.portal_department_permissions(user_id,portal_code,department_id,role_code,can_view)
    values ('${users[memberEmail]}','budget',1,'data_entry',true),('${users[secondEmail]}','budget',2,'reviewer',true);
   ${migration('20261206080333_show_user_technical_and_issuer_departments.sql')}
   ${migration('20261212100000_user_admin_permission_pages.sql')}
+  create function budget_v2.require_budget_view() returns void language plpgsql stable as $$
+  begin
+   if not exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active and (m.finance_admin or m.system_admin))
+    and not exists(select 1 from budget_v2.portal_department_permissions a join budget_v2.members m on m.user_id=a.user_id and m.active
+     where a.user_id=auth.uid() and a.portal_code='budget' and a.can_view) then
+    raise exception 'Budget department view permission required' using errcode='42501';
+   end if;
+  end$$;
+  create function budget_v2.can_access_budget_department(p_department bigint,p_action text) returns bool language sql stable as $$
+   select exists(select 1 from budget_v2.members m where m.user_id=auth.uid() and m.active and (m.finance_admin or m.system_admin))
+   or exists(select 1 from budget_v2.portal_department_permissions a join budget_v2.members m on m.user_id=a.user_id and m.active
+   where a.user_id=auth.uid() and a.portal_code='budget' and a.department_id=p_department and
+   case p_action when 'view' then a.can_view when 'add' then a.can_add when 'edit' then a.can_edit
+   when 'delete' then a.can_delete when 'review' then a.can_review when 'approve' then a.can_final_approve when 'export' then a.can_export else false end)$$;
+  create function public.budget_v2_access() returns jsonb language sql as $$select '{}'::jsonb$$;
+  insert into budget_v2.customers values (1,'Synthetic Customer');
+  insert into budget_v2.projects values (11,1,1,'Operations only'),(22,2,1,'Services only');
+  insert into budget_v2.orders (id,project_id,primary_department_id,customer_id,secondary_department_ids,order_number)
+   values (11,11,1,1,'{}','PO-OPS'),(22,22,2,1,'{}','PO-SVC'),(33,11,1,1,'{2}','PO-JOINT');
+  ${migration('20261207181704_project_budget_live.sql')}
+  insert into project_budget_live.budgets(id,temporary_ref,source_order_id,department_ids,document,created_by)
+   values ('30000000-0000-0000-0000-000000000011','EST-SYNTH00011',11,'{1}','{}','${users[memberEmail]}'),
+          ('30000000-0000-0000-0000-000000000022','EST-SYNTH00022',22,'{2}','{}','${users[secondEmail]}'),
+          ('30000000-0000-0000-0000-000000000033','EST-SYNTH00033',33,'{1}','{}','${users[managerEmail]}');
   notify pgrst, 'reload schema';
   commit;
  `);
  const tokens={};
- for(const email of [managerEmail,memberEmail]){
+ for(const email of [managerEmail,memberEmail,secondEmail]){
   const login=await post(api,'/auth/v1/token?grant_type=password',anon,{email,password});
   assert.equal(login.status,200,'Local Auth password sign-in');
   assert.ok(typeof login.body?.access_token==='string','Expected an Auth access token');
@@ -98,4 +124,40 @@ test('disposable Supabase enforces batch permissions over Auth, REST and Postgre
  assert.equal(oversized.status,400);
  assert.equal(oversized.body.code,'22023');
  console.log('Supabase Auth + REST: manager allowed, member and anonymous blocked, ordered results and page-size guard verified.');
+ await t.test('real Auth sessions receive only budgets and orders available to their departments',async()=>{
+  const rpc=(name,body,token)=>post(api,'/rest/v1/rpc/'+name,anon,body,token);
+  const scenarios=[
+   [memberEmail,['PO-OPS'],[11]],
+   [secondEmail,['PO-SVC'],[22]],
+   [managerEmail,['PO-JOINT','PO-OPS','PO-SVC'],[11,22,33]],
+  ];
+  for(const [email,expectedOrders,expectedBudgets] of scenarios){
+   const catalog=await rpc('project_budget_catalog',{},tokens[email]);
+   assert.equal(catalog.status,200,'Budget catalog returned '+catalog.body?.code);
+   assert.deepEqual(catalog.body.orders.map(order=>order.po).sort(),expectedOrders);
+   const seen=[];
+   let cursor=null;
+   for(let page=0;page<=expectedBudgets.length;page++){
+    const list=await rpc('project_budget_list',{p_after:cursor,p_limit:1},tokens[email]);
+    assert.equal(list.status,200,'Budget list returned '+list.body?.code);
+    seen.push(...list.body.records.map(record=>record.sharedOrderId));
+    cursor=list.body.after;
+    if(!cursor)break;
+   }
+   assert.equal(cursor,null,'Budget pagination must reach its final page');
+   assert.deepEqual(seen,expectedBudgets);
+  }
+  const unauthenticated=await rpc('project_budget_catalog',{});
+  assert.ok([401,403].includes(unauthenticated.status));
+  assert.equal(unauthenticated.body.code,'42501');
+
+  applySql("update budget_v2.orders set secondary_department_ids='{2}' where id=11;");
+  const changed=await rpc('project_budget_catalog',{},tokens[memberEmail]);
+  assert.equal(changed.status,200);
+  assert.deepEqual(changed.body.orders,[]);
+  const list=await rpc('project_budget_list',{p_limit:1},tokens[memberEmail]);
+  assert.equal(list.status,200);
+  assert.deepEqual(list.body.records,[]);
+  console.log('Budget REST: department and joint-order isolation, manager access, pagination and changed order scope verified.');
+ });
 });
