@@ -1,4 +1,4 @@
-window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents,refreshExecution,proofButton}) => {
+window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proofButton}) => {
   const $ = selector => document.querySelector(selector);
   const dialog = $('#pras-handoff-dialog');
   const form = $('#pras-handoff-form');
@@ -121,7 +121,6 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
     const button = event.submitter;
     button.disabled = true;
     try {
-      await confirmReviewIdentity(form.elements.code.value);
       if (!dialog.open || current !== task) return;
       await rpc('record_payment_handoff',{p_company:assignment.id,p_id:record.id,p_version:record.version,
         p_step:treasury ? 'treasury' : 'bank',p_reference:treasury ? form.elements.handoff_reference.value : null,
@@ -138,7 +137,6 @@ window.createPrasPaymentHandoff = ({rpc,feedback,confirmReviewIdentity,documents
       if (current === task && dialog.open) feedback('#pras-handoff-dialog-feedback',error.message,true);
     } finally {
       button.disabled = false;
-      if (current === task) form.elements.code.value = '';
     }
   };
 

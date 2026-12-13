@@ -1,4 +1,4 @@
-window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents, refreshHandoff }) => {
+window.createPrasTreasury = ({ rpc, feedback, fillSelect, execution, receipts, statement, overdraft, documents, refreshHandoff }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-panel');
   const dialog = $('#treasury-dialog');
@@ -196,7 +196,6 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
     button.disabled = true;
     feedback('#treasury-feedback', '');
     try {
-      await confirmReviewIdentity(value('code'));
       if (id !== dialogRequest) return;
       const result = await rpc(action,payload);
       if (id !== dialogRequest) return;
@@ -218,7 +217,6 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, confirmReviewIdentity,
       if (id === dialogRequest) feedback('#treasury-feedback',error.message,true);
     } finally {
       busy = false;
-      form.elements.namedItem('code').value = '';
       close.disabled = false;
       button.disabled = false;
     }

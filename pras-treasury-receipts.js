@@ -1,4 +1,4 @@
-window.createPrasTreasuryReceipts = ({ rpc, feedback, confirmReviewIdentity, refreshAccounts }) => {
+window.createPrasTreasuryReceipts = ({ rpc, feedback, refreshAccounts }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#treasury-receipts');
   const form = $('#receipt-form');
@@ -113,7 +113,6 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, confirmReviewIdentity, ref
     submit.disabled = true;
     feedback(formFeedback,'');
     try {
-      await confirmReviewIdentity(value('code'));
       if (current !== dialogVersion) return;
       await rpc(entry ? 'submit_treasury_receipt' : 'decide_treasury_receipt',params);
       if (current !== dialogVersion) return;
@@ -125,7 +124,6 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, confirmReviewIdentity, ref
     } catch (error) {
       if (current === dialogVersion) feedback(formFeedback,error.message,true);
     } finally {
-      fields.namedItem('code').value = '';
       submit.disabled = false;
       close.disabled = false;
       saving = false;

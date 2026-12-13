@@ -1,4 +1,4 @@
-window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
+window.createPrasBankAccounts = ({ rpc, feedback }) => {
   const $ = selector => document.querySelector(selector);
   const dialog = $('#bank-dialog');
   const form = $('#bank-form');
@@ -199,21 +199,13 @@ window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
     });
   };
 
-  function code() {
-    const value = review.elements.namedItem('code').value;
-    if (!/^[0-9]{6}$/.test(value)) throw new Error('Enter the six-digit code from your authenticator app.');
-    return value;
-  }
-
   $('#bank-reveal').onclick = event => run(event.currentTarget, async current => {
-    await confirmReviewIdentity(code());
     if (!current()) return;
     const number = await rpc('bank_reveal', { p_id: item.id, p_version: item.version });
     if (!current()) return;
     $('#bank-number').textContent = number;
     $('#bank-number').hidden = false;
     $('#bank-advance').disabled = false;
-    review.elements.namedItem('code').value = '';
   });
 
   review.onsubmit = event => {
@@ -222,9 +214,6 @@ window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
     const decision = event.submitter.value;
     return run(event.submitter, async current => {
       const record = item;
-      if (decision === 'advance' && (record.role !== 'treasury' || review.elements.namedItem('code').value)) {
-        await confirmReviewIdentity(code());
-      }
       if (!current()) return;
       await rpc('bank_decide', { p_id: record.id, p_version: record.version, p_decision: decision,
         p_note: review.elements.namedItem('note').value });

@@ -1,4 +1,4 @@
-window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,documents,readProof,loadWorkspace}) => {
+window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loadWorkspace}) => {
   const get = id => document.getElementById(id);
   const createDialog = get('pras-cash-create-dialog');
   const createForm = get('pras-cash-create-form');
@@ -70,7 +70,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
   createForm.onsubmit = async event => {
     event.preventDefault();
     const token = revision;
-    const {cost_center,project,title,code} = createForm.elements;
+    const {cost_center,project,title} = createForm.elements;
     const submit = event.submitter;
     submit.disabled = true;
     try {
@@ -90,8 +90,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
         movements.push({...movement,documents:attachments});
       }
       if (token !== revision || !createDialog.open) return;
-      await confirmReviewIdentity(code.value);
-      if (token !== revision || !createDialog.open) return;
       await rpc('submit_cash_batch',{p_id:batchId,p_center:cost_center.value,p_project:project.value || null,
         p_title:title.value,p_lines:movements});
       if (token !== revision) return;
@@ -102,7 +100,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
     } finally {
       if (token === revision) {
         submit.disabled = false;
-        code.value = '';
       }
     }
   };
@@ -130,7 +127,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
     reviewForm.reset();
     const readOnly = kind === 'cash' && (record.role === 'creator' || record.status === 'accounting_posting');
     get('pras-workflow-decision').hidden = readOnly;
-    reviewForm.elements.code.required = !readOnly;
     const confirm = get('pras-workflow-confirm');
     confirm.hidden = readOnly;
     confirm.disabled = kind === 'cash';
@@ -166,7 +162,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
     const current = review;
     if (!current || event.submitter.disabled || event.submitter.hidden) return;
     const {kind,record} = current;
-    const {decision,note,code} = reviewForm.elements;
+    const {decision,note} = reviewForm.elements;
     const approved = decision.value === 'approve';
     if (!approved && !note.value.trim()) {
       feedback('#pras-workflow-review-status','Enter a return reason.',true);
@@ -174,7 +170,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
     }
     event.submitter.disabled = true;
     try {
-      await confirmReviewIdentity(code.value);
       if (review !== current || !reviewDialog.open) return;
       await rpc(kind === 'cash' ? 'decide_cash_batch' : 'decide_manager_payment',
         {p_id:record.id,p_version:record.version,p_approved:approved,p_note:note.value});
@@ -190,7 +185,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
     } finally {
       if (review === current) {
         event.submitter.disabled = false;
-        code.value = '';
       }
     }
   };
@@ -228,10 +222,9 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
   managerForm.onsubmit = async event => {
     event.preventDefault();
     const token = revision;
-    const {company,requester,manager,code} = managerForm.elements;
+    const {company,requester,manager} = managerForm.elements;
     event.submitter.disabled = true;
     try {
-      await confirmReviewIdentity(code.value);
       if (token !== revision) return;
       await rpc('set_line_manager',{p_company:company.value,p_requester:requester.value,p_manager:manager.value});
       if (token === revision) feedback('#pras-line-manager-status','Line manager assigned.');
@@ -239,7 +232,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,confirmReviewIdentity,d
       if (token === revision) feedback('#pras-line-manager-status',error.message,true);
     } finally {
       if (token === revision) {
-        code.value = '';
         event.submitter.disabled = false;
       }
     }

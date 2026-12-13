@@ -137,6 +137,20 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <label>Email<input name="email" type="email" required></label>
 <label>Password<input name="password" type="password" required></label><button>Sign in</button>
 </form></section>
+<section id="workspace-mfa" hidden aria-labelledby="workspace-mfa-title">
+<h2 id="workspace-mfa-title">Two-step verification</h2>
+<p>Verify your sign-in with your authenticator app.</p>
+<button id="workspace-mfa-enroll" type="button" hidden>Set up authenticator</button>
+<div id="workspace-mfa-setup" hidden><p>Scan this code or use the setup key in your authenticator app.</p>
+<img id="workspace-mfa-qr" alt="Authenticator setup code" width="160" height="160" hidden>
+<p>Setup key <code id="workspace-mfa-secret"></code></p></div>
+<form id="workspace-mfa-form" hidden>
+<label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+<button type="submit">Verify sign-in</button>
+</form>
+<p id="workspace-mfa-status" role="status"></p>
+<button id="workspace-mfa-cancel" type="button">Back to sign in</button>
+</section>
 <section id="first-login-panel" hidden aria-labelledby="first-login-title">
 <h2 id="first-login-title">Set your password</h2>
 <p>Replace your temporary password before opening a workspace. Use at least 12 characters.</p>
@@ -183,10 +197,10 @@ function show(tag, content, parent) {
  parent.append(node);
  return node;
 }
-async function request(config,path,data) {
+async function request(config,path,data,method='POST') {
  const headers = {'apikey':config.key,'Content-Type':'application/json'};
  if (config.token) headers.Authorization = 'Bearer '+config.token;
- const response = await fetch(config.url+path,{method:'POST',headers,body:JSON.stringify(data)});
+ const response = await fetch(config.url+path,{method,headers,body:JSON.stringify(data)});
  const body = await response.text();
  let result = null;
  if (body.trim()) {
@@ -522,6 +536,7 @@ async function openSession(){
   error.code='workspace_access_denied';
   throw error;
  }
+ if(pras && !(await openPrasLogin()))return;
  currentAccess=access;currentPricingAccess=pricing;
  byId('project-budgeting-live-module').hidden=!access.can_view;
  byId('pricing-module').hidden=!pricing.can_enter;
@@ -617,6 +632,9 @@ login.addEventListener('submit',event=>{
 });
 byId('logout').onclick=()=>{
  if(busy)return;
+ if(session?.token&&!byId('pras-module').hidden){
+  void request(session,'/rest/v1/rpc/budget_v2_pras_close_session',{}).catch(()=>{});
+ }
  session=null;currentAccess=null;currentPricingAccess=null;
  ++sharedRegisterRequest;
  byId('shared-history-frame').removeAttribute('src');
@@ -640,6 +658,7 @@ function reportTable(parent,headers,rows){
  rows.forEach(values=>{const row=body.insertRow();values.forEach(value=>{const cell=row.insertCell();if(value instanceof Node)cell.append(value);else cell.textContent=value;});});
 }
 function showSignIn(message=''){
+ clearWorkspaceMfa();
  session=null;
  sessionStorage.removeItem(sessionKey);window.dispatchEvent(new Event('workspace-session-change'));
  byId('sign-in-progress').hidden=true;
@@ -674,6 +693,99 @@ async function restoreSession(){
   retry.hidden=false;
  }
 }
+const workspaceMfa = byId('workspace-mfa');
+const workspaceMfaForm = byId('workspace-mfa-form');
+const workspaceMfaSetup = byId('workspace-mfa-setup');
+const workspaceMfaEnroll = byId('workspace-mfa-enroll');
+const workspaceMfaStatus = byId('workspace-mfa-status');
+let workspaceFactor;
+
+function clearWorkspaceMfa(){
+ workspaceFactor=undefined;
+ workspaceMfa.hidden=true;
+ workspaceMfaSetup.hidden=true;
+ const qr=byId('workspace-mfa-qr');
+ qr.hidden=true;
+ qr.removeAttribute('src');
+ byId('workspace-mfa-secret').textContent='';
+ workspaceMfaForm.reset();
+ workspaceMfaForm.hidden=true;
+ workspaceMfaEnroll.hidden=true;
+ workspaceMfaStatus.textContent='';
+}
+
+async function openPrasLogin(){
+ const {state}=await rpc('pras_touch_session',{});
+ if(state==='ready'){clearWorkspaceMfa();return true;}
+ if(state==='expired'){
+  const error=new Error('Your session has expired. Sign in again.');
+  error.code='session_expired';
+  throw error;
+ }
+ if(state!=='mfa_required')throw new Error('Payments Management access could not be verified.');
+ clearWorkspaceMfa();
+ login.hidden=true;
+ byId('sign-in-progress').hidden=true;
+ workspaceMfa.hidden=false;
+ try{
+  const active=session;
+  const user=await request(active,'/auth/v1/user',undefined,'GET');
+  if(session!==active)return false;
+  const factors=(user.factors||[]).filter(item=>item.status==='verified');
+  workspaceFactor=factors.find(item=>item.factor_type==='totp')?.id;
+  workspaceMfaForm.hidden=!workspaceFactor;
+  workspaceMfaEnroll.hidden=factors.length>0;
+  if(workspaceFactor)workspaceMfaForm.elements.code.focus();
+  else if(factors.length)workspaceMfaStatus.textContent='An authenticator app is required for Payments Management.';
+ }catch(error){
+  workspaceMfaStatus.textContent=error.message;
+ }
+ return false;
+}
+
+workspaceMfaEnroll.onclick=()=>run(workspaceMfaEnroll,async()=>{
+ try{
+  const active=session;
+  const factor=await request(active,'/auth/v1/factors',{factor_type:'totp',issuer:'Workspace Home'});
+  if(session!==active)return;
+  workspaceFactor=factor.id;
+  if(factor.totp?.qr_code?.startsWith('<svg')){
+   const qr=byId('workspace-mfa-qr');
+   qr.src='data:image/svg+xml;charset=utf-8,'+encodeURIComponent(factor.totp.qr_code);
+   qr.hidden=false;
+  }
+  byId('workspace-mfa-secret').textContent=factor.totp?.secret||'';
+  workspaceMfaSetup.hidden=false;
+  workspaceMfaForm.hidden=false;
+  workspaceMfaEnroll.hidden=true;
+  workspaceMfaForm.elements.code.focus();
+ }catch(error){workspaceMfaStatus.textContent=error.message;}
+});
+
+workspaceMfaForm.onsubmit=event=>{
+ event.preventDefault();
+ if(!workspaceFactor)return;
+ const code=workspaceMfaForm.elements.code;
+ return run(event.submitter,async()=>{
+  const active=session;
+  const path='/auth/v1/factors/'+encodeURIComponent(workspaceFactor);
+  workspaceMfaStatus.textContent='';
+  try{
+   const challenge=await request(active,path+'/challenge',{});
+   if(session!==active)return;
+   const tokens=await request(active,path+'/verify',{challenge_id:challenge.id,code:code.value});
+   if(session!==active)return;
+   saveSession(tokens);
+   await openSession();
+  }catch(error){
+   workspaceMfa.hidden=false;
+   workspaceMfaStatus.textContent=error.message;
+   if(!workspaceMfaForm.hidden)code.select();
+  }
+ });
+};
+byId('workspace-mfa-cancel').onclick=()=>{if(!busy)showSignIn();};
+
 const retrySessionButton=byId('retry-session');
 retrySessionButton.onclick=()=>run(retrySessionButton,restoreSession);
 run(retrySessionButton,restoreSession);

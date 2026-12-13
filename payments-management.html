@@ -7,34 +7,34 @@
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pras-stage-nav.css?v=20261213-language-back">
 <script defer src="./pras-currency-picker.js?v=20261213-search"></script>
-<script defer src="./pras-bank-accounts.js?v=20261213-currency"></script>
-<script defer src="./pras-beneficiary-review.js?v=20261213-direct-payees"></script>
-<script defer src="./pras-payment-requests.js?v=20261213-currency-direct"></script>
-<script defer src="./pras-treasury.js?v=20261211-pras-queue"></script>
-<script defer src="./pras-payment-execution.js?v=20261213-currency-direct"></script>
+<script defer src="./pras-bank-accounts.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-beneficiary-review.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-payment-requests.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-treasury.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-payment-execution.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-payment-reports.js?v=2"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
-<script defer src="./pras-treasury-receipts.js?v=2"></script>
+<script defer src="./pras-treasury-receipts.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-treasury-statement.js?v=4"></script>
-<script defer src="./pras-treasury-limits.js?v=20261213-form-fixes"></script>
-<script defer src="./pras-treasury-transfers.js?v=3"></script>
-<script defer src="./pras-requester-access.js?v=1"></script>
-<script defer src="./pras-financial-controls.js?v=1"></script>
-<script defer src="./pras-approver-limits.js?v=1"></script>
+<script defer src="./pras-treasury-limits.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-treasury-transfers.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-requester-access.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-financial-controls.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-approver-limits.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-reviewer-work.js?v=20261213-direct-payees"></script>
-<script defer src="./pras-fx-rates.js?v=20261213-currency"></script>
-<script defer src="./pras-project-cost-centers.js?v=1"></script>
-<script defer src="./pras-payment-backup.js?v=2"></script>
-<script defer src="./pras-master-review-backup.js?v=1"></script>
-<script defer src="./pras-fx-payment-policy.js?v=1"></script>
-<script defer src="./pras-overdraft.js?v=1"></script>
+<script defer src="./pras-fx-rates.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-project-cost-centers.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-payment-backup.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-master-review-backup.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-fx-payment-policy.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-overdraft.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
-<script defer src="./pras-payment-handoff.js?v=20261213-pras-workflow"></script>
-<script defer src="./pras-cash-batches.js?v=20261213-pras-workflow"></script>
+<script defer src="./pras-payment-handoff.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-cash-batches.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
-<script defer src="./pras-functional-access.js?v=20261213-form-fixes"></script>
-<script defer src="./payments-management.js?v=20261213-payee-validation"></script>
+<script defer src="./pras-functional-access.js?v=20261213-session-mfa"></script>
+<script defer src="./payments-management.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-stage-nav.js?v=20261213-direct-payees"></script>
 <style>
   [hidden]{display:none!important}
@@ -74,8 +74,6 @@
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
-  #mfa-qr:not([hidden]){width:160px;height:160px;display:block;margin:8px 0}
-  #mfa-secret{overflow-wrap:anywhere;user-select:all}
 </style>
 <link rel="stylesheet" href="./power-energy-brand.css?v=2">
 </head>
@@ -93,21 +91,6 @@
 <main id="workspace">
   <p id="access-status" role="status">Checking workspace access…</p>
   <div id="payments-workspace" hidden>
-    <section id="pras-mfa" class="panel pras-panel" aria-labelledby="mfa-title" hidden>
-      <h2 id="mfa-title">Two-step verification</h2>
-      <p id="mfa-instructions">Use an authenticator app to access protected PRAS features.</p>
-      <button id="mfa-enroll" type="button" hidden>Set up authenticator</button>
-      <div id="mfa-setup" hidden>
-        <p>Scan this code or add the setup key to your authenticator app using time-based codes.</p>
-        <img id="mfa-qr" alt="Authenticator setup QR code" hidden>
-        <p>Setup key <code id="mfa-secret"></code></p>
-      </div>
-      <form id="mfa-form" class="pras-form" hidden>
-        <label>Authenticator code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
-        <div class="pras-actions"><button type="submit">Verify and Open</button></div>
-      </form>
-      <p id="mfa-feedback" class="pras-feedback" role="status"></p>
-    </section>
     <div id="pras-stages">
     <div id="pras-stage-bar" class="pras-stage-bar" hidden>
       <nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Main sections"></nav>
@@ -169,7 +152,6 @@
       <label>Company <select name="company" required></select></label>
       <label>Requester Email <input type="email" name="requester" required maxlength="254"></label>
       <label>Line Manager Email <input type="email" name="manager" required maxlength="254"></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
       <p class="pras-feedback" id="pras-line-manager-status" role="status"></p>
       <div class="pras-actions"><button type="submit">Save Assignment</button></div>
     </form>
@@ -224,7 +206,6 @@
             <label>Company <select name="company" required></select></label>
             <label>Maximum Bank Accounts <input type="number" name="bank" min="0" max="2147483647" step="1" placeholder="Unlimited" disabled></label>
             <label>Maximum Cash Boxes <input type="number" name="cash" min="0" max="2147483647" step="1" placeholder="Unlimited" disabled></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
           </div>
           <div class="pras-actions"><button type="submit" id="treasury-limit-save" disabled>Save Limits</button><button type="button" id="treasury-limit-refresh">Reload Limits</button></div>
         </form>
@@ -244,7 +225,6 @@
             <label>Department <select name="department" required></select></label>
             <label>User Email <input type="email" name="email" maxlength="254" required></label>
             <label>Access <select name="action"><option value="grant">Grant Access</option><option value="remove">Remove Access</option></select></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Access</button></div>
         </form>
@@ -261,7 +241,6 @@
               <option value="finance">Finance Approval Only</option>
               <option value="executive">Finance + Two Executive Approvals</option>
             </select></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
           </div>
           <div class="pras-actions"><button type="submit" disabled>Save Workflow</button></div>
         </form>
@@ -274,7 +253,6 @@
             <label>Company <select name="company" required></select></label>
             <label>Approver <select name="member" required></select></label>
             <label>Limit (SAR) <input type="number" name="limit" min="0" max="999999999999.99" step="0.01" placeholder="Unlimited"></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Limit</button><button type="button" id="approver-limit-refresh">Refresh Approvers</button></div>
         </form>
@@ -288,7 +266,6 @@
             <label>Shared Project <select name="project" required></select></label>
             <label>Cost Center <select name="center" required></select></label>
             <label>Action <select name="action"><option value="link">Link</option><option value="unlink">Remove Link</option></select></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Project Link</button><button type="button" id="project-link-refresh">Refresh Links</button></div>
         </form>
@@ -304,7 +281,6 @@
             <label>Period <select name="month" required><option value="0">Full Fiscal Year</option><option value="1">January</option><option value="2">February</option><option value="3">March</option><option value="4">April</option><option value="5">May</option><option value="6">June</option><option value="7">July</option><option value="8">August</option><option value="9">September</option><option value="10">October</option><option value="11">November</option><option value="12">December</option></select></label>
             <label>Action <select name="action"><option value="close">Close Period</option><option value="reopen">Reopen Period</option></select></label>
             <label>Reason <input name="reason" maxlength="500" required></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Period Status</button><button id="fiscal-period-refresh" type="button">Refresh Status</button></div>
         </form>
@@ -318,7 +294,6 @@
             <label>Company <select name="company" required></select></label>
             <label>Rate Variance (%) <input name="rate" type="number" min="0" max="100" step="0.0001" required disabled></label>
             <label>Additional Fees (SAR) <input name="fee" type="number" min="0" max="999999999999.99" step="0.01" required disabled></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
           </div>
           <div class="pras-actions"><button type="submit" disabled>Save Tolerances</button><button id="fx-policy-reload" type="button">Reload</button></div>
         </form>
@@ -336,7 +311,6 @@
           <div class="pras-form-row">
             <label>Approved Limit (SAR) <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required disabled></label>
             <label>Approved Budget Reference <input name="source" maxlength="150" required disabled></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required disabled></label>
           </div>
           <div class="pras-actions"><button type="submit" disabled>Save Approved Limit</button></div>
         </form>
@@ -503,7 +477,6 @@
           <div class="pras-form-row">
             <label>User Email <input type="email" name="email" maxlength="254" required></label>
             <label>Role <select name="role" required><option value="">Select role</option><option value="treasury">Treasury Reviewer</option><option value="finance">Finance Approver</option><option value="accounting">Accounting (read-only)</option><option value="executive">Executive Bank Approver</option><option value="executive_first">Payment Executive Approver 1</option><option value="executive_second">Payment Executive Approver 2</option><option value="remove">Remove Review Role</option></select></label>
-            <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
           </div>
           <div class="pras-actions"><button type="submit">Save Role</button></div>
         </form>
@@ -517,7 +490,6 @@
     <form class="pras-form" id="pras-functional-form">
       <h2 id="pras-functional-dialog-title"></h2>
       <div class="pras-form-row" id="pras-functional-fields"></div>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="pras-functional-dialog-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions">
         <button type="button" id="pras-functional-cancel">Cancel</button>
@@ -545,7 +517,6 @@
       <label>Batch Title <input name="title" required maxlength="180"></label>
       <div id="pras-cash-movements"></div>
       <button type="button" id="pras-cash-add-movement">Add Movement</button>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
       <p class="pras-feedback" id="pras-cash-create-status" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-cash-create-close">Close</button><button type="submit">Send Batch to Manager</button></div>
     </form>
@@ -557,7 +528,6 @@
       <div id="pras-workflow-decision">
         <label>Decision <select name="decision"><option value="approve">Approve</option><option value="return">Return to Creator</option></select></label>
         <label>Notes <textarea name="note" maxlength="1000"></textarea></label>
-        <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>
       </div>
       <p class="pras-feedback" id="pras-workflow-review-status" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-workflow-review-close">Close</button><button type="submit" id="pras-workflow-confirm">Confirm</button></div>
@@ -577,7 +547,6 @@
         <label>Beneficiary Name Shown in Bank <input name="bank_beneficiary_name" maxlength="180"></label>
       </div>
       <label><input type="checkbox" name="verified" required> <span id="pras-handoff-attestation"></span></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="pras-handoff-dialog-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-handoff-close">Close</button><button type="submit">Confirm</button></div>
     </form>
@@ -670,10 +639,6 @@
   </dialog>
   <dialog id="payee-bank-details" aria-labelledby="payee-bank-title">
     <h2 id="payee-bank-title">Beneficiary Bank Details</h2>
-    <form id="payee-bank-verify" class="pras-form">
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
-      <div class="pras-actions"><button type="submit">View Details</button></div>
-    </form>
     <p id="payee-bank-status" class="pras-feedback" role="status"></p>
     <div id="payee-bank-records"></div>
     <form method="dialog" class="pras-actions"><button type="submit">Close</button></form>
@@ -720,7 +685,6 @@
     </form>
     <form id="bank-decision" class="pras-form" hidden>
       <p id="bank-details"></p>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" pattern="[0-9]{6}"></label>
       <button id="bank-reveal" type="button" hidden>Verify Identity and View Identifier</button>
       <p id="bank-number" hidden></p>
       <label>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
@@ -743,7 +707,6 @@
       <label id="payment-date-label" hidden>Scheduled Payment Date <input type="date" name="payment_on" disabled></label>
       <label id="payment-funding-label" hidden>Approved Paying Bank or Cash Box <select name="funding" disabled></select></label>
       <label id="payment-request-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
-      <label id="payment-request-code-label" hidden>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6"></label>
       <div class="pras-actions"><button type="button" id="payment-request-close">Close</button><button type="submit" id="payment-request-confirm">Confirm</button></div>
     </form>
     <p id="payment-request-feedback" class="pras-feedback" role="status"></p>
@@ -760,7 +723,6 @@
       </div>
       <label id="treasury-movement-label" hidden>Movement Type <select name="movement"></select></label>
       <label id="treasury-note-label" hidden>Review Note <textarea name="note" rows="3" maxlength="1000"></textarea></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <div class="pras-actions"><button type="button" id="treasury-close">Close</button><button type="submit" id="treasury-confirm">Confirm</button></div>
     </form>
     <p id="treasury-feedback" class="pras-feedback" role="status"></p>
@@ -807,7 +769,6 @@
       </div>
       <label id="transfer-date"><span id="transfer-date-label">Execution Date</span> <input name="date" type="date"></label>
       <label id="transfer-note"><span id="transfer-note-label"></span> <input name="note" maxlength="500"></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="transfer-dialog-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit" id="transfer-submit">Confirm</button><button type="button" id="transfer-close">Close</button></div>
     </form>
@@ -817,7 +778,6 @@
       <h2 id="beneficiary-hold-title">Beneficiary Payment Hold</h2>
       <p id="beneficiary-hold-target"></p>
       <label>Reason <textarea name="reason" maxlength="500" required></textarea></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="beneficiary-hold-action-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit">Save</button><button type="button" id="beneficiary-hold-close">Close</button></div>
     </form>
@@ -842,7 +802,6 @@
       </div>
       <p><a id="fx-quote-source-link" target="_blank" rel="noopener noreferrer" hidden>Open Reference Rate</a></p>
       <label id="fx-rate-note">Review Note <textarea name="note" maxlength="500"></textarea></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="fx-rate-action-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit">Save</button><button type="button" id="fx-rate-close">Close</button></div>
     </form>
@@ -858,7 +817,6 @@
         <label>Bank Agreement Reference <input name="reference" maxlength="150"></label>
       </div>
       <label id="overdraft-note">Review Note <textarea name="note" maxlength="500"></textarea></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="overdraft-action-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit">Save</button><button type="button" id="overdraft-close">Close</button></div>
     </form>
@@ -874,7 +832,6 @@
         <label>Payer <input name="payer" maxlength="150"></label>
       </div>
       <label id="receipt-note" hidden>Review Note <textarea name="note" maxlength="500"></textarea></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="receipt-form-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="submit" id="receipt-submit">Send to Finance</button><button type="button" id="receipt-close">Close</button></div>
     </form>
@@ -894,7 +851,6 @@
       </div>
       <label id="payment-backup-unpaid-field" hidden><input name="unpaid" type="checkbox"> I confirm the request is unpaid.</label>
       <label>Reason for Acting on Behalf <textarea name="reason" maxlength="1000" required></textarea></label>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="payment-backup-form-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button type="button" id="payment-backup-cancel">Close</button><button type="submit" id="payment-backup-save">Confirm</button></div>
     </form>
@@ -933,7 +889,6 @@
         <label>Return Reason <textarea name="reason" rows="3" maxlength="1000"></textarea></label>
         <label><input name="unpaid" type="checkbox"> I confirm the request is unpaid.</label>
       </div>
-      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <div class="pras-actions"><button type="button" id="execution-close">Close</button><button type="submit" id="execution-confirm">Confirm</button></div>
     </form>
     <p id="execution-feedback" class="pras-feedback" role="status"></p>

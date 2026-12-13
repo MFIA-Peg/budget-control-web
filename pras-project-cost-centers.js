@@ -1,8 +1,8 @@
-window.createPrasProjectLinks = ({rpc,feedback,fillSelect,confirmReviewIdentity,loadWorkspace}) => {
+window.createPrasProjectLinks = ({rpc,feedback,fillSelect,loadWorkspace}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#project-cost-centers');
   const form = $('#project-cost-center-form');
-  const {company,project,center,action,code} = form.elements;
+  const {company,project,center,action} = form.elements;
   const submit = form.querySelector('[type=submit]');
   const list = $('#project-link-list');
   const status = '#project-link-feedback';
@@ -64,7 +64,6 @@ window.createPrasProjectLinks = ({rpc,feedback,fillSelect,confirmReviewIdentity,
     saving = true;
     submit.disabled = true;
     try {
-      await confirmReviewIdentity(code.value);
       if (id !== query) return;
       await rpc('set_project_link',payload);
       if (id !== query) return;
@@ -74,7 +73,6 @@ window.createPrasProjectLinks = ({rpc,feedback,fillSelect,confirmReviewIdentity,
     } catch (error) {
       if (id === query) feedback(status,error.message,true);
     } finally {
-      code.value = '';
       saving = false;
       if (id === query) submit.disabled = false;
     }

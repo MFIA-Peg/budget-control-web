@@ -1,4 +1,4 @@
-window.createPrasTreasuryTransfers = ({rpc,feedback,fillSelect,confirmReviewIdentity,refreshTreasury}) => {
+window.createPrasTreasuryTransfers = ({rpc,feedback,fillSelect,refreshTreasury}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#internal-transfers');
   const dialog = $('#transfer-dialog');
@@ -170,7 +170,6 @@ window.createPrasTreasuryTransfers = ({rpc,feedback,fillSelect,confirmReviewIden
     close.disabled = true;
     feedback(notice,'');
     try {
-      await confirmReviewIdentity(value('code'));
       if (version !== dialogVersion) return;
       await rpc(endpoint,params);
       if (version !== dialogVersion) return;
@@ -183,7 +182,6 @@ window.createPrasTreasuryTransfers = ({rpc,feedback,fillSelect,confirmReviewIden
     } catch (error) {
       if (version === dialogVersion) feedback(notice,error.message,true);
     } finally {
-      if (version === dialogVersion) form.elements.namedItem('code').value = '';
       close.disabled = false;
       confirm.disabled = false;
       saving = false;

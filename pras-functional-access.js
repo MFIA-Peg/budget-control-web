@@ -1,4 +1,4 @@
-window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
+window.createPrasFunctionalAccess = ({rpc,feedback}) => {
   const $ = id => document.getElementById(id);
   const panel = $('pras-functional-configuration');
   const dialog = $('pras-functional-dialog');
@@ -237,7 +237,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     const current = task;
     const {section:key,action,row} = current;
     const data = new FormData(form);
-    const token = data.get('code');
+
     const value = name => data.get(name) || null;
     const id = row?.id ?? null;
     if (key==='assignments' && action!=='delete' && requiresDepartment(row,value('company')) &&
@@ -249,7 +249,6 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     save.disabled = cancel.disabled = true;
     feedback('#pras-functional-dialog-feedback','');
     try {
-      await confirmReviewIdentity(token);
       if (task!==current || !dialog.open) return;
       if (action==='delete') {
         await rpc('remove_functional_entry',{p_kind:{roles:'role',assignments:'assignment'}[key],p_id:id});
@@ -268,7 +267,6 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     } finally {
       busy = false;
       save.disabled = cancel.disabled = false;
-      form.elements.code.value = '';
     }
   };
 

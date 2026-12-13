@@ -1,4 +1,4 @@
-window.createPrasOverdraft = ({rpc,feedback,confirmReviewIdentity,refreshAccounts}) => {
+window.createPrasOverdraft = ({rpc,feedback,refreshAccounts}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#overdraft-facilities');
   const list = $('#overdraft-list');
@@ -112,7 +112,6 @@ window.createPrasOverdraft = ({rpc,feedback,confirmReviewIdentity,refreshAccount
     close.disabled = true;
     submit.disabled = true;
     try {
-      await confirmReviewIdentity(value('code'));
       if (version !== dialogVersion) return;
       await rpc(entry ? 'submit_overdraft' : 'decide_overdraft',params);
       if (version !== dialogVersion) return;
@@ -125,7 +124,6 @@ window.createPrasOverdraft = ({rpc,feedback,confirmReviewIdentity,refreshAccount
     } catch (error) {
       if (version === dialogVersion) feedback(notice,error.message,true);
     } finally {
-      form.elements.namedItem('code').value = '';
       close.disabled = false;
       submit.disabled = false;
       saving = false;

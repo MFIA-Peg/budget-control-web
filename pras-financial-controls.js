@@ -1,4 +1,4 @@
-window.createPrasFiscalPeriods = ({rpc,feedback,fillSelect,confirmReviewIdentity}) => {
+window.createPrasFiscalPeriods = ({rpc,feedback,fillSelect}) => {
   const $ = id => document.querySelector(id);
   const panel = $('#fiscal-periods');
   const form = $('#fiscal-period-form');
@@ -62,7 +62,6 @@ window.createPrasFiscalPeriods = ({rpc,feedback,fillSelect,confirmReviewIdentity
     saving = true;
     button.disabled = true;
     try {
-      await confirmReviewIdentity(fields.code.value);
       if (id !== generation) return;
       await rpc('set_fiscal_closure',values);
       if (id === generation) {
@@ -72,7 +71,6 @@ window.createPrasFiscalPeriods = ({rpc,feedback,fillSelect,confirmReviewIdentity
     } catch (error) {
       if (id === generation) feedback(status,error.message,true);
     } finally {
-      fields.code.value = '';
       saving = false;
       button.disabled = false;
     }
@@ -83,7 +81,7 @@ window.createPrasFiscalPeriods = ({rpc,feedback,fillSelect,confirmReviewIdentity
   return {configure,reset};
 };
 
-window.createPrasBeneficiaryPaymentHolds = ({rpc,feedback,confirmReviewIdentity,loadWorkspace}) => {
+window.createPrasBeneficiaryPaymentHolds = ({rpc,feedback,loadWorkspace}) => {
   const $ = id => document.querySelector(id);
   const panel = $('#beneficiary-payment-holds');
   const search = $('#beneficiary-hold-search');
@@ -172,7 +170,6 @@ window.createPrasBeneficiaryPaymentHolds = ({rpc,feedback,confirmReviewIdentity,
     close.disabled = true;
     submit.disabled = true;
     try {
-      await confirmReviewIdentity(form.elements.code.value);
       if (id !== version) return;
       await rpc('set_beneficiary_hold',params);
       if (id !== version) return;
@@ -182,7 +179,6 @@ window.createPrasBeneficiaryPaymentHolds = ({rpc,feedback,confirmReviewIdentity,
     } catch (error) {
       if (id === version) feedback(actionStatus,error.message,true);
     } finally {
-      form.elements.code.value = '';
       close.disabled = false;
       submit.disabled = false;
       saving = false;

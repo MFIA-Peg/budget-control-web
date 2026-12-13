@@ -1,4 +1,4 @@
-window.createPrasPaymentBackup = ({rpc, feedback, confirmReviewIdentity, documents}) => {
+window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
   const $ = id => document.getElementById('payment-backup-' + id);
   const panel = $('panel');
   const company = $('company');
@@ -205,7 +205,6 @@ window.createPrasPaymentBackup = ({rpc, feedback, confirmReviewIdentity, documen
           proof_name:file.name,proof_mime:file.type,proof_base64:proofBase64};
       }
       if (id !== generation || company.value !== targetCompany) return;
-      await confirmReviewIdentity(inputs.code.value);
       if (id !== generation || company.value !== targetCompany) return;
       await rpc('payment_backup_act',{p_company:targetCompany,p_id:entry.id,p_version:entry.version,
         p_action:action,p_reason:reason,p_data:details});
@@ -219,7 +218,6 @@ window.createPrasPaymentBackup = ({rpc, feedback, confirmReviewIdentity, documen
       busy = false;
       $('cancel').disabled = false;
       $('save').disabled = false;
-      inputs.code.value = '';
     }
   });
   return {initialize,reset};

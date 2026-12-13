@@ -1,4 +1,4 @@
-window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace, documents }) => {
+window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, documents }) => {
   const $ = selector => document.querySelector(selector);
   const budget = $('#payment-limit-form');
   const budgetSave = budget.querySelector('[type=submit]');
@@ -42,7 +42,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   }
 
   function showBudgetFields(enabled) {
-    for (const field of ['amount','source','code']) budget.elements[field].disabled = !enabled;
+    for (const field of ['amount','source']) budget.elements[field].disabled = !enabled;
     budgetSave.disabled = !enabled || budgetBusy;
   }
 
@@ -71,13 +71,11 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     const current = workspace?.companies.find(item => item.id === policy.elements.company.value);
     policy.elements.mode.value = current?.executive_approval_enabled ? 'executive' : 'finance';
     policy.elements.mode.disabled = !current || policyBusy;
-    policy.elements.code.disabled = !current || policyBusy;
     policySave.disabled = !current || policyBusy;
   }
 
   policy.elements.company.onchange = () => {
     ++policyRequest;
-    policy.elements.code.value = '';
     feedback('#payment-policy-feedback', '');
     showPolicy();
   };
@@ -88,13 +86,12 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     if (!selected || policyBusy) return;
     const id = policyRequest;
     const enabled = policy.elements.mode.value === 'executive';
-    const code = policy.elements.code.value;
+
     policyBusy = true;
     policy.elements.mode.disabled = true;
     policySave.disabled = true;
     feedback('#payment-policy-feedback', '');
     try {
-      await confirmReviewIdentity(code);
       if (id !== policyRequest) return;
       const changed = await rpc('set_payment_approval_policy', {
         p_company: selected.id, p_enabled: enabled, p_expected: selected.executive_approval_enabled
@@ -108,19 +105,17 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
       if (id === policyRequest) feedback('#payment-policy-feedback', error.message, true);
     } finally {
       policyBusy = false;
-      policy.elements.code.value = '';
       showPolicy();
     }
   };
 
   async function readLimit(message = '') {
     const id = ++budgetRequest;
-    const { center, period, amount, source, code } = budget.elements;
+    const { center, period, amount, source } = budget.elements;
     showBudgetFields(false);
     loadedLimit = false;
     amount.value = '';
     source.value = '';
-    code.value = '';
     feedback('#payment-limit-feedback', '');
     if (!center.value || !period.value) return;
     try {
@@ -144,15 +139,13 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   budget.onsubmit = async event => {
     event.preventDefault();
     if (budgetBusy || !loadedLimit) return;
-    const { center, period, amount, source, code } = budget.elements;
+    const { center, period, amount, source } = budget.elements;
     const id = budgetRequest;
     const payload = { p_cost_center_id: center.value, p_period: period.value + '-01',
       p_limit: amount.value, p_source: source.value, p_version: limitVersion };
     budgetBusy = true;
     budgetSave.disabled = true;
     try {
-      await confirmReviewIdentity(code.value);
-      code.value = '';
       if (id !== budgetRequest) return;
       await rpc('set_payment_limit', payload);
       if (id === budgetRequest) await readLimit('Budget limit saved.');
@@ -161,7 +154,6 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     } finally {
       budgetBusy = false;
       budgetSave.disabled = !loadedLimit;
-      code.value = '';
     }
   };
 
@@ -314,9 +306,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     decision.elements.funding.disabled = true;
     $('#payment-request-confirm').disabled = foreign;
     decision.elements.note.required = kind === 'return' || kind === 'exec_return';
-    decision.elements.code.required = review;
     $('#payment-request-note-label').hidden = !review;
-    $('#payment-request-code-label').hidden = !review;
     feedback('#payment-request-feedback', '');
     dialog.showModal();
     if (funding) void loadFundingOptions(record, dialogRequest);
@@ -348,7 +338,6 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
           payload.p_decision = kind === 'exec_approve' ? 'approve' : 'return';
         } else payload.p_decision = kind;
         payload.p_note = decision.elements.note.value;
-        await confirmReviewIdentity(decision.elements.code.value);
       }
       if (id !== dialogRequest) return;
       let action = { approve: 'schedule_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
@@ -383,7 +372,6 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
       decisionBusy = false;
       button.disabled = false;
       dismiss.disabled = false;
-      decision.elements.code.value = '';
     }
   };
 

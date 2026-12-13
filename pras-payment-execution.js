@@ -1,4 +1,4 @@
-window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, refreshTreasury, documents }) => {
+window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents }) => {
   const $ = selector => document.querySelector(selector);
   const dialog = $('#execution-dialog');
   const form = $('#execution-form');
@@ -201,7 +201,6 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
         params.p_reason = fields.namedItem('reason').value;
       }
       if (id !== dialogId) return;
-      await confirmReviewIdentity(fields.namedItem('code').value);
       if (id !== dialogId) return;
       await rpc(kind === 'record' ? foreign ? 'record_fx_payment' : 'record_executed_payment' : 'return_approved_payment',params);
       if (id !== dialogId) return;
@@ -215,7 +214,6 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
       if (id === dialogId) feedback('#execution-feedback',error.message,true);
     } finally {
       saving = false;
-      fields.namedItem('code').value = '';
       close.disabled = false;
       control.disabled = false;
     }

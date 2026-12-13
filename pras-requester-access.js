@@ -1,11 +1,11 @@
-window.createPrasRequesterAccess = ({rpc,feedback,fillSelect,confirmReviewIdentity}) => {
+window.createPrasRequesterAccess = ({rpc,feedback,fillSelect}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#requester-access');
   const form = $('#requester-access-form');
   const list = $('#requester-access-list');
   const submit = form.querySelector('[type=submit]');
   const status = '#requester-access-feedback';
-  const {company,department,email,action,code} = form.elements;
+  const {company,department,email,action} = form.elements;
   let workspace, request = 0, saving = false;
 
   function departments() {
@@ -65,7 +65,6 @@ window.createPrasRequesterAccess = ({rpc,feedback,fillSelect,confirmReviewIdenti
     saving = true;
     submit.disabled = true;
     try {
-      await confirmReviewIdentity(code.value);
       if (id !== request) return;
       await rpc('set_requester_grant',params);
       if (id === request) {
@@ -76,7 +75,6 @@ window.createPrasRequesterAccess = ({rpc,feedback,fillSelect,confirmReviewIdenti
       if (id === request) feedback(status,error.message,true);
     } finally {
       saving = false;
-      code.value = '';
       if (workspace) departments();
     }
   };

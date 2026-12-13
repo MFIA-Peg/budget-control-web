@@ -9,9 +9,6 @@
   const signOut = $('#sign-out');
   const workspace = $('#payments-workspace');
   const operations = $('#pras-operations');
-  const mfaPanel = $('#pras-mfa');
-  const mfaForm = $('#mfa-form');
-  const enrollButton = $('#mfa-enroll');
   const draftDialog = $('#draft-dialog');
   const draftForm = $('#draft-form');
   const newDraft = $('#new-draft');
@@ -23,7 +20,6 @@
   let generation = 0;
   let refreshRequest;
   let workspaceRequest = 0;
-  let factorId;
   let page = 0;
   let data;
   let draft;
@@ -41,37 +37,37 @@
   let savingRegistration = false;
   const sessionGuard = window.createPrasSessionGuard({touch:() => rpc('touch_session'), expire:expireSession});
   const sessionAudit = window.createPrasSessionAudit({rpc,feedback});
-  const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
+  const bankAccounts = window.createPrasBankAccounts({ rpc, feedback });
   const documents = window.createPrasPaymentDocuments({rpc,feedback});
-  const paymentBackup = window.createPrasPaymentBackup({rpc, feedback, confirmReviewIdentity, documents});
-  const masterReviewBackup = window.createPrasMasterReviewBackup({root:$('#master-review-backup-mount'), rpc, confirmReviewIdentity});
-  const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, confirmReviewIdentity, loadWorkspace, documents });
-  const execution = window.createPrasPaymentExecution({ rpc, feedback, confirmReviewIdentity, documents,
+  const paymentBackup = window.createPrasPaymentBackup({rpc, feedback, documents});
+  const masterReviewBackup = window.createPrasMasterReviewBackup({root:$('#master-review-backup-mount'), rpc});
+  const paymentRequests = window.createPrasPaymentRequests({ rpc, feedback, fillSelect, loadWorkspace, documents });
+  const execution = window.createPrasPaymentExecution({ rpc, feedback, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
-  const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,confirmReviewIdentity,
+  const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,
     documents,readProof:execution.readProof,loadWorkspace});
-  const handoff = window.createPrasPaymentHandoff({rpc,feedback,confirmReviewIdentity,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
+  const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
-  const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback,confirmReviewIdentity});
-  const receipts = window.createPrasTreasuryReceipts({ rpc, feedback, confirmReviewIdentity,
+  const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
+  const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
-  const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect, confirmReviewIdentity });
+  const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect });
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
-  const overdraft = window.createPrasOverdraft({ rpc, feedback, confirmReviewIdentity, refreshAccounts: assignment => treasury.open(assignment) });
-  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, confirmReviewIdentity, execution, receipts, statement, overdraft, documents, refreshHandoff: assignment => handoff.open(assignment) });
-  const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,confirmReviewIdentity,loadWorkspace});
-  const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect, confirmReviewIdentity });
+  const overdraft = window.createPrasOverdraft({ rpc, feedback, refreshAccounts: assignment => treasury.open(assignment) });
+  const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, execution, receipts, statement, overdraft, documents, refreshHandoff: assignment => handoff.open(assignment) });
+  const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,loadWorkspace});
+  const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
-  const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect, confirmReviewIdentity,
+  const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect,
     refreshTreasury: assignment => treasury.open(assignment) });
-  const approverLimit = window.createPrasApproverLimits({rpc,feedback,fillSelect,confirmReviewIdentity});
-  const fxPolicy = window.createPrasFxPaymentPolicy({rpc,feedback,fillSelect,confirmReviewIdentity});
-  const fiscal = window.createPrasFiscalPeriods({rpc,feedback,fillSelect,confirmReviewIdentity});
-  const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,confirmReviewIdentity,loadWorkspace});
+  const approverLimit = window.createPrasApproverLimits({rpc,feedback,fillSelect});
+  const fxPolicy = window.createPrasFxPaymentPolicy({rpc,feedback,fillSelect});
+  const fiscal = window.createPrasFiscalPeriods({rpc,feedback,fillSelect});
+  const holds = window.createPrasBeneficiaryPaymentHolds({rpc,feedback,loadWorkspace});
   const reviewerWork = window.createPrasReviewerWork({rpc});
-  const fxRates = window.createPrasFxRates({rpc,feedback,confirmReviewIdentity});
-  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates, handoff });
+  const fxRates = window.createPrasFxRates({rpc,feedback});
+  const beneficiaryReview = window.createPrasBeneficiaryReview({ rpc, feedback, fillSelect, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates, handoff });
 
   function storedSession() {
     try {
@@ -137,109 +133,6 @@
     element.textContent = message;
     element.dataset.error = String(error);
   }
-
-  function clearEnrollment() {
-    factorId = undefined;
-    $('#mfa-setup').hidden = true;
-    $('#mfa-qr').hidden = true;
-    $('#mfa-qr').removeAttribute('src');
-    $('#mfa-secret').textContent = '';
-    mfaForm.reset();
-    mfaForm.hidden = true;
-    enrollButton.hidden = true;
-  }
-
-  async function confirmReviewIdentity(code) {
-    const id = generation;
-    const token = await accessToken();
-    const user = await request('/auth/v1/user', undefined, token, 'GET');
-    const factor = (user.factors || []).find(item => item.status === 'verified' && item.factor_type === 'totp');
-    if (!factor) throw new Error('Set up an authenticator app before approving.');
-    const factorPath = '/auth/v1/factors/' + encodeURIComponent(factor.id);
-    const challenge = await request(factorPath + '/challenge', {}, token);
-    if (id !== generation || storedSession()?.token !== token) throw new Error('Session changed. Reopen the workspace.');
-    const tokens = await request(factorPath + '/verify', { challenge_id: challenge.id, code }, token);
-    if (id !== generation || storedSession()?.token !== token) throw new Error('Session changed. Reopen the workspace.');
-    storeTokens(tokens);
-  }
-
-  async function showMfa(id) {
-    clearEnrollment();
-    $('#mfa-instructions').textContent = 'Use an authenticator app to access protected PRAS features.';
-    feedback('#mfa-feedback', '');
-    mfaPanel.hidden = false;
-    try {
-      const user = await request('/auth/v1/user', undefined, await accessToken(), 'GET');
-      if (id !== generation) return;
-      const factors = (user.factors || []).filter(factor => factor.status === 'verified');
-      factorId = factors.find(factor => factor.factor_type === 'totp')?.id;
-      mfaForm.hidden = !factorId;
-      enrollButton.hidden = factors.length > 0;
-      if (factors.length && !factorId) {
-        feedback('#mfa-feedback', 'A verified authenticator-app factor is required to continue from this page.', true);
-      }
-    } catch (error) {
-      if (id === generation) feedback('#mfa-feedback', error.message, true);
-    }
-  }
-
-  enrollButton.onclick = async () => {
-    const id = generation;
-    enrollButton.disabled = true;
-    feedback('#mfa-feedback', '');
-    try {
-      const result = await request('/auth/v1/factors', {
-        factor_type: 'totp',
-        issuer: 'Payments Management'
-      }, await accessToken());
-      if (id !== generation) return;
-      factorId = result.id;
-      const qr = $('#mfa-qr');
-      if (result.totp?.qr_code?.startsWith('<svg')) {
-        qr.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(result.totp.qr_code);
-        qr.hidden = false;
-      }
-      $('#mfa-secret').textContent = result.totp?.secret || '';
-      $('#mfa-setup').hidden = false;
-      mfaForm.hidden = false;
-      enrollButton.hidden = true;
-      mfaForm.elements.code.focus();
-    } catch (error) {
-      if (id === generation) feedback('#mfa-feedback', error.message, true);
-    } finally {
-      enrollButton.disabled = false;
-    }
-  };
-
-  mfaForm.onsubmit = async event => {
-    event.preventDefault();
-    if (!factorId || event.submitter.disabled) return;
-    const button = event.submitter;
-    const id = generation;
-    const factorPath = '/auth/v1/factors/' + encodeURIComponent(factorId);
-    button.disabled = true;
-    feedback('#mfa-feedback', '');
-    try {
-      const token = await accessToken();
-      const challenge = await request(factorPath + '/challenge', {}, token);
-      if (id !== generation) return;
-      const result = await request(factorPath + '/verify', {
-        challenge_id: challenge.id,
-        code: mfaForm.elements.code.value
-      }, token);
-      if (id !== generation || storedSession()?.token !== token) return;
-      storeTokens(result);
-      clearEnrollment();
-      await initialize();
-    } catch (error) {
-      if (id === generation) {
-        feedback('#mfa-feedback', error.message, true);
-        mfaForm.elements.code.select();
-      }
-    } finally {
-      button.disabled = false;
-    }
-  };
 
   function fillSelect(select, rows, placeholder, current = '') {
     select.replaceChildren(new Option(placeholder, ''), ...rows.map(([value, label]) => new Option(label, value)));
@@ -538,8 +431,6 @@
     $('#payment-notifications').hidden = true;
     beneficiaryReview.reset();
     operations.hidden = true;
-    mfaPanel.hidden = true;
-    clearEnrollment();
     ++registryRequest;
     ++pickerRequest;
     ++paymentRequest;
@@ -593,12 +484,7 @@
         status.textContent = 'Your account does not have access to Payments Management.';
         return;
       }
-      if (sessionState === 'mfa_required') {
-        workspace.hidden = false;
-        status.hidden = true;
-        await showMfa(id);
-        return;
-      }
+      if (sessionState === 'mfa_required') { location.replace('./'); return; }
       const state = await loadWorkspace();
       if (id !== generation) return;
       if (state === 'denied') {
@@ -608,10 +494,7 @@
       if (!['ready', 'landing', 'mfa_required'].includes(state)) throw new Error('Unknown workspace status');
       workspace.hidden = false;
       status.hidden = true;
-      if (state === 'mfa_required') {
-        await showMfa(id);
-        return;
-      }
+      if (state === 'mfa_required') { location.replace('./'); return; }
       void initializeRegistry(id);
       void workflow.refresh();
       void paymentBackup.initialize();
@@ -619,7 +502,7 @@
       try {
         const result = await rpc('beneficiary_review_access');
         if (id !== generation) return;
-        if (result?.state === 'mfa_required') await showMfa(id);
+        if (result?.state === 'mfa_required') { location.replace('./'); return; }
         if (result?.state === 'ready') {
           beneficiaryReview.open(result);
           if (state !== 'ready' && result.companies.some(item => item.role === 'accounting')) {
@@ -758,14 +641,11 @@
   }
 
   const payeeDetailDialog = $('#payee-bank-details');
-  const payeeVerifyForm = $('#payee-bank-verify');
   const payeeBankRecords = $('#payee-bank-records');
 
   function clearPayeeDetails() {
     ++payeeDetailVersion;
     payeeDetails = undefined;
-    payeeVerifyForm.hidden = false;
-    payeeVerifyForm.reset();
     payeeBankRecords.replaceChildren();
     $('#payee-bank-title').textContent = 'Beneficiary Bank Details';
     feedback('#payee-bank-status','');
@@ -776,25 +656,19 @@
     payeeDetails = {p_id:record.id,p_company:registrySearch.elements.company.value};
     $('#payee-bank-title').textContent = record.reference + ' · ' + record.name;
     payeeDetailDialog.showModal();
+    void loadPayeeDetails();
   }
 
   payeeDetailDialog.addEventListener('close', clearPayeeDetails);
-  payeeVerifyForm.onsubmit = async event => {
-    event.preventDefault();
+  async function loadPayeeDetails() {
     if (!payeeDetails) return;
     const id = payeeDetailVersion;
     const query = payeeDetails;
-    const code = payeeVerifyForm.elements.code;
-    const button = event.submitter;
-    button.disabled = true;
-    feedback('#payee-bank-status','');
+    feedback('#payee-bank-status','Loading bank details…');
     try {
-      await confirmReviewIdentity(code.value);
-      if (id !== payeeDetailVersion) return;
       const accounts = await rpc('verified_payee_details',query);
       if (id !== payeeDetailVersion) return;
-      payeeVerifyForm.hidden = true;
-      if (!accounts.length) feedback('#payee-bank-status','No active bank accounts.');
+      feedback('#payee-bank-status',accounts.length ? '' : 'No active bank accounts.');
       for (const account of accounts) {
         const panel = document.createElement('section');
         const heading = document.createElement('h3');
@@ -822,11 +696,8 @@
       }
     } catch (error) {
       if (id === payeeDetailVersion) feedback('#payee-bank-status',error.message,true);
-    } finally {
-      if (id === payeeDetailVersion) code.value = '';
-      button.disabled = false;
     }
-  };
+  }
 
   async function downloadPayeeProof(account, company, button) {
     const id = payeeDetailVersion;

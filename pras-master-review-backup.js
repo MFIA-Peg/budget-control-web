@@ -1,5 +1,5 @@
 /* Scoped, existing master-data reviews only. No IBAN reveal or data-entry actions. */
-window.createPrasMasterReviewBackup = ({root,rpc,confirmReviewIdentity}) => {
+window.createPrasMasterReviewBackup = ({root,rpc}) => {
   const make = (tag,text) => {
     const e=document.createElement(tag);
     if(text!=null)e.textContent=text;
@@ -35,11 +35,10 @@ window.createPrasMasterReviewBackup = ({root,rpc,confirmReviewIdentity}) => {
   const form=make('form');form.className='pras-form';
   const [decisionLabel,decision]=select('Decision',[]);
   const reasonLabel=make('label','Reason '),reason=make('textarea');reason.required=true;reason.maxLength=1000;reason.rows=4;reasonLabel.append(reason);
-  const codeLabel=make('label','Authenticator code '),code=make('input');code.type='text';code.inputMode='numeric';code.autocomplete='one-time-code';code.pattern='[0-9]{6}';code.required=true;codeLabel.append(code);
   const formFeedback=make('p');formFeedback.setAttribute('role','alert');
   const formActions=make('div');formActions.className='pras-actions';
   const close=btn('Close'),confirm=btn('Confirm');confirm.type='submit';formActions.append(close,confirm);
-  form.append(decisionLabel,reasonLabel,codeLabel,formFeedback,formActions);
+  form.append(decisionLabel,reasonLabel,formFeedback,formActions);
   dlg.append(dialogTitle,context,form);
   const historyDialog=make('dialog'),historyTitle=make('h2','Act on Behalf History');
   historyTitle.id='pras-master-backup-history-title';historyDialog.setAttribute('aria-labelledby',historyTitle.id);
@@ -126,14 +125,13 @@ window.createPrasMasterReviewBackup = ({root,rpc,confirmReviewIdentity}) => {
     if(!why){formFeedback.textContent='Enter your reason.';return;}
     busy=true;confirm.disabled=close.disabled=true;formFeedback.textContent='Verifying and saving…';
     try{
-      await confirmReviewIdentity(code.value);
       if(!isCurrent(p))return;
       await rpc('master_review_backup_act',{p_company:p.company,p_kind:p.kind,p_id:r.id,p_version:r.version,p_decision:chosen,p_reason:why});
       if(!isCurrent(p))return;
       dlg.close();feedback.textContent='Review recorded under your name on behalf of the assigned role.';void reload(page,true);
       void readHistory(r);
     }catch(error){if(isCurrent(p))formFeedback.textContent=error.message;}
-    finally{busy=false;confirm.disabled=close.disabled=false;code.value='';}
+    finally{busy=false;confirm.disabled=close.disabled=false;}
   };
   return {initialize,reset};
 };

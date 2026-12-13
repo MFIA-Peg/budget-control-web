@@ -1,4 +1,4 @@
-window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
+window.createPrasFxRates = ({rpc,feedback}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#fx-rate-panel');
   const dialog = $('#fx-rate-dialog');
@@ -210,7 +210,6 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     close.disabled = true;
     submit.disabled = true;
     try {
-      await confirmReviewIdentity(value('code'));
       if (id !== version) return;
       await rpc(submission ? 'submit_fx_rate' : 'decide_fx_rate',payload);
       if (id !== version) return;
@@ -219,7 +218,6 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     } catch (error) {
       if (id === version) feedback(notice,error.message,true);
     } finally {
-      form.elements.namedItem('code').value = '';
       saving = false;
       close.disabled = false;
       submit.disabled = false;

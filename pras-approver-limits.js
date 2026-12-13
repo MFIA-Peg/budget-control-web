@@ -1,8 +1,8 @@
-window.createPrasApproverLimits = ({rpc,feedback,fillSelect,confirmReviewIdentity}) => {
+window.createPrasApproverLimits = ({rpc,feedback,fillSelect}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#approver-limits');
   const form = $('#approver-limit-form');
-  const {company,member,limit,code} = form.elements;
+  const {company,member,limit} = form.elements;
   const submit = form.querySelector('[type=submit]');
   const status = '#approver-limit-feedback';
   const roles = {finance:'Finance',executive_first:'Executive Approver 1',executive_second:'Executive Approver 2'};
@@ -11,7 +11,7 @@ window.createPrasApproverLimits = ({rpc,feedback,fillSelect,confirmReviewIdentit
   function selectMember() {
     selected = records.find(record => record.id===member.value);
     limit.value = selected?.limit_sar ?? '';
-    limit.disabled = code.disabled = submit.disabled = !selected || saving;
+    limit.disabled = submit.disabled = !selected || saving;
   }
 
   async function load(message = '', keep = '') {
@@ -59,21 +59,19 @@ window.createPrasApproverLimits = ({rpc,feedback,fillSelect,confirmReviewIdentit
     if (!selected || saving) return;
     const id = query;
     const assignment = selected;
-    const codeValue = code.value;
+
     const payload = {p_company:company.value,p_user:assignment.id,p_limit:limit.value || null,p_version:assignment.version};
     saving = true;
     submit.disabled = true;
     try {
-      await confirmReviewIdentity(codeValue);
       if (id !== query || assignment !== selected) return;
       await rpc('set_approver_limit',payload);
       if (id === query) await load('Monetary approval limit saved.',payload.p_user);
     } catch (error) {
       if (id === query) feedback(status,error.message,true);
     } finally {
-      code.value = '';
       saving = false;
-      limit.disabled = code.disabled = submit.disabled = !selected;
+      limit.disabled = submit.disabled = !selected;
     }
   };
   company.onchange = () => load();

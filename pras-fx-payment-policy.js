@@ -1,8 +1,8 @@
-window.createPrasFxPaymentPolicy = ({rpc,feedback,fillSelect,confirmReviewIdentity}) => {
+window.createPrasFxPaymentPolicy = ({rpc,feedback,fillSelect}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#fx-payment-policy');
   const form = $('#fx-payment-policy-form');
-  const {company,rate,fee,code} = form.elements;
+  const {company,rate,fee} = form.elements;
   const button = form.querySelector('[type=submit]');
   const status = '#fx-policy-feedback';
   let current;
@@ -10,13 +10,13 @@ window.createPrasFxPaymentPolicy = ({rpc,feedback,fillSelect,confirmReviewIdenti
   let saving = false;
 
   function controls() {
-    for (const control of [rate,fee,code,button]) control.disabled = !current || saving;
+    for (const control of [rate,fee,button]) control.disabled = !current || saving;
   }
 
   async function load(message = '') {
     const id = ++query;
     current = undefined;
-    rate.value = fee.value = code.value = '';
+    rate.value = fee.value = '';
     controls();
     feedback(status,'');
     if (!company.value || !panel.open) return;
@@ -63,14 +63,12 @@ window.createPrasFxPaymentPolicy = ({rpc,feedback,fillSelect,confirmReviewIdenti
     saving = true;
     controls();
     try {
-      await confirmReviewIdentity(code.value);
       if (id !== query) return;
       await rpc('set_fx_payment_policy',payload);
       if (id === query) await load('FX tolerances saved for future submissions.');
     } catch (error) {
       if (id === query) feedback(status,error.message,true);
     } finally {
-      code.value = '';
       saving = false;
       controls();
     }

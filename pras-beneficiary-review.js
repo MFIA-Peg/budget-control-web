@@ -1,4 +1,4 @@
-window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReviewIdentity, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates, handoff }) => {
+window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, bankAccounts, paymentRequests, treasury, reports, transfers, holds, reviewerWork, fxRates, handoff }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#beneficiary-review');
   const company = $('#review-company');
@@ -84,8 +84,6 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     button.disabled = true;
     feedback('#review-role-feedback', '');
     try {
-      await confirmReviewIdentity(roleForm.elements.code.value);
-      roleForm.elements.code.value = '';
       if (id !== request) return;
       const changed = await rpc('set_beneficiary_role', payload);
       if (id !== request) return;
@@ -100,7 +98,6 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, confirmReview
     } catch (error) {
       if (id === request) feedback('#review-role-feedback', error.message, true);
     } finally {
-      roleForm.elements.code.value = '';
       button.disabled = false;
     }
   };

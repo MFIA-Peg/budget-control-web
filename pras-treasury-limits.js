@@ -1,10 +1,10 @@
-window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIdentity }) => {
+window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect }) => {
   const $ = selector => document.querySelector(selector);
   const form = $('#treasury-limit-form');
   const save = $('#treasury-limit-save');
   const refresh = $('#treasury-limit-refresh');
   const status = '#treasury-limit-feedback';
-  const {company,bank,cash,code} = form.elements;
+  const {company,bank,cash} = form.elements;
   const accounts = $('#treasury-limit-accounts');
   const rows = $('#treasury-limit-account-rows');
   let query = 0;
@@ -12,7 +12,7 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
   let saving = false;
 
   function controls() {
-    for (const control of [bank,cash,code,save]) control.disabled = !current || saving;
+    for (const control of [bank,cash,save]) control.disabled = !current || saving;
     refresh.disabled = !company.value || saving;
   }
 
@@ -24,7 +24,6 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
     accounts.hidden = true;
     bank.value = '';
     cash.value = '';
-    code.value = '';
     controls();
     feedback(status,selected ? 'Loading Treasury limits…' : '');
     if (!selected) return;
@@ -82,7 +81,6 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
     controls();
     feedback(status,'');
     try {
-      await confirmReviewIdentity(code.value);
       if (id !== query) return;
       await rpc('set_treasury_limits',params);
       if (id === query) await load('Treasury limits saved.');
@@ -90,7 +88,6 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
       if (id === query) feedback(status,error.message,true);
     } finally {
       saving = false;
-      code.value = '';
       controls();
     }
   };
