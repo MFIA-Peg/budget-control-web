@@ -16,18 +16,16 @@
     stage('system','System Administration',
       pane('companies','Companies','pras-master-data'),
       pane('departments','Departments','pras-master-data'),
-      pane('centers','Cost Centers','pras-master-data'),
-      pane('projects','Projects','pras-master-data','project-cost-centers'),
+      pane('projects','Projects','pras-master-data'),
       pane('users','Users','pras-user-setup'),
       pane('assignments','User Assignments','pras-functional-configuration'),
       pane('roles','Functional Roles','pras-functional-configuration'),
-      pane('units','Management Units','pras-functional-configuration'),
       pane('banks','Bank Accounts','pras-master-data'),
       pane('cash_boxes','Cash Boxes','pras-master-data'),
       pane('treasury_limits','Treasury Account Limits','pras-treasury-settings'),
       pane('access','Access and Roles','requester-access','review-settings','master-review-backup-mount'),
       pane('audit','Session Audit','pras-session-audit'),
-      pane('budgets','Budgets and Periods','payment-budget','fiscal-periods'),
+      pane('budgets','Budgets and Periods','payment-budget','fiscal-periods','pras-master-data','project-cost-centers'),
       pane('policy','Approval Settings','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes',
       pane('register','Bank and Cash Accounts','treasury-account-area'),
@@ -60,6 +58,8 @@
   const previousLimitsLink = initial==='accounts' && initialSection==='limits';
   let active = initial==='company' || previousLimitsLink ? 'system' : initial;
   let selected = previousLimitsLink ? 'treasury_limits' : initial==='company' ? 'companies' : initialSection;
+  if (initial==='system' && initialSection==='units') selected = 'departments';
+  if (initial==='system' && initialSection==='centers') selected = 'budgets';
   let previousMaster;
   let previousFunctional;
 
@@ -137,7 +137,8 @@
     review.toggleAttribute('data-pras-off',![...shown].some(panel=>review.contains(panel)));
     treasury.toggleAttribute('data-pras-off',![...shown].some(panel=>treasury.contains(panel)));
     get('review-heading').textContent = child.key==='review' && item.key==='beneficiaries' ? 'Beneficiary Review' : 'Company Queue';
-    const currentMaster = shown.has(master) ? child.key : undefined;
+    const masterSection = child.key==='budgets' ? 'centers' : child.key;
+    const currentMaster = shown.has(master) ? masterSection : undefined;
     if (currentMaster && currentMaster!==previousMaster) master.dispatchEvent(new CustomEvent('pras-register',{detail:currentMaster}));
     previousMaster = currentMaster;
     const functional = get('pras-functional-configuration');
