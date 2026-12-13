@@ -254,41 +254,68 @@
       && (!data.scoped_roles || (mode==='new' ? item.can_create : item.can_edit)));
   }
 
-  function canUseDraftCenter(center,mode) {
-    if (!center.available) return false;
-    if (!data.scoped_roles) return true;
-    return (mode==='new' ? center.can_create_without_project : center.can_edit_without_project)
-      || draftProjectOptions(center.id,mode).length>0;
+  function canUseDraftCenter(center, mode) {
+    if (!center.available || !center.department_id) return false;
+    return canUseDraftCenterWithoutProject(center, mode) || draftProjectOptions(center.id, mode).length > 0;
   }
 
-  function fillDraftCenters(current = '', project = '') {
-    const company = draftForm.elements.company.value;
-    const rows = data.cost_centers.filter(center => center.company_id === company && canUseDraftCenter(center,draft?.version ? 'edit' : 'new'));
-    fillSelect(draftForm.elements.center, rows.map(center => [center.id, center.code + ' · ' + center.name]), 'Select cost center', current);
-    draftForm.elements.center.disabled = !rows.length;
-    draftForm.querySelector('[type=submit]').disabled = !rows.length;
+  function canUseDraftCenterWithoutProject(center, mode) {
+    return !data.scoped_roles || (mode === 'new' ? center.can_create_without_project : center.can_edit_without_project);
+  }
+
+  function draftDepartmentCenters(company, department) {
+    const mode = draft?.version ? 'edit' : 'new';
+    return data.cost_centers.filter(center => center.company_id === company
+      && (!department || center.department_id === department) && canUseDraftCenter(center, mode));
+  }
+
+  function fillDraftDepartments(current = '', project = '') {
+    const { company, department } = draftForm.elements;
+    const rows = draftDepartmentCenters(company.value);
+    const departments = new Map(rows.map(center => [center.department_id, center.department]));
+    fillSelect(department, [...departments].sort((a, b) => a[1].localeCompare(b[1])), 'Select department', current);
+    department.disabled = !departments.size;
+    draftForm.querySelector('[type=submit]').disabled = !departments.size;
     fillDraftProjects(project);
+    if (current && !department.value) feedback('#draft-form-feedback', 'Choose a department available in your assigned scope.', true);
   }
 
   function fillDraftProjects(selected = '') {
-    const {center,project} = draftForm.elements;
+    const { company, department, project } = draftForm.elements;
     const mode = draft?.version ? 'edit' : 'new';
-    const options = draftProjectOptions(center.value,mode);
-    const record = data.cost_centers.find(item=>item.id===center.value);
-    project.required = !!record && data.scoped_roles && !(mode==='new' ? record.can_create_without_project : record.can_edit_without_project);
-    fillSelect(project,options.map(item => [item.id,item.name]),project.required ? 'Select an assigned project' : 'No project',selected);
-    if (selected && !project.value) feedback('#draft-form-feedback','Choose a project available in your assigned scope.',true);
+    const centers = department.value ? draftDepartmentCenters(company.value, department.value) : [];
+    const projects = new Map(centers.flatMap(center => draftProjectOptions(center.id, mode))
+      .map(item => [item.id, item.name]));
+    project.required = centers.length > 0 && !centers.some(center => canUseDraftCenterWithoutProject(center, mode));
+    fillSelect(project, [...projects].sort((a, b) => a[1].localeCompare(b[1])),
+      project.required ? 'Select an assigned project' : 'No project', selected);
+    if (selected && !project.value) feedback('#draft-form-feedback', 'Choose a project available in your assigned scope.', true);
+  }
+
+  function draftBudgetMapping() {
+    const { company, department, project } = draftForm.elements;
+    if (!department.value) return null;
+    const mode = draft?.version ? 'edit' : 'new';
+    const candidates = draftDepartmentCenters(company.value, department.value).filter(center => project.value
+      ? draftProjectOptions(center.id, mode).some(item => item.id === project.value)
+      : canUseDraftCenterWithoutProject(center, mode));
+    return candidates.find(center => center.id === draft.originalBudgetMapping)
+      ?? (candidates.length === 1 ? candidates[0] : null);
   }
 
   function openDraft(record) {
     if (!data?.cost_centers.some(center => canUseDraftCenter(center,'new')) && !record) return;
-    draft = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null };
+    draft = {
+      id: record?.id ?? crypto.randomUUID(),
+      version: record?.version ?? null,
+      originalBudgetMapping: record?.cost_center_id
+    };
     draftForm.reset();
     $('#draft-title').textContent = record ? 'Edit Payment Draft' : 'New Payment Draft';
     const initialCompany = record?.company_id ?? (data.companies.length === 1 ? data.companies[0].id : '');
     fillSelect(draftForm.elements.company, companyOptions(), 'Select company', initialCompany);
     feedback('#draft-form-feedback', '');
-    fillDraftCenters(record?.cost_center_id,record?.project_id);
+    fillDraftDepartments(data.cost_centers.find(center => center.id === record?.cost_center_id)?.department_id, record?.project_id);
     const currency = record?.currency ?? 'SAR';
     const currencies = [...new Set([...currencyList, currency])].sort();
     fillSelect(draftForm.elements.currency, currencies.map(code => [code, code]), 'Select currency', currency);
@@ -360,12 +387,13 @@
   function renderDrafts() {
     const rows = $('#draft-rows');
     rows.replaceChildren();
+    const departmentByMapping = new Map(data.cost_centers.map(center => [center.id, center.department]));
     for (const record of data.drafts.slice(0, 25)) {
       const row = rows.insertRow();
       const method = record.payment_method === 'cash' ? 'Cash' : record.payment_method === 'bank_transfer'
         ? ['Bank Transfer',record.payment_bank_name,record.payment_bank_last_four && 'Ending ' + record.payment_bank_last_four].filter(Boolean).join(' · ') : 'Undecided';
       const values = [
-        record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, record.cost_center_code,
+        record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, departmentByMapping.get(record.cost_center_id) ?? '—',
         record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount,
         paymentRequests.statusLabel(record.request_status, record.executive_approval_required)
       ];
@@ -446,7 +474,7 @@
     $('#draft-next').hidden = data.drafts.length <= 25;
     newDraft.disabled = !data.cost_centers.some(center => canUseDraftCenter(center,'new'));
     const message = newDraft.disabled
-      ? data.administrator ? 'Add a cost center under System Administration → Budgets and Periods to create the first draft.' : 'No cost centers are available for creating requests in your assigned scope.'
+      ? data.administrator ? 'Link a department to a payment budget to create a draft.' : 'No departments with a payment budget are available in your assigned scope.'
       : !data.drafts.length ? 'No payment drafts yet.' : '';
     feedback('#draft-feedback', message);
   }
@@ -848,9 +876,13 @@
   }
 
   newDraft.onclick = () => openDraft();
-  draftForm.elements.center.onchange = () => fillDraftProjects(draftForm.elements.project.value);
+  draftForm.elements.department.onchange = () => {
+    feedback('#draft-form-feedback', '');
+    fillDraftProjects();
+  };
   draftForm.elements.company.onchange = () => {
-    fillDraftCenters();
+    feedback('#draft-form-feedback', '');
+    fillDraftDepartments();
     thirdParty.changeCompany();
     draftForm.elements.beneficiary_query.value = '';
     void refreshBeneficiaryPicker();
@@ -874,7 +906,12 @@
     event.preventDefault();
     if (savingDraft || !draft) return;
     const id = generation;
-    const { center, purpose, amount, currency, due, beneficiary, payment_method: method, bank_account: bank } = draftForm.elements;
+    const { purpose, amount, currency, due, beneficiary, payment_method: method, bank_account: bank } = draftForm.elements;
+    const budgetMapping = draftBudgetMapping();
+    if (!budgetMapping) {
+      feedback('#draft-form-feedback', 'A unique payment budget is required for the selected department and project. Contact your administrator.', true);
+      return;
+    }
     if (method.value && (!paymentEligible || (method.value === 'bank_transfer' && !bank.value))) {
       feedback('#draft-form-feedback', 'Complete the payment details or select Decide Later.', true);
       return;
@@ -887,7 +924,7 @@
     feedback('#draft-form-feedback', '');
     try {
       await rpc('save_payment_with_third_party', {
-        p_id: draft.id, p_version: draft.version, p_cost_center_id: center.value, p_purpose: purpose.value,
+        p_id: draft.id, p_version: draft.version, p_cost_center_id: budgetMapping.id, p_purpose: purpose.value,
         p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
         p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,
         p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null,
