@@ -74,7 +74,6 @@
       pane('transfers','Treasury Transfers','تحويلات الخزينة','internal-transfers'),
       pane('rates','Exchange Rates','أسعار الصرف','fx-rate-panel')),
     stage('beneficiaries','Beneficiaries','المستفيدون',
-      pane('review','Beneficiary Review','مراجعة المستفيدين','beneficiary-review-area'),
       pane('banks','Beneficiary Bank Accounts','الحسابات البنكية للمستفيدين','bank-queue'),
       pane('holds','Payment Holds','إيقاف المدفوعات','beneficiary-payment-holds'))
   ];
@@ -100,6 +99,8 @@
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
       || (review.hidden && review.contains(panel)) || (treasury.hidden && treasury.contains(panel))) return false;
+    if (panel.id==='beneficiary-registry') return item.key==='handoff'
+      ? panel.dataset.bankAccess==='yes' : !operations.hidden;
     if (panel.id==='pras-cash-batches' || panel.id==='pras-manager-payments') {
       return panel.dataset.ready==='yes';
     }
@@ -107,7 +108,6 @@
       ? !operations.hidden : !review.hidden && !get('accounting-proof-panel').hidden;
     if (panel.id==='treasury-account-area' && item.key==='accounts' && treasury.dataset.role==='accounting') return false;
     if (panel.id==='master-review-backup-mount') return !!panel.querySelector('section:not([hidden]),details:not([hidden])');
-    if (panel.id==='beneficiary-review-area') return ['finance','treasury'].includes(panel.dataset.role);
     if (panel===finance) return panel.dataset.reviewStage===item.key;
     return true;
   }
@@ -221,10 +221,7 @@
   }
 
   function updateReviewHeading() {
-    const isBeneficiaryReview = currentItem==='beneficiaries' && currentSection==='review';
-    get('review-heading').textContent = isBeneficiaryReview
-      ? (language==='ar' ? 'مراجعة المستفيدين' : 'Beneficiary Review')
-      : (language==='ar' ? 'طلبات الشركة' : 'Company Queue');
+    get('review-heading').textContent = language==='ar' ? 'قائمة أعمال الشركة' : 'Company Queue';
   }
 
   function applyLanguage() {
