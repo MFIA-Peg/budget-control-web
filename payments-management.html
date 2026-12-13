@@ -5,12 +5,12 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
-<link rel="stylesheet" href="./pras-stage-nav.css?v=3">
-<script defer src="./pras-bank-accounts.js?v=1"></script>
+<link rel="stylesheet" href="./pras-stage-nav.css?v=20261213-pras-workflow">
+<script defer src="./pras-bank-accounts.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-beneficiary-review.js?v=12"></script>
-<script defer src="./pras-payment-requests.js?v=10"></script>
+<script defer src="./pras-payment-requests.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-treasury.js?v=20261211-pras-queue"></script>
-<script defer src="./pras-payment-execution.js?v=8"></script>
+<script defer src="./pras-payment-execution.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-payment-reports.js?v=2"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=2"></script>
@@ -30,11 +30,12 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=1"></script>
 <script defer src="./pras-third-party-drafts.js?v=1"></script>
-<script defer src="./pras-payment-handoff.js?v=2"></script>
+<script defer src="./pras-payment-handoff.js?v=20261213-pras-workflow"></script>
+<script defer src="./pras-cash-batches.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
-<script defer src="./pras-functional-access.js?v=departments-2"></script>
-<script defer src="./payments-management.js?v=20261213-departments"></script>
-<script defer src="./pras-stage-nav.js?v=20261213-departments"></script>
+<script defer src="./pras-functional-access.js?v=20261213-pras-workflow"></script>
+<script defer src="./payments-management.js?v=20261213-pras-workflow"></script>
+<script defer src="./pras-stage-nav.js?v=20261213-pras-workflow"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -105,8 +106,11 @@
     <div id="pras-stages">
     <div id="pras-stage-bar" class="pras-stage-bar" hidden>
       <nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Main sections"></nav>
+      <div class="pras-movement-title" lang="ar" dir="rtl">قائمة الحركات</div>
+      <nav id="pras-movements" class="pras-stage-nav" dir="rtl" lang="ar" aria-label="قائمة الحركات"></nav>
       <nav id="pras-section-nav" class="pras-stage-nav pras-section-nav" aria-label="Subsections" hidden></nav>
     </div>
+    <p id="pras-no-work" class="panel" lang="ar" dir="rtl" hidden>لا توجد حركات متاحة لحسابك في هذا القسم حاليًا.</p>
     <h2 id="pras-stage-heading" class="pras-stage-heading" tabindex="-1" hidden></h2>
       <details class="panel" id="payment-notifications" hidden>
         <summary>Payment Notifications <span id="payment-notification-count"></span></summary>
@@ -118,6 +122,21 @@
           <button type="button" id="payment-notification-next" hidden>Older Notifications</button>
         </div>
       </details>
+  <section class="panel pras-panel" id="pras-manager-payments" hidden>
+    <div class="pras-toolbar"><h2>Manager Payment Review</h2><button type="button" id="pras-manager-refresh">Refresh</button></div>
+    <p class="pras-feedback" id="pras-manager-status" role="status"></p>
+    <ul id="pras-manager-list"></ul>
+    <div class="pras-actions"><button type="button" id="pras-manager-prev" hidden>Previous</button><button type="button" id="pras-manager-next" hidden>Next</button></div>
+  </section>
+  <section class="panel pras-panel" id="pras-cash-batches" hidden>
+    <div class="pras-toolbar"><h2>Cash Batches</h2>
+      <div class="pras-actions"><button type="button" id="pras-cash-create" class="primary" hidden>New Cash Batch</button>
+        <button type="button" id="pras-cash-refresh">Refresh</button></div>
+    </div>
+    <p class="pras-feedback" id="pras-cash-status" role="status"></p>
+    <ul id="pras-cash-list"></ul>
+    <div class="pras-actions"><button type="button" id="pras-cash-prev" hidden>Previous</button><button type="button" id="pras-cash-next" hidden>Next</button></div>
+  </section>
     <div id="pras-operations" hidden>
       <section id="pras-functional-configuration" class="panel pras-panel" aria-labelledby="pras-functional-title" hidden>
         <div class="pras-toolbar">
@@ -139,6 +158,17 @@
       <section id="pras-user-setup" class="panel pras-panel pras-user-setup" aria-label="User Management" hidden>
         <iframe id="pras-users-frame" title="User Management"></iframe>
       </section>
+  <section class="panel pras-panel" id="pras-line-managers" hidden>
+    <h2>Line Managers for Bank Requests</h2>
+    <form id="pras-line-manager-form" class="pras-form">
+      <label>Company <select name="company" required></select></label>
+      <label>Requester Email <input type="email" name="requester" required maxlength="254"></label>
+      <label>Line Manager Email <input type="email" name="manager" required maxlength="254"></label>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+      <p class="pras-feedback" id="pras-line-manager-status" role="status"></p>
+      <div class="pras-actions"><button type="submit">Save Assignment</button></div>
+    </form>
+  </section>
       <section id="pras-requester-panel" class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
           <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Submit payments against the available SAR budget. Foreign-currency bank transfers use an approved exchange quote.</p></div>
@@ -311,7 +341,7 @@
           </div>
           <div class="pras-actions">
             <button type="submit">Search</button>
-            <button id="new-beneficiary" class="primary" type="button" disabled>New Beneficiary</button>
+            <button id="new-beneficiary" class="primary" type="button" disabled>+ إضافة مستفيد</button>
           </div>
         </form>
         <p id="beneficiary-feedback" class="pras-feedback" role="status"></p>
@@ -506,11 +536,45 @@
       </div>
     </form>
   </dialog>
+  <dialog id="pras-cash-create-dialog" aria-labelledby="pras-cash-create-title">
+    <form id="pras-cash-create-form" class="pras-form">
+      <h2 id="pras-cash-create-title">New Cash Batch</h2>
+      <label>Cost Center <select name="cost_center" required></select></label>
+      <label>Project <select name="project"></select></label>
+      <label>Batch Title <input name="title" required maxlength="180"></label>
+      <div id="pras-cash-movements"></div>
+      <button type="button" id="pras-cash-add-movement">Add Movement</button>
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" required></label>
+      <p class="pras-feedback" id="pras-cash-create-status" role="status"></p>
+      <div class="pras-actions"><button type="button" id="pras-cash-create-close">Close</button><button type="submit">Send Batch to Manager</button></div>
+    </form>
+  </dialog>
+  <dialog id="pras-workflow-review-dialog" aria-labelledby="pras-workflow-review-title">
+    <form class="pras-form" id="pras-workflow-review-form">
+      <h2 id="pras-workflow-review-title"></h2>
+      <div id="pras-workflow-detail"></div>
+      <div id="pras-workflow-decision">
+        <label>Decision <select name="decision"><option value="approve">Approve</option><option value="return">Return to Creator</option></select></label>
+        <label>Notes <textarea name="note" maxlength="1000"></textarea></label>
+        <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}"></label>
+      </div>
+      <p class="pras-feedback" id="pras-workflow-review-status" role="status"></p>
+      <div class="pras-actions"><button type="button" id="pras-workflow-review-close">Close</button><button type="submit" id="pras-workflow-confirm">Confirm</button></div>
+    </form>
+  </dialog>
   <dialog id="pras-handoff-dialog" aria-labelledby="pras-handoff-title">
     <form class="pras-form" id="pras-handoff-form">
       <h2 id="pras-handoff-title"></h2>
       <p id="pras-handoff-description" class="muted"></p>
       <label id="pras-handoff-reference-label"><span id="pras-handoff-reference-title">Reference</span> <input name="handoff_reference" maxlength="120"></label>
+      <div id="pras-handoff-bank-fields" hidden>
+        <label>Bank Operation <select name="bank_operation"><option value="">Select operation</option>
+          <option value="internal">Within Bank</option><option value="local">Local Transfer</option>
+          <option value="international">International Transfer</option><option value="government">Government Payment</option>
+          <option value="sadad">SADAD Bill Payment</option><option value="fast">Fast Local Payment</option>
+          <option value="payroll">Payroll File</option></select></label>
+        <label>Beneficiary Name Shown in Bank <input name="bank_beneficiary_name" maxlength="180"></label>
+      </div>
       <label><input type="checkbox" name="verified" required> <span id="pras-handoff-attestation"></span></label>
       <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
       <p id="pras-handoff-dialog-feedback" class="pras-feedback" role="status"></p>
@@ -535,10 +599,11 @@
         <label>Beneficiary (Optional) <select name="beneficiary"></select></label>
         <label>Find Beneficiary <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference"></label>
       </div>
+      <div class="pras-actions"><button type="button" id="draft-add-beneficiary">+ Add Beneficiary</button></div>
       <p id="draft-beneficiary-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-form-row">
         <label>Payment Method <select name="payment_method">
-          <option value="">Decide Later</option><option value="bank_transfer">Bank Transfer</option><option value="cash">Cash</option>
+          <option value="">Decide Later</option><option value="bank_transfer">Bank Transfer</option>
         </select></label>
         <label id="draft-bank-field" hidden>Approved Bank Account <select name="bank_account"></select></label>
       </div>
@@ -562,7 +627,7 @@
     </form>
   </dialog>
   <dialog id="beneficiary-dialog" aria-labelledby="beneficiary-title">
-    <form id="beneficiary-form" class="pras-form">
+    <form id="beneficiary-form" class="pras-form" autocomplete="off">
       <h2 id="beneficiary-title">New Beneficiary</h2>
       <p id="beneficiary-company" class="muted"></p>
       <label>Beneficiary Name <input name="name" maxlength="150" required></label>
@@ -570,8 +635,32 @@
         <label>Type <select name="type" required><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>
         <label>Document Expiry (Optional) <input name="expiry" type="date"></label>
       </div>
+      <div class="pras-form-row">
+        <label>Phone <input type="tel" name="phone" maxlength="31" dir="ltr"></label>
+        <label>Alternate Phone <input type="tel" name="alternate" maxlength="31" dir="ltr"></label>
+      </div>
+      <label>Email Address <input type="email" name="email" maxlength="254" dir="ltr"></label>
+      <div id="registration-banks"></div>
+      <button id="registration-add-bank" type="button">+ Add Bank Account</button>
+      <template id="registration-bank">
+        <fieldset class="pras-form">
+          <legend>Bank Account</legend>
+          <div class="pras-form-row">
+            <label>Bank Name <input name="bank" maxlength="150" required></label>
+            <label>Account Holder <input name="holder" maxlength="150" required></label>
+          </div>
+          <div class="pras-form-row">
+            <label>Bank Country <input name="country" value="SA" maxlength="2" pattern="[a-zA-Z]{2}" required></label>
+            <label>Currency <input name="currency" value="SAR" maxlength="3" pattern="[a-zA-Z]{3}" required></label>
+            <label>SWIFT / BIC <input name="bic" maxlength="11" dir="ltr"></label>
+          </div>
+          <label>Account Number <input name="account" maxlength="48" spellcheck="false" dir="ltr"></label>
+          <label>IBAN <input name="iban" maxlength="48" spellcheck="false" dir="ltr"></label>
+          <button type="button">Remove Account</button>
+        </fieldset>
+      </template>
       <p id="beneficiary-form-feedback" class="pras-feedback" role="status"></p>
-      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit">Save Registration Draft</button></div>
+      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit" value="draft">Save Registration Draft</button><button class="primary" type="submit" value="queue">Save &amp; Send to Treasury</button></div>
     </form>
   </dialog>
   <dialog id="review-dialog" aria-labelledby="review-dialog-title">

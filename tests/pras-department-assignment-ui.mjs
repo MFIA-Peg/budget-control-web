@@ -131,7 +131,7 @@ test('legacy units link opens Departments and cost-center setup lives under budg
       document,location:{hash},history:{replaceState(){}},CustomEvent,
       MutationObserver:class {observe(){}},
     });
-    assert.equal(get('pras-stages').dataset.prasStage,'system');
+    assert.equal(get('pras-stages').dataset.prasSection,route);
     const buttons = get('pras-section-nav').children.map(button=>button.textContent);
     assert.ok(!buttons.includes('Management Units') && !buttons.includes('Cost Centers'));
     assert.equal(registers[0],route==='budgets'?'centers':'departments');
@@ -139,3 +139,19 @@ test('legacy units link opens Departments and cost-center setup lives under budg
   }
 });
 
+test('bank movements include beneficiary maintenance and final approval has its own movement', () => {
+  const {document,get} = fixture();
+  get('payment-finance-queue').dataset.reviewStage = 'final';
+  vm.runInNewContext(source('pras-stage-nav.js'), {
+    document,location:{hash:'#handoff/payees'},history:{replaceState(){}},CustomEvent,
+    MutationObserver:class {observe(){}},
+  });
+  assert.equal(get('pras-stages').dataset.prasSection,'payees');
+  assert.equal(get('beneficiary-registry').hasAttribute('data-pras-off'),false);
+  assert.equal(get('bank-queue').hasAttribute('data-pras-off'),false);
+  const final = get('pras-movements').children.find(button=>button.textContent==='المعمّد النهائي');
+  assert.ok(final);
+  final.onclick();
+  assert.equal(get('pras-stages').dataset.prasStage,'final');
+  assert.equal(get('payment-finance-queue').hasAttribute('data-pras-off'),false);
+});

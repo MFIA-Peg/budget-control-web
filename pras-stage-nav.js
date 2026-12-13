@@ -12,7 +12,41 @@
   const frame = get('pras-users-frame');
   const pane = (key,label,...ids) => ({key,label,ids});
   const stage = (key,label,...sections) => ({key,label,sections});
+  const movements = get('pras-movements');
+  const workflow = [
+    stage('requests','المنشئين',
+      pane('drafts','طلبات الدفع','pras-requester-panel'),
+      pane('register','تعريف المستفيدين','beneficiary-registry'),
+      pane('notifications','الإشعارات','payment-notifications'),
+      pane('backup','العمل بالنيابة','payment-backup-panel')),
+    stage('project','مدير المشروع',
+      pane('manager','طلبات بنكية','pras-manager-payments'),
+      pane('cash','باتشات نقدية','pras-cash-batches')),
+    stage('department','مدير الإدارة',
+      pane('manager','طلبات بنكية','pras-manager-payments'),
+      pane('cash','باتشات نقدية','pras-cash-batches')),
+    stage('cash','الخزينة النقدية',pane('cash','الباتشات النقدية','pras-cash-batches')),
+    stage('handoff','حركات البنوك',
+      pane('allocation','تخصيص السيولة','treasury-payment-section'),
+      pane('confirmation','تسجيل العملية البنكية','treasury-handoff-panel'),
+      pane('records','متابعة الصرف وإرفاق الإثبات','execution-panel'),
+      pane('payees','المستفيدون والحسابات البنكية','beneficiary-registry','bank-queue')),
+    stage('initial','الإدارة المالية',
+      pane('queue','مراجعة الطلبات البنكية','payment-finance-queue'),
+      pane('authorization','الاعتماد البنكي الأولي','bank-authorization-panel'),
+      pane('cash','اعتماد الباتشات النقدية','pras-cash-batches')),
+    stage('final','المعمّد النهائي',pane('queue','طلبات الاعتماد النهائي','payment-finance-queue')),
+    stage('accounting','المحاسبة',
+      pane('audit','تدقيق الباتشات النقدية','pras-cash-batches'),
+      pane('cash','باتشات للتسجيل الخارجي','pras-cash-batches'),
+      pane('records','إثباتات الصرف البنكي','accounting-proof-panel'),
+      pane('notifications','الإشعارات','payment-notifications')),
+    stage('reports','التقارير',
+      pane('payments','تقارير المدفوعات','payment-reports'),
+      pane('accounts','كشوف الحسابات والتسويات','treasury-account-area'))
+  ];
   const stages = [
+    ...workflow,
     stage('system','System Administration',
       pane('companies','Companies','pras-master-data'),
       pane('departments','Departments','pras-master-data'),
@@ -23,7 +57,7 @@
       pane('banks','Bank Accounts','pras-master-data'),
       pane('cash_boxes','Cash Boxes','pras-master-data'),
       pane('treasury_limits','Treasury Account Limits','pras-treasury-settings'),
-      pane('access','Access and Roles','requester-access','review-settings','master-review-backup-mount'),
+      pane('access','Access and Roles','requester-access','review-settings','pras-line-managers','master-review-backup-mount'),
       pane('audit','Session Audit','pras-session-audit'),
       pane('budgets','Budgets and Periods','payment-budget','fiscal-periods','pras-master-data','project-cost-centers'),
       pane('policy','Approval Settings','payment-approval-policy','approver-limits','fx-payment-policy')),
@@ -32,40 +66,32 @@
       pane('transfers','Treasury Transfers','internal-transfers'),
       pane('rates','Exchange Rates','fx-rate-panel')),
     stage('beneficiaries','Beneficiaries',
-      pane('register','Beneficiary Register','beneficiary-registry'),
       pane('review','Beneficiary Review','beneficiary-review-area'),
       pane('banks','Beneficiary Bank Accounts','bank-queue'),
-      pane('holds','Payment Holds','beneficiary-payment-holds')),
-    stage('requests','Payment Requests',
-      pane('drafts','Payment Requests','pras-requester-panel'),
-      pane('notifications','Notifications','payment-notifications'),
-      pane('backup','Act on Behalf','payment-backup-panel')),
-    stage('initial','Initial Approval',pane('queue','Finance Review','payment-finance-queue')),
-    stage('final','Final Approval',pane('queue','Executive Review','payment-finance-queue')),
-    stage('handoff','Treasury Submission',
-      pane('allocation','Allocate Funds','treasury-payment-section'),
-      pane('confirmation','Bank Upload and Cash Confirmation','treasury-handoff-panel')),
-    stage('bank','Bank Authorization',pane('queue','Authorizations','bank-authorization-panel')),
-    stage('proof','Payment Proof',
-      pane('records','Payment Proof','execution-panel','accounting-proof-panel'),
-      pane('notifications','Notifications','payment-notifications')),
-    stage('reports','Reports',
-      pane('payments','Payment Reports','payment-reports'),
-      pane('accounts','Account Statements and Reconciliation','treasury-account-area'))
+      pane('holds','Payment Holds','beneficiary-payment-holds'))
   ];
   const panels = [...new Set(stages.flatMap(item=>item.sections.flatMap(section=>section.ids)))].map(get);
   const [initial,initialSection] = location.hash.slice(1).split('/');
   const previousLimitsLink = initial==='accounts' && initialSection==='limits';
   let active = initial==='company' || previousLimitsLink ? 'system' : initial;
   let selected = previousLimitsLink ? 'treasury_limits' : initial==='company' ? 'companies' : initialSection;
-  if (initial==='system' && initialSection==='units') selected = 'departments';
-  if (initial==='system' && initialSection==='centers') selected = 'budgets';
+  const redirects = {
+    'beneficiaries/register':['requests','register'], 'requests/cash':['cash','cash'],
+    'requests/manager':['department','manager'], 'bank/queue':['initial','authorization'],
+    'system/units':['system','departments'], 'system/centers':['system','budgets'],
+    'proof/records':['handoff','records'], 'proof/notifications':['accounting','notifications']
+  };
+  const route = redirects[initial+'/'+initialSection];
+  if (route) [active,selected] = route;
   let previousMaster;
   let previousFunctional;
 
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
       || (review.hidden && review.contains(panel)) || (treasury.hidden && treasury.contains(panel))) return false;
+    if (panel.id==='pras-cash-batches' || panel.id==='pras-manager-payments') {
+      return panel.dataset.ready==='yes';
+    }
     if (panel.id==='payment-notifications') return item.key==='requests'
       ? !operations.hidden : !review.hidden && !get('accounting-proof-panel').hidden;
     if (panel.id==='treasury-account-area' && item.key==='accounts' && treasury.dataset.role==='accounting') return false;
@@ -85,7 +111,7 @@
   }
 
   for (const item of stages) {
-    item.button = button(nav,item.label,() => {
+    item.button = button(workflow.includes(item) ? movements : nav,item.label,() => {
       if (active!==item.key) selected = undefined;
       active = item.key;
       render(true);
@@ -100,9 +126,10 @@
   }
 
   function render(interactive = false) {
-    const visible = stages.filter(item=>item.sections.some(section=>section.ids.some(id=>available(get(id),item))));
-    const preferred = ['system','requests','initial','final','handoff','proof'];
-    const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
+    const ready = !operations.hidden || !review.hidden || get('pras-cash-batches').dataset.ready==='yes';
+    const visible = stages.filter(item=>(ready && workflow.includes(item)) || item.sections.some(section=>section.ids.some(id=>available(get(id),item))));
+    const preferred = ['requests','system','initial','final','handoff','accounting'];
+    const fallback = preferred.map(key=>visible.find(item=>item.key===key && item.sections.some(section=>section.ids.some(id=>available(get(id),item))))).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
     const children = item?.sections.filter(section=>section.ids.some(id=>available(get(id),item))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
@@ -114,10 +141,16 @@
         section.button.setAttribute('aria-pressed',String(section===child));
       }
     }
-    get('pras-stage-bar').hidden = !child;
+    get('pras-stage-bar').hidden = !item;
+    get('pras-no-work').hidden = !item || !!child;
+    secondary.dir = workflow.includes(item) ? 'rtl' : 'ltr';
     heading.hidden = !child;
     secondary.hidden = !child;
     if (!child) {
+      for (const panel of panels) panel.toggleAttribute('data-pras-off',true);
+      review.toggleAttribute('data-pras-off',true);
+      treasury.toggleAttribute('data-pras-off',true);
+      if (interactive && item) history.replaceState(history.state,'','#'+item.key);
       previousMaster = undefined;
       previousFunctional = undefined;
       if (frame.hasAttribute('src')) frame.removeAttribute('src');
@@ -125,6 +158,8 @@
     }
     heading.textContent = item.label;
     root.dataset.prasStage = item.key;
+    root.dataset.prasSection = child.key;
+    if (interactive && workflow.includes(item)) item.button.scrollIntoView?.({block:'nearest',inline:'nearest'});
     const shown = new Set(child.ids.map(get).filter(panel=>available(panel,item)));
     for (const panel of panels) {
       const on = shown.has(panel);
@@ -137,8 +172,7 @@
     review.toggleAttribute('data-pras-off',![...shown].some(panel=>review.contains(panel)));
     treasury.toggleAttribute('data-pras-off',![...shown].some(panel=>treasury.contains(panel)));
     get('review-heading').textContent = child.key==='review' && item.key==='beneficiaries' ? 'Beneficiary Review' : 'Company Queue';
-    const masterSection = child.key==='budgets' ? 'centers' : child.key;
-    const currentMaster = shown.has(master) ? masterSection : undefined;
+    const currentMaster = shown.has(master) ? child.key==='budgets' ? 'centers' : child.key : undefined;
     if (currentMaster && currentMaster!==previousMaster) master.dispatchEvent(new CustomEvent('pras-register',{detail:currentMaster}));
     previousMaster = currentMaster;
     const functional = get('pras-functional-configuration');
@@ -147,6 +181,16 @@
       functional.dispatchEvent(new CustomEvent('pras-functional-section',{detail:functionalSection}));
     }
     previousFunctional = functionalSection;
+    for (const id of ['pras-cash-batches','pras-manager-payments']) {
+      const panel = get(id);
+      if (shown.has(panel)) {
+        const scope = item.key==='accounting' ? child.key==='audit' ? 'audit' : 'posting' : item.key;
+        if (panel.dataset.scope!==scope || interactive) {
+          panel.dataset.scope=scope;
+          panel.dispatchEvent(new CustomEvent('pras-queue-scope',{detail:scope}));
+        }
+      } else delete panel.dataset.scope;
+    }
     if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras';
     if (interactive) {
       history.replaceState(history.state,'','#'+item.key+'/'+child.key);
@@ -159,6 +203,6 @@
     if (records.some(record => sources.includes(record.target)
       || record.target.nodeType===1 && record.target.closest('#master-review-backup-mount'))) render();
   });
-  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-review-stage','data-role']});
+  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-review-stage','data-role','data-ready']});
   render();
 })();

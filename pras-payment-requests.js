@@ -9,8 +9,8 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   const decision = $('#payment-request-form');
   const dismiss = $('#payment-request-close');
   const status = {
-    draft: 'Draft', pending_finance: 'Pending Finance Review', withdrawn: 'Withdrawn',
-    returned: 'Returned by Finance', pending_treasury: 'Pending Treasury Allocation', pending_executive: 'Pending Executive Approval 1',
+    draft: 'Draft', pending_manager: 'Pending Manager Review', pending_finance: 'Pending Finance Review', withdrawn: 'Withdrawn',
+    returned: 'Returned to Requester', pending_treasury: 'Pending Treasury Allocation', pending_executive: 'Pending Executive Approval 1',
     pending_executive_second: 'Pending Executive Approval 2', approved: 'Approved', paid: 'Paid'
   };
   let workspace;
@@ -208,7 +208,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
           if (record.can_return!==false) line.append(button('Return to Finance', () => openDecision('exec_return', record)));
         } else if (record.actionable) {
           const legacyApproval = record.finance_status === 'pending_treasury';
-          if (record.can_approve!==false) line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Final Finance Approval' : 'Approve to Treasury', () => openDecision('approve', record)));
+          if (record.can_approve!==false) line.append(button(legacyApproval ? 'Select Funding Account' : record.executive_approval_required === false ? 'Approve and Send to Treasury' : 'Approve to Treasury', () => openDecision('approve', record)));
           if (!legacyApproval && record.can_return!==false) line.append(button('Reject and Return', () => openDecision('return', record)));
         }
         line.append(documents.button(record.id,record.reference));
@@ -225,7 +225,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
   function renderAction(cell, record) {
     if (record.can_withdraw) cell.append(button('Withdraw', () => openDecision('withdraw', record)));
     if ((record.can_submit ?? record.editable) && record.payment_method && !record.payment_warning && (record.currency === 'SAR' || record.payment_method === 'bank_transfer')) {
-      cell.append(button('Submit to Finance', () => openDecision('submit', record)));
+      cell.append(button('Submit to Manager', () => openDecision('submit', record)));
     }
   }
 
@@ -292,9 +292,9 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
     goal = { kind, record };
     const review = !['submit','withdraw'].includes(kind);
     const title = {
-      submit: 'Submit to Finance', withdraw: 'Withdraw Payment Request',
+      submit: 'Submit to Manager', withdraw: 'Withdraw Payment Request',
       approve: record.finance_status === 'pending_treasury' ? 'Select Funding Account' : record.executive_approval_required === false
-        ? 'Final Finance Approval' : 'Approve to Treasury', return: 'Reject and Return to Requester',
+        ? 'Approve and Send to Treasury' : 'Approve to Treasury', return: 'Reject and Return to Requester',
       exec_approve: 'Confirm Executive Approval', exec_return: 'Return to Finance'
     }[kind];
     const hint = {
@@ -402,7 +402,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, confirmReviewId
           exec_approve: record.status === 'pending_executive' ? 'Sent to Executive Approver 2.' : 'Final Executive approval recorded.' };
         await openQueue(currentQueue, 0, messages[kind]);
       } else if (!review) {
-        const message = kind === 'submit' ? 'Submitted ' + result + ' to Finance.' : 'Request withdrawn. Budget reservation released.';
+        const message = kind === 'submit' ? 'Submitted ' + result + ' to the assigned manager.' : 'Request withdrawn. Budget reservation released.';
         try {
           if (await loadWorkspace() === 'ready' && id === dialogRequest) feedback('#draft-feedback', message);
           if (budgetPanel.open) await readLimit();

@@ -29,3 +29,11 @@ button.pras-delete-control{background:#fff;color:#9b242b;border-color:#d8a3a7}
 .pras-permission-matrix th,.pras-permission-matrix td{padding:8px;text-align:start;border-bottom:1px solid #d9e4eb}
 .pras-permission-matrix input[type="checkbox"]{width:auto;min-width:16px;min-height:16px}
 #pras-functional-fields select[multiple]{min-width:230px;max-width:100%}
+
+.pras-movement-title{padding:9px 14px 0;color:#163d57;font-size:16px;font-weight:700;border-top:1px solid #dce6ed}
+#pras-movements{gap:6px;padding:8px 12px 12px;flex-wrap:nowrap}
+#pras-movements button{flex:1 0 auto;font:700 16px/1.5 Tahoma,Arial,sans-serif;min-height:46px;padding:8px 14px}
+#pras-movements button[aria-pressed=true]{background:#106c70;border-color:#106c70}
+#pras-section-nav[dir=rtl] button{font:600 15px Tahoma,Arial,sans-serif}
+#pras-stages:has(#pras-movements [aria-pressed=true]) .pras-stage-heading{text-align:right}
+#registration-banks fieldset{min-width:0;border:1px solid var(--erp-line);border-radius:8px;margin:10px 0;padding:12px}

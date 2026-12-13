@@ -117,7 +117,7 @@ window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
     $('#bank-title').textContent = 'Review Bank Account';
     $('#bank-subtitle').textContent = record.reference + ' · ' + record.beneficiary_name;
     $('#bank-details').textContent = [
-      description(record), 'Account holder: ' + record.holder_name, record.bic ? 'SWIFT/BIC: ' + record.bic : '',
+      description(record), record.contact_phone, record.alternate_phone, record.contact_email, 'Account holder: ' + record.holder_name, record.bic ? 'SWIFT/BIC: ' + record.bic : '',
       record.intermediary_bic ? 'Intermediary: ' + record.intermediary_name + ' (' + record.intermediary_bic + ')' : '',
       record.review_note ? 'Prior review: ' + record.review_note : ''
     ].filter(Boolean).join(' · ');
