@@ -113,7 +113,7 @@ window.createPrasPaymentDocuments = ({rpc,feedback}) => {
   close.onclick = reset;
   dialog.addEventListener('cancel',event => { event.preventDefault(); if (!saving) reset(); });
   return {
-    reset,
+    reset, encodeFile,
     button:(id,reference) => control('Documents',() => {
       if (saving) return;
       reset();

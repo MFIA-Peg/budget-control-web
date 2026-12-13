@@ -28,14 +28,14 @@
 <script defer src="./pras-fx-payment-policy.js?v=1"></script>
 <script defer src="./pras-overdraft.js?v=1"></script>
 <script defer src="./pras-session.js?v=1"></script>
-<script defer src="./pras-payment-documents.js?v=1"></script>
+<script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
 <script defer src="./pras-third-party-drafts.js?v=1"></script>
 <script defer src="./pras-payment-handoff.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-cash-batches.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-pras-workflow"></script>
-<script defer src="./payments-management.js?v=20261213-department"></script>
-<script defer src="./pras-stage-nav.js?v=20261213-language-back"></script>
+<script defer src="./payments-management.js?v=20261213-verified-payee"></script>
+<script defer src="./pras-stage-nav.js?v=20261213-verified-payee"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -59,7 +59,7 @@
   .pras-form label{display:grid;gap:4px;font-weight:650;min-width:0}
   .pras-form :is(input,select,textarea){box-sizing:border-box;width:100%;border:1px solid var(--erp-line);padding:7px 10px;color:var(--erp-ink);background:white}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #draft-dialog,#beneficiary-dialog,#payee-bank-details,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog::backdrop{background:#102a4380}
   #treasury-statement-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -67,7 +67,7 @@
   #treasury-statement-table th:nth-last-child(-n+2),#treasury-statement-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap}
   .statement-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
   .statement-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop,#supporting-documents-dialog::backdrop{background:#102a4380}
+  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#payee-bank-details::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop,#supporting-documents-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -333,9 +333,10 @@
         </form>
         <p id="payment-limit-feedback" class="pras-feedback" role="status"></p>
       </details>
-      <details id="beneficiary-registry" class="panel pras-panel">
+    </div>
+      <details id="beneficiary-registry" class="panel pras-panel" hidden>
         <summary>Beneficiaries</summary>
-        <p class="muted">Register a beneficiary and queue it for Treasury review. Pending registrations can be linked to payment drafts. Treasury verifies each registration before Finance can approve it.</p>
+        <p class="muted">Attach proof of account ownership to activate a beneficiary for payment.</p>
         <form id="beneficiary-search" class="pras-form" role="search">
           <div class="pras-form-row">
             <label>Company <select name="company" required></select></label>
@@ -355,7 +356,6 @@
         </div>
         <div class="pras-actions"><button id="beneficiary-prev" type="button" hidden>Previous</button><button id="beneficiary-next" type="button" hidden>Next</button></div>
       </details>
-    </div>
     <section id="payment-backup-panel" class="panel pras-panel" aria-labelledby="payment-backup-heading" hidden>
       <div class="pras-toolbar"><h2 id="payment-backup-heading">Act on Behalf</h2><button id="payment-backup-refresh" type="button">Refresh</button></div>
       <p class="muted">Complete an eligible payment step for another user. Independent approvals, limits and payment proof are still required.</p>
@@ -642,11 +642,13 @@
         <label>Alternate Phone <input type="tel" name="alternate" maxlength="31" dir="ltr"></label>
       </div>
       <label>Email Address <input type="email" name="email" maxlength="254" dir="ltr"></label>
+      <ul id="registration-existing-banks" hidden></ul>
       <div id="registration-banks"></div>
-      <button id="registration-add-bank" type="button">+ Add Bank Account</button>
+      <button id="registration-add-bank" type="button">+ Add Alternative Bank Account</button>
       <template id="registration-bank">
         <fieldset class="pras-form">
           <legend>Bank Account</legend>
+          <label class="registration-replacement" hidden>Account to replace <select name="replaces"></select></label>
           <div class="pras-form-row">
             <label>Bank Name <input name="bank" maxlength="150" required></label>
             <label>Account Holder <input name="holder" maxlength="150" required></label>
@@ -658,12 +660,23 @@
           </div>
           <label>Account Number <input name="account" maxlength="48" spellcheck="false" dir="ltr"></label>
           <label>IBAN <input name="iban" maxlength="48" spellcheck="false" dir="ltr"></label>
+          <label>Proof of Account Ownership <input name="proof" type="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
           <button type="button">Remove Account</button>
         </fieldset>
       </template>
       <p id="beneficiary-form-feedback" class="pras-feedback" role="status"></p>
-      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit" value="draft">Save Registration Draft</button><button class="primary" type="submit" value="queue">Save &amp; Send to Treasury</button></div>
+      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button class="primary" id="save-beneficiary" type="submit">Save &amp; Activate</button></div>
     </form>
+  </dialog>
+  <dialog id="payee-bank-details" aria-labelledby="payee-bank-title">
+    <h2 id="payee-bank-title">Beneficiary Bank Details</h2>
+    <form id="payee-bank-verify" class="pras-form">
+      <label>Authenticator Code <input name="code" inputmode="numeric" autocomplete="one-time-code" pattern="[0-9]{6}" maxlength="6" required></label>
+      <div class="pras-actions"><button type="submit">View Details</button></div>
+    </form>
+    <p id="payee-bank-status" class="pras-feedback" role="status"></p>
+    <div id="payee-bank-records"></div>
+    <form method="dialog" class="pras-actions"><button type="submit">Close</button></form>
   </dialog>
   <dialog id="review-dialog" aria-labelledby="review-dialog-title">
     <h2 id="review-dialog-title">Beneficiary Review</h2>

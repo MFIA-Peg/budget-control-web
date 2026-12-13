@@ -100,6 +100,8 @@
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
       || (review.hidden && review.contains(panel)) || (treasury.hidden && treasury.contains(panel))) return false;
+    if (panel.id==='beneficiary-registry') return item.key==='handoff'
+      ? panel.dataset.bankAccess==='yes' : !operations.hidden;
     if (panel.id==='pras-cash-batches' || panel.id==='pras-manager-payments') {
       return panel.dataset.ready==='yes';
     }

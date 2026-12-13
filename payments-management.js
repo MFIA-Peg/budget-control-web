@@ -31,6 +31,9 @@
   let draft;
   let savingDraft = false;
   let registryPage = 0;
+  let registryCompanies = [];
+  let payeeDetails;
+  let payeeDetailVersion = 0;
   let registryRequest = 0;
   let pickerRequest = 0;
   let paymentRequest = 0;
@@ -513,10 +516,6 @@
       treasuryLimits.setCompanies(companyOptions());
       paymentRequests.updateBudgetSelectors(data);
     }
-    const registryCompany = registrySearch.elements.company;
-    fillSelect(registryCompany, companyOptions(), 'Select company',
-      registryCompany.value || (data.companies.length === 1 ? data.companies[0].id : ''));
-    $('#new-beneficiary').disabled = !registryCompany.value;
     operations.hidden = false;
     $('#payment-notifications').hidden = false;
     notifications.start();
@@ -554,6 +553,11 @@
     paymentEligible = false;
     clearTimeout(pickerTimer);
     registry.open = false;
+    registry.hidden = true;
+    delete registry.dataset.bankAccess;
+    registryCompanies = [];
+    if ($('#payee-bank-details').open) $('#payee-bank-details').close();
+    clearPayeeDetails();
     registrySearch.reset();
     registrySearch.elements.company.replaceChildren();
     beneficiaryForm.reset();
@@ -615,6 +619,7 @@
         await showMfa(id);
         return;
       }
+      void initializeRegistry(id);
       void workflow.refresh();
       void paymentBackup.initialize();
       void masterReviewBackup.initialize();
@@ -671,49 +676,35 @@
         row.cells[1].append(contact);
       }
       const actions = row.insertCell();
-      if (record.status !== 'draft') {
+      if (record.bank_access && record.status !== 'draft') {
         const history = document.createElement('button');
         history.type = 'button';
         history.textContent = 'History';
         history.onclick = () => beneficiaryReview.history(record);
         actions.append(history);
       }
-      if (data.administrator && record.status === 'approved') {
-        const accounts = document.createElement('button');
-        accounts.type = 'button';
-        accounts.textContent = 'Bank Accounts';
-        accounts.onclick = () => bankAccounts.openRegistry(registrySearch.elements.company.value, record);
-        actions.append(accounts);
+      if (record.bank_access) {
+        const details = document.createElement('button');
+        details.type = 'button';
+        details.textContent = 'Bank Details';
+        details.onclick = () => openPayeeDetails(record);
+        actions.append(details);
       }
-      if (!record.editable) continue;
-      const edit = document.createElement('button');
-      edit.type = 'button';
-      edit.textContent = 'Edit';
-      edit.onclick = () => openRegistration(record);
-      actions.append(edit);
-
-      const queue = document.createElement('button');
-      queue.type = 'button';
-      queue.textContent = 'Queue for Treasury Review';
-      queue.disabled = record.expired === true;
-      queue.onclick = async () => {
-        const id = generation;
-        const company = registrySearch.elements.company.value;
-        queue.disabled = true;
-        edit.disabled = true;
-        try {
-          await rpc('queue_beneficiary', { p_id: record.id, p_version: record.version });
-          if (id === generation && company === registrySearch.elements.company.value) {
-            await loadRegistry(registryPage, 'Registration queued for Treasury review.');
-          }
-        } catch (error) {
-          if (id === generation && company === registrySearch.elements.company.value) feedback('#beneficiary-feedback', error.message, true);
-        } finally {
-          queue.disabled = false;
-          edit.disabled = false;
-        }
-      };
-      actions.append(queue);
+      if (record.editable) {
+        const edit = document.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'Edit';
+        edit.onclick = () => openRegistration(record);
+        actions.append(edit);
+      }
+      if (record.deletable) {
+        const remove = document.createElement('button');
+        remove.type = 'button';
+        remove.className = 'pras-delete-control';
+        remove.textContent = 'Delete';
+        remove.onclick = () => removePayee(record, remove);
+        actions.append(remove);
+      }
     }
     $('#beneficiary-table').hidden = !records.length;
     $('#beneficiary-prev').hidden = registryPage === 0;
@@ -728,8 +719,8 @@
     feedback('#beneficiary-feedback', company.value ? 'Loading beneficiaries…' : 'Select a company to view its beneficiaries.');
     if (!company.value) return;
     try {
-      const records = await rpc('beneficiaries', {
-        p_company_id: company.value, p_query: query.value, p_page: targetPage, p_for_draft: false
+      const records = await rpc('payee_registry', {
+        p_company: company.value, p_query: query.value, p_page: targetPage
       });
       if (id !== registryRequest) return;
       registryPage = targetPage;
@@ -740,47 +731,193 @@
     }
   }
 
+  async function initializeRegistry(id) {
+    try {
+      const companies = await rpc('payee_companies');
+      if (id !== generation || !companies.length) return;
+      registryCompanies = companies;
+      const company = registrySearch.elements.company;
+      fillSelect(company, companies.map(item => [item.id, item.code + ' · ' + item.name]), 'Select company',
+        companies.length === 1 ? companies[0].id : '');
+      $('#new-beneficiary').disabled = !company.value;
+      registry.dataset.bankAccess = companies.some(item => item.bank_access) ? 'yes' : 'no';
+      registry.hidden = false;
+    } catch {
+      if (id === generation && !data) {
+        status.hidden = false;
+        status.textContent = 'Could not load beneficiary access. Reload to try again.';
+      }
+    }
+  }
+
+  async function removePayee(record, button) {
+    if (!window.confirm('Delete ' + record.reference + ' · ' + record.name + '?')) return;
+    const id = generation;
+    const company = registrySearch.elements.company.value;
+    button.disabled = true;
+    try {
+      await rpc('remove_verified_payee', {p_id:record.id,p_company:company,p_version:record.version});
+      if (id === generation && registrySearch.elements.company.value === company) await loadRegistry(0,'Beneficiary removed.');
+    } catch (error) {
+      if (id === generation && registrySearch.elements.company.value === company) feedback('#beneficiary-feedback',error.message,true);
+      button.disabled = false;
+    }
+  }
+
+  const payeeDetailDialog = $('#payee-bank-details');
+  const payeeVerifyForm = $('#payee-bank-verify');
+  const payeeBankRecords = $('#payee-bank-records');
+
+  function clearPayeeDetails() {
+    ++payeeDetailVersion;
+    payeeDetails = undefined;
+    payeeVerifyForm.hidden = false;
+    payeeVerifyForm.reset();
+    payeeBankRecords.replaceChildren();
+    $('#payee-bank-title').textContent = 'Beneficiary Bank Details';
+    feedback('#payee-bank-status','');
+  }
+
+  function openPayeeDetails(record) {
+    clearPayeeDetails();
+    payeeDetails = {p_id:record.id,p_company:registrySearch.elements.company.value};
+    $('#payee-bank-title').textContent = record.reference + ' · ' + record.name;
+    payeeDetailDialog.showModal();
+  }
+
+  payeeDetailDialog.addEventListener('close', clearPayeeDetails);
+  payeeVerifyForm.onsubmit = async event => {
+    event.preventDefault();
+    if (!payeeDetails) return;
+    const id = payeeDetailVersion;
+    const query = payeeDetails;
+    const code = payeeVerifyForm.elements.code;
+    const button = event.submitter;
+    button.disabled = true;
+    feedback('#payee-bank-status','');
+    try {
+      await confirmReviewIdentity(code.value);
+      if (id !== payeeDetailVersion) return;
+      const accounts = await rpc('verified_payee_details',query);
+      if (id !== payeeDetailVersion) return;
+      payeeVerifyForm.hidden = true;
+      if (!accounts.length) feedback('#payee-bank-status','No active bank accounts.');
+      for (const account of accounts) {
+        const panel = document.createElement('section');
+        const heading = document.createElement('h3');
+        heading.textContent = account.bank + ' · ' + account.currency;
+        const fields = document.createElement('dl');
+        for (const [name, value] of [['Account Holder',account.holder],['Bank Country',account.country],
+          ['SWIFT / BIC',account.bic],[account.kind === 'iban' ? 'IBAN' : 'Account Number',account.identifier],
+          ['Account Number',account.account_number]]) {
+          if (!value) continue;
+          const term = document.createElement('dt');
+          term.textContent = name;
+          const detail = document.createElement('dd');
+          detail.textContent = value;
+          fields.append(term,detail);
+        }
+        panel.append(heading,fields);
+        if (account.filename) {
+          const download = document.createElement('button');
+          download.type = 'button';
+          download.textContent = 'Download Account Proof';
+          download.onclick = () => downloadPayeeProof(account.id, query.p_company, download);
+          panel.append(download);
+        }
+        payeeBankRecords.append(panel);
+      }
+    } catch (error) {
+      if (id === payeeDetailVersion) feedback('#payee-bank-status',error.message,true);
+    } finally {
+      if (id === payeeDetailVersion) code.value = '';
+      button.disabled = false;
+    }
+  };
+
+  async function downloadPayeeProof(account, company, button) {
+    const id = payeeDetailVersion;
+    button.disabled = true;
+    try {
+      const result = await rpc('verified_payee_proof',{p_bank:account,p_company:company});
+      if (id !== payeeDetailVersion) return;
+      const bytes = Uint8Array.from(atob(result.base64),character => character.charCodeAt(0));
+      const url = URL.createObjectURL(new Blob([bytes],{type:result.mime}));
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = result.filename;
+      link.click();
+      window.setTimeout(() => URL.revokeObjectURL(url),1000);
+    } catch (error) {
+      if (id === payeeDetailVersion) feedback('#payee-bank-status',error.message,true);
+    } finally {
+      button.disabled = false;
+    }
+  }
+
   const registrationBanks = $('#registration-banks');
+  function describePayeeBank(bank) {
+    return bank.bank + ' · ' + bank.currency + ' · Ending ' + bank.last_four;
+  }
+
   function addRegistrationBank() {
+    if (registrationBanks.children.length >= 5) return;
     const group = $('#registration-bank').content.firstElementChild.cloneNode(true);
-    const {country,iban,account,bic,holder,bank} = group.elements;
+    const {country,iban,account,bic,replaces} = group.elements;
+    const mainAccount = registration.needsBank && registrationBanks.children.length === 0;
+    group.querySelector('legend').textContent = mainAccount ? 'Primary Bank Account' : 'Alternative or Replacement Bank Account';
     bankAccounts.fillCountries(country);
+    if (registration.accounts.length) {
+      group.querySelector('.registration-replacement').hidden = false;
+      fillSelect(replaces,registration.accounts.map(bank => [bank.id,describePayeeBank(bank)]),'Add as alternative');
+    }
 
     function requirements() {
       const domestic = country.value.trim().toUpperCase() === 'SA';
-      const started = [bank,holder,iban,account,bic].some(field => field.value.trim());
-      bank.required = holder.required = started;
-      iban.required = started && (domestic || !account.value.trim());
-      bic.required = started && !domestic;
+      iban.required = domestic || !account.value.trim();
+      account.required = !domestic && !iban.value.trim();
+      bic.required = !domestic;
     }
     group.addEventListener('input',requirements);
-    group.querySelector('button').onclick = () => group.remove();
+    group.addEventListener('change',requirements);
+    const remove = group.querySelector('button');
+    remove.hidden = mainAccount;
+    remove.onclick = () => group.remove();
     requirements();
     registrationBanks.append(group);
   }
-  $('#registration-add-bank').onclick = addRegistrationBank;
+  $('#registration-add-bank').onclick = () => addRegistrationBank();
   $('#draft-add-beneficiary').onclick = () => openRegistration(null,true);
   beneficiaryDialog.addEventListener('close',() => {
     registrationBanks.replaceChildren();
+    $('#registration-existing-banks').replaceChildren();
     beneficiaryForm.reset();
   });
 
   function openRegistration(record,fromDraft = false) {
     const companyId = (fromDraft ? draftForm : registrySearch).elements.company.value;
-    const company = data?.companies.find(item => item.id === companyId);
+    const company = (fromDraft ? data?.companies : registryCompanies)?.find(item => item.id === companyId);
     if (!company) return;
-    registration = { id: record?.id ?? crypto.randomUUID(), version: record?.version ?? null, company: company.id, fromDraft };
+    registration = {id:record?.id ?? crypto.randomUUID(),version:record?.version ?? null,company:company.id,
+      fromDraft,accounts:record?.accounts ?? [],needsBank:record?.status !== 'approved'};
     beneficiaryForm.reset();
     registrationBanks.replaceChildren();
     for (const key of ['phone','alternate','email']) beneficiaryForm.elements[key].value = record?.contact?.[key] ?? '';
-    $('#registration-add-bank').hidden = !!record;
-    if (!record) addRegistrationBank();
+    const existing = $('#registration-existing-banks');
+    existing.replaceChildren(...registration.accounts.map(account => {
+      const entry = document.createElement('li');
+      entry.textContent = describePayeeBank(account);
+      return entry;
+    }));
+    existing.hidden = !registration.accounts.length;
+    if (registration.needsBank) addRegistrationBank();
     beneficiaryForm.elements.namedItem('name').value = record?.name ?? '';
     beneficiaryForm.elements.type.value = record?.beneficiary_type ?? '';
     beneficiaryForm.elements.expiry.value = record?.document_expiry ?? '';
     $('#beneficiary-company').textContent = company.code + ' · ' + company.name;
-    $('#beneficiary-title').textContent = record ? 'Edit Beneficiary Registration' : 'New Beneficiary';
-    feedback('#beneficiary-form-feedback', record?.review_note ? 'Review note: ' + record.review_note : '');
+    $('#beneficiary-title').textContent = record ? 'Edit Beneficiary' : 'New Beneficiary';
+    $('#save-beneficiary').textContent = registration.needsBank ? 'Save & Activate' : 'Save Changes';
+    feedback('#beneficiary-form-feedback','');
     beneficiaryDialog.showModal();
   }
 
@@ -808,33 +945,33 @@
     close.disabled = true;
     feedback('#beneficiary-form-feedback', '');
     try {
-      const accounts = Array.from(registrationBanks.children,group => {
-        const {bank,holder,country,currency,bic,account,iban} = group.elements;
+      const accounts = [];
+      for (const group of registrationBanks.children) {
+        const {bank,holder,country,currency,bic,account,iban,proof,replaces} = group.elements;
+        const file = await documents.encodeFile(proof.files[0]);
         const internationalNumber = iban.value.trim();
-        return {bank:bank.value,holder:holder.value,country:country.value,currency:currency.value,bic:bic.value,
+        accounts.push({bank:bank.value,holder:holder.value,country:country.value,currency:currency.value,bic:bic.value,
           kind:internationalNumber ? 'iban' : 'account',number:internationalNumber || account.value,
-          account_number:internationalNumber ? account.value : null};
-      }).filter(item => item.bank.trim() || item.number.trim() || item.holder.trim() || item.bic.trim());
-      const queue = button.value === 'queue';
+          account_number:internationalNumber ? account.value : null,replaces_id:replaces.value || null,
+          proof_name:file.p_name,proof_mime:file.p_mime,proof_base64:file.p_base64});
+      }
+      if (id !== generation) return;
       const savedName = fields.namedItem('name').value.trim();
-      const reference = await rpc('register_payee', {
+      const reference = await rpc('save_verified_payee', {
+        p_id:registration.id,p_version:registration.version,p_company:registration.company,
+        p_name:savedName,p_type:fields.type.value,p_expiry:fields.expiry.value || null,
         p_contact:{phone:fields.phone.value,alternate:fields.alternate.value,email:fields.email.value},
-        p_accounts:accounts,p_queue:queue,
-        p_id: registration.id, p_version: registration.version, p_company_id: registration.company,
-        p_name: fields.namedItem('name').value, p_type: fields.type.value, p_document_expiry: fields.expiry.value || null
+        p_accounts:accounts
       });
       if (id !== generation) return;
       beneficiaryDialog.close();
-      const message = reference + (queue ? ' sent to Treasury for review.' : ' saved in the Beneficiary Register.');
+      const message = reference + (registration.needsBank ? ' approved.' : ' updated.');
       if (registration.fromDraft) {
-        if (queue) {
-          draftForm.elements.beneficiary_query.value = '';
-          draftForm.elements.payment_method.value = '';
-          await refreshBeneficiaryPicker([registration.id,reference + ' · ' + savedName]);
-          if (id !== generation || !draftDialog.open) return;
-          await refreshPaymentOptions();
-        }
-        feedback('#draft-beneficiary-feedback',message + (queue ? ' Save as Decide Later until approval.' : ''));
+        draftForm.elements.beneficiary_query.value = '';
+        await refreshBeneficiaryPicker([registration.id,reference + ' · ' + savedName]);
+        if (id !== generation || !draftDialog.open) return;
+        await refreshPaymentOptions();
+        feedback('#draft-beneficiary-feedback',message);
       } else {
         registrySearch.elements.query.value = '';
         await loadRegistry(0,message);
@@ -869,7 +1006,7 @@
       if (selected && !rows.some(([key]) => key === selected[0])) rows.unshift(selected);
       fillSelect(beneficiary, rows, 'No beneficiary selected', current);
       feedback('#draft-beneficiary-feedback', records.length > 25 ? 'Showing the first 25 results. Refine your search.'
-        : records.length ? '' : 'No matching registrations with pending Treasury review and current documents.');
+        : records.length ? '' : 'No matching beneficiaries with current documents.');
     } catch (error) {
       if (id === pickerRequest) feedback('#draft-beneficiary-feedback', error.message, true);
     }
