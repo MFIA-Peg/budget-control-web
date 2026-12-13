@@ -107,6 +107,7 @@
     if (!response.ok) {
       const error = new Error(result?.message || result?.msg || 'Request failed. Try again.');
       error.status = response.status;
+      error.detail = result?.details;
       throw error;
     }
     return result;
@@ -906,6 +907,7 @@
     if (registration.needsBank) addRegistrationBank();
     beneficiaryForm.elements.namedItem('name').value = record?.name ?? '';
     beneficiaryForm.elements.type.value = record?.beneficiary_type ?? '';
+    beneficiaryForm.elements.expiry.min = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     beneficiaryForm.elements.expiry.value = record?.document_expiry ?? '';
     $('#beneficiary-company').textContent = company.code + ' · ' + company.name;
     $('#beneficiary-title').textContent = record ? 'Edit Beneficiary' : 'New Beneficiary';
@@ -970,7 +972,12 @@
         await loadRegistry(0,message);
       }
     } catch (error) {
-      if (id === generation) feedback('#beneficiary-form-feedback', error.message, true);
+      if (id === generation) {
+        feedback('#beneficiary-form-feedback',error.message,true);
+        if (['name','type','expiry','phone','alternate','email'].includes(error.detail)) {
+          fields.namedItem(error.detail)?.focus();
+        }
+      }
     } finally {
       savingRegistration = false;
       button.disabled = false;

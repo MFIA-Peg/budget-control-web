@@ -94,9 +94,9 @@ const sa = {bank:'Test Bank',holder:'Sample Payee',country:'SA',currency:'SAR',b
   kind:'iban',number:'SA0380000000608010167519',account_number:'123456789'};
 const us = {bank:'Alternative Bank',holder:'Sample Payee',country:'US',currency:'USD',bic:'TESTUS33',
   kind:'account',number:'000001234'};
-const save = (actor,id,version,scope,banks,name='Sample Payee') => runAs(actor,
-  'select public.budget_v2_pras_save_verified_payee($1,$2,$3,$4,$5,null,$6,$7)',
-  [id,version,scope,name,'company',{email:'payee@example.invalid'},JSON.stringify(banks)]);
+const save = (actor,id,version,scope,banks,name='Sample Payee',contact={email:'payee@example.invalid'},expiry=null) => runAs(actor,
+  'select public.budget_v2_pras_save_verified_payee($1,$2,$3,$4,$5,$6,$7,$8)',
+  [id,version,scope,name,'company',expiry,contact,JSON.stringify(banks)]);
 const remove = (actor,id,version,scope) => runAs(actor,
   'select public.budget_v2_pras_remove_verified_payee($1,$2,$3)',[id,scope,version]);
 const registry = async (actor,scope,query='') => {
@@ -109,12 +109,18 @@ await fail(save(1,payeeId,null,company(1),[]),'22023','Attach proof');
 await fail(save(1,payeeId,null,company(1),[sa]),'22023','Attach an account ownership proof');
 await fail(save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof,proof_base64:'dGVzdA=='}]),'22023','Proof content');
 assert.deepEqual(await registry(1,company(1),'Sample Payee'),[]);
-await save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof}]);
+await assert.rejects(save(1,payeeId,null,company(1),[{...sa,...proof}],'Sample Payee',{phone:'ABC'}),e=>e.code==='22023'&&e.detail==='phone');
+await assert.rejects(save(1,payeeId,null,company(1),[{...sa,...proof}],'Sample Payee',{email:'without.domain'},null),e=>e.code==='22023'&&e.detail==='email');
+await assert.rejects(save(1,payeeId,null,company(1),[{...sa,...proof}],'Sample Payee',{},'2000-01-01'),e=>e.code==='22023'&&e.detail==='expiry');
+await save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof}],'Sample Payee',
+  {email:'payee@example.invalid',phone:'+٩٦٦ ٥٠١٢٣٤٥٦٧',alternate:'۰۵۰‑۱۲۳‑۴۵۶۷'});
 await save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof}]);
 const [payee] = await registry(5,company(1),'Sample Payee');
 assert.equal(payee.status,'approved');
 assert.equal(payee.bank_access,true);
 assert.equal(payee.contact.email,'payee@example.invalid');
+assert.equal(payee.contact.phone,'+966 501234567');
+assert.equal(payee.contact.alternate,'050-123-4567');
 assert.equal(payee.accounts.length,2);
 assert.ok(payee.accounts.every(item=>!('identifier' in item)));
 assert.equal((await registry(1,company(1),'Sample Payee'))[0].bank_access,false);

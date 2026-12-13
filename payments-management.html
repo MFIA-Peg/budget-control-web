@@ -34,7 +34,7 @@
 <script defer src="./pras-cash-batches.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-form-fixes"></script>
-<script defer src="./payments-management.js?v=20261213-direct-payees"></script>
+<script defer src="./payments-management.js?v=20261213-payee-validation"></script>
 <script defer src="./pras-stage-nav.js?v=20261213-direct-payees"></script>
 <style>
   [hidden]{display:none!important}
@@ -664,7 +664,7 @@
           <button type="button">Remove Account</button>
         </fieldset>
       </template>
-      <p id="beneficiary-form-feedback" class="pras-feedback" role="status"></p>
+      <p id="beneficiary-form-feedback" class="pras-feedback" role="status" aria-live="polite"></p>
       <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button class="primary" id="save-beneficiary" type="submit">Save Beneficiary</button></div>
     </form>
   </dialog>
