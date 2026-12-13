@@ -38,6 +38,7 @@
       pane('holds','Payment Holds','beneficiary-payment-holds')),
     stage('requests','Payment Requests',
       pane('drafts','Payment Requests','pras-requester-panel'),
+      pane('register','Beneficiary Register','beneficiary-registry'),
       pane('notifications','Notifications','payment-notifications'),
       pane('backup','Act on Behalf','payment-backup-panel')),
     stage('initial','Initial Approval',pane('queue','Finance Review','payment-finance-queue')),

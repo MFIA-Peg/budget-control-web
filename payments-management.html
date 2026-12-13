@@ -6,7 +6,7 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pras-stage-nav.css?v=3">
-<script defer src="./pras-bank-accounts.js?v=1"></script>
+<script defer src="./pras-bank-accounts.js?v=20261213-beneficiary"></script>
 <script defer src="./pras-beneficiary-review.js?v=12"></script>
 <script defer src="./pras-payment-requests.js?v=10"></script>
 <script defer src="./pras-treasury.js?v=20261211-pras-queue"></script>
@@ -33,8 +33,8 @@
 <script defer src="./pras-payment-handoff.js?v=2"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=departments-2"></script>
-<script defer src="./payments-management.js?v=20261213-departments"></script>
-<script defer src="./pras-stage-nav.js?v=20261213-departments"></script>
+<script defer src="./payments-management.js?v=20261213-beneficiary"></script>
+<script defer src="./pras-stage-nav.js?v=20261213-beneficiary"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -535,6 +535,7 @@
         <label>Beneficiary (Optional) <select name="beneficiary"></select></label>
         <label>Find Beneficiary <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference"></label>
       </div>
+      <div class="pras-actions"><button type="button" id="draft-add-beneficiary" disabled>+ Add Beneficiary</button></div>
       <p id="draft-beneficiary-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-form-row">
         <label>Payment Method <select name="payment_method">
@@ -562,7 +563,7 @@
     </form>
   </dialog>
   <dialog id="beneficiary-dialog" aria-labelledby="beneficiary-title">
-    <form id="beneficiary-form" class="pras-form">
+    <form id="beneficiary-form" class="pras-form" autocomplete="off">
       <h2 id="beneficiary-title">New Beneficiary</h2>
       <p id="beneficiary-company" class="muted"></p>
       <label>Beneficiary Name <input name="name" maxlength="150" required></label>
@@ -570,8 +571,32 @@
         <label>Type <select name="type" required><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>
         <label>Document Expiry (Optional) <input name="expiry" type="date"></label>
       </div>
+      <div class="pras-form-row">
+        <label>Phone <input type="tel" name="phone" maxlength="31" dir="ltr"></label>
+        <label>Alternate Phone <input type="tel" name="alternate" maxlength="31" dir="ltr"></label>
+      </div>
+      <label>Email Address <input type="email" name="email" maxlength="254" dir="ltr"></label>
+      <div id="registration-banks"></div>
+      <button id="registration-add-bank" type="button">+ Add Bank Account</button>
+      <template id="registration-bank">
+        <fieldset class="pras-form">
+          <legend>Bank Account</legend>
+          <div class="pras-form-row">
+            <label>Bank Name <input name="bank" maxlength="150" required></label>
+            <label>Account Holder <input name="holder" maxlength="150" required></label>
+          </div>
+          <div class="pras-form-row">
+            <label>Bank Country <input name="country" value="SA" maxlength="2" pattern="[a-zA-Z]{2}" required></label>
+            <label>Currency <input name="currency" value="SAR" maxlength="3" pattern="[a-zA-Z]{3}" required></label>
+            <label>SWIFT / BIC <input name="bic" maxlength="11" dir="ltr"></label>
+          </div>
+          <label>Account Number <input name="account" maxlength="48" spellcheck="false" dir="ltr"></label>
+          <label>IBAN <input name="iban" maxlength="48" spellcheck="false" dir="ltr"></label>
+          <button type="button">Remove Account</button>
+        </fieldset>
+      </template>
       <p id="beneficiary-form-feedback" class="pras-feedback" role="status"></p>
-      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit">Save Registration Draft</button></div>
+      <div class="pras-actions"><button id="close-beneficiary" type="button">Close</button><button type="submit" value="draft">Save Registration Draft</button><button class="primary" type="submit" value="queue">Save &amp; Send to Treasury</button></div>
     </form>
   </dialog>
   <dialog id="review-dialog" aria-labelledby="review-dialog-title">
