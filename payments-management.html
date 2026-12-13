@@ -6,7 +6,7 @@
 <title>Payments Management (PRAS)</title>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./pras-stage-nav.css?v=20261213-language-back">
-<script defer src="./pras-bank-accounts.js?v=20261213-pras-workflow"></script>
+<script defer src="./pras-bank-accounts.js?v=20261213-country"></script>
 <script defer src="./pras-beneficiary-review.js?v=12"></script>
 <script defer src="./pras-payment-requests.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-treasury.js?v=20261211-pras-queue"></script>
@@ -34,7 +34,7 @@
 <script defer src="./pras-cash-batches.js?v=20261213-pras-workflow"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-pras-workflow"></script>
-<script defer src="./payments-management.js?v=20261213-pras-workflow"></script>
+<script defer src="./payments-management.js?v=20261213-country"></script>
 <script defer src="./pras-stage-nav.js?v=20261213-language-back"></script>
 <style>
   [hidden]{display:none!important}
@@ -652,7 +652,7 @@
             <label>Account Holder <input name="holder" maxlength="150" required></label>
           </div>
           <div class="pras-form-row">
-            <label>Bank Country <input name="country" value="SA" maxlength="2" pattern="[a-zA-Z]{2}" required></label>
+            <label>Bank Country <select name="country" required><option value="SA">Saudi Arabia (SA)</option></select></label>
             <label>Currency <input name="currency" value="SAR" maxlength="3" pattern="[a-zA-Z]{3}" required></label>
             <label>SWIFT / BIC <input name="bic" maxlength="11" dir="ltr"></label>
           </div>
@@ -694,7 +694,7 @@
       <div class="pras-form-row">
         <label>Account Holder <input name="holder" maxlength="150" required></label>
         <label>Bank Name <input name="bank" maxlength="150" required></label>
-        <label>Bank Country Code <input name="country" placeholder="SA" maxlength="2" pattern="[A-Za-z]{2}" required></label>
+        <label>Bank Country <select name="country" required><option value="SA">Saudi Arabia (SA)</option></select></label>
         <label>Currency Code <input name="currency" placeholder="SAR" maxlength="3" pattern="[A-Za-z]{3}" required></label>
         <label>Bank SWIFT/BIC <input name="bic" maxlength="11"></label>
         <label>Identifier Type <select name="kind" required><option value="iban">IBAN</option><option value="account">Account Number</option></select></label>

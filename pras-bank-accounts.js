@@ -87,13 +87,25 @@ window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
     }
   }
 
+  function fillCountries(control, selected = 'SA') {
+    const codes = 'AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+    const regionNames = new Intl.DisplayNames(['en'],{type:'region'});
+    const label = code => regionNames.of(code) + ' (' + code + ')';
+    // Preserve a saved code from an older account even if it is no longer listed.
+    if (/^[A-Z]{2}$/.test(selected) && !codes.includes(selected)) codes.push(selected);
+    codes.sort((a,b)=>label(a).localeCompare(label(b),'en'));
+    control.replaceChildren(...codes.map(code=>new Option(label(code),code,code===selected,code===selected)));
+    control.value = codes.includes(selected) ? selected : 'SA';
+  }
+
   function showForm(previous) {
     replacement = previous?.id || null;
     submissionId = crypto.randomUUID();
     form.reset();
-    for (const field of ['holder','bank','country','currency','bic','kind','intermediary','intermediary_bic']) {
+    fillCountries(form.elements.namedItem('country'),previous?.country);
+    for (const field of ['holder','bank','currency','bic','kind','intermediary','intermediary_bic']) {
       const source = {holder:'holder_name',bank:'bank_name',kind:'account_kind',intermediary:'intermediary_name'}[field] || field;
-      form.elements.namedItem(field).value = previous?.[source] ?? ({country:'SA',currency:'SAR',kind:'iban'}[field] || '');
+      form.elements.namedItem(field).value = previous?.[source] ?? ({currency:'SAR',kind:'iban'}[field] || '');
     }
     form.hidden = false;
     $('#bank-form-label').textContent = previous ? 'Replacing the account ending ' + previous.last_four : 'New bank account';
@@ -235,5 +247,5 @@ window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
     feedback('#bank-queue-feedback', '');
   }
 
-  return { openRegistry, openQueue, reset };
+  return { openRegistry, openQueue, reset, fillCountries };
 };

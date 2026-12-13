@@ -716,6 +716,7 @@
   function addRegistrationBank() {
     const group = $('#registration-bank').content.firstElementChild.cloneNode(true);
     const {country,iban,account,bic,holder,bank} = group.elements;
+    bankAccounts.fillCountries(country);
 
     function requirements() {
       const domestic = country.value.trim().toUpperCase() === 'SA';
