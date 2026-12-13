@@ -149,9 +149,42 @@ test('bank movements include beneficiary maintenance and final approval has its 
   assert.equal(get('pras-stages').dataset.prasSection,'payees');
   assert.equal(get('beneficiary-registry').hasAttribute('data-pras-off'),false);
   assert.equal(get('bank-queue').hasAttribute('data-pras-off'),false);
-  const final = get('pras-movements').children.find(button=>button.textContent==='المعمّد النهائي');
+  const final = get('pras-movements').children.find(button=>button.textContent==='Final Approver');
   assert.ok(final);
   final.onclick();
   assert.equal(get('pras-stages').dataset.prasStage,'final');
   assert.equal(get('payment-finance-queue').hasAttribute('data-pras-off'),false);
+});
+
+test('language and Back preserve the previous PRAS section', () => {
+  const prefs = new Map(), redirects=[];
+  const localStorage = {getItem:key=>prefs.get(key),setItem:(key,value)=>prefs.set(key,value)};
+  function mount(){
+    const {document,get} = fixture();
+    vm.runInNewContext(source('pras-stage-nav.js'), {
+      document,localStorage,location:{hash:'#handoff/payees',assign:url=>redirects.push(url)},history:{replaceState(){}},CustomEvent,
+      MutationObserver:class {observe(){}},
+    });
+    return get;
+  }
+  const get = mount();
+  assert.equal(get('pras-stage-heading').textContent,'Bank Transactions');
+  assert.equal(get('pras-language').textContent,'العربية');
+  get('pras-language').onclick();
+  assert.equal(get('pras-stage-heading').textContent,'حركات البنوك');
+  assert.equal(get('pras-movements').dir,'rtl');
+  assert.equal(get('pras-stages').dataset.prasSection,'payees');
+  assert.equal(mount()('pras-stage-heading').textContent,'حركات البنوك');
+  get('pras-language').onclick();
+  assert.equal(get('pras-movements').dir,'ltr');
+  const click = (id,text) => get(id).children.find(button=>!button.hidden && button.textContent===text).onclick();
+  click('pras-section-nav','Allocate Funds');
+  click('pras-movements','Reports');
+  assert.equal(get('pras-stages').dataset.prasStage,'reports');
+  get('pras-back').onclick();
+  assert.equal(get('pras-stages').dataset.prasSection,'allocation');
+  get('pras-back').onclick();
+  assert.equal(get('pras-stages').dataset.prasSection,'payees');
+  get('pras-back').onclick();
+  assert.deepEqual(redirects,['./']);
 });

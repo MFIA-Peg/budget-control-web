@@ -10,65 +10,73 @@
   const treasury = get('treasury-panel');
   const master = get('pras-master-data');
   const frame = get('pras-users-frame');
-  const pane = (key,label,...ids) => ({key,label,ids});
-  const stage = (key,label,...sections) => ({key,label,sections});
+  const pane = (key,en,ar,...ids) => ({key,en,ar,ids});
+  const stage = (key,en,ar,...sections) => ({key,en,ar,sections});
+  const languageButton = get('pras-language');
+  const backButton = get('pras-back');
+  const languageKey = 'pras-ui-language';
+  let language = 'en';
+  try {
+    if (localStorage.getItem(languageKey)==='ar') language = 'ar';
+  } catch {}
+  const label = entry => entry[language];
   const movements = get('pras-movements');
   const workflow = [
-    stage('requests','المنشئين',
-      pane('drafts','طلبات الدفع','pras-requester-panel'),
-      pane('register','تعريف المستفيدين','beneficiary-registry'),
-      pane('notifications','الإشعارات','payment-notifications'),
-      pane('backup','العمل بالنيابة','payment-backup-panel')),
-    stage('project','مدير المشروع',
-      pane('manager','طلبات بنكية','pras-manager-payments'),
-      pane('cash','باتشات نقدية','pras-cash-batches')),
-    stage('department','مدير الإدارة',
-      pane('manager','طلبات بنكية','pras-manager-payments'),
-      pane('cash','باتشات نقدية','pras-cash-batches')),
-    stage('cash','الخزينة النقدية',pane('cash','الباتشات النقدية','pras-cash-batches')),
-    stage('handoff','حركات البنوك',
-      pane('allocation','تخصيص السيولة','treasury-payment-section'),
-      pane('confirmation','تسجيل العملية البنكية','treasury-handoff-panel'),
-      pane('records','متابعة الصرف وإرفاق الإثبات','execution-panel'),
-      pane('payees','المستفيدون والحسابات البنكية','beneficiary-registry','bank-queue')),
-    stage('initial','الإدارة المالية',
-      pane('queue','مراجعة الطلبات البنكية','payment-finance-queue'),
-      pane('authorization','الاعتماد البنكي الأولي','bank-authorization-panel'),
-      pane('cash','اعتماد الباتشات النقدية','pras-cash-batches')),
-    stage('final','المعمّد النهائي',pane('queue','طلبات الاعتماد النهائي','payment-finance-queue')),
-    stage('accounting','المحاسبة',
-      pane('audit','تدقيق الباتشات النقدية','pras-cash-batches'),
-      pane('cash','باتشات للتسجيل الخارجي','pras-cash-batches'),
-      pane('records','إثباتات الصرف البنكي','accounting-proof-panel'),
-      pane('notifications','الإشعارات','payment-notifications')),
-    stage('reports','التقارير',
-      pane('payments','تقارير المدفوعات','payment-reports'),
-      pane('accounts','كشوف الحسابات والتسويات','treasury-account-area'))
+    stage('requests','Request Creators','المنشئين',
+      pane('drafts','Payment Requests','طلبات الدفع','pras-requester-panel'),
+      pane('register','Beneficiary Register','تعريف المستفيدين','beneficiary-registry'),
+      pane('notifications','Notifications','الإشعارات','payment-notifications'),
+      pane('backup','Act on Behalf','العمل بالنيابة','payment-backup-panel')),
+    stage('project','Project Manager','مدير المشروع',
+      pane('manager','Bank Requests','طلبات بنكية','pras-manager-payments'),
+      pane('cash','Cash Batches','باتشات نقدية','pras-cash-batches')),
+    stage('department','Department Manager','مدير الإدارة',
+      pane('manager','Bank Requests','طلبات بنكية','pras-manager-payments'),
+      pane('cash','Cash Batches','باتشات نقدية','pras-cash-batches')),
+    stage('cash','Cash Treasury','الخزينة النقدية',pane('cash','Cash Batches','الباتشات النقدية','pras-cash-batches')),
+    stage('handoff','Bank Transactions','حركات البنوك',
+      pane('allocation','Allocate Funds','تخصيص السيولة','treasury-payment-section'),
+      pane('confirmation','Record Bank Transaction','تسجيل العملية البنكية','treasury-handoff-panel'),
+      pane('records','Payment Tracking and Proof','متابعة الصرف وإرفاق الإثبات','execution-panel'),
+      pane('payees','Beneficiaries and Bank Accounts','المستفيدون والحسابات البنكية','beneficiary-registry','bank-queue')),
+    stage('initial','Finance','الإدارة المالية',
+      pane('queue','Review Bank Requests','مراجعة الطلبات البنكية','payment-finance-queue'),
+      pane('authorization','Initial Bank Authorization','الاعتماد البنكي الأولي','bank-authorization-panel'),
+      pane('cash','Approve Cash Batches','اعتماد الباتشات النقدية','pras-cash-batches')),
+    stage('final','Final Approver','المعمّد النهائي',pane('queue','Final Approval Queue','طلبات الاعتماد النهائي','payment-finance-queue')),
+    stage('accounting','Accounting','المحاسبة',
+      pane('audit','Audit Cash Batches','تدقيق الباتشات النقدية','pras-cash-batches'),
+      pane('cash','Batches for External Posting','باتشات للتسجيل الخارجي','pras-cash-batches'),
+      pane('records','Bank Payment Proof','إثباتات الصرف البنكي','accounting-proof-panel'),
+      pane('notifications','Notifications','الإشعارات','payment-notifications')),
+    stage('reports','Reports','التقارير',
+      pane('payments','Payment Reports','تقارير المدفوعات','payment-reports'),
+      pane('accounts','Account Statements and Reconciliation','كشوف الحسابات والتسويات','treasury-account-area'))
   ];
   const stages = [
     ...workflow,
-    stage('system','System Administration',
-      pane('companies','Companies','pras-master-data'),
-      pane('departments','Departments','pras-master-data'),
-      pane('projects','Projects','pras-master-data'),
-      pane('users','Users','pras-user-setup'),
-      pane('assignments','User Assignments','pras-functional-configuration'),
-      pane('roles','Functional Roles','pras-functional-configuration'),
-      pane('banks','Bank Accounts','pras-master-data'),
-      pane('cash_boxes','Cash Boxes','pras-master-data'),
-      pane('treasury_limits','Treasury Account Limits','pras-treasury-settings'),
-      pane('access','Access and Roles','requester-access','review-settings','pras-line-managers','master-review-backup-mount'),
-      pane('audit','Session Audit','pras-session-audit'),
-      pane('budgets','Budgets and Periods','payment-budget','fiscal-periods','pras-master-data','project-cost-centers'),
-      pane('policy','Approval Settings','payment-approval-policy','approver-limits','fx-payment-policy')),
-    stage('accounts','Banks & Cash Boxes',
-      pane('register','Bank and Cash Accounts','treasury-account-area'),
-      pane('transfers','Treasury Transfers','internal-transfers'),
-      pane('rates','Exchange Rates','fx-rate-panel')),
-    stage('beneficiaries','Beneficiaries',
-      pane('review','Beneficiary Review','beneficiary-review-area'),
-      pane('banks','Beneficiary Bank Accounts','bank-queue'),
-      pane('holds','Payment Holds','beneficiary-payment-holds'))
+    stage('system','System Administration','إدارة النظام',
+      pane('companies','Companies','الشركات','pras-master-data'),
+      pane('departments','Departments','الأقسام','pras-master-data'),
+      pane('projects','Projects','المشاريع','pras-master-data'),
+      pane('users','Users','المستخدمون','pras-user-setup'),
+      pane('assignments','User Assignments','تعيينات المستخدمين','pras-functional-configuration'),
+      pane('roles','Functional Roles','الأدوار الوظيفية','pras-functional-configuration'),
+      pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
+      pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data'),
+      pane('treasury_limits','Treasury Account Limits','حدود حسابات الخزينة','pras-treasury-settings'),
+      pane('access','Access and Roles','الوصول والأدوار','requester-access','review-settings','pras-line-managers','master-review-backup-mount'),
+      pane('audit','Session Audit','تدقيق الجلسات','pras-session-audit'),
+      pane('budgets','Budgets and Periods','الميزانيات والفترات','payment-budget','fiscal-periods','pras-master-data','project-cost-centers'),
+      pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy')),
+    stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
+      pane('register','Bank and Cash Accounts','حسابات البنوك والصناديق','treasury-account-area'),
+      pane('transfers','Treasury Transfers','تحويلات الخزينة','internal-transfers'),
+      pane('rates','Exchange Rates','أسعار الصرف','fx-rate-panel')),
+    stage('beneficiaries','Beneficiaries','المستفيدون',
+      pane('review','Beneficiary Review','مراجعة المستفيدين','beneficiary-review-area'),
+      pane('banks','Beneficiary Bank Accounts','الحسابات البنكية للمستفيدين','bank-queue'),
+      pane('holds','Payment Holds','إيقاف المدفوعات','beneficiary-payment-holds'))
   ];
   const panels = [...new Set(stages.flatMap(item=>item.sections.flatMap(section=>section.ids)))].map(get);
   const [initial,initialSection] = location.hash.slice(1).split('/');
@@ -85,6 +93,9 @@
   if (route) [active,selected] = route;
   let previousMaster;
   let previousFunctional;
+  let currentItem;
+  let currentSection;
+  const previousViews = [];
 
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
@@ -110,18 +121,28 @@
     return node;
   }
 
+  function navigate(item, section) {
+    if (currentItem===item && (!section || currentSection===section)) return;
+    if (currentItem) previousViews.push([currentItem,currentSection]);
+    active = item;
+    selected = section;
+    render(true);
+  }
+
+  backButton.onclick = () => {
+    const previous = previousViews.pop();
+    if (!previous) {
+      location.assign('./');
+      return;
+    }
+    [active,selected] = previous;
+    render(true);
+  };
+
   for (const item of stages) {
-    item.button = button(workflow.includes(item) ? movements : nav,item.label,() => {
-      if (active!==item.key) selected = undefined;
-      active = item.key;
-      render(true);
-    });
+    item.button = button(workflow.includes(item) ? movements : nav,label(item),() => navigate(item.key));
     for (const section of item.sections) {
-      section.button = button(secondary,section.label,() => {
-        active = item.key;
-        selected = section.key;
-        render(true);
-      });
+      section.button = button(secondary,label(section),() => navigate(item.key,section.key));
     }
   }
 
@@ -133,6 +154,8 @@
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
     const children = item?.sections.filter(section=>section.ids.some(id=>available(get(id),item))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
+    currentItem = item?.key;
+    currentSection = child?.key;
     for (const parent of stages) {
       parent.button.hidden = !visible.includes(parent);
       parent.button.setAttribute('aria-pressed',String(parent===item));
@@ -143,7 +166,6 @@
     }
     get('pras-stage-bar').hidden = !item;
     get('pras-no-work').hidden = !item || !!child;
-    secondary.dir = workflow.includes(item) ? 'rtl' : 'ltr';
     heading.hidden = !child;
     secondary.hidden = !child;
     if (!child) {
@@ -156,7 +178,7 @@
       if (frame.hasAttribute('src')) frame.removeAttribute('src');
       return;
     }
-    heading.textContent = item.label;
+    heading.textContent = label(item);
     root.dataset.prasStage = item.key;
     root.dataset.prasSection = child.key;
     if (interactive && workflow.includes(item)) item.button.scrollIntoView?.({block:'nearest',inline:'nearest'});
@@ -171,7 +193,7 @@
     root.dataset.prasReady = 'yes';
     review.toggleAttribute('data-pras-off',![...shown].some(panel=>review.contains(panel)));
     treasury.toggleAttribute('data-pras-off',![...shown].some(panel=>treasury.contains(panel)));
-    get('review-heading').textContent = child.key==='review' && item.key==='beneficiaries' ? 'Beneficiary Review' : 'Company Queue';
+    updateReviewHeading();
     const currentMaster = shown.has(master) ? child.key==='budgets' ? 'centers' : child.key : undefined;
     if (currentMaster && currentMaster!==previousMaster) master.dispatchEvent(new CustomEvent('pras-register',{detail:currentMaster}));
     previousMaster = currentMaster;
@@ -197,6 +219,52 @@
       heading.focus({preventScroll:true});
     }
   }
+
+  function updateReviewHeading() {
+    const isBeneficiaryReview = currentItem==='beneficiaries' && currentSection==='review';
+    get('review-heading').textContent = isBeneficiaryReview
+      ? (language==='ar' ? 'مراجعة المستفيدين' : 'Beneficiary Review')
+      : (language==='ar' ? 'طلبات الشركة' : 'Company Queue');
+  }
+
+  function applyLanguage() {
+    const arabic = language==='ar';
+    const direction = arabic ? 'rtl' : 'ltr';
+    for (const node of [nav,movements,secondary,heading,backButton,get('pras-movement-title'),get('pras-no-work'),
+      get('pras-heading'),get('pras-home'),get('sign-out'),get('new-beneficiary'),get('draft-add-beneficiary'),get('review-heading')]) {
+      node.lang = language;
+      node.dir = direction;
+    }
+    const translate = (id,en,ar) => { get(id).textContent = arabic ? ar : en; };
+    translate('pras-heading','Payments Management (PRAS)','إدارة المدفوعات (PRAS)');
+    translate('pras-home','Workspace Home','الصفحة الرئيسية');
+    translate('sign-out','Sign out','تسجيل الخروج');
+    translate('pras-back','Back','رجوع');
+    translate('pras-movement-title','Workflow','قائمة الحركات');
+    translate('pras-no-work','No actions are available for your account in this section.','لا توجد حركات متاحة لحسابك في هذا القسم حاليًا.');
+    translate('new-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');
+    translate('draft-add-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');
+    nav.setAttribute('aria-label',arabic ? 'الأقسام الرئيسية' : 'Main sections');
+    movements.setAttribute('aria-label',arabic ? 'قائمة الحركات' : 'Workflow');
+    secondary.setAttribute('aria-label',arabic ? 'الأقسام الفرعية' : 'Subsections');
+    languageButton.textContent = arabic ? 'English' : 'العربية';
+    languageButton.lang = arabic ? 'en' : 'ar';
+    languageButton.dir = arabic ? 'ltr' : 'rtl';
+    languageButton.setAttribute('aria-label',arabic ? 'Switch to English' : 'التبديل إلى العربية');
+    for (const item of stages) {
+      item.button.textContent = label(item);
+      if (item.key===currentItem) heading.textContent = label(item);
+      for (const section of item.sections) section.button.textContent = label(section);
+    }
+    updateReviewHeading();
+  }
+
+  languageButton.onclick = () => {
+    language = language==='en' ? 'ar' : 'en';
+    try { localStorage.setItem(languageKey,language); } catch {}
+    applyLanguage();
+  };
+  applyLanguage();
 
   const sources = [...panels,review,treasury,root,operations];
   const observer = new MutationObserver(records => {

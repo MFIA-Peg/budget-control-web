@@ -35,5 +35,5 @@ button.pras-delete-control{background:#fff;color:#9b242b;border-color:#d8a3a7}
 #pras-movements button{flex:1 0 auto;font:700 16px/1.5 Tahoma,Arial,sans-serif;min-height:46px;padding:8px 14px}
 #pras-movements button[aria-pressed=true]{background:#106c70;border-color:#106c70}
 #pras-section-nav[dir=rtl] button{font:600 15px Tahoma,Arial,sans-serif}
-#pras-stages:has(#pras-movements [aria-pressed=true]) .pras-stage-heading{text-align:right}
+#pras-stages:has(#pras-movements [aria-pressed=true]) .pras-stage-heading{text-align:start}
 #registration-banks fieldset{min-width:0;border:1px solid var(--erp-line);border-radius:8px;margin:10px 0;padding:12px}
