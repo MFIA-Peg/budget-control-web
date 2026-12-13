@@ -19,8 +19,6 @@
   const registrySearch = $('#beneficiary-search');
   const beneficiaryDialog = $('#beneficiary-dialog');
   const beneficiaryForm = $('#beneficiary-form');
-  const currencyList = typeof Intl.supportedValuesOf === 'function'
-    ? Intl.supportedValuesOf('currency') : ['SAR', 'USD', 'EUR', 'GBP', 'AED'];
 
   let generation = 0;
   let refreshRequest;
@@ -38,7 +36,6 @@
   let pickerTimer;
   let registration;
   let savingRegistration = false;
-  const thirdParty = window.createPrasThirdPartyDrafts({rpc,feedback,fillSelect,draftForm,draftDialog});
   const sessionGuard = window.createPrasSessionGuard({touch:() => rpc('touch_session'), expire:expireSession});
   const sessionAudit = window.createPrasSessionAudit({rpc,feedback});
   const bankAccounts = window.createPrasBankAccounts({ rpc, feedback, confirmReviewIdentity });
@@ -316,15 +313,12 @@
     fillSelect(draftForm.elements.company, companyOptions(), 'Select company', initialCompany);
     feedback('#draft-form-feedback', '');
     fillDraftDepartments(data.cost_centers.find(center => center.id === record?.cost_center_id)?.department_id, record?.project_id);
-    const currency = record?.currency ?? 'SAR';
-    const currencies = [...new Set([...currencyList, currency])].sort();
-    fillSelect(draftForm.elements.currency, currencies.map(code => [code, code]), 'Select currency', currency);
+    window.prasCurrencyPicker(draftForm.elements.currency, record?.currency ?? 'SAR');
     draftForm.elements.purpose.value = record?.purpose ?? '';
     draftForm.elements.amount.value = record?.amount ?? '';
     draftForm.elements.due.value = record?.due_date ?? '';
     draftForm.elements.payment_method.value = record?.payment_method ?? '';
     draftDialog.showModal();
-    thirdParty.open(record);
     const selected = record?.beneficiary_id
       ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
     void refreshBeneficiaryPicker(selected);
@@ -405,7 +399,6 @@
         project.textContent = record.project_name;
         row.cells[1].append(project);
       }
-      if (record.third_party_original_name) row.cells[4].append(' · On behalf of ' + record.third_party_original_name);
       if (record.fx_total_sar) row.cells[7].append(' · Approved SAR ' + record.fx_total_sar);
       if (record.payment_warning) {
         const warning = document.createElement('div');
@@ -531,7 +524,6 @@
     $('#pras-user-setup').hidden = true;
     $('#pras-users-frame').removeAttribute('src');
     documents.reset();
-    thirdParty.reset();
     sessionAudit.reset();
     paymentBackup.reset();
     masterReviewBackup.reset();
@@ -743,8 +735,9 @@
   const registrationBanks = $('#registration-banks');
   function addRegistrationBank() {
     const group = $('#registration-bank').content.firstElementChild.cloneNode(true);
-    const {country,iban,account,bic,holder,bank} = group.elements;
+    const {country,currency,iban,account,bic,holder,bank} = group.elements;
     bankAccounts.fillCountries(country);
+    window.prasCurrencyPicker(currency,'SAR');
 
     function requirements() {
       const domestic = country.value.trim().toUpperCase() === 'SA';
@@ -908,7 +901,6 @@
   draftForm.elements.company.onchange = () => {
     feedback('#draft-form-feedback', '');
     fillDraftDepartments();
-    thirdParty.changeCompany();
     draftForm.elements.beneficiary_query.value = '';
     void refreshBeneficiaryPicker();
     void refreshPaymentOptions();
@@ -956,14 +948,12 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      await rpc('save_payment_with_third_party', {
+      await rpc('save_project_payment_draft', {
         p_id: draft.id, p_version: draft.version, p_cost_center_id: budgetMapping.id, p_purpose: purpose.value,
         p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
         p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,
         p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null,
-        p_project: draftForm.elements.project.value || null,
-        p_original: draftForm.elements.third_party.checked ? draftForm.elements.original_beneficiary.value : null,
-        p_reason: draftForm.elements.third_party.checked ? draftForm.elements.third_party_reason.value : null
+        p_project: draftForm.elements.project.value || null
       });
       if (id !== generation) return;
       draftDialog.close();

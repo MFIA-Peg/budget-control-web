@@ -103,9 +103,10 @@ window.createPrasBankAccounts = ({ rpc, feedback, confirmReviewIdentity }) => {
     submissionId = crypto.randomUUID();
     form.reset();
     fillCountries(form.elements.namedItem('country'),previous?.country);
-    for (const field of ['holder','bank','currency','bic','kind','intermediary','intermediary_bic']) {
+    window.prasCurrencyPicker(form.elements.namedItem('currency'),previous?.currency ?? 'SAR');
+    for (const field of ['holder','bank','bic','kind','intermediary','intermediary_bic']) {
       const source = {holder:'holder_name',bank:'bank_name',kind:'account_kind',intermediary:'intermediary_name'}[field] || field;
-      form.elements.namedItem(field).value = previous?.[source] ?? ({currency:'SAR',kind:'iban'}[field] || '');
+      form.elements.namedItem(field).value = previous?.[source] ?? (field === 'kind' ? 'iban' : '');
     }
     form.hidden = false;
     $('#bank-form-label').textContent = previous ? 'Replacing the account ending ' + previous.last_four : 'New bank account';

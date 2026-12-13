@@ -50,7 +50,6 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
       movement[record.movement_type],record.beneficiary_last_four ? 'Beneficiary account ending ' + record.beneficiary_last_four : ''];
     if (record.scheduled_payment_on) labels.push('Scheduled ' + record.scheduled_payment_on);
     if (record.treasury_handoff_reference) labels.push('Submission reference ' + record.treasury_handoff_reference);
-    if (record.third_party_original) labels.push('On behalf of ' + record.third_party_original);
     if (record.currency !== 'SAR') labels.push(record.currency + ' ' + record.original_amount);
     if (record.paid && record.actual_fx_rate) labels.push('Rate ' + record.actual_fx_rate,'Fees SAR ' + record.actual_fx_fee);
     if (record.paid) labels.push('Paid',record.executed_on,record.record_number,record.payment_reference);
@@ -132,8 +131,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, confirmReviewIdentity, ref
     $('#execution-title').textContent = title;
     $('#execution-confirm').textContent = title;
     $('#execution-description').textContent = [record.reference,record.beneficiary,
-      record.third_party_original ? 'Original beneficiary: ' + record.third_party_original : '',
-      record.third_party_authorization ? 'Authorization: ' + record.third_party_authorization : '','SAR ' + record.amount_sar,record.funding_account,
+      'SAR ' + record.amount_sar,record.funding_account,
       entry ? foreign ? 'Check the bank terms before paying, then attach proof after payment.' : 'Enter the date and receipt for the completed manual payment.' : 'Returning releases the Treasury reservation and sends the request to Finance.'].join(' · ');
     feedback('#execution-feedback','');
     dialog.showModal();

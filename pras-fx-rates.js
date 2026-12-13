@@ -90,7 +90,7 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     const currency = field('currency').value.trim().toUpperCase();
     const requested = field('date').value;
     if (!/^[A-Z]{3}$/.test(currency) || currency === 'SAR') {
-      feedback(notice,'Enter a foreign currency code such as USD or EUR.',true);
+      feedback(notice,'Select a foreign currency such as USD or EUR.',true);
       return;
     }
     if (requested && !validDate(requested)) {
@@ -170,6 +170,7 @@ window.createPrasFxRates = ({rpc,feedback,confirmReviewIdentity}) => {
     $('#fx-source-tools').hidden = !entry;
     showSource(entry ? '' : item.source_reference);
     $('#fx-rate-note').hidden = entry;
+    if (entry) window.prasCurrencyPicker(form.elements.namedItem('currency'),'', {foreignOnly:true});
     for (const field of ['currency','date','rate','source']) {
       form.elements.namedItem(field).disabled = !entry;
       form.elements.namedItem(field).required = entry;
