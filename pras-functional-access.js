@@ -11,8 +11,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
   const actions = {new:'New',edit:'Edit',delete:'Delete'};
   const sections = {
     roles:{title:'Functional Roles',unit:'Functional Role',columns:['Role','Permissions']},
-    units:{title:'Management Units',unit:'Management Unit',columns:['Management Unit','Company','Departments']},
-    assignments:{title:'User Assignments',unit:'User Assignment',columns:['User','Role','Company','Management Unit','Department','Project']}
+    assignments:{title:'User Assignments',unit:'User Assignment',columns:['User','Role','Company','Department','Project']}
   };
   let section;
   let directory;
@@ -31,14 +30,27 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     return entries.find(item=>String(item.id)===String(id))?.name || fallback;
   }
 
+  function assignedDepartments(row) {
+    if (row.department_id != null) return present(directory.departments,row.department_id);
+    if (!row.unit_id) return 'All Departments';
+    const departments = legacyDepartmentIds(row);
+    return departments.length ? departments.map(id=>present(directory.departments,id)).join(', ') : 'Department scope unavailable';
+  }
+
+  function legacyDepartmentIds(row) {
+    return directory.units?.find(unit=>String(unit.id)===String(row.unit_id) &&
+      String(unit.company_id)===String(row.company_id))?.departments?.map(String) ?? [];
+  }
+
+  function requiresDepartment(row,companyId) {
+    return !!row?.unit_id && row.department_id == null && String(row.company_id)===String(companyId);
+  }
+
   function values(row) {
     if (section==='roles') return [row.name,Object.entries(row.permissions)
       .map(([key,value])=>labels[key]+' ('+value.map(action=>actions[action]).join(', ')+')').join(' · ') || 'No permissions'];
-    if (section==='units') return [row.name,present(directory.companies,row.company_id),
-      row.departments.map(id=>present(directory.departments,id)).join(', ')];
     return [row.user_name || row.user_email,present(directory.roles,row.role_id),present(directory.companies,row.company_id),
-      present(directory.units,row.unit_id,'All Management Units'),present(directory.departments,row.department_id,'All Departments'),
-      present(directory.projects,row.project_id,'All Projects')];
+      assignedDepartments(row),present(directory.projects,row.project_id,'All Projects')];
   }
 
   function render() {
@@ -143,29 +155,33 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     user.disabled = !!row;
     dropdown('role','Functional Role',directory.roles,'Select a role',row?.role_id);
     const company = dropdown('company','Company',directory.companies,'Select a company',row?.company_id);
-    const unit = dropdown('unit','Management Unit',[],'All Management Units');
     const department = dropdown('department','Department',[],'All Departments');
     const project = dropdown('project','Project',[],'All Projects');
+    const guidance = element('p','Choose an existing department from this assignment’s current scope before saving.',fields);
+    guidance.className = 'muted';
+
     function syncProjects(selected = project.value) {
-      selectOptions(project,directory.projects.filter(p=>p.departments?.includes(department.value)),'All Projects',selected);
+      const choices = department.value
+        ? directory.projects.filter(item=>item.departments?.some(id=>String(id)===department.value)) : [];
+      selectOptions(project,choices,'All Projects',selected);
       project.disabled = !department.value;
     }
+
     function syncDepartments(selected = department.value,projectId = project.value) {
-      const selectedUnit = directory.units.find(item=>item.id===unit.value);
-      selectOptions(department,company.value ? directory.departments.filter(item=>!selectedUnit || selectedUnit.departments.includes(item.id)) : [],
-        'All Departments',selected);
+      const restrict = requiresDepartment(row,company.value);
+      const existing = restrict ? legacyDepartmentIds(row) : [];
+      const choices = company.value
+        ? directory.departments.filter(item=>!restrict || existing.includes(String(item.id))) : [];
+      selectOptions(department,choices,restrict ? 'Select a department' : 'All Departments',selected);
       department.disabled = !company.value;
+      department.required = restrict;
+      guidance.hidden = !restrict;
       syncProjects(projectId);
     }
-    function syncUnits(unitId = unit.value,departmentId = department.value,projectId = project.value) {
-      selectOptions(unit,directory.units.filter(item=>item.company_id===company.value),'All Management Units',unitId);
-      unit.disabled = !company.value;
-      syncDepartments(departmentId,projectId);
-    }
-    company.onchange = () => syncUnits('','','');
-    unit.onchange = () => syncDepartments('','');
+
+    company.onchange = () => syncDepartments('','');
     department.onchange = () => syncProjects('');
-    syncUnits(row?.unit_id,row?.department_id,row?.project_id);
+    syncDepartments(row?.department_id,row?.project_id);
   }
 
   function open(action,row) {
@@ -180,12 +196,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     feedback('#pras-functional-dialog-feedback','');
     if (remove) element('p','Delete '+(row.name || row.user_name || row.user_email)+'?',fields);
     else if (section==='roles') roleForm(row);
-    else if (section==='assignments') assignmentForm(row);
-    else {
-      input('name','Management Unit Name',row?.name);
-      dropdown('company','Company',directory.companies,'Select a company',row?.company_id).disabled=!!row;
-      dropdown('departments','Departments',directory.departments,null,row?.departments ?? [],true);
-    }
+    else assignmentForm(row);
     dialog.showModal();
   }
 
@@ -198,6 +209,11 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
     const token = data.get('code');
     const value = name => data.get(name) || null;
     const id = row?.id ?? null;
+    if (key==='assignments' && action!=='delete' && requiresDepartment(row,value('company')) &&
+      !legacyDepartmentIds(row).includes(String(value('department')))) {
+      feedback('#pras-functional-dialog-feedback','Select a department from the current assignment scope.',true);
+      return;
+    }
     busy = true;
     save.disabled = cancel.disabled = true;
     feedback('#pras-functional-dialog-feedback','');
@@ -205,15 +221,13 @@ window.createPrasFunctionalAccess = ({rpc,feedback,confirmReviewIdentity}) => {
       await confirmReviewIdentity(token);
       if (task!==current || !dialog.open) return;
       if (action==='delete') {
-        await rpc('remove_functional_entry',{p_kind:{roles:'role',units:'unit',assignments:'assignment'}[key],p_id:id});
+        await rpc('remove_functional_entry',{p_kind:{roles:'role',assignments:'assignment'}[key],p_id:id});
       } else if (key==='roles') {
         const permissions = Object.fromEntries(Object.keys(labels).map(name=>[name,data.getAll(name)]).filter(([,options])=>options.length));
         await rpc('save_functional_role',{p_id:id,p_name:value('name'),p_permissions:permissions});
-      } else if (key==='units') {
-        await rpc('save_management_unit',{p_id:id,p_company:row?.company_id ?? value('company'),p_name:value('name'),p_departments:data.getAll('departments')});
       } else {
         await rpc('save_functional_assignment',{p_id:id,p_user:row?.user_id ?? value('user'),p_role:value('role'),p_company:value('company'),
-          p_unit:value('unit'),p_department:value('department'),p_project:value('project')});
+          p_unit:null,p_department:value('department'),p_project:value('project')});
       }
       if (task!==current) return;
       dialog.close();

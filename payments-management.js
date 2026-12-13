@@ -446,7 +446,7 @@
     $('#draft-next').hidden = data.drafts.length <= 25;
     newDraft.disabled = !data.cost_centers.some(center => canUseDraftCenter(center,'new'));
     const message = newDraft.disabled
-      ? data.administrator ? 'Add a cost center in Company Settings to create the first draft.' : 'No cost centers are available for creating requests in your assigned scope.'
+      ? data.administrator ? 'Add a cost center under System Administration → Budgets and Periods to create the first draft.' : 'No cost centers are available for creating requests in your assigned scope.'
       : !data.drafts.length ? 'No payment drafts yet.' : '';
     feedback('#draft-feedback', message);
   }
