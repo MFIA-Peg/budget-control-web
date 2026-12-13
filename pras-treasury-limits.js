@@ -5,6 +5,8 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
   const refresh = $('#treasury-limit-refresh');
   const status = '#treasury-limit-feedback';
   const {company,bank,cash,code} = form.elements;
+  const accounts = $('#treasury-limit-accounts');
+  const rows = $('#treasury-limit-account-rows');
   let query = 0;
   let current;
   let saving = false;
@@ -18,6 +20,8 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
     const selected = company.value;
     const id = ++query;
     current = undefined;
+    rows.replaceChildren();
+    accounts.hidden = true;
     bank.value = '';
     cash.value = '';
     code.value = '';
@@ -32,7 +36,17 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
       cash.min = String(result.cash_used);
       bank.value = result.bank_limit ?? '';
       cash.value = result.cash_limit ?? '';
-      feedback(status,[message,'Bank accounts in use: ' + result.bank_used,'Cash boxes in use: ' + result.cash_used].filter(Boolean).join(' · '));
+      const labels = {defined:'Defined · opening balance required',pending_finance:'Pending Finance approval',
+        active:'Active',returned:'Returned'};
+      for (const account of result.accounts ?? []) {
+        const row = rows.insertRow();
+        row.insertCell().textContent = account.label;
+        row.insertCell().textContent = account.type === 'bank' ? 'Bank Account' : 'Cash Box';
+        row.insertCell().textContent = labels[account.status] ?? account.status;
+      }
+      accounts.hidden = !rows.rows.length;
+      feedback(status,[message,'Bank accounts in use: ' + result.bank_used,'Cash boxes in use: ' + result.cash_used,
+        accounts.hidden ? 'No accounts found for this company.' : ''].filter(Boolean).join(' · '));
     } catch (error) {
       if (id === query) feedback(status,error.message,true);
     } finally {
@@ -51,6 +65,8 @@ window.createPrasTreasuryLimits = ({ rpc, feedback, fillSelect, confirmReviewIde
     ++query;
     current = undefined;
     form.reset();
+    rows.replaceChildren();
+    accounts.hidden = true;
     company.replaceChildren();
     feedback(status,'');
     controls();

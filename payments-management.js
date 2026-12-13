@@ -852,6 +852,9 @@
     clearTimeout(pickerTimer);
     const id = ++pickerRequest;
     const { company, beneficiary, beneficiary_query } = draftForm.elements;
+    const matches = $('#draft-beneficiary-matches');
+    matches.replaceChildren();
+    matches.hidden = true;
     const options = selected ? [selected] : [];
     fillSelect(beneficiary, options, 'No beneficiary selected', selected?.[0]);
     beneficiary.disabled = !company.value;
@@ -865,11 +868,33 @@
       });
       if (id !== pickerRequest || !draftDialog.open) return;
       const current = beneficiary.value;
-      const rows = records.slice(0, 25).map(row => [row.id, row.reference + ' · ' + row.name]);
+      const rows = records.slice(0, 25).map(row => [row.id, row.reference + ' · ' + row.name
+        + (row.status === 'approved' ? '' : ' · ' + (beneficiaryStatus[row.status] ?? row.status))]);
+      if (beneficiary_query.value.trim()) {
+        for (const [key, label] of rows) {
+          const item = document.createElement('li');
+          const button = document.createElement('button');
+          button.type = 'button';
+          button.textContent = label;
+          button.onclick = () => {
+            if (id !== pickerRequest || !draftDialog.open) return;
+            beneficiary.value = key;
+            beneficiary_query.value = '';
+            matches.replaceChildren();
+            matches.hidden = true;
+            feedback('#draft-beneficiary-feedback','Selected ' + label);
+            void refreshPaymentOptions();
+          };
+          item.append(button);
+          matches.append(item);
+        }
+        matches.hidden = !rows.length;
+      }
       if (selected && !rows.some(([key]) => key === selected[0])) rows.unshift(selected);
       fillSelect(beneficiary, rows, 'No beneficiary selected', current);
       feedback('#draft-beneficiary-feedback', records.length > 25 ? 'Showing the first 25 results. Refine your search.'
-        : records.length ? '' : 'No matching registrations with pending Treasury review and current documents.');
+        : records.length ? (beneficiary_query.value.trim() ? 'Select a matching beneficiary.' : '')
+          : 'No matching beneficiaries with current documents.');
     } catch (error) {
       if (id === pickerRequest) feedback('#draft-beneficiary-feedback', error.message, true);
     }
@@ -895,10 +920,18 @@
   draftForm.elements.beneficiary_query.oninput = () => {
     clearTimeout(pickerTimer);
     ++pickerRequest;
+    $('#draft-beneficiary-matches').replaceChildren();
+    $('#draft-beneficiary-matches').hidden = true;
     const select = draftForm.elements.beneficiary;
     pickerTimer = setTimeout(() => {
       if (draftDialog.open) void refreshBeneficiaryPicker(select.value ? [select.value, select.selectedOptions[0].textContent] : null);
     }, 250);
+  };
+  draftForm.elements.beneficiary_query.onkeydown = event => {
+    if (event.key !== 'Enter') return;
+    event.preventDefault();
+    const select = draftForm.elements.beneficiary;
+    void refreshBeneficiaryPicker(select.value ? [select.value,select.selectedOptions[0].textContent] : null);
   };
   $('#close-draft').onclick = () => draftDialog.close();
   draftDialog.addEventListener('cancel', event => { if (savingDraft) event.preventDefault(); });
