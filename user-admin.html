@@ -419,7 +419,14 @@ async function loadMemberPage(page){
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
  if(available||isSystemAdministrator()){
-  actions.append(userRowAction('Assignments','roles','secondary',name,()=>openAssignmentGuide(u,available?cfg:null)));
+  if(isSystemAdministrator()&&u.active&&!u.system_admin){
+   actions.append(userRowAction('تعيين الصلاحيات','roles','secondary',name,async()=>{
+    try{
+     const {openCentralAssignments}=await import('./access-model/central-assignments.mjs');
+     await openCentralAssignments({user:u,departments,rpc});
+    }catch(error){msg(error.message,'error');}
+   }));
+  }
  }
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
  if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
