@@ -26,6 +26,11 @@
   let creatorView = 'drafts';
   const createMethod = $('#pras-create-method');
   const cashForm = $('#pras-cash-create-form');
+  const registryDialog = $('#payment-beneficiary-register');
+  const overview = $('#pras-role-overview');
+  registryDialog.append($('#bank-queue'),$('#beneficiary-payment-holds'));
+  let overviewRun = 0;
+  let cashPrepared = false;
   let savingDraft = false;
   let registryPage = 0;
   let registryCompanies = [];
@@ -48,7 +53,8 @@
   const execution = window.createPrasPaymentExecution({ rpc, feedback, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,
-    documents,readProof:execution.readProof,loadWorkspace,editCash:openCashDraft});
+    documents,readProof:execution.readProof,loadWorkspace,editCash:openCashDraft,
+    registerCashBeneficiary:(companyId,field) => openRegistration(null,false,companyId,name=>{field.value=name;})});
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton,readProof:execution.readProof});
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
@@ -200,27 +206,57 @@
       ?? (candidates.length === 1 ? candidates[0] : null);
   }
 
+  overview.addEventListener('pras-overview-scope',async event => {
+    const run = ++overviewRun;
+    const {scope,company,language} = event.detail;
+    const arabic = language==='ar';
+    const status = '#pras-role-overview-status';
+    const rows = $('#pras-role-overview-list');
+    rows.replaceChildren();
+    $('#pras-role-overview-heading').textContent = arabic ? 'عرض المرحلة' : 'Stage Overview';
+    const operational = /^(project|department|initial|handoff|cash|final|accounting)\//.test(scope);
+    if (!operational || !company) {
+      feedback(status,arabic ? 'تحتاج هذه الصفحة إلى صلاحية الدور أو اختيار الشركة.' : 'Select a company or use an account assigned to this stage.');
+      return;
+    }
+    feedback(status,arabic ? 'جارٍ تحميل الحركات…' : 'Loading payments…');
+    try {
+      const payments = await rpc('finance_stage_overview',{p_company:company,p_stage:scope});
+      if (run!==overviewRun) return;
+      rows.replaceChildren(...payments.map(payment=>{
+        const row = document.createElement('li');
+        row.textContent = [payment.reference,payment.title,payment.currency+' '+payment.amount,payment.date].filter(Boolean).join(' · ');
+        return row;
+      }));
+      feedback(status,payments.length
+        ? arabic ? 'للاطلاع. صاحب الدور المعيّن ينفّذ الإجراء.' : 'View only. The assigned role performs the action.'
+        : arabic ? 'لا توجد حركات في هذه المرحلة.' : 'No payments in this stage.');
+    } catch (error) {
+      if (run===overviewRun) feedback(status,error.message,true);
+    }
+  });
+
   function showPaymentMethod(method, editing) {
     createMethod.value = method;
     createMethod.disabled = editing;
-    draftForm.hidden = method === 'cash';
+    draftForm.hidden = method !== 'bank_transfer';
+    $('#close-unselected-payment').hidden = !!method;
     cashForm.hidden = method !== 'cash';
   }
 
-  function openCashDraft(record) {
+  async function openCashDraft(record) {
     showPaymentMethod('cash',!!record);
     $('#draft-title').textContent = record ? 'Edit Payment Request' : 'New Payment Request';
     if (!draftDialog.open) draftDialog.showModal();
-    return workflow.prepareCash(record);
+    if (cashPrepared && !record) return;
+    cashPrepared = await workflow.prepareCash(record) === true;
   }
 
   createMethod.onchange = () => {
     if (createMethod.value === 'cash') void openCashDraft();
-    else {
-      showPaymentMethod('bank_transfer',false);
-      void refreshBeneficiaryPicker();
-      void refreshPaymentOptions();
-    }
+    else if (createMethod.value==='bank_transfer' && !draft) openDraft();
+    else if (createMethod.value==='bank_transfer') showPaymentMethod('bank_transfer',false);
+    else showPaymentMethod('',false);
   };
 
   function openDraft(record) {
@@ -469,8 +505,11 @@
     ++paymentRequest;
     paymentEligible = false;
     clearTimeout(pickerTimer);
-    registry.open = false;
+    if (registryDialog.open) registryDialog.close();
     registry.hidden = true;
+    $('#browse-payment-beneficiaries').disabled = true;
+    delete $('#pras-role-visibility').dataset.financeOverview;
+    ++overviewRun;
     delete registry.dataset.bankAccess;
     registryCompanies = [];
     if ($('#payee-bank-details').open) $('#payee-bank-details').close();
@@ -530,6 +569,11 @@
       if (state === 'mfa_required') { location.replace('./'); return; }
       void initializeRegistry(id);
       void workflow.refresh();
+      void rpc('role_navigation_access').then(access => {
+        if (id===generation) $('#pras-role-visibility').dataset.financeOverview = access ? 'yes' : 'no';
+      }).catch(error => {
+        if (id===generation) feedback('#access-status',error.message,true);
+      });
       void paymentBackup.initialize();
       void masterReviewBackup.initialize();
       try {
@@ -651,6 +695,7 @@
       $('#new-beneficiary').disabled = !company.value;
       registry.dataset.bankAccess = companies.some(item => item.bank_access) ? 'yes' : 'no';
       registry.hidden = false;
+      $('#browse-payment-beneficiaries').disabled = false;
     } catch {
       if (id === generation && !data) {
         status.hidden = false;
@@ -792,12 +837,12 @@
     beneficiaryForm.reset();
   });
 
-  function openRegistration(record,fromDraft = false) {
-    const companyId = (fromDraft ? draftForm : registrySearch).elements.company.value;
+  function openRegistration(record,fromDraft = false,cashCompany = null,afterSave = null) {
+    const companyId = cashCompany ?? (fromDraft ? draftForm : registrySearch).elements.company.value;
     const company = (fromDraft ? data?.companies : registryCompanies)?.find(item => item.id === companyId);
     if (!company) return;
     registration = {id:record?.id ?? crypto.randomUUID(),version:record?.version ?? null,company:company.id,
-      fromDraft,accounts:record?.accounts ?? [],needsBank:record?.status !== 'approved'};
+      fromDraft,afterSave,accounts:record?.accounts ?? [],needsBank:record?.status !== 'approved'};
     beneficiaryForm.reset();
     registrationBanks.replaceChildren();
     for (const key of ['phone','alternate','email']) beneficiaryForm.elements[key].value = record?.contact?.[key] ?? '';
@@ -820,7 +865,16 @@
     beneficiaryDialog.showModal();
   }
 
-  registry.addEventListener('toggle', () => { if (registry.open) void loadRegistry(); });
+  $('#browse-payment-beneficiaries').onclick = () => {
+    if (registry.hidden) return;
+    const selected = createMethod.value==='cash'
+      ? cashForm.elements.cost_center.selectedOptions[0]?.dataset.company
+      : draftForm.elements.company.value;
+    if (registryCompanies.some(company=>company.id===selected)) registrySearch.elements.company.value = selected;
+    registryDialog.showModal();
+    void loadRegistry();
+  };
+  $('#close-beneficiary-register').onclick = () => registryDialog.close();
   registrySearch.onsubmit = event => { event.preventDefault(); void loadRegistry(); };
   registrySearch.elements.company.onchange = () => {
     registrySearch.elements.query.value = '';
@@ -871,6 +925,9 @@
         if (id !== generation || !draftDialog.open) return;
         await refreshPaymentOptions();
         feedback('#draft-beneficiary-feedback',message);
+      } else if (registration.afterSave) {
+        registration.afterSave(savedName);
+        feedback('#pras-cash-create-status',message);
       } else {
         registrySearch.elements.query.value = '';
         await loadRegistry(0,message);
@@ -949,7 +1006,20 @@
     feedback('#draft-feedback','Loading payments…');
     void loadWorkspace().catch(error => feedback('#draft-feedback',error.message,true));
   });
-  newDraft.onclick = () => openDraft();
+  newDraft.onclick = () => {
+    $('#draft-title').textContent = 'New Payment Request';
+    showPaymentMethod('',false);
+    draftDialog.showModal();
+    createMethod.focus();
+  };
+  $('#close-unselected-payment').onclick = () => draftDialog.close();
+  draftDialog.addEventListener('close',() => {
+    if (draftDialog.open) return;
+    draft = undefined;
+    cashPrepared = false;
+    ++pickerRequest;
+    ++paymentRequest;
+  });
   draftForm.elements.department.onchange = () => {
     feedback('#draft-form-feedback', '');
     fillDraftProjects();
@@ -994,7 +1064,7 @@
       return;
     }
     if (method.value && (!paymentEligible || (method.value === 'bank_transfer' && !bank.value))) {
-      feedback('#draft-form-feedback', 'Complete the payment details or select Decide Later.', true);
+      feedback('#draft-form-feedback', 'Select a beneficiary and an approved account for this payment.', true);
       return;
     }
     const button = event.submitter;

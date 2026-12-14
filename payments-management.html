@@ -31,11 +31,11 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
 <script defer src="./pras-payment-handoff.js?v=20261214-role-workspace"></script>
-<script defer src="./pras-cash-batches.js?v=20261214-role-workspace"></script>
+<script defer src="./pras-cash-batches.js?v=20261214-top-navigation"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-session-mfa"></script>
-<script defer src="./payments-management.js?v=20261214-role-workspace"></script>
-<script defer src="./pras-stage-nav.js?v=20261214-role-workspace"></script>
+<script defer src="./payments-management.js?v=20261214-top-navigation"></script>
+<script defer src="./pras-stage-nav.js?v=20261214-top-navigation"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -50,7 +50,8 @@
   .pras-toolbar{justify-content:space-between;margin-bottom:12px}
   .pras-work-company{display:flex;align-items:center;gap:8px;margin:0 0 14px}
   #draft-dialog>label{display:flex;align-items:center;gap:10px;margin-bottom:16px}
-  #pras-stage-nav button{flex:0 0 auto}
+  #pras-stage-bar{position:sticky;top:0;z-index:3}
+  #pras-stage-nav button,#pras-section-nav button{flex:0 0 auto}
   .pras-toolbar h2,.pras-toolbar p{margin:0}
   .pras-panel table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}
   .pras-panel th,.pras-panel td{text-align:left;padding:8px 12px;border-bottom:1px solid var(--erp-line)}
@@ -65,7 +66,7 @@
   .pras-currency-picker select{min-width:0}
   .pras-currency-picker p{margin:0}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #bank-workflow-dialog,#draft-dialog,#beneficiary-dialog,#payee-bank-details,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #payment-beneficiary-register,#bank-workflow-dialog,#draft-dialog,#beneficiary-dialog,#payee-bank-details,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog::backdrop{background:#102a4380}
   #treasury-statement-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -73,7 +74,7 @@
   #treasury-statement-table th:nth-last-child(-n+2),#treasury-statement-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap}
   .statement-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
   .statement-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
-  #bank-workflow-dialog::backdrop,#draft-dialog::backdrop,#beneficiary-dialog::backdrop,#payee-bank-details::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop,#supporting-documents-dialog::backdrop{background:#102a4380}
+  #payment-beneficiary-register::backdrop,#bank-workflow-dialog::backdrop,#draft-dialog::backdrop,#beneficiary-dialog::backdrop,#payee-bank-details::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop,#supporting-documents-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -98,11 +99,16 @@
   <p id="access-status" role="status">Checking workspace access…</p>
   <div id="payments-workspace" hidden>
     <div id="pras-stages">
+    <span id="pras-role-visibility" hidden></span>
     <div id="pras-stage-bar" class="pras-stage-bar" hidden>
       <nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Main sections"></nav>
-      <nav id="pras-accounting-tabs" class="pras-stage-nav pras-section-nav" aria-label="Accounting categories" hidden></nav>
       <nav id="pras-section-nav" class="pras-stage-nav pras-section-nav" aria-label="Subsections" hidden></nav>
     </div>
+    <section id="pras-role-overview" class="panel pras-panel" hidden aria-labelledby="pras-role-overview-heading">
+      <h3 id="pras-role-overview-heading">Stage Overview</h3>
+      <p id="pras-role-overview-status" class="pras-feedback" role="status"></p>
+      <ul id="pras-role-overview-list"></ul>
+    </section>
     <p id="pras-no-work" class="panel" hidden>No actions are available for your account in this section.</p>
     <h2 id="pras-stage-heading" class="pras-stage-heading" tabindex="-1" hidden></h2>
     <label id="pras-work-company" class="pras-work-company" hidden>Company <select id="review-company"></select></label>
@@ -125,7 +131,7 @@
       <section id="pras-requester-panel" class="panel pras-panel" hidden aria-labelledby="drafts-title">
         <div class="pras-toolbar">
           <div><h2 id="drafts-title">Bank Payments</h2></div>
-          <button id="new-draft" class="primary" type="button">+ Add Payment</button>
+          <button id="new-draft" class="primary" type="button">+ Payment Request</button>
         </div>
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
         <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
@@ -331,28 +337,6 @@
         <p id="payment-limit-feedback" class="pras-feedback" role="status"></p>
       </details>
     </div>
-      <details id="beneficiary-registry" class="panel pras-panel" hidden>
-        <summary>Beneficiaries</summary>
-        <p class="muted">Attach proof of account ownership to activate a beneficiary for payment.</p>
-        <form id="beneficiary-search" class="pras-form" role="search">
-          <div class="pras-form-row">
-            <label>Company <select name="company" required></select></label>
-            <label>Search by Name or Reference <input name="query" type="search" maxlength="150"></label>
-          </div>
-          <div class="pras-actions">
-            <button type="submit">Search</button>
-            <button id="new-beneficiary" class="primary" type="button" disabled>+ Add Beneficiary</button>
-          </div>
-        </form>
-        <p id="beneficiary-feedback" class="pras-feedback" role="status"></p>
-        <div id="beneficiary-table" class="table-wrap" tabindex="0" role="region" aria-label="Beneficiaries" hidden>
-          <table>
-            <thead><tr><th scope="col">Reference</th><th scope="col">Beneficiary</th><th scope="col">Type</th><th scope="col">Document Expiry</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
-            <tbody id="beneficiary-rows"></tbody>
-          </table>
-        </div>
-        <div class="pras-actions"><button id="beneficiary-prev" type="button" hidden>Previous</button><button id="beneficiary-next" type="button" hidden>Next</button></div>
-      </details>
     <section id="payment-backup-panel" class="panel pras-panel" aria-labelledby="payment-backup-heading" hidden>
       <div class="pras-toolbar"><h2 id="payment-backup-heading">Act on Behalf</h2><button id="payment-backup-refresh" type="button">Refresh</button></div>
       <p class="muted">Complete an eligible payment step for another user. Independent approvals, limits and payment proof are still required.</p>
@@ -560,8 +544,10 @@
   </dialog>
   <dialog id="draft-dialog" aria-labelledby="draft-title">
     <h2 id="draft-title">New Payment Request</h2>
-    <label>Payment Method <select id="pras-create-method"><option value="bank_transfer">Bank Transfer</option><option value="cash">Cash from Treasury</option></select></label>
-    <form id="draft-form" class="pras-form">
+    <label>Payment Method <select id="pras-create-method"><option value="">Select payment method</option><option value="bank_transfer">Bank Transfer</option><option value="cash">Cash from Treasury</option></select></label>
+    <div class="pras-actions"><button id="browse-payment-beneficiaries" type="button" disabled>Beneficiary Register</button></div>
+    <button id="close-unselected-payment" type="button">Close</button>
+    <form id="draft-form" class="pras-form" hidden>
       <div class="pras-form-row">
         <label>Company <select name="company" required></select></label>
         <label>Department <select name="department" required></select></label>
@@ -602,6 +588,30 @@
       <p class="pras-feedback" id="pras-cash-create-status" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-cash-create-close">Close</button><button type="submit" value="draft">Save Draft</button><button type="submit" value="send">Send to Manager</button></div>
     </form>
+  </dialog>
+  <dialog id="payment-beneficiary-register" aria-labelledby="payment-beneficiary-register-heading">
+    <div class="pras-toolbar"><h2 id="payment-beneficiary-register-heading">Beneficiary Register</h2><button id="close-beneficiary-register" type="button">Close</button></div>
+      <section id="beneficiary-registry" class="panel pras-panel" hidden>
+        <p class="muted">Attach proof of account ownership to activate a beneficiary for payment.</p>
+        <form id="beneficiary-search" class="pras-form" role="search">
+          <div class="pras-form-row">
+            <label>Company <select name="company" required></select></label>
+            <label>Search by Name or Reference <input name="query" type="search" maxlength="150"></label>
+          </div>
+          <div class="pras-actions">
+            <button type="submit">Search</button>
+            <button id="new-beneficiary" class="primary" type="button" disabled>+ Add Beneficiary</button>
+          </div>
+        </form>
+        <p id="beneficiary-feedback" class="pras-feedback" role="status"></p>
+        <div id="beneficiary-table" class="table-wrap" tabindex="0" role="region" aria-label="Beneficiaries" hidden>
+          <table>
+            <thead><tr><th scope="col">Reference</th><th scope="col">Beneficiary</th><th scope="col">Type</th><th scope="col">Document Expiry</th><th scope="col">Status</th><th scope="col">Actions</th></tr></thead>
+            <tbody id="beneficiary-rows"></tbody>
+          </table>
+        </div>
+        <div class="pras-actions"><button id="beneficiary-prev" type="button" hidden>Previous</button><button id="beneficiary-next" type="button" hidden>Next</button></div>
+      </section>
   </dialog>
   <dialog id="beneficiary-dialog" aria-labelledby="beneficiary-title">
     <form id="beneficiary-form" class="pras-form" autocomplete="off">

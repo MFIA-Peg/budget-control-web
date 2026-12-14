@@ -20,8 +20,8 @@
     if (localStorage.getItem(languageKey)==='ar') language = 'ar';
   } catch {}
   const label = entry => entry[language];
-  const accountingTabs = get('pras-accounting-tabs');
-  let accountingCategory = 'cash';
+  const visibility = get('pras-role-visibility');
+  const overview = get('pras-role-overview');
   const workflow = [
     stage('requests','Creator','المنشئ',
       pane('drafts','Drafts','المسودات','pras-requester-panel','pras-cash-batches'),
@@ -69,11 +69,7 @@
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
       pane('register','Bank and Cash Accounts','حسابات البنوك والصناديق','treasury-account-area'),
       pane('transfers','Treasury Transfers','تحويلات الخزينة','internal-transfers'),
-      pane('rates','Exchange Rates','أسعار الصرف','fx-rate-panel')),
-    stage('beneficiaries','Beneficiaries','المستفيدون',
-      pane('register','Registry','سجل المستفيدين','beneficiary-registry'),
-      pane('banks','Beneficiary Bank Accounts','الحسابات البنكية للمستفيدين','bank-queue'),
-      pane('holds','Payment Holds','إيقاف المدفوعات','beneficiary-payment-holds'))
+      pane('rates','Exchange Rates','أسعار الصرف','fx-rate-panel'))
   ];
   const panels = [...new Set(stages.flatMap(item=>item.sections.flatMap(section=>section.ids)))].map(get);
   const [initial,initialSection] = location.hash.slice(1).split('/');
@@ -81,7 +77,8 @@
   let active = initial==='company' || previousLimitsLink ? 'system' : initial;
   let selected = previousLimitsLink ? 'treasury_limits' : initial==='company' ? 'companies' : initialSection;
   const redirects = {
-    'requests/register':['beneficiaries','register'], 'handoff/payees':['beneficiaries','register'], 
+    'requests/register':['requests','drafts'], 'handoff/payees':['handoff','incoming'],
+    'beneficiaries/register':['requests','drafts'], 'beneficiaries/banks':['requests','drafts'], 'beneficiaries/holds':['requests','drafts'], 
     'requests/manager':['department','review'], 'bank/queue':['initial','authorization'],
     'system/units':['system','departments'], 'system/centers':['system','budgets'],
     'proof/records':['handoff','sent'], 'proof/notifications':['reports','notifications'],
@@ -100,7 +97,6 @@
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
       || (review.hidden && review.contains(panel)) || (treasury.hidden && treasury.contains(panel))) return false;
-    if (panel.id==='beneficiary-registry') return panel.dataset.bankAccess==='yes' || !operations.hidden;
     if (panel.id==='pras-cash-batches' || panel.id==='pras-manager-payments') {
       return panel.dataset.ready==='yes' && (panel.dataset.roles || '').split(' ').includes(item.key);
     }
@@ -146,30 +142,14 @@
     }
   }
 
-  const accountingButtons = [
-    ['cash','Cash Payments','الدفعات النقدية','audit'],
-    ['bank','Bank Payments','الدفعات البنكية','records']
-  ].map(([key,en,ar,section]) => ({key,en,ar,control:button(accountingTabs,en,()=>navigate('accounting',section))}));
-
   function render(interactive = false) {
-    const visible = stages.filter(item=>item.sections.some(section=>section.ids.some(id=>available(get(id),item))));
-    const preferred = ['requests','system','initial','final','handoff','accounting'];
-    const fallback = preferred.map(key=>visible.find(item=>item.key===key && item.sections.some(section=>section.ids.some(id=>available(get(id),item))))).find(Boolean);
+    const financeOverview = visibility.dataset.financeOverview==='yes';
+    const hasWork = (item,section) => section.ids.some(id=>available(get(id),item));
+    const visible = stages.filter(item=>financeOverview || item.sections.some(section=>hasWork(item,section)));
+    const preferred = financeOverview ? ['initial','requests','system'] : ['requests','system','initial','final','handoff','accounting'];
+    const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
-    let children = item?.sections.filter(section=>section.ids.some(id=>available(get(id),item))) ?? [];
-    if (item?.key==='accounting') {
-      if (selected && children.some(section=>section.key===selected)) accountingCategory = selected==='records' ? 'bank' : 'cash';
-      if (!children.some(section=>(section.key==='records') === (accountingCategory==='bank'))) {
-        accountingCategory = accountingCategory==='bank' ? 'cash' : 'bank';
-      }
-    }
-    const accounting = item?.key==='accounting';
-    accountingTabs.hidden = !accounting;
-    for (const entry of accountingButtons) {
-      entry.control.hidden = !children.some(section=>(section.key==='records') === (entry.key==='bank'));
-      entry.control.setAttribute('aria-pressed',String(entry.key===accountingCategory));
-    }
-    if (accounting) children = children.filter(section=>(section.key==='records') === (accountingCategory==='bank'));
+    const children = item?.sections.filter(section=>financeOverview || hasWork(item,section)) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;
@@ -182,11 +162,12 @@
       }
     }
     get('pras-stage-bar').hidden = !item;
-    get('pras-work-company').hidden = review.hidden || (!accounting && !['initial','final','handoff','reports','accounts','system','beneficiaries'].includes(item?.key));
+    get('pras-work-company').hidden = review.hidden || (!financeOverview && !['initial','final','handoff','reports','accounts','system','accounting'].includes(item?.key));
     get('pras-no-work').hidden = !item || !!child;
     heading.hidden = !child;
     secondary.hidden = !child || children.length===1;
     if (!child) {
+      overview.hidden = true;
       for (const panel of panels) panel.toggleAttribute('data-pras-off',true);
       review.toggleAttribute('data-pras-off',true);
       treasury.toggleAttribute('data-pras-off',true);
@@ -201,6 +182,8 @@
     root.dataset.prasSection = child.key;
     if (interactive && workflow.includes(item)) item.button.scrollIntoView?.({block:'nearest',inline:'nearest'});
     const shown = new Set(child.ids.map(get).filter(panel=>available(panel,item)));
+    overview.hidden = !financeOverview || shown.size>0;
+    if (!overview.hidden) updateOverview();
     for (const panel of panels) {
       const on = shown.has(panel);
       const activated = on && panel.hasAttribute('data-pras-off');
@@ -239,6 +222,19 @@
     }
   }
 
+  function updateOverview(force = false) {
+    const scope = currentItem+'/'+currentSection;
+    if (overview.hidden) return;
+    const company = get('review-company').value;
+    if (force || overview.dataset.scope!==scope || overview.dataset.company!==company) {
+      overview.dataset.scope = scope;
+      overview.dataset.company = company;
+      overview.dispatchEvent(new CustomEvent('pras-overview-scope',{detail:{scope,company,language}}));
+    }
+  }
+
+  get('review-company').addEventListener('change',()=>updateOverview(true));
+
   function updateReviewHeading() {
     get('review-heading').textContent = language==='ar' ? 'قائمة أعمال الشركة' : 'Company Queue';
   }
@@ -246,7 +242,7 @@
   function applyLanguage() {
     const arabic = language==='ar';
     const direction = arabic ? 'rtl' : 'ltr';
-    for (const node of [nav,accountingTabs,secondary,heading,backButton,get('pras-no-work'),
+    for (const node of [nav,secondary,heading,backButton,get('pras-no-work'),
       get('pras-heading'),get('pras-home'),get('sign-out'),get('new-beneficiary'),get('draft-add-beneficiary'),get('review-heading')]) {
       node.lang = language;
       node.dir = direction;
@@ -260,8 +256,8 @@
     translate('new-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');
     translate('draft-add-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');
     nav.setAttribute('aria-label',arabic ? 'الأقسام الرئيسية' : 'Main sections');
-    for (const entry of accountingButtons) entry.control.textContent = label(entry);
-    translate('new-draft','+ Add Payment','+ إضافة طلب دفع');
+    translate('new-draft','+ Payment Request','+ طلب دفع');
+    translate('browse-payment-beneficiaries','Beneficiary Register','سجل المستفيدين');
     translate('drafts-title','Bank Payments','الدفعات البنكية');
     translate('pras-cash-heading','Cash Payments','الدفعات النقدية');
     secondary.setAttribute('aria-label',arabic ? 'الأقسام الفرعية' : 'Subsections');
@@ -275,6 +271,7 @@
       for (const section of item.sections) section.button.textContent = label(section);
     }
     updateReviewHeading();
+    updateOverview(true);
   }
 
   languageButton.onclick = () => {
@@ -284,11 +281,11 @@
   };
   applyLanguage();
 
-  const sources = [...panels,review,treasury,root,operations];
+  const sources = [...panels,review,treasury,root,operations,visibility,get('review-company')];
   const observer = new MutationObserver(records => {
     if (records.some(record => sources.includes(record.target)
       || record.target.nodeType===1 && record.target.closest('#master-review-backup-mount'))) render();
   });
-  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-review-stage','data-role','data-ready','data-roles','data-bank-access']});
+  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-review-stage','data-role','data-ready','data-roles','data-finance-overview']});
   render();
 })();

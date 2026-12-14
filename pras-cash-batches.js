@@ -1,4 +1,4 @@
-window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loadWorkspace,editCash}) => {
+window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loadWorkspace,editCash,registerCashBeneficiary}) => {
   const get = id => document.getElementById(id);
   const createDialog = get('draft-dialog');
   const createForm = get('pras-cash-create-form');
@@ -27,6 +27,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
   let paidCorrection = false;
   let preparing = 0;
   const savedLines = new WeakMap();
+  let nextBeneficiaryList = 0;
   let revision = 0;
 
   function button(label, action) {
@@ -56,6 +57,36 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       '<label>Amount (SAR) <input name="amount_sar" inputmode="decimal" pattern="[0-9]{1,12}(\\.[0-9]{1,2})?" required></label>',
       '<label>Supporting Documents <input name="documents" type="file" accept=".pdf,.png,.jpeg,.jpg" multiple required></label>'
     ].join('');
+    const beneficiary = movement.querySelector('[name=beneficiary]');
+    const matches = document.createElement('datalist');
+    matches.id = 'cash-beneficiary-matches-'+ ++nextBeneficiaryList;
+    beneficiary.setAttribute('list',matches.id);
+    movement.append(matches);
+    const company = () => centers.find(center=>center.id===createForm.elements.cost_center.value)?.company;
+    let search = 0;
+    let timer;
+    beneficiary.oninput = () => {
+      clearTimeout(timer);
+      const id = ++search;
+      const query = beneficiary.value.trim();
+      const companyId = company();
+      matches.replaceChildren();
+      if (!companyId || query.length<2) return;
+      timer = setTimeout(async () => {
+        try {
+          const records = await rpc('beneficiaries',{p_company_id:companyId,p_query:query,p_page:0,p_for_draft:true});
+          if (id===search && movement.isConnected && companyId===company()) {
+            matches.replaceChildren(...records.map(record=>new Option(record.name,record.name)));
+          }
+        } catch (error) {
+          if (id===search && movement.isConnected) feedback('#pras-cash-create-status',error.message,true);
+        }
+      },250);
+    };
+    if (!paidCorrection) movement.append(button('+ Add Beneficiary',()=>{
+      if (company()) registerCashBeneficiary(company(),beneficiary);
+      else feedback('#pras-cash-create-status','Select a department budget first.',true);
+    }));
     if (paidCorrection) {
       for (const field of movement.querySelectorAll('[name]:not([type=file])')) field.readOnly = true;
     }
@@ -97,6 +128,9 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       createForm.querySelector('[value=send]').textContent = paidCorrection ? 'Send Documents to Accounting' : 'Send to Manager';
       fillSelect(createForm.elements.cost_center,centers.map(c => [c.id,c.label]),'Select department budget',
         detail?.center_id ?? (centers.length===1 ? centers[0].id : ''));
+      for (const option of createForm.elements.cost_center.options) {
+        option.dataset.company = centers.find(center=>center.id===option.value)?.company ?? '';
+      }
       fillProjects();
       createForm.elements.project.value = detail?.project_id ?? '';
       createForm.elements.title.value = detail?.title ?? '';
@@ -104,6 +138,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       else addMovement();
       feedback('#pras-cash-create-status',centers.length ? (paidCorrection ? 'Cash was paid. Correct the documents and send them back to Accounting.' : '') : 'No assigned department budget is available.');
       submit.forEach(button=>{button.disabled=!centers.length;});
+      return true;
     } catch (error) {
       if (id === preparing && createDialog.open) feedback('#pras-cash-create-status',error.message,true);
     }
