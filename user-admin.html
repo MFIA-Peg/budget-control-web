@@ -557,7 +557,6 @@ function renderAssignmentGuide(drafts={}){
   parent.append(button);
   return button;
  };
- const start=step=>{guideStep=step;openCurrentGuideEditor();};
  const row=(parent,title)=>{
   const item=document.createElement('div');
   item.className='assignment-item';
@@ -616,7 +615,6 @@ function renderAssignmentGuide(drafts={}){
    lockedOption(departmentBranch,department.department_name,!!user.system_admin||assigned.has(String(department.department_id)));
   }
  }
- action(departmentBranch,'تعيين الأقسام',!isSystemAdministrator()||user.system_admin,()=>start(0));
  const portalBranch=branch(departmentBranch,'البوابات',true);
  const portals=[
   ['Project Budgeting','budget',user.budget_portal,user.finance_admin],
@@ -632,10 +630,7 @@ function renderAssignmentGuide(drafts={}){
  let saving=false, savingPermissions=false;
  const update=()=>{
   const dirty=portalControls.some(({control})=>control.checked!==control.defaultChecked);
-  const accessible=portalControls.some(({control})=>control.checked);
   savePortals.disabled=saving||savingPermissions||!dirty;
-  roleAction.disabled=saving||dirty||!accessible;
-  permissionAction.disabled=saving||dirty||!accessible||!guideConfig;
  };
  for(const [title,key,enabled,required] of portals){
   const item=document.createElement('label');
@@ -696,7 +691,6 @@ function renderAssignmentGuide(drafts={}){
   }
  };
  const rolesBranch=branch(portalBranch,'الأدوار',true);
- const roleAction=action(rolesBranch,'تعيين الأدوار',!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin),()=>start(2));
  const permissions=branch(rolesBranch,'الصلاحيات',true);
  if(!editablePortals.length){
   for(const title of ['منشئ','مدير مشروع','مدير قسم','منشئ أوامر شراء موردين','مدير نظام','مدير مالي',
@@ -712,7 +706,6 @@ function renderAssignmentGuide(drafts={}){
  for(const permission of ['إضافة','تعديل','حذف','اعتماد مبدئي','اعتماد نهائي','الاطلاع','طباعة','تصدير إلى Excel']){
   row(permissions,permission);
  }
- const permissionAction=action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
  if(guideConfig&&user.active&&!user.system_admin&&!user.finance_admin&&isSystemAdministrator()
   &&(user.pricing_portal||user.project_manager||guideConfig.po_issuer_departments?.length)){
   const special=branch(rolesBranch,'تعيينات المشتريات',false);
