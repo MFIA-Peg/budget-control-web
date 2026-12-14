@@ -674,7 +674,102 @@ function renderAssignmentGuide(){
   row(permissions,permission);
  }
  const permissionAction=action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
+ if(guideConfig&&user.active&&!user.system_admin&&!user.finance_admin&&isSystemAdministrator()
+  &&(user.pricing_portal||user.project_manager||guideConfig.po_issuer_departments?.length)){
+  const special=branch(rolesBranch,'تعيينات المشتريات',false);
+  if(user.project_manager||(!guideConfig.po_issuer_departments?.length&&!guideConfig.supplier_pricing?.some(row=>row.can_view))){
+   const label=document.createElement('label');
+   label.className='assignment-item';
+   const manager=document.createElement('input');
+   manager.type='checkbox';
+   manager.checked=!!user.project_manager;
+   label.append(manager,' مدير مشروع');
+   special.append(label);
+   const saveManager=action(special,'حفظ دور مدير المشروع',true,async()=>{
+    if(saveManager.disabled)return;
+    manager.disabled=saveManager.disabled=true;
+    const status=$('#assignments-guide-instruction');
+    try{
+     await rpc('set_project_manager_role',{p_user_id:user.user_id,p_enabled:manager.checked});
+     await load();
+     if(assignmentGuide.open&&guideTarget?.user_id===user.user_id){
+      guideTarget=users.find(item=>item.user_id===user.user_id)||user;
+      const [current]=await pagePermissions([guideTarget]);
+      guideConfig=current||null;
+      guideStep=2;
+      renderAssignmentGuide();
+      status.textContent='تم حفظ دور مدير المشروع.';
+     }
+    }catch(error){status.textContent=error.message;}
+    finally{manager.disabled=false;saveManager.disabled=manager.checked===!!user.project_manager;}
+   });
+   manager.onchange=()=>{saveManager.disabled=manager.checked===!!user.project_manager;};
+  }
+  if(!user.project_manager&&(!guideConfig.supplier_pricing?.some(row=>row.can_view)||
+   onlyPricingDataEntry(guideConfig.supplier_pricing)||guideConfig.po_issuer_departments?.length)){
+   const issuer=branch(special,'مُصدر أوامر الشراء',false);
+   const status=row(issuer,'');
+   const loadIssuer=action(issuer,'عرض الأقسام',false,async()=>{
+    loadIssuer.disabled=true;
+    try{
+     const data=await rpc(issuerRpc);
+     const selected=new Set(data.assignments.filter(item=>item.user_id===user.user_id).map(item=>Number(item.department_id)));
+     const controls=data.departments.map(department=>{
+      const label=document.createElement('label');
+      label.className='assignment-item';
+      const input=document.createElement('input');
+      input.type='checkbox';
+      input.value=String(department.id);
+      input.checked=selected.has(Number(input.value));
+      label.append(input,' '+department.name);
+      issuer.append(label);
+      return input;
+     });
+     const changed=control=>control.checked!==selected.has(Number(control.value));
+     const save=action(issuer,'حفظ أقسام مُصدر أوامر الشراء',true,async()=>{
+      if(save.disabled)return;
+      save.disabled=true;
+      for(const control of controls)control.disabled=true;
+      try{
+       for(const control of controls.filter(changed)){
+        const department=Number(control.value);
+        await rpc(issuerRpc,{p_user:user.user_id,p_department:department,p_grant:control.checked});
+        if(control.checked)selected.add(department);else selected.delete(department);
+       }
+       status.textContent='تم حفظ الأقسام.';
+       if(assignmentGuide.open&&guideTarget?.user_id===user.user_id){
+        const [current]=await pagePermissions([user]);
+        guideConfig=current||null;
+        guideStep=2;
+        renderAssignmentGuide();
+       }
+       await loadMemberPage(memberPage);
+      }catch(error){status.textContent=error.message;}
+      finally{
+       for(const control of controls)control.disabled=false;
+       save.disabled=!controls.some(changed);
+      }
+     });
+     for(const control of controls)control.onchange=()=>{save.disabled=!controls.some(changed);};
+     loadIssuer.remove();
+    }catch(error){status.textContent=error.message;loadIssuer.disabled=false;}
+   });
+  }
+ }
  if(user.active&&user.pras_portal&&!user.system_admin&&isSystemAdministrator()){
+  const functional=branch(permissions,'تعيينات الدفعات حسب القسم والمشروع',false);
+  const functionalPanel=functional.parentElement;
+  functionalPanel.addEventListener('toggle',()=>{
+   if(!functionalPanel.open||functional.querySelector('iframe'))return;
+   sessionStorage.setItem('pras-selected-user-assignment',user.user_id);
+   sessionStorage.removeItem('pras-selected-assignment-scope');
+   const frame=document.createElement('iframe');
+   frame.title='تعيينات الدفعات للمستخدم';
+   frame.src='./payments-management.html?embed=shared-assignments#system/assignments';
+   frame.style.cssText='width:100%;height:60vh;min-height:340px;border:0';
+   functional.append(frame);
+  });
+
   const payments=branch(rolesBranch,'Payments Management',false);
   const paymentGroup=payments.parentElement;
   const loadRoles=action(payments,'عرض شركات الدفعات',false,async()=>{
@@ -736,7 +831,7 @@ function renderAssignmentGuide(){
    }catch(error){message.textContent=error.message;loadRoles.disabled=false;}
   });
   portalControls.find(({key})=>key==='pras').control.addEventListener('change',event=>{
-   paymentGroup.hidden=!event.currentTarget.checked;
+   paymentGroup.hidden=functionalPanel.hidden=!event.currentTarget.checked;
   });
  }
  for(const portal of editablePortals){
