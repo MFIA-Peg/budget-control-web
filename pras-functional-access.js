@@ -133,6 +133,38 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
     return control;
   }
 
+  function checkboxChoices(control,label) {
+    const caption=control.closest('label');
+    const group=element('fieldset',null,fields);
+    element('legend',label,group);
+    const list=element('div',null,group);
+    caption.hidden=true;
+    control.addEventListener('invalid',event=>{
+      event.preventDefault();
+      list.querySelector('input:not(:disabled)')?.focus();
+      feedback('#pras-functional-dialog-feedback','Choose '+label.toLowerCase()+'.',true);
+    });
+    return ()=>{
+      list.replaceChildren();
+      for(const option of control.options) {
+        if(!option.value && control.required)continue;
+        const item=element('label',null,list);
+        const check=element('input',null,item);
+        check.type='checkbox';
+        check.checked=option.selected;
+        check.disabled=control.disabled||option.disabled;
+        item.append(' '+option.textContent);
+        check.onchange=()=>{
+          control.value=check.checked?option.value:'';
+          control.dispatchEvent(new Event('change'));
+          for(const input of list.querySelectorAll('input')) {
+            if(input!==check)input.checked=false;
+          }
+        };
+      }
+    };
+  }
+
   function roleForm(row) {
     input('name','Role Name',row?.name);
     const matrix = element('table',null,fields);
@@ -175,10 +207,12 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
     }
     user.onchange = syncUser;
     syncUser();
-    dropdown('role','Functional Role',directory.roles,'Select a role',row?.role_id);
+    const role=dropdown('role','Functional Role',directory.roles,'Select a role',row?.role_id);
+    checkboxChoices(role,'Functional Role')();
     const company = dropdown('company','Company',directory.companies,'Select a company',
       row?.company_id ?? (directory.companies.length===1 ? directory.companies[0].id : ''));
     const department = dropdown('department','Department',[],'All Departments');
+    const renderDepartments=checkboxChoices(department,'Department');
     const project = dropdown('project','Project',[],'All Projects');
     const departmentOnly = assignmentScope==='departments';
     const projectOnly = assignmentScope==='projects';
@@ -204,6 +238,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
         : project.value && !department.value ? 'Choose a department linked to this project.'
         : !choices.length && company.value ? 'No projects are linked to the selected department scope.' : '';
       guidance.hidden = !guidance.textContent;
+      renderDepartments();
     }
 
     function projectDepartmentAllowed(id) {
