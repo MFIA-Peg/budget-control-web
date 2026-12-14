@@ -423,7 +423,7 @@ function openSharedUsers(){
  ++sharedRegisterRequest;
  setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
  const frame=byId('shared-users-frame');
- if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=20261215-auto-assignments';
+ if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=20261215-assignment-tree';
 }
 function openSharedAssignments(){
  if(currentAccess?.system_admin!==true){openSharedUsers();return;}
