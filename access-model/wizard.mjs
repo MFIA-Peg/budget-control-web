@@ -64,14 +64,35 @@ export function attachAssignmentWizard(dialog,catalog,onSave) {
     return el;
   }
   function checks(host,legend,options,checked,group) {
-    const field=node('fieldset','',host);
-    node('legend',legend,field);
-    for(const item of options) {
-      const label=node('label','',field),control=node('input','',label);
+    const field=node('details','',host);
+    field.open=true;
+    const summary=node('summary','',field);
+    const selectAll=node('input','',summary);
+    selectAll.type='checkbox';
+    selectAll.setAttribute('aria-label','تحديد الكل · '+legend);
+    summary.append(' '+legend);
+    const children=node('div','',field);
+    children.style.paddingInlineStart='1.5rem';
+    const controls=options.map(item=>{
+      const label=node('label','',children),control=node('input','',label);
       control.type='checkbox';control.name=group;control.value=item.id;
       control.checked=checked.includes(item.id);
       label.append(' '+item.label);
-    }
+      return control;
+    });
+    const sync=()=>{
+      const count=controls.filter(control=>control.checked).length;
+      selectAll.disabled=controls.length===0;
+      selectAll.checked=count>0 && count===controls.length;
+      selectAll.indeterminate=count>0 && count<controls.length;
+    };
+    children.addEventListener('change',sync);
+    selectAll.addEventListener('click',event=>event.stopPropagation());
+    selectAll.addEventListener('change',()=>{
+      for(const control of controls)control.checked=selectAll.checked;
+      sync();
+    });
+    sync();
   }
   function render() {
     const state=wizard.state();
@@ -88,10 +109,17 @@ export function attachAssignmentWizard(dialog,catalog,onSave) {
     for(const portalId of step>=2?state.portalIds:[]){
       const portal=catalog.portals.find(p=>p.id===portalId);
       if(step===2)checks(content,portal.label,portal.roles,state.roleIds[portalId]??[],portalId);
-      else for(const roleId of state.roleIds[portalId]){
-        const role=portal.roles.find(r=>r.id===roleId);
-        checks(content,portal.label+' — '+role.label,catalog.permissions.filter(p=>role.permissionIds.includes(p.id)),
-          state.permissions[portalId]?.[roleId]??[],portalId+'::'+roleId);
+      else {
+        const portalBranch=node('details','',content);
+        portalBranch.open=true;
+        node('summary',portal.label,portalBranch);
+        const roles=node('div','',portalBranch);
+        roles.style.paddingInlineStart='1.5rem';
+        for(const roleId of state.roleIds[portalId]){
+          const role=portal.roles.find(r=>r.id===roleId);
+          checks(roles,role.label,catalog.permissions.filter(p=>role.permissionIds.includes(p.id)),
+            state.permissions[portalId]?.[roleId]??[],portalId+'::'+roleId);
+        }
       }
     }
     if(step===3&&!state.portalIds.length)node('p','سيُحفظ المستخدم دون وصول إلى أي بوابة.',content);
