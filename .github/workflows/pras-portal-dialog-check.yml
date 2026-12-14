@@ -1,0 +1,17 @@
+name: PRAS portal dialog verification
+on:
+  push:
+    branches: [pras-portal-dialog-check]
+permissions:
+  contents: read
+jobs:
+  database-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock @electric-sql/pglite
+      - run: node tests/pras-separated-portal-controls-ci.mjs
