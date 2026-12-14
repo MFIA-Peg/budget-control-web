@@ -819,7 +819,7 @@
       const domestic = country.value.trim().toUpperCase() === 'SA';
       iban.required = domestic || !account.value.trim();
       account.required = !domestic && !iban.value.trim();
-      bic.required = !domestic;
+      bic.required = !domestic && !iban.value.trim();
     }
     group.addEventListener('input',requirements);
     group.addEventListener('change',requirements);

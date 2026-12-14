@@ -34,7 +34,7 @@
 <script defer src="./pras-cash-batches.js?v=20261214-beneficiary-entry"></script>
 <script defer src="./pras-master-data.js?v=20261214-local-registers"></script>
 <script defer src="./pras-functional-access.js?v=20261213-session-mfa"></script>
-<script defer src="./payments-management.js?v=20261214-beneficiary-entry"></script>
+<script defer src="./payments-management.js?v=20261214-swift-optional"></script>
 <script defer src="./pras-stage-nav.js?v=20261214-beneficiary-entry"></script>
 <style>
   [hidden]{display:none!important}
@@ -645,7 +645,7 @@
             <label>Currency <select name="currency" required></select></label>
             <p class="muted" data-currency-status role="status" hidden></p>
           </div>
-            <label>SWIFT / BIC <input name="bic" maxlength="11" dir="ltr"></label>
+            <label>SWIFT / BIC (optional with IBAN) <input name="bic" maxlength="11" dir="ltr"></label>
           </div>
           <label>Account Number <input name="account" maxlength="48" spellcheck="false" dir="ltr"></label>
           <label>IBAN <input name="iban" maxlength="48" spellcheck="false" dir="ltr"></label>
@@ -693,7 +693,7 @@
             <label>Currency <select name="currency" id="pras-currency-list-3" required></select></label>
             <p class="muted" data-currency-status role="status" hidden></p>
           </div>
-        <label>Bank SWIFT/BIC <input name="bic" maxlength="11"></label>
+        <label>Bank SWIFT/BIC (optional with IBAN) <input name="bic" maxlength="11"></label>
         <label>Identifier Type <select name="kind" required><option value="iban">IBAN</option><option value="account">Account Number</option></select></label>
       </div>
       <label>IBAN or Account Number <input name="number" maxlength="48" required spellcheck="false"></label>

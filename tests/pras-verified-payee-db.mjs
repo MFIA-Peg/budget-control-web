@@ -107,11 +107,20 @@ await db.exec('reset role');
 await db.query("delete from pras_private.beneficiary_review_roles where company_id=$1 and user_id=$2",[company(2),user(5)]);
 
 await db.exec(readFileSync(new URL('20261214174000_pras_specific_bank_account_errors.sql',sqlDir),'utf8'));
+await db.exec(readFileSync(new URL('20261214181000_pras_swift_optional_with_iban.sql',sqlDir),'utf8'));
+const gb = {...sa,country:'GB',currency:'GBP',bic:'',number:'GB82WEST12345698765432'};
+const withoutSwift = beneficiary(96);
+await save(1,withoutSwift,null,company(1),[{...gb,...proof}],'IBAN Without SWIFT');
+assert.equal((await registry(1,company(1),'IBAN Without SWIFT'))[0].status,'approved');
+await setIdentity(5);
+const [gbDetails] = await scalar('select public.budget_v2_pras_verified_payee_details($1,$2)',[withoutSwift,company(1)]);
+assert.equal(gbDetails.bic,null);
 const rejectedBanks = [
+  [{...gb,number:'GB82WEST12345698765430'},'Enter a valid IBAN'],
   [{...sa,kind:'account',number:'123456789'},'Enter the Saudi IBAN'],
   [{...sa,number:'SA0380000000608010167510'},'Enter a valid IBAN'],
   [{...sa,bic:'TESTUS33'},'does not match the selected bank country'],
-  [{...us,bic:''},'Enter the SWIFT/BIC code for the selected bank outside Saudi Arabia'],
+  [{...us,bic:''},'Enter the SWIFT/BIC code when using an account number without an IBAN'],
   [{...us,intermediary:'Intermediate Test Bank'},'Enter both the intermediary bank name and its SWIFT/BIC code'],
   [{...us,currency:'US'},'Choose a currency'],
 ];
