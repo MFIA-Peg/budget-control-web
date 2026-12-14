@@ -566,19 +566,30 @@ function renderAssignmentGuide(){
   return item;
  };
  const departmentBranch=branch(tree,'الأقسام',guideStep>0);
- const departmentIds=new Set([
-  ...(guideConfig?.budget||[]).filter(item=>item.can_view),
-  ...(guideConfig?.supplier_pricing||[]).filter(item=>item.can_view),
-  ...(guideConfig?.po_issuer_departments||[])
- ].map(item=>String(item.department_id)));
- for(const department of departments){
-  const item=row(departmentBranch,department.department_name);
-  if(user.system_admin||departmentIds.has(String(department.department_id))){
-   const mark=document.createElement('span');
-   mark.textContent='✓ ';
-   mark.setAttribute('aria-label','Assigned');
-   item.prepend(mark);
+ const budgetRows=new Map((guideConfig?.budget||[]).filter(item=>item.can_view)
+  .map(item=>[String(item.department_id),{...item}]));
+ const budgetEditable=!!(guideConfig&&user.active&&user.budget_portal&&!user.system_admin);
+ const budgetFields=[];
+ const budgetCapabilities=[
+  ['can_add','إضافة'],['can_edit','تعديل'],['can_delete','حذف'],['can_review','اعتماد مبدئي'],
+  ['can_final_approve','اعتماد نهائي'],['can_export','تصدير']
+ ];
+ if(budgetEditable){
+  const context=row(departmentBranch,'Project Budgeting');
+  for(const department of departments){
+   const id=String(department.department_id);
+   const previous=budgetRows.get(id);
+   const label=document.createElement('label');
+   label.className='assignment-item';
+   const control=document.createElement('input');
+   control.type='checkbox';
+   control.checked=!!previous;
+   label.append(control,' '+department.department_name);
+   context.append(label);
+   budgetFields.push({id,department,previous,control});
   }
+ }else{
+  for(const department of departments)row(departmentBranch,department.department_name);
  }
  action(departmentBranch,'تعيين الأقسام',!isSystemAdministrator()||user.system_admin,()=>start(0));
  const portalBranch=branch(departmentBranch,'البوابات',guideStep>=1);
@@ -658,6 +669,75 @@ function renderAssignmentGuide(){
   row(permissions,permission);
  }
  const permissionAction=action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
+ if(budgetEditable){
+  const budgetPermissions=branch(permissions,'Project Budgeting',false);
+  const status=$('#assignments-guide-instruction');
+  const saveBudget=action(departmentBranch,'حفظ أقسام وصلاحيات الموازنات',true,async()=>{
+   if(saveBudget.disabled)return;
+   const selected=budgetFields.filter(({control})=>control.checked);
+   try{
+    if(!selected.length)throw Error('اختر قسمًا واحدًا على الأقل أو أوقف بوابة الموازنات من فرع البوابات.');
+    const assignments=selected.map(({id,capabilities})=>{
+     const values=Object.fromEntries(capabilities.map(([key,input])=>[key,input.checked]));
+     const entry=values.can_add||values.can_edit||values.can_delete;
+     if((values.can_review&&(entry||values.can_final_approve))||(values.can_final_approve&&entry)){
+      throw Error('افصل الإدخال والمراجعة والاعتماد النهائي داخل القسم نفسه.');
+     }
+     const role_code=values.can_final_approve?'final_approver':values.can_review?'reviewer':entry?'data_entry':'report_viewer';
+     return {department_id:Number(id),can_view:true,role_code,...values};
+    });
+    saveBudget.disabled=true;
+    for(const field of budgetFields){
+     field.control.disabled=true;
+     for(const [,input] of field.capabilities)input.disabled=true;
+    }
+    savePortals.disabled=true;
+    for(const {control} of portalControls)control.disabled=true;
+    await rpc('save_portal_department_permissions',{p_email:user.email,p_portal:'budget',p_assignments:assignments});
+    if(assignmentGuide.open&&guideTarget?.user_id===user.user_id){
+     guideConfig={...guideConfig,budget:assignments};
+     guideStep=3;
+     renderAssignmentGuide();
+     status.textContent='تم حفظ أقسام وصلاحيات الموازنات.';
+    }
+    await loadMemberPage(memberPage);
+   }catch(error){
+    status.textContent=error.message;
+    for(const field of budgetFields)field.control.disabled=false;
+    for(const {control,key} of portalControls){
+     control.disabled=!!(!user.active||user.system_admin||portals.find(([,name])=>name===key)?.[3]);
+    }
+    syncBudget();
+    update();
+   }
+  });
+  function syncBudget(){
+   const changed=budgetFields.some(({control,previous,capabilities})=>control.checked!==!!previous||
+    (control.checked&&capabilities.some(([key,input])=>input.checked!==!!previous?.[key])));
+   for(const field of budgetFields){
+    field.group.parentElement.hidden=!field.control.checked;
+    for(const [,input] of field.capabilities)input.disabled=!field.control.checked;
+   }
+   saveBudget.disabled=!changed||portalControls.some(({key,control})=>key==='budget'&&!control.checked);
+  }
+  for(const field of budgetFields){
+   field.group=branch(budgetPermissions,field.department.department_name,false);
+   field.capabilities=budgetCapabilities.map(([key,title])=>{
+    const label=document.createElement('label');
+    label.className='assignment-item';
+    const input=document.createElement('input');
+    input.type='checkbox';
+    input.checked=!!field.previous?.[key];
+    input.onchange=syncBudget;
+    label.append(input,' '+title);
+    field.group.append(label);
+    return [key,input];
+   });
+   field.control.onchange=syncBudget;
+  }
+  portalControls.find(({key})=>key==='budget').control.addEventListener('change',syncBudget);
+  syncBudget();
+ }
  update();
 }
 function openAssignmentGuide(user,cfg,step=0){
