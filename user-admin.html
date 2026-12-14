@@ -15,11 +15,10 @@ if (new URLSearchParams(location.search).get('embed') === 'pras' && parent !== w
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
 .issuer-scope{margin:8px 0 4px;padding:10px 12px;border:1px solid #cbd8e7;border-radius:10px;background:#f9fbfe}.issuer-scope legend{padding:0 5px;font-weight:700;color:#163e62}.issuer-scope button{margin:0 0 8px}.issuer-scope .dept-choices{max-height:220px;overflow:auto;padding:2px}
-.user-name-access{display:grid;gap:5px;min-width:12rem}
-.user-name-actions{display:flex;flex-wrap:wrap;gap:6px}
-.user-name-actions button{font-size:.8rem;padding:5px 9px}
 .user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;width:max-content}
 .user-row-actions button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0}
+.user-row-actions .user-access-action{display:block;width:auto;flex:0 0 auto;padding:0 9px;font-size:.8rem;white-space:nowrap}
+.user-row-actions .user-portal-access{white-space:normal;max-width:16rem;min-width:8rem;padding-inline-start:4px}
 .user-row-actions svg{display:block;width:17px;height:17px}
 .user-row-actions button:focus-visible{outline:2px solid #1769aa;outline-offset:2px}
 .user-row-actions button:hover:not(:disabled){filter:brightness(.92)}
@@ -68,7 +67,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
  <p id="training-demo-feedback" role="status" aria-live="polite"></p>
 </section>
-<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username and Access</th><th>Email</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button type="button" id="user-previous" class="secondary" disabled>Previous</button><span id="user-page-status" role="status" aria-live="polite"></span><button type="button" id="user-next" class="secondary" disabled>Next</button><button type="button" id="user-page-retry" class="secondary" hidden>Retry page</button></div></section></main>
+<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Access and Actions</th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button type="button" id="user-previous" class="secondary" disabled>Previous</button><span id="user-page-status" role="status" aria-live="polite"></span><button type="button" id="user-next" class="secondary" disabled>Next</button><button type="button" id="user-page-retry" class="secondary" hidden>Retry page</button></div></section></main>
 <dialog id="training-sim-dialog" aria-labelledby="training-sim-title">
  <div class="actions sim-heading">
   <div><span class="sim-tag">TRAINING SIMULATION</span><h2 id="training-sim-title">Practice all pricing roles</h2></div>
@@ -375,19 +374,16 @@ async function loadMemberPage(page){
   u.system_admin||u.pras_portal?'Payments Management':''
  ].filter(Boolean);
  const name=u.username||u.display_name||u.email;
- tr.innerHTML='<td><div class="user-name-access"><strong>'+esc(name)+'</strong><small class="muted">'+
-  esc(!u.active?'Access suspended':portals.join(' · ')||'No portal access')+
-  '</small><div class="user-name-actions"></div></div></td><td>'+esc(u.email)+'</td><td>'+esc(roles||'No role')+
+ tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc(roles||'No role')+
   '</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
- const byName=tr.querySelector('.user-name-actions');
  function userControl(label,action) {
   const button=document.createElement('button');
-  button.type='button';button.className='secondary';button.textContent=label;
+  button.type='button';button.className='secondary user-access-action';button.textContent=label;
   button.setAttribute('aria-label',label+' — '+name);
   button.onclick=action;
-  byName.append(button);
+  actions.append(button);
  }
  if(available)userControl('Manage Permissions',()=>openEdit(u,cfg));
  if(isSystemAdministrator())userControl('Payment Assignments',()=>openPaymentAssignments(u));
@@ -399,6 +395,10 @@ async function loadMemberPage(page){
  if(isSystemAdministrator()&&!u.self){
   actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
  }
+ const portalAccess=document.createElement('small');
+ portalAccess.className='muted user-portal-access';
+ portalAccess.textContent=!u.active?'Access suspended':portals.join(' · ')||'No portal access';
+ actions.append(portalAccess);
  body.append(tr);
  }
 }

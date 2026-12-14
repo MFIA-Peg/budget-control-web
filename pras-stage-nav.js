@@ -220,7 +220,7 @@
         }
       } else delete panel.dataset.scope;
     }
-    if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras&v=20261214-user-actions';
+    if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras&v=20261214-row-actions';
     if (interactive) {
       history.replaceState(history.state,'','#'+item.key+'/'+child.key);
       heading.focus({preventScroll:true});
