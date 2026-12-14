@@ -56,7 +56,8 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
   }
 
   function render() {
-    const names = sections[section].columns;
+    const compact = assignmentScope==='departments' || assignmentScope==='projects';
+    const names = compact ? (assignmentScope==='departments' ? ['Department','Company','Role'] : ['Project','Department','Company','Role']) : sections[section].columns;
     const records = selectedUser && section==='assignments' ? directory.assignments.filter(row=>row.user_id===selectedUser
       && (assignmentScope==='departments' ? !row.project_id : assignmentScope==='projects' ? !!row.project_id : true)) : directory[section];
     $('pras-functional-clear-user').hidden = !selectedUser || section!=='assignments';
@@ -67,7 +68,9 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
     for (const name of [...names,'Actions']) element('th',name,columns).scope='col';
     for (const row of records) {
       const line = element('tr',null,body);
-      for (const value of values(row)) element('td',value,line);
+      const base = values(row);
+      const visibleValues = !compact ? base : assignmentScope==='departments' ? [base[3],base[2],base[1]] : [base[4],base[3],base[2],base[1]];
+      for (const value of visibleValues) element('td',value,line);
       const cell = element('td',null,line);
       cell.className = 'pras-master-actions';
       const edit = element('button','Edit',cell);

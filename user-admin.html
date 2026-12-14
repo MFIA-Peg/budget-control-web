@@ -131,17 +131,27 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <p id="payment-user-status" role="status"></p>
   <div class="actions"><button type="submit" disabled>Save Role</button></div>
  </form>
- <h3>Functional Assignments</h3>
- <p id="payment-user-functional"></p>
  <div class="actions">
-  <button type="button" class="secondary" id="payment-user-edit-functional" hidden>Manage Functional Assignments</button>
   <button type="button" class="secondary" id="payment-user-close">Close</button>
  </div>
+</dialog>
+<dialog id="portal-only-dialog" aria-labelledby="portal-only-heading">
+ <form id="portal-only-form">
+  <h2 id="portal-only-heading">Portal Access</h2>
+  <p class="muted" id="portal-only-user"></p>
+  <div class="portal-checks">
+   <label class="inline"><input name="budget" type="checkbox"> Project Budgeting</label>
+   <label class="inline"><input name="pricing" type="checkbox"> Supplier Pricing</label>
+   <label class="inline"><input name="pras" type="checkbox"> Payments Management (PRAS)</label>
+  </div>
+  <p id="portal-only-status" role="status"></p>
+  <div class="actions"><button type="submit">Save Portal Access</button><button type="button" class="secondary" id="portal-only-close">Close</button></div>
+ </form>
 </dialog>
 <dialog id="editor"><form id="form">
 <h2 id="form-title">Add user</h2>
 <p class="hint new-only">A temporary password is generated automatically. The user must replace it at first sign-in.</p>
-<section class="form-step"><h3>1. User details</h3><div class="grid">
+<section id="user-editor-details" class="form-step"><h3>1. User details</h3><div class="grid">
 <label>Username<input name="username" required autocomplete="username"></label>
 <div class="email-field">
  <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
@@ -258,8 +268,8 @@ function portalPanelSync(){
  const technical=newRole.value==='project_manager';
  const issuerOnly=newRole.value==='po_issuer';
  const combined=newRole.value==='data_entry_po_issuer';
- const budget=$('#form [name=budget]').checked;
- const pricing=$('#form [name=pricing]').checked;
+ const budget=permissionEdit||$('#form [name=budget]').checked;
+ const pricing=permissionEdit||$('#form [name=pricing]').checked;
  const admin=!!editing?.system_admin;
  const technicalDepartments=editingPermissions.project_manager_departments||[];
  $('#pricing-access-label').textContent=technical?'Supplier Pricing (Technical Review)':issuerOnly?'Supplier Pricing (PO Issuance)':combined?'Supplier Pricing (Data Entry + PO Issuance)':'Supplier Pricing';
@@ -383,7 +393,7 @@ async function loadMemberPage(page){
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
  if(available){
-  actions.append(userRowAction('Portal Access','portals','secondary',name,()=>openEdit(u,cfg,true)));
+  actions.append(userRowAction('Portal Access','portals','secondary',name,()=>openPortalChoices(u)));
   actions.append(userRowAction('Manage Permissions','permissions','secondary',name,()=>openEdit(u,cfg)));
  }
  if(isSystemAdministrator()){
@@ -411,12 +421,14 @@ async function loadMemberPage(page){
 $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
 $('#user-next').onclick=()=>loadMemberPage(memberPage+1);
 $('#user-page-retry').onclick=()=>loadMemberPage(memberPage);
-function openNew(){editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
-function openEdit(u,cfg,portalAccess=false){
+function openNew(){permissionEdit=false;$('#user-editor-details').hidden=$('#user-editor-portal-access').hidden=false;editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
+function openEdit(u,cfg){
+ permissionEdit=true;
+ $('#user-editor-details').hidden=$('#user-editor-portal-access').hidden=true;
  editing=u;editingPermissions=cfg;pendingNewUser=null;
  const form=$('#form');
  form.reset();resetNewWorkflowRole();
- $('#form-title').textContent=portalAccess?'Portal Access — '+(u.username||u.display_name||u.email):'Edit user';
+ $('#form-title').textContent='Manage Permissions — '+(u.username||u.display_name||u.email);
  document.querySelectorAll('.new-only').forEach(field=>field.hidden=true);
  configureEmailField();
  form.elements.username.value=u.username||u.display_name||'';
@@ -437,11 +449,7 @@ function openEdit(u,cfg,portalAccess=false){
   !u.system_admin&&role==='approver'?'financial_manager':'custom';
  syncWorkflowRole(false);
  originalWorkspaceFields=workspaceFields();
- $('#reset-password').hidden=!canResetPassword(u);$('#editor').showModal();
- if(portalAccess){
-  $('#user-editor-portal-access').scrollIntoView({block:'start'});
-  form.elements.pras.focus({preventScroll:true});
- }
+ $('#reset-password').hidden=true;$('#editor').showModal();
 }
 $('#editor').addEventListener('close',()=>{pendingNewUser=null;});
 $('#add').onclick=openNew;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
@@ -488,15 +496,65 @@ function isSystemAdministrator(){
  return users.some(member=>member.self&&member.active&&member.system_admin);
 }
 
+
+const portalOnlyDialog=$('#portal-only-dialog');
+const portalOnlyForm=$('#portal-only-form');
+const portalOnlyClose=$('#portal-only-close');
+const portalOnlyStatus=$('#portal-only-status');
+const portalNames=['budget','pricing','pras'];
+let portalOnlyUser, savingPortalOnly=false;
+
+function openPortalChoices(user){
+ portalOnlyUser=user;
+ $('#portal-only-user').textContent=user.username||user.display_name||user.email;
+ portalOnlyForm.reset();
+ portalOnlyStatus.textContent='';
+ for(const name of portalNames){
+  const control=portalOnlyForm.elements[name];
+  control.checked=!!(user.system_admin||user[name+'_portal']||(name==='pricing'&&user.project_manager));
+  control.disabled=!!(user.system_admin||!user.active||(name==='budget'&&user.finance_admin)||(name==='pricing'&&user.project_manager));
+  control.defaultChecked=control.checked;
+ }
+ portalOnlyForm.querySelector('[type=submit]').disabled=user.system_admin||!user.active;
+ portalOnlyDialog.showModal();
+}
+portalOnlyForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(!portalOnlyUser||savingPortalOnly)return;
+ const controls=portalNames.map(key=>portalOnlyForm.elements[key]);
+ const changes=Object.fromEntries(controls.map(item=>['p_'+item.name,
+  item.disabled||item.checked===item.defaultChecked?null:item.checked]));
+ if(Object.values(changes).every(value=>value===null)){portalOnlyDialog.close();return;}
+ const submit=event.submitter;
+ savingPortalOnly=true;
+ const disabled=controls.map(item=>item.disabled);
+ for(const control of [...controls,submit,portalOnlyClose])control.disabled=true;
+ portalOnlyStatus.textContent='Saving portal access…';
+ try{
+  await rpc('set_user_portal_choices',{p_user_id:portalOnlyUser.user_id,...changes});
+  portalOnlyDialog.close();
+  await load();
+ }catch(error){
+  if(portalOnlyDialog.open)portalOnlyStatus.textContent=error.message;
+  else msg(error.message,'error');
+ }finally{
+  savingPortalOnly=false;
+  controls.forEach((control,index)=>{control.disabled=disabled[index];});
+  submit.disabled=portalOnlyClose.disabled=false;
+ }
+};
+portalOnlyClose.onclick=()=>portalOnlyDialog.close();
+portalOnlyDialog.addEventListener('cancel',event=>{if(savingPortalOnly)event.preventDefault();});
+portalOnlyDialog.addEventListener('close',()=>{portalOnlyUser=undefined;});
+
 const assignmentDialog=$('#payment-user-assignments');
 const assignmentForm=$('#payment-user-form');
 const assignmentCompany=assignmentForm.elements.company;
 const assignmentRole=assignmentForm.elements.role;
 const assignmentSave=assignmentForm.querySelector('[type=submit]');
 const assignmentNotice=$('#payment-user-status');
-const functionalLink=$('#payment-user-edit-functional');
 const assignmentClose=$('#payment-user-close');
-let assignmentTarget, assignmentDirectory, assignmentGeneration=0, assignmentSaving=false;
+let assignmentTarget, assignmentGeneration=0, assignmentSaving=false;
 
 async function refreshUserAssignment(message='') {
  const generation=++assignmentGeneration;
@@ -504,12 +562,6 @@ async function refreshUserAssignment(message='') {
  assignmentRole.disabled=assignmentSave.disabled=true;
  $('#payment-user-current').textContent='';
  if(!user||!company)return;
- const d=assignmentDirectory;
- const roles=d.assignments.filter(row=>row.user_id===user.user_id&&row.company_id===company)
-  .map(row=>[d.roles.find(r=>r.id===row.role_id)?.name,
-    d.departments.find(r=>String(r.id)===String(row.department_id))?.name,
-    d.projects.find(r=>String(r.id)===String(row.project_id))?.name].filter(Boolean).join(' / '));
- $('#payment-user-functional').textContent=roles.join(' · ')||'No functional assignments for this company.';
  assignmentNotice.textContent='Loading…';
  try {
   const result=await rpc('pras_beneficiary_role_settings',{p_company_id:company});
@@ -530,17 +582,14 @@ async function openPaymentAssignments(user) {
  $('#payment-user-name').textContent=(user.username||user.display_name||user.email)+' · '+user.email;
  assignmentCompany.replaceChildren();
  assignmentCompany.disabled=assignmentRole.disabled=assignmentSave.disabled=true;
- $('#payment-user-current').textContent=$('#payment-user-functional').textContent='';
- functionalLink.hidden=true;
+ $('#payment-user-current').textContent='';
  assignmentNotice.textContent='Loading…';
  assignmentDialog.showModal();
  try {
   await rpc('pras_touch_session');
-  const [access,directory]=await Promise.all([rpc('pras_beneficiary_review_access'),rpc('pras_functional_directory')]);
+  const access=await rpc('pras_beneficiary_review_access');
   if(generation!==assignmentGeneration||!assignmentDialog.open)return;
   if(!access.admin)throw Error('Verified PRAS Administrator access is required.');
-  assignmentDirectory=directory;
-  functionalLink.hidden=!directory.users.some(row=>row.id===user.user_id);
   assignmentCompany.replaceChildren(...access.companies.map(row=>new Option(row.label,row.id)));
   assignmentCompany.disabled=!access.companies.length;
   if(access.companies.length)await refreshUserAssignment();
@@ -552,7 +601,7 @@ assignmentForm.onsubmit=async event=>{
  event.preventDefault();
  if(assignmentSaving||assignmentSave.disabled||!assignmentTarget||!assignmentCompany.value||!assignmentRole.value)return;
  assignmentSaving=true;
- assignmentCompany.disabled=assignmentRole.disabled=assignmentSave.disabled=assignmentClose.disabled=functionalLink.disabled=true;
+ assignmentCompany.disabled=assignmentRole.disabled=assignmentSave.disabled=assignmentClose.disabled=true;
  try {
   const changed=await rpc('pras_set_beneficiary_role',{p_company_id:assignmentCompany.value,p_email:assignmentTarget.email,p_role:assignmentRole.value});
   await refreshUserAssignment(changed?'Workflow role saved.':'No change needed.');
@@ -560,12 +609,12 @@ assignmentForm.onsubmit=async event=>{
   assignmentNotice.textContent=error.message;
   assignmentRole.disabled=assignmentSave.disabled=false;
  }finally{
-  assignmentSaving=false;assignmentCompany.disabled=assignmentClose.disabled=functionalLink.disabled=false;
+  assignmentSaving=false;assignmentCompany.disabled=assignmentClose.disabled=false;
  }
 };
 assignmentClose.onclick=()=>assignmentDialog.close();
 assignmentDialog.addEventListener('cancel',event=>{if(assignmentSaving)event.preventDefault();});
-assignmentDialog.addEventListener('close',()=>{++assignmentGeneration;assignmentTarget=assignmentDirectory=undefined;});
+assignmentDialog.addEventListener('close',()=>{++assignmentGeneration;assignmentTarget=undefined;});
 function openUserAssignmentScope(user,scope='') {
  sessionStorage.setItem('pras-selected-user-assignment',user.user_id);
  if(scope)sessionStorage.setItem('pras-selected-assignment-scope',scope);
@@ -573,7 +622,6 @@ function openUserAssignmentScope(user,scope='') {
  const target=document.documentElement.dataset.prasEmbed?window.parent:window;
  target.location.assign('./payments-management.html#system/assignments');
 }
-functionalLink.onclick=()=>{if(assignmentTarget)openUserAssignmentScope(assignmentTarget);};
 
 function configureEmailField(){
  const input=$('#form [name=email]'),action=$('#edit-login-email'),note=$('#edit-email-note');
@@ -796,6 +844,7 @@ async function saveUserPermissions(account,budgetAssignments,pricingAssignments,
  }
 }
 let originalWorkspaceFields;
+let permissionEdit=false;
 function workspaceFields(){
  const fields=$('#form').querySelectorAll('[name=username],[name=budget],[name=pricing],[name=workflow_role],#portal-panels input,#portal-panels select');
  return JSON.stringify([...fields].map(field=>field.type==='checkbox'?field.checked:field.value));
@@ -834,8 +883,8 @@ $('#form').onsubmit=async event=>{
    const existingWithoutPortals=!creating&&!editing.budget_portal&&!editing.pricing_portal;
    if(!budget&&!pricing&&!pras&&!scope&&!technical&&!account.system&&!existingWithoutPortals&&!editing?.project_manager)throw Error('Select at least one portal.');
    if(budget&&role==='restricted'&&!account.system)throw Error('Select a Project Budgeting workflow role.');
-   budgetAssignments=budget?collectPortal('budget'):[];
-   pricingAssignments=pricing?collectPortal('pricing'):[];
+   budgetAssignments=budget||permissionEdit?collectPortal('budget'):[];
+   pricingAssignments=pricing||permissionEdit&&!technical&&!scope?collectPortal('pricing'):[];
    if(budget&&!account.system&&!budgetAssignments.length)throw Error('Select at least one Project Budgeting department.');
    if(pricing&&!account.system&&!pricingAssignments.length)throw Error('Select at least one Supplier Pricing department.');
    if(scope?.alsoPricing&&!onlyPricingDataEntry(pricingAssignments))throw Error('Select Data Entry departments with Add or Edit access and without review or approval.');
@@ -863,7 +912,12 @@ $('#form').onsubmit=async event=>{
     pendingNewUser.budgetSaveStarted ||= !skipEmptyBudget;
     pendingNewUser.pricingSaveStarted ||= !skipEmptyPricing;
    }
-   await saveUserPermissions({...account,userId,skipEmptyBudget,skipEmptyPricing},budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical);
+   if(permissionEdit&&!account.system){
+    if(!budget)await rpc('save_portal_department_permissions',{p_email:email,p_portal:'budget',p_assignments:budgetAssignments});
+    if(!pricing&&!technical&&!scope)await rpc('save_portal_department_permissions',{p_email:email,p_portal:'supplier_pricing',p_assignments:pricingAssignments});
+   }
+   await saveUserPermissions({...account,userId,skipEmptyBudget:skipEmptyBudget||permissionEdit&&!budget,
+    skipEmptyPricing:skipEmptyPricing||permissionEdit&&!pricing},budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical);
   }
   if(prasChanged){
    await rpc('set_pras_portal_access',{p_user_id:userId,p_enabled:pras});
