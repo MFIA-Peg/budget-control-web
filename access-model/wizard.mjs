@@ -1,17 +1,21 @@
 export function createAssignmentWizard(catalog) {
-  const state = {departmentId:'',portalIds:[],roleIds:{},permissions:{}};
+  const state = {departmentIds:[],portalIds:[],roleIds:{},permissions:{}};
   const copy = () => structuredClone(state);
   const find = (items,id) => items.find(item=>item.id===id);
   const requireValue = (condition,message) => {if(!condition)throw new Error(message);};
   const unique = items => [...new Set(items)];
-  function chooseDepartment(id) {
-    requireValue(find(catalog.departments,id),'اختر قسمًا متاحًا.');
-    if (state.departmentId!==id) Object.assign(state,{departmentId:id,portalIds:[],roleIds:{},permissions:{}});
+  const availablePortals = () => catalog.portals.filter(portal =>
+    catalog.departments.some(department => state.departmentIds.includes(department.id) && department.portalIds.includes(portal.id)));
+  function chooseDepartments(ids) {
+    requireValue(ids.length && ids.every(id=>find(catalog.departments,id)),'اختر قسمًا متاحًا واحدًا على الأقل.');
+    state.departmentIds=unique(ids);
+    const available=availablePortals();
+    choosePortals(state.portalIds.filter(id=>find(available,id)));
   }
   function choosePortals(ids) {
-    const department=find(catalog.departments,state.departmentId);
-    requireValue(department,'اختر القسم أولًا.');
-    requireValue(ids.every(id=>department.portalIds.includes(id)&&find(catalog.portals,id)),'توجد بوابة غير متاحة لهذا القسم.');
+    requireValue(state.departmentIds.length,'اختر قسمًا أولًا.');
+    const available=availablePortals();
+    requireValue(ids.every(id=>find(available,id)),'توجد بوابة غير متاحة للأقسام المختارة.');
     for (const id of state.portalIds.filter(id=>!ids.includes(id))) {
       delete state.roleIds[id];
       delete state.permissions[id];
@@ -33,15 +37,14 @@ export function createAssignmentWizard(catalog) {
     (state.permissions[portalId]??={})[roleId]=unique(ids);
   }
   function projectList() {
-    const department=find(catalog.departments,state.departmentId);
-    return catalog.projects.filter(project=>department&&project.departmentIds.includes(department.id));
+    return catalog.projects.filter(project=>project.departmentIds.some(id=>state.departmentIds.includes(id)));
   }
   function buildAssignment() {
-    requireValue(state.departmentId,'اختر القسم أولًا.');
+    requireValue(state.departmentIds.length,'اختر قسمًا أولًا.');
     if(state.portalIds.length)requireValue(state.portalIds.every(id=>state.roleIds[id]?.length),'اختر دورًا واحدًا على الأقل لكل بوابة.');
     return copy();
   }
-  return {chooseDepartment,choosePortals,chooseRoles,choosePermissions,projectList,buildAssignment,state:copy};
+  return {chooseDepartments,availablePortals,choosePortals,chooseRoles,choosePermissions,projectList,buildAssignment,state:copy};
 }
 
 export function attachAssignmentWizard(dialog,catalog,onSave) {
@@ -52,7 +55,7 @@ export function attachAssignmentWizard(dialog,catalog,onSave) {
   const back=form.querySelector('[data-back]');
   const next=form.querySelector('[type=submit]');
   const cancel=form.querySelector('[data-close]');
-  const labels=['القسم والمشاريع التابعة له','البوابات المسموح بها','الأدوار الوظيفية','صلاحيات كل دور'];
+  const labels=['الأقسام','البوابات المسموح بها','الأدوار الوظيفية','صلاحيات كل دور'];
   let wizard,step=0,busy=false;
   function node(tag,text,parent) {
     const el=document.createElement(tag);
@@ -77,21 +80,10 @@ export function attachAssignmentWizard(dialog,catalog,onSave) {
     back.hidden=step===0;
     next.textContent=step===3?'حفظ التعيينات':'التالي';
     if(step===0){
-      const label=node('label','القسم',content),select=node('select','',label);
-      select.name='department';select.required=true;
-      select.append(new Option('اختر القسم',''),...catalog.departments.map(d=>new Option(d.label,d.id)));
-      select.value=state.departmentId;
-      const preview=node('ul','',content);
-      const update=()=>{
-        if(select.value)wizard.chooseDepartment(select.value);
-        preview.replaceChildren();
-        for(const project of select.value?wizard.projectList():[])node('li',project.label,preview);
-      };
-      select.onchange=update;update();
+      checks(content,'اختر الأقسام',catalog.departments,state.departmentIds,'department');
     }
     if(step===1){
-      const department=catalog.departments.find(d=>d.id===state.departmentId);
-      checks(content,'اختر البوابات',catalog.portals.filter(p=>department.portalIds.includes(p.id)),state.portalIds,'portal');
+      checks(content,'اختر البوابات',wizard.availablePortals(),state.portalIds,'portal');
     }
     for(const portalId of step>=2?state.portalIds:[]){
       const portal=catalog.portals.find(p=>p.id===portalId);
@@ -112,7 +104,7 @@ export function attachAssignmentWizard(dialog,catalog,onSave) {
     if(busy)return;
     try {
       const data=new FormData(form), state=wizard.state();
-      if(step===0)wizard.chooseDepartment(data.get('department'));
+      if(step===0)wizard.chooseDepartments(data.getAll('department'));
       if(step===1)wizard.choosePortals(data.getAll('portal'));
       if(step===2) {
         for(const portal of state.portalIds)wizard.chooseRoles(portal,data.getAll(portal));
