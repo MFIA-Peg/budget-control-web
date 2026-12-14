@@ -42,6 +42,7 @@ html[data-pras-embed] body{background:#fff}
 html[data-pras-embed] body>header,html[data-pras-embed] #training-demo{display:none!important}
 html[data-pras-embed] body>main{margin:0;max-width:none;padding:0}
 html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
+.assignment-tree details{margin:.5rem 0}.assignment-tree summary{cursor:pointer;font-weight:600}.assignment-tree .assignment-children{margin-inline-start:1.35rem;border-inline-start:1px solid #c5d0dd;padding-inline-start:.75rem}.assignment-tree button{margin:.35rem 0}.assignment-tree input[type=checkbox]{width:auto}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
@@ -161,11 +162,9 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <dialog id="assignments-guide" aria-labelledby="assignments-guide-title">
  <h2 id="assignments-guide-title">Assignments</h2>
  <p id="assignments-guide-user" class="muted"></p>
- <p id="assignments-guide-instruction"></p>
+ <p id="assignments-guide-instruction" role="status"></p>
+ <div id="assignments-guide-tree" class="assignment-tree"></div>
  <div class="actions">
-  <button id="assignments-guide-open" type="button">Open settings</button>
-  <button id="assignments-guide-previous" type="button" class="secondary">Previous</button>
-  <button id="assignments-guide-next" type="button" class="secondary">Next</button>
   <button id="assignments-guide-close" type="button" class="secondary">Close</button>
  </div>
 </dialog>
@@ -320,7 +319,7 @@ function portalPanelSync(){
  }
 }
 function renderPortal(code,rows=[]){const byId=new Map((rows||[]).map(x=>[Number(x.department_id),x]));const choice=$('#'+code+'-dept-choices'),perms=$('#'+code+'-dept-permissions');choice.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id));return '<label class="dept-choice"><input type="checkbox" data-select-dept="'+Number(d.department_id)+'" '+(x?.can_view?'checked':'')+'> '+esc(d.department_name)+'</label>'}).join('');
-perms.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id))||{};return '<div class="dept-permission" data-perm-dept="'+Number(d.department_id)+'" '+(x.can_view?'':'hidden')+'><h4>'+esc(d.department_name)+'</h4><div class="caps">'+[['can_add','Add'],['can_edit','Edit'],['can_delete','Delete'],['can_review',code==='pricing'?'Purchasing review':'Review'],['can_final_approve','Final approve'],['can_export','Export']].map(([k,t])=>'<label><input type="checkbox" data-cap="'+k+'" '+(x[k]?'checked':'')+'> '+t+'</label>').join('')+'</div></div>'}).join('');
+perms.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id))||{};return '<details class="dept-permission" open data-perm-dept="'+Number(d.department_id)+'" '+(x.can_view?'':'hidden')+'><summary>'+esc(d.department_name)+'</summary><div class="caps">'+[['can_add','Add'],['can_edit','Edit'],['can_delete','Delete'],['can_review',code==='pricing'?'Purchasing review':'Review'],['can_final_approve','Final approve'],['can_export','Export']].map(([k,t])=>'<label><input type="checkbox" data-cap="'+k+'" '+(x[k]?'checked':'')+'> '+t+'</label>').join('')+'</div></details>'}).join('');
 choice.querySelectorAll('[data-select-dept]').forEach(cb=>cb.addEventListener('change',()=>{const row=perms.querySelector('[data-perm-dept="'+cb.dataset.selectDept+'"]');row.hidden=!cb.checked;if(cb.checked)applyPermissionPreset($('#form [name='+code+'_role]').value,row);if(cb.checked)$('#'+code+'-panel details')?.setAttribute('open','')}))}
 function applyPermissionPreset(role,row){if(!row||role==='custom')return;const grants={data_entry:['can_add','can_edit','can_delete'],reviewer:['can_review'],approver:['can_final_approve'],report_viewer:['can_export']}[role]||[];row.querySelectorAll('[data-cap]').forEach(c=>c.checked=grants.includes(c.dataset.cap))}
 function savedPricingRole(rows){
@@ -524,9 +523,6 @@ function isSystemAdministrator(){
 
 
 const assignmentGuide=$('#assignments-guide');
-const guideOpen=$('#assignments-guide-open');
-const guidePrevious=$('#assignments-guide-previous');
-const guideNext=$('#assignments-guide-next');
 const guideReturnKey='shared-assignment-guide-return';
 let guideTarget,guideConfig,guideStep=0,guideEditorStep=null;
 const guideSteps=[
@@ -536,23 +532,73 @@ const guideSteps=[
  ['Permissions','Review and save the user’s permissions.', 'Manage Permissions']
 ];
 function renderAssignmentGuide(){
- const [title,description,action]=guideSteps[guideStep];
- $('#assignments-guide-title').textContent=(guideStep+1)+' / '+guideSteps.length+' · '+title;
- $('#assignments-guide-user').textContent=guideTarget.username||guideTarget.display_name||guideTarget.email;
- $('#assignments-guide-instruction').textContent=description;
- guideOpen.textContent=action;
- guideOpen.disabled=guideStep===0 ? !isSystemAdministrator()||guideTarget.system_admin :
-   guideStep===2 ? !guideConfig&&!(isSystemAdministrator()&&(guideTarget.pras_portal||guideTarget.system_admin)) : !guideConfig;
- guidePrevious.disabled=guideStep===0;
- guideNext.textContent=guideStep===guideSteps.length-1?'Done':'Next';
+ const user=users.find(item=>item.user_id===guideTarget.user_id)||guideTarget;
+ $('#assignments-guide-title').textContent='Assignments';
+ $('#assignments-guide-user').textContent=user.username||user.display_name||user.email;
+ $('#assignments-guide-instruction').textContent=guideSteps[guideStep][1];
+ const tree=$('#assignments-guide-tree');
+ tree.replaceChildren();
+ const branch=(parent,title,open)=>{
+  const details=document.createElement('details');
+  details.open=open;
+  const summary=document.createElement('summary');
+  summary.textContent=title;
+  const children=document.createElement('div');
+  children.className='assignment-children';
+  details.append(summary,children);
+  parent.append(details);
+  return children;
+ };
+ const action=(parent,title,disabled,handler)=>{
+  const button=document.createElement('button');
+  button.type='button';
+  button.className='secondary';
+  button.textContent=title;
+  button.disabled=disabled;
+  button.onclick=handler;
+  parent.append(button);
+ };
+ const start=step=>{guideStep=step;openCurrentGuideEditor();};
+ const departmentBranch=branch(tree,'Departments',guideStep===0);
+ action(departmentBranch,'Assign Departments',!isSystemAdministrator()||user.system_admin,()=>start(0));
+ const portalBranch=branch(tree,'Portals',true);
+ action(portalBranch,'Choose Portals',!user.active||user.system_admin,()=>start(1));
+ const portals=[
+  ['Project Budgeting',user.budget_portal,'budget'],
+  ['Supplier Pricing',user.pricing_portal||user.project_manager,'pricing'],
+  ['Payments Management',user.pras_portal,'pras']
+ ];
+ for(const [title,enabled,key] of portals){
+  const portal=branch(portalBranch,title,guideStep>=2);
+  const summary=portal.previousElementSibling;
+  const checked=document.createElement('input');
+  checked.type='checkbox';
+  checked.checked=!!(enabled||user.system_admin);
+  checked.disabled=true;
+  checked.setAttribute('aria-label',title);
+  summary.prepend(checked,' ');
+  if(!checked.checked){
+   const details=portal.parentElement;
+   const row=document.createElement('div');
+   row.append(...summary.childNodes);
+   details.replaceWith(row);
+   continue;
+  }
+  action(portal,'Assign Roles',key==='pras'?!isSystemAdministrator():!guideConfig,()=>{
+   guideStep=guideEditorStep=2;
+   assignmentGuide.close();
+   if(key==='pras')openPaymentAssignments(user);
+   else openEdit(user,guideConfig,key);
+  });
+ }
+ const permissions=branch(tree,'Permissions',guideStep===3);
+ action(permissions,'Manage Permissions',!guideConfig,()=>start(3));
 }
 function openAssignmentGuide(user,cfg,step=0){
  guideTarget=user;guideConfig=cfg;guideStep=step;
  renderAssignmentGuide();
  if(!assignmentGuide.open)assignmentGuide.showModal();
 }
-guidePrevious.onclick=()=>{if(guideStep>0){guideStep--;renderAssignmentGuide();}};
-guideNext.onclick=()=>{if(guideStep===guideSteps.length-1)assignmentGuide.close();else{guideStep++;renderAssignmentGuide();}};
 $('#assignments-guide-close').onclick=()=>assignmentGuide.close();
 function openCurrentGuideEditor(){
  const user=users.find(item=>item.user_id===guideTarget.user_id)||guideTarget;
@@ -574,7 +620,6 @@ function openCurrentGuideEditor(){
  else if(guideStep===2)openPortalRoles(user,guideConfig);
  else openEdit(user,guideConfig);
 }
-guideOpen.onclick=openCurrentGuideEditor;
 function finishGuideEditor(step,userId){
  if(guideEditorStep!==step||guideTarget?.user_id!==userId)return null;
  guideEditorStep=null;
