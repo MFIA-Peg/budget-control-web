@@ -24,6 +24,7 @@
   const workflow = [
     stage('requests','Request Creators','المنشئين',
       pane('drafts','Payment Requests','طلبات الدفع','pras-requester-panel'),
+      pane('cash','Cash Advances','العهد النقدية','pras-cash-batches'),
       pane('register','Beneficiary Register','تعريف المستفيدين','beneficiary-registry'),
       pane('notifications','Notifications','الإشعارات','payment-notifications'),
       pane('backup','Act on Behalf','العمل بالنيابة','payment-backup-panel')),

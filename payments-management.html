@@ -31,11 +31,11 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
 <script defer src="./pras-payment-handoff.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-cash-batches.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-cash-batches.js?v=20261214-cash-review"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-session-mfa"></script>
 <script defer src="./payments-management.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-stage-nav.js?v=20261213-direct-payees"></script>
+<script defer src="./pras-stage-nav.js?v=20261214-cash-review"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -530,7 +530,7 @@
       <div id="pras-workflow-detail"></div>
       <div id="pras-workflow-decision">
         <label>Decision <select name="decision"><option value="approve">Approve</option><option value="return">Return to Creator</option></select></label>
-        <label>Notes <textarea name="note" maxlength="1000"></textarea></label>
+        <label><span id="pras-workflow-note-title">Notes</span> <textarea name="note" maxlength="1000"></textarea></label>
       </div>
       <p class="pras-feedback" id="pras-workflow-review-status" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-workflow-review-close">Close</button><button type="submit" id="pras-workflow-confirm">Confirm</button></div>

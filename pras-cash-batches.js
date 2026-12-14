@@ -8,10 +8,12 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
   const lines = get('pras-cash-movements');
   const stages = {
     manager: 'Manager Approval',
+    treasury: 'Treasury Review',
     accounting_audit: 'Accounting Audit',
     finance: 'Finance Approval',
     accounting_posting: 'Ready for External Posting',
-    returned: 'Returned to Treasury'
+    posted: 'Posted',
+    returned: 'Returned to Creator'
   };
   const queues = {
     manager: {action:'manager_payment_queue',page:0,run:0},
@@ -125,12 +127,14 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     review = {kind,record};
     const current = review;
     reviewForm.reset();
-    const readOnly = kind === 'cash' && (record.role === 'creator' || record.status === 'accounting_posting');
+    const readOnly = kind === 'cash' && (record.role === 'creator' || record.status === 'posted');
     get('pras-workflow-decision').hidden = readOnly;
     const confirm = get('pras-workflow-confirm');
     confirm.hidden = readOnly;
     confirm.disabled = kind === 'cash';
     get('pras-workflow-review-title').textContent = record.title ?? record.reference;
+    get('pras-workflow-note-title').textContent = kind === 'cash' && record.status === 'accounting_posting'
+      ? 'Posting Reference or Return Reason' : 'Notes';
     const detail = get('pras-workflow-detail');
     detail.replaceChildren();
     feedback('#pras-workflow-review-status','');
@@ -176,8 +180,8 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       if (review !== current) return;
       reviewDialog.close();
       const message = !approved ? 'Returned to the creator.' : kind === 'manager' ? 'Sent to Finance.'
-        : ({manager:'Sent to Accounting for audit.',accounting_audit:'Sent to Finance.',
-          finance:'Sent to Accounting for external posting.'})[record.status];
+        : ({manager:'Sent to Treasury.',treasury:'Sent to Accounting for audit.',
+          accounting_audit:'Sent to Finance.',finance:'Sent to Accounting for external posting.',accounting_posting:'Cash batch posted.'})[record.status];
       await loadQueue(kind,0,message);
       if (kind === 'manager') await loadWorkspace();
     } catch (error) {
@@ -200,7 +204,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       queue.page = page;
       if (kind === 'cash') {
         centers = result.centers;
-        get('pras-cash-create').hidden = !centers.length || queue.scope !== 'cash';
+        get('pras-cash-create').hidden = !centers.length || queue.scope !== 'requests';
       }
       get('pras-'+kind+'-list').replaceChildren(...rows.slice(0,25).map(record => {
         const line = document.createElement('li');
