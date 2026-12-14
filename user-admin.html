@@ -42,7 +42,7 @@ html[data-pras-embed] body{background:#fff}
 html[data-pras-embed] body>header,html[data-pras-embed] #training-demo{display:none!important}
 html[data-pras-embed] body>main{margin:0;max-width:none;padding:0}
 html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
-.assignment-tree details{margin:.5rem 0}.assignment-tree .assignment-item{padding:.2rem 0}.assignment-tree summary{cursor:pointer;font-weight:600}.assignment-tree .assignment-children{margin-inline-start:1.35rem;border-inline-start:1px solid #c5d0dd;padding-inline-start:.75rem}.assignment-tree button{margin:.35rem 0}.assignment-tree input[type=checkbox]{width:auto}
+.assignment-tree details{margin:.5rem 0}.assignment-tree .assignment-item{display:block;padding:.2rem 0}.assignment-tree summary{cursor:pointer;font-weight:600}.assignment-tree .assignment-children{margin-inline-start:1.35rem;border-inline-start:1px solid #c5d0dd;padding-inline-start:.75rem}.assignment-tree button{margin:.35rem 0}.assignment-tree input[type=checkbox]{width:auto}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
@@ -555,6 +555,7 @@ function renderAssignmentGuide(){
   button.disabled=disabled;
   button.onclick=handler;
   parent.append(button);
+  return button;
  };
  const start=step=>{guideStep=step;openCurrentGuideEditor();};
  const row=(parent,title)=>{
@@ -581,32 +582,83 @@ function renderAssignmentGuide(){
  }
  action(departmentBranch,'تعيين الأقسام',!isSystemAdministrator()||user.system_admin,()=>start(0));
  const portalBranch=branch(departmentBranch,'البوابات',guideStep>=1);
- action(portalBranch,'تعيين البوابات',!user.active||user.system_admin,()=>start(1));
  const portals=[
-  ['Project Budgeting',user.budget_portal],
-  ['Supplier Pricing',user.pricing_portal||user.project_manager],
-  ['Payments Management',user.pras_portal]
+  ['Project Budgeting','budget',user.budget_portal,user.finance_admin],
+  ['Supplier Pricing','pricing',user.pricing_portal||user.project_manager,user.project_manager],
+  ['Payments Management','pras',user.pras_portal,false]
  ];
- for(const [title,enabled] of portals){
-  const item=row(portalBranch,title);
-  const checked=document.createElement('input');
-  checked.type='checkbox';
-  checked.checked=!!(enabled||user.system_admin);
-  checked.disabled=true;
-  checked.setAttribute('aria-label',title);
-  item.prepend(checked,' ');
+ const portalControls=[];
+ const savePortals=document.createElement('button');
+ savePortals.type='button';
+ savePortals.className='secondary';
+ savePortals.textContent='حفظ البوابات';
+ savePortals.disabled=true;
+ let saving=false;
+ const update=()=>{
+  const dirty=portalControls.some(({control})=>control.checked!==control.defaultChecked);
+  const accessible=portalControls.some(({control})=>control.checked);
+  savePortals.disabled=saving||!dirty;
+  roleAction.disabled=saving||dirty||!accessible;
+  permissionAction.disabled=saving||dirty||!accessible||!guideConfig;
+ };
+ for(const [title,key,enabled,required] of portals){
+  const item=document.createElement('label');
+  item.className='assignment-item';
+  const control=document.createElement('input');
+  control.type='checkbox';
+  control.defaultChecked=!!(enabled||user.system_admin);
+  control.disabled=!!(!user.active||user.system_admin||required);
+  control.onchange=update;
+  portalControls.push({key,control});
+  item.append(control,' '+title);
+  portalBranch.append(item);
  }
+ portalBranch.append(savePortals);
+ savePortals.onclick=async()=>{
+  if(savePortals.disabled||saving)return;
+  const status=$('#assignments-guide-instruction');
+  const changes=Object.fromEntries(portalControls.map(({key,control})=>['p_'+key,
+   control.disabled||control.checked===control.defaultChecked?null:control.checked]));
+  saving=true;
+  update();
+  const inputs=portalControls.filter(({control})=>!control.disabled).map(({control})=>control);
+  inputs.forEach(control=>{control.disabled=true;});
+  status.textContent='جارٍ حفظ البوابات…';
+  try{
+   await rpc('set_user_portal_choices',{p_user_id:user.user_id,...changes});
+   const updated={...user};
+   for(const {key} of portalControls){
+    if(changes['p_'+key]!==null)updated[key+'_portal']=changes['p_'+key];
+   }
+   const index=users.findIndex(item=>item.user_id===user.user_id);
+   if(index!==-1)users[index]=updated;
+   if(assignmentGuide.open&&guideTarget?.user_id===user.user_id){
+    guideTarget=updated;
+    guideStep=1;
+    renderAssignmentGuide();
+    status.textContent='تم حفظ البوابات.';
+   }
+   await loadMemberPage(memberPage);
+  }catch(error){
+   if(assignmentGuide.open&&guideTarget?.user_id===user.user_id)status.textContent=error.message;
+  }finally{
+   saving=false;
+   inputs.forEach(control=>{control.disabled=false;});
+   update();
+  }
+ };
  const rolesBranch=branch(portalBranch,'الأدوار',guideStep>=2);
  for(const role of [
   'منشئ','مدير مشروع','مدير قسم','منشئ أوامر شراء موردين','مدير نظام','مدير مالي',
   'مدير مشتريات','مدير موازنات','أمين عهدة نقدية','مسؤول بنوك','محاسب','معتمد نهائي'
  ])row(rolesBranch,role);
- action(rolesBranch,'تعيين الأدوار',!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin),()=>start(2));
+ const roleAction=action(rolesBranch,'تعيين الأدوار',!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin),()=>start(2));
  const permissions=branch(rolesBranch,'الصلاحيات',guideStep>=3);
  for(const permission of ['إضافة','تعديل','حذف','اعتماد مبدئي','اعتماد نهائي','الاطلاع','طباعة','تصدير إلى Excel']){
   row(permissions,permission);
  }
- action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
+ const permissionAction=action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
+ update();
 }
 function openAssignmentGuide(user,cfg,step=0){
  guideTarget=user;guideConfig=cfg;guideStep=step;
