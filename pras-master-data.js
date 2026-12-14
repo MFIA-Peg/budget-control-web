@@ -167,10 +167,10 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     feedback('#pras-master-dialog-feedback','');
     if (!deleting) {
       const data = record ?? {};
-      const shared = ['departments','projects'].includes(register);
+      const usesLongCode = ['departments','projects'].includes(register);
       appendInput('name',settings.one+' Name',data.name,{required:true,max:settings.treasuryKind ? 120 : 150});
       if (register!=='projects' && !settings.treasuryKind) appendInput('code',settings.one+' Code',data.code,
-        shared ? {max:50} : {max:16,pattern:'[A-Za-z0-9](?:[A-Za-z0-9]|-){1,15}',required:true});
+        usesLongCode ? {max:50} : {max:16,pattern:'[A-Za-z0-9](?:[A-Za-z0-9]|-){1,15}',required:true});
       if (settings.treasuryKind) {
         const company = appendInput('company_id','Company',data.company_id,{choices:directory.companies,required:true});
         company.disabled = !!record;
@@ -184,9 +184,9 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
       }
       if (register==='projects') {
         if (!record) {
-          appendInput('customer_id','Customer',data.customer_id,{choices:directory.customers,required:true});
           appendInput('department_id','Department',data.department_id,{choices:directory.departments,required:true});
         }
+        appendInput('customer','Customer Name',data.customer,{max:150});
         appendInput('status','Status',data.status || 'planned',{choices:projectStatuses,required:true});
         appendInput('start_date','Start Date',data.start_date,{type:'date'});
         appendInput('end_date','End Date',data.end_date,{type:'date'});

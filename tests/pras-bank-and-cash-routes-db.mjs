@@ -302,4 +302,49 @@ await fail(runAs(6,'select public.budget_v2_pras_decide_manager_payment($1,2,tru
 await runAs(4,'select public.budget_v2_pras_decide_manager_payment($1,2,true,null)',[draft(4)]);
 assert.equal(await status(4),'pending_finance');
 console.log('PASS managed department appears for bank and cash, budget still required, and bank review goes to the assigned department manager');
+
+await db.exec('reset role');
+// The lightweight Budget fixture models only columns used by the earlier PRAS migrations.
+await db.exec(`
+  alter table budget_v2.departments add column code text;
+  alter table budget_v2.projects add column customer_id bigint, add column start_date date, add column end_date date,
+    add column status text not null default 'planned';
+  create table budget_v2.customers(id bigint primary key,name text);
+`);
+await db.query("insert into budget_v2.projects(id,name,department_id) values(10,'Shared Project',2)");
+await db.query("insert into budget_v2.project_departments values(10,2)");
+await db.query("insert into budget_v2.pricing_project_managers values($1,10)",[user(6)]);
+await db.exec(readFileSync(new URL('../supabase/migrations/20261214170000_pras_independent_departments_and_projects.sql',import.meta.url),'utf8'));
+assert.equal(await scalar('select shared_id from pras_private.departments where id=2'),2);
+assert.equal(await scalar('select name from pras_private.projects where id=10'),'Shared Project');
+assert.equal(await scalar('select count(*)::int from pras_private.project_manager_assignments where project_id=10'),0);
+await db.query("update budget_v2.projects set name='Changed in purchasing' where id=10");
+await db.query("update budget_v2.departments set name='Changed in budget' where id=2");
+assert.equal(await scalar('select name from pras_private.projects where id=10'),'Shared Project');
+assert.equal(await scalar('select name from pras_private.departments where id=2'),'Fabrication');
+await setIdentity(3);
+const records = "select public.budget_v2_pras_admin_records($1)";
+assert.ok((await scalar(records,['projects'])).records.some(row=>row.id===10 && row.department==='Fabrication'));
+const saveLocal = 'select public.budget_v2_pras_save_admin_record($1,$2,$3,null)';
+await runAs(3,saveLocal,['departments',null,JSON.stringify({name:'Payments Only'})]);
+await runAs(3,saveLocal,['projects',null,JSON.stringify({name:'Payments Project',department_id:'2',status:'active'})]);
+await db.exec('reset role');
+assert.equal(await scalar("select count(*)::int from budget_v2.departments where name='Payments Only'"),0);
+assert.equal(await scalar("select count(*)::int from budget_v2.projects where name='Payments Project'"),0);
+assert.equal(await scalar("select count(*)::int from pras_private.projects where name='Payments Project'"),1);
+await db.query(`insert into pras_private.functional_assignments(user_id,role_id,company_id,department_id,project_id)
+  select $1,id,$2,2,10 from pras_private.functional_roles where name='Project Manager'`,[user(4),company(1)]);
+assert.equal(await scalar('select user_id from pras_private.project_manager_assignments where project_id=10'),user(4));
+await runAs(3,'select public.budget_v2_pras_set_project_link($1,$2,$3,true)',[company(1),mapped,10]);
+await setIdentity(1);
+assert.ok((await scalar("select public.budget_v2_pras_creator_workspace(0,'drafts')")).project_options.some(p=>p.id==='10'));
+await db.exec('reset role');
+await db.query(`insert into pras_private.payment_drafts(id,cost_center_id,project_id,created_by,purpose,currency,amount,due_date,beneficiary_id,payment_method,bank_account_id)
+  select $1,$2,10,created_by,'Locally routed project payment','SAR',5,due_date,beneficiary_id,payment_method,bank_account_id from pras_private.payment_drafts where id=$3`,[draft(7),mapped,draft(3)]);
+await runAs(1,'select public.budget_v2_pras_submit_payment($1,1)',[draft(7)]);
+await db.exec('reset role');
+assert.equal(await scalar('select manager_id from pras_private.payment_request_submissions where draft_id=$1',[draft(7)]),user(4));
+await fail(runAs(5,records,['projects']),'42501','');
+console.log('PASS independent PRAS registers, preserved IDs, local manager assignment and no writes to other portals');
 await db.close();
+
