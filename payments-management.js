@@ -485,7 +485,6 @@
     functionalAccess.configure(false);
     $('#pras-master-data').hidden = true;
     $('#pras-user-setup').hidden = true;
-    $('#pras-users-frame').removeAttribute('src');
     documents.reset();
     sessionAudit.reset();
     paymentBackup.reset();
