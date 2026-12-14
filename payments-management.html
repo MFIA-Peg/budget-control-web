@@ -35,9 +35,14 @@
 <script defer src="./pras-master-data.js?v=20261214-local-registers"></script>
 <script defer src="./pras-functional-access.js?v=20261214-specific-dialogs"></script>
 <script defer src="./payments-management.js?v=20261214-payee-currencies"></script>
-<script defer src="./pras-stage-nav.js?v=20261214-specific-dialogs"></script>
+<script defer src="./pras-stage-nav.js?v=20261214-shared-users"></script>
 <style>
   [hidden]{display:none!important}
+  html[data-shared-assignments] body>header,
+  html[data-shared-assignments] #pras-stage-bar,
+  html[data-shared-assignments] #pras-stage-heading,
+  html[data-shared-assignments] #pras-work-company{display:none!important}
+  html[data-shared-assignments] body>main{margin:0;padding:0;max-width:none}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
   .payments-overview h2,.payments-grid h3{margin:0 0 6px}
   .payments-overview p,.payments-grid p{margin:0}
@@ -170,7 +175,7 @@
         </div>
       </section>
       <section id="pras-user-setup" class="panel pras-panel pras-user-setup" aria-label="User Management" hidden>
-        <iframe id="pras-users-frame" title="User Management"></iframe>
+        <a href="./?view=shared-data&amp;register=users">Open User Management in Shared Data</a>
       </section>
   <section class="panel pras-panel" id="pras-line-managers" hidden>
     <h2>Line Managers for Bank Requests</h2>

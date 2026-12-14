@@ -9,7 +9,8 @@
   const finance = get('payment-finance-queue');
   const treasury = get('treasury-panel');
   const master = get('pras-master-data');
-  const frame = get('pras-users-frame');
+  const embeddedAssignments = new URLSearchParams(location.search).get('embed')==='shared-assignments' && window.parent!==window;
+  if (embeddedAssignments) document.documentElement.dataset.sharedAssignments='true';
   const pane = (key,en,ar,...ids) => ({key,en,ar,ids});
   const stage = (key,en,ar,...sections) => ({key,en,ar,sections});
   const languageButton = get('pras-language');
@@ -118,6 +119,10 @@
   }
 
   function navigate(item, section) {
+    if (!embeddedAssignments && item==='system' && section==='users') {
+      location.assign('./?view=shared-data&register=users');
+      return;
+    }
     if (currentItem===item && (!section || currentSection===section)) return;
     if (currentItem) previousViews.push([currentItem,currentSection]);
     active = item;
@@ -150,11 +155,11 @@
   function render(interactive = false) {
     const financeOverview = visibility.dataset.financeOverview==='yes';
     const hasWork = (item,section) => section.ids.some(id=>available(get(id),item));
-    const visible = stages.filter(item=>financeOverview || item.sections.some(section=>hasWork(item,section)));
+    const visible = stages.filter(item=>(!embeddedAssignments || item.key==='system') && (financeOverview || item.sections.some(section=>hasWork(item,section))));
     const preferred = financeOverview ? ['initial','requests','system'] : ['requests','system','initial','final','handoff','accounting'];
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
-    const children = item?.sections.filter(section=>financeOverview || hasWork(item,section)) ?? [];
+    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (financeOverview || hasWork(item,section))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;
@@ -179,7 +184,7 @@
       if (interactive && item) history.replaceState(history.state,'','#'+item.key);
       previousMaster = undefined;
       previousFunctional = undefined;
-      if (frame.hasAttribute('src')) frame.removeAttribute('src');
+
       return;
     }
     heading.textContent = label(item);
@@ -220,7 +225,7 @@
         }
       } else delete panel.dataset.scope;
     }
-    if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras&v=20261214-specific-dialogs';
+
     if (interactive) {
       history.replaceState(history.state,'','#'+item.key+'/'+child.key);
       heading.focus({preventScroll:true});

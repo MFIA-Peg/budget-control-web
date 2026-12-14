@@ -2,9 +2,10 @@
 <html lang="en" data-erp data-erp-guide="admin" dir="ltr"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>User Administration | Project Budgeting</title>
 <script>
-if (new URLSearchParams(location.search).get('embed') === 'pras' && parent !== window) {
+const userAdministrationEmbed = new URLSearchParams(location.search).get('embed');
+if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
   try {
-    if (parent.location.origin === location.origin) document.documentElement.dataset.prasEmbed = 'true';
+    if (parent.location.origin === location.origin) document.documentElement.dataset.prasEmbed = userAdministrationEmbed;
   } catch {}
 }
 </script>
@@ -312,7 +313,7 @@ function fullAccessRows(){return departments.map(d=>({department_id:d.department
 function setPortalFieldsDisabled(disabled){
  for(const field of $('#form').querySelectorAll('[name=budget],[name=pricing],[name=pras],.dept-choice input,.dept-permission input,[name=budget_role],[name=pricing_role]'))field.disabled=disabled;
 }
-async function init(){if(!sess?.token){if(document.documentElement.dataset.prasEmbed){msg('Sign in from the Payments Management workspace to continue.','error');return}location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
+async function init(){if(!sess?.token){if(document.documentElement.dataset.prasEmbed){msg('Sign in from Workspace Home to continue.','error');return}location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
 const userActionIcons={
  portals:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
  departments:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
@@ -620,7 +621,7 @@ function openUserAssignmentScope(user,scope='') {
  if(scope)sessionStorage.setItem('pras-selected-assignment-scope',scope);
  else sessionStorage.removeItem('pras-selected-assignment-scope');
  const target=document.documentElement.dataset.prasEmbed?window.parent:window;
- target.location.assign('./payments-management.html#system/assignments');
+ target.location.assign(document.documentElement.dataset.prasEmbed==='shared' ? './?view=shared-data&register=user-assignments' : './payments-management.html#system/assignments');
 }
 
 function configureEmailField(){

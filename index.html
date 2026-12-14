@@ -161,10 +161,11 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Browse suppliers, items, departments, projects, Client Purchase Requests, and customers.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="admin-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">A</span><strong>User Administration</strong><small>Manage accounts and workspace permissions.</small><span class="module-access">Finance Manager only</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a></div></section>
 <section id="shared-history" hidden>
  <div class="shared-register-heading"><h2>Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
+  <button type="button" id="shared-users-tab" aria-pressed="false" hidden>Users</button>
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
   <button type="button" data-shared-register="departments" aria-pressed="false">Departments</button>
@@ -178,6 +179,11 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
   <button type="button" id="shared-approved-tab" aria-pressed="false">Approved item and supplier history</button>
  </div>
  <div id="shared-register-results" aria-live="polite" style="margin-top:14px"></div>
+ <div id="shared-users-view" hidden><iframe id="shared-users-frame" title="User Administration" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
+ <div id="shared-assignment-view" hidden>
+  <div class="actions"><button id="shared-assignment-back" type="button">Back to Users</button></div>
+  <iframe id="shared-assignment-frame" title="Department and Project Assignments" style="width:100%;height:76vh;min-height:440px;border:0"></iframe>
+ </div>
  <div id="shared-history-view" hidden><iframe id="shared-history-frame" title="Historical Purchases" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
  <section id="shared-approval-history" aria-labelledby="shared-approval-title" hidden><div class="actions"><h3 id="shared-approval-title">Approved item and supplier history</h3><button id="print-shared-approved-history" type="button">Print Report</button></div><div id="shared-history-content"></div></section>
 </section>
@@ -188,7 +194,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 const byId = id => document.getElementById(id);
 const status = byId('status');
 const login = byId('login');
-let currentAccess=null,currentPricingAccess=null;
+let currentAccess=null,currentPricingAccess=null,currentSharedHistory=false;
 let session = null;
 let busy = false;
 function show(tag, content, parent) {
@@ -387,7 +393,7 @@ function showSharedEditor(key,directory,record){
  document.body.append(dialog);window.enhancePortalDropdowns?.(dialog);dialog.showModal();
 }
 let sharedRegisterRequest=0;
-function setSharedView(active,section,register){
+function setSharedView(active,section,register,route){
  const add=byId('shared-register-add');
  add.hidden=!register||currentAccess?.system_admin!==true;
  add.disabled=true;
@@ -395,7 +401,7 @@ function setSharedView(active,section,register){
  if(register)add.textContent='Add New '+sharedAddLabels[register];
  const url=new URL(location.href);
  if(url.searchParams.get('view')==='shared-data'){
-  url.searchParams.set('register',register||(section==='shared-approval-history'?'approved-history':'history'));
+  url.searchParams.set('register',route||register||(section==='shared-approval-history'?'approved-history':'history'));
   history.replaceState(null,'',url);
  }
  for(const button of byId('shared-register-nav').querySelectorAll('button')){
@@ -405,12 +411,33 @@ function setSharedView(active,section,register){
  byId('shared-supplier-tabs').hidden=!suppliersActive;
  byId('shared-supplier-list-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-register-results'));
  byId('shared-approved-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-approval-history'));
- for(const id of ['shared-register-results','shared-history-view','shared-approval-history']){
+ for(const id of ['shared-register-results','shared-history-view','shared-approval-history','shared-users-view','shared-assignment-view']){
   byId(id).hidden=id!==section;
  }
 }
+function canManageSharedUsers(){
+ return currentAccess?.system_admin===true||currentAccess?.finance_admin===true;
+}
+function openSharedUsers(){
+ if(!canManageSharedUsers())return;
+ ++sharedRegisterRequest;
+ setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
+ const frame=byId('shared-users-frame');
+ if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=20261214-shared-users';
+}
+function openSharedAssignments(){
+ if(currentAccess?.system_admin!==true){openSharedUsers();return;}
+ ++sharedRegisterRequest;
+ setSharedView(byId('shared-users-tab'),'shared-assignment-view',null,'user-assignments');
+ byId('shared-assignment-frame').src='./payments-management.html?embed=shared-assignments#system/assignments';
+}
+byId('shared-users-tab').onclick=openSharedUsers;
+byId('shared-assignment-back').onclick=()=>{
+ byId('shared-assignment-frame').removeAttribute('src');
+ openSharedUsers();
+};
 function openSharedPurchaseHistory(){
- if(!currentPricingAccess?.can_enter)return;
+ if(!currentSharedHistory||!currentPricingAccess?.can_enter)return;
  ++sharedRegisterRequest;
  setSharedView(byId('shared-purchase-history'),'shared-history-view');
  const frame=byId('shared-history-frame');
@@ -425,6 +452,7 @@ function formatSharedDepartmentRow(values){
   percent==null?'—':sharedPurchasePercent.format(Number(percent)/100)];
 }
 async function openSharedRegister(key){
+ if(!currentSharedHistory)return;
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
  setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
@@ -520,14 +548,19 @@ async function openSharedApprovedHistory(){
 byId('shared-approved-tab').onclick=openSharedApprovedHistory;
 byId('shared-supplier-list-tab').onclick=()=>openSharedRegister('suppliers');
 async function openSharedHistory(){
+ if(!currentSharedHistory&&!canManageSharedUsers())return;
  const workspace=byId('workspace'),url=new URL(location.href);
  workspace.dataset.view='shared-data';
  url.searchParams.set('view','shared-data');
  history.replaceState(null,'',url);
  byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('workspace-home').hidden=false;
  status.textContent='';
- byId('shared-purchase-history').hidden=!currentPricingAccess?.can_enter;
+ byId('shared-users-tab').hidden=!canManageSharedUsers();
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
+ byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');
+ if(register==='user-assignments'&&canManageSharedUsers()){openSharedAssignments();return;}
+ if((register==='users'||!currentSharedHistory)&&canManageSharedUsers()){openSharedUsers();return;}
  if(register==='approved-history')await openSharedApprovedHistory();
  else if(register==='history'&&currentPricingAccess?.can_enter)openSharedPurchaseHistory();
  else await openSharedRegister(Object.hasOwn(sharedRegisters,register)?register:'departments');
@@ -549,14 +582,13 @@ async function openSession(){
   error.code='workspace_access_denied';
   throw error;
  }
- currentAccess=access;currentPricingAccess=pricing;
+ currentAccess=access;currentPricingAccess=pricing;currentSharedHistory=sharedHistory===true;
  byId('project-budgeting-live-module').hidden=!access.can_view;
  byId('pricing-module').hidden=!pricing.can_enter;
  byId('project-manager-module').hidden=!projectManager;
  byId('pricing-issuer-module').hidden=!poIssuer;
- byId('shared-history-module').hidden=!sharedHistory;
+ byId('shared-history-module').hidden=!sharedHistory&&!canManageSharedUsers();
  byId('pras-module').hidden=!pras;
- byId('admin-module').hidden=!(access.finance_admin||access.system_admin);
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';
  login.hidden=true;byId('sign-in-label').hidden=true;
@@ -565,7 +597,7 @@ async function openSession(){
  const requested=new URL(location.href);
  const requestedView=requested.searchParams.get('view');
  const registers=new Set(['customers','departments','projects','orders','closed-orders']);
- if(requestedView==='shared-data'&&sharedHistory){await openSharedHistory();return;}
+ if(requestedView==='shared-data'&&(sharedHistory||canManageSharedUsers())){await openSharedHistory();return;}
  if(registers.has(requestedView)&&sharedHistory){
    requested.searchParams.set('view','shared-data');requested.searchParams.set('register',requestedView==='closed-orders'?'orders':requestedView);
    history.replaceState(null,'',requested);await openSharedHistory();return;
@@ -647,9 +679,9 @@ byId('logout').onclick=()=>{
  if(session?.token&&!byId('pras-module').hidden){
   void request(session,'/rest/v1/rpc/budget_v2_pras_close_session',{}).catch(()=>{});
  }
- session=null;currentAccess=null;currentPricingAccess=null;
+ session=null;currentAccess=null;currentPricingAccess=null;currentSharedHistory=false;
  ++sharedRegisterRequest;
- byId('shared-history-frame').removeAttribute('src');
+ for(const id of ['shared-history-frame','shared-users-frame','shared-assignment-frame'])byId(id).removeAttribute('src');
  for(const id of ['shared-register-results','shared-history-content'])byId(id).replaceChildren();
  byId('shared-history').hidden=true;byId('module-hub').hidden=true;byId('workspace-home').hidden=true;byId('logout').hidden=true;
  delete byId('workspace').dataset.view;
@@ -662,7 +694,6 @@ const rpc=async(name,body)=>{
 
  return request(session,'/rest/v1/rpc/budget_v2_'+name,body);
 };
-byId('admin-module').onclick=()=>{location.href='./user-admin.html'};
 function reportTable(parent,headers,rows){
  const wrap=show('div','',parent); wrap.className='report-table';
  const table=show('table','',wrap), head=table.createTHead().insertRow(), body=table.createTBody();
