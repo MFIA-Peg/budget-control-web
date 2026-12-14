@@ -1,0 +1,28 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>معالج التعيينات</title>
+<style>
+html{font:16px system-ui;color:#102a43;background:#f4f7fb}main{max-width:680px;margin:10vh auto;padding:24px}
+button,select{font:inherit;padding:8px 14px}dialog{width:min(540px,88vw);border:1px solid #bac8d8;border-radius:10px;padding:24px}dialog::backdrop{background:#102a4377}
+fieldset{border:1px solid #cad6e3;margin:12px 0}label{display:block;margin:7px 0}select{display:block;margin-top:8px}[role=status]{min-height:1.3em;color:#90302d}
+</style></head>
+<body><main><h1>المستخدمون</h1><p>عرض تجريبي ببيانات افتراضية.</p><button id="assign" title="التعيينات" aria-label="التعيينات">⚙</button><output id="result"></output></main>
+<dialog id="assignment"><form><h2></h2><div data-fields></div><p role="status"></p>
+<button type="button" data-close>إغلاق</button> <button type="button" data-back>السابق</button> <button type="submit"></button></form></dialog>
+<script type="module">
+import {attachAssignmentWizard} from './wizard.mjs';
+const permissions=[['add','إضافة'],['edit','تعديل'],['delete','حذف'],['initial_approval','اعتماد مبدئي'],['final_approval','اعتماد نهائي'],['view','الاطلاع'],['print','طباعة'],['excel_export','تصدير إلى Excel']].map(([id,label])=>({id,label}));
+const catalog={
+ departments:[{id:'operations',label:'العمليات',portalIds:['budget','pras']},{id:'procurement',label:'المشتريات',portalIds:['pricing','pras']}],
+ projects:[{id:'operations-demo',label:'مشروع العمليات',departmentIds:['operations']},{id:'pricing-demo',label:'مشروع المشتريات',departmentIds:['procurement']}],
+ portals:[
+  {id:'budget',label:'ميزانية المشاريع',roles:[{id:'creator',label:'منشئ',permissionIds:['add','edit','view']},{id:'budget_manager',label:'مدير موازنات',permissionIds:['view','initial_approval','excel_export']}]},
+  {id:'pricing',label:'تسعير الموردين',roles:[{id:'purchasing_manager',label:'مدير مشتريات',permissionIds:['view','initial_approval']}]},
+  {id:'pras',label:'الدفعات',roles:[{id:'creator',label:'منشئ',permissionIds:['add','edit','view']},{id:'finance_manager',label:'مدير مالي',permissionIds:['view','initial_approval','final_approval','print']}]}
+ ],permissions
+};
+document.getElementById('assign').onclick=attachAssignmentWizard(document.getElementById('assignment'),catalog,async assignment=>{
+ document.getElementById('result').textContent=' تم تأكيد التعيين التجريبي لـ '+assignment.portalIds.length+' بوابة في هذه الجلسة.';
+});
+</script></body></html>
