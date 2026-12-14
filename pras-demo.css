@@ -1,0 +1,23 @@
+#pras-demo{width:min(820px,calc(100% - 1.5rem));max-height:calc(100dvh - 1.5rem);box-sizing:border-box;padding:clamp(12px,3vw,28px);border:1px solid #c7d2df;border-radius:14px;background:#fff;color:#182e49}
+#pras-demo::backdrop{background:rgba(16,42,67,.65)}
+#pras-demo :is(h2,h3,p){margin:0}
+#pras-demo .demo-header,#pras-demo .demo-controls{display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap}
+#pras-demo .demo-header{margin-bottom:18px}
+#pras-demo-note{color:#526679;margin-top:5px!important}
+#pras-demo .demo-grid{display:grid;grid-template-columns:minmax(158px, .9fr) minmax(0,2fr);gap:16px}
+#pras-demo-stages{list-style:none;padding:0;margin:0;display:grid;gap:5px;align-content:start}
+#pras-demo-stages button{width:100%;text-align:start;background:#f1f5f9;color:#183352;border:1px solid transparent}
+#pras-demo-stages button[aria-current="step"]{border-color:#1a507c;background:#e0eefb;font-weight:700}
+#pras-demo .demo-scene{border:1px solid #c8d7e5;border-radius:10px;overflow:hidden}
+#pras-demo .demo-scene-bar{background:#163a5b;color:white;display:flex;flex-wrap:wrap;justify-content:space-between;gap:8px;padding:12px 14px}
+#pras-demo-state{font-size:.85rem}
+#pras-demo .demo-scene-body{padding:16px;display:grid;gap:10px;align-content:start}
+#pras-demo-example{margin:4px 0 0;display:grid;gap:1px;background:#dae5ee;border-radius:6px;overflow:hidden}
+#pras-demo-example div{display:grid;grid-template-columns:1fr 1.4fr;gap:8px;padding:8px 10px;background:#f5f8fb}
+#pras-demo-example dt{font-weight:600}
+#pras-demo-example dd{margin:0;overflow-wrap:anywhere}
+#pras-demo .demo-progress{margin-block:16px 12px;background:#e4ebf2;height:5px;border-radius:5px;overflow:hidden}
+#pras-demo-progress{display:block;width:0;height:100%;background:#2d80b8;transition:width 100ms linear}
+#pras-demo .demo-controls>div{display:flex;gap:6px;flex-wrap:wrap}
+@media(max-width:560px){#pras-demo .demo-grid{grid-template-columns:minmax(0,1fr)}#pras-demo-stages{display:flex;overflow-x:auto;padding-bottom:5px}#pras-demo-stages button{white-space:nowrap}}
+@media(prefers-reduced-motion:reduce){#pras-demo-progress{transition:none}}
