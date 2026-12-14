@@ -1,0 +1,16 @@
+name: Shared Data administration verification
+on:
+  push:
+    branches: [shared-data-administration-check]
+permissions:
+  contents: read
+jobs:
+  workspace-check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: node tests/shared-data-administration.mjs
