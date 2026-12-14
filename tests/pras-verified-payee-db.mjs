@@ -138,6 +138,18 @@ await assert.rejects(save(1,payeeId,null,company(1),[{...sa,...proof}],'Sample P
 await save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof}],'Sample Payee',
   {email:'payee@example.invalid',phone:'+٩٦٦ ٥٠١٢٣٤٥٦٧',alternate:'۰۵۰‑۱۲۳‑۴۵۶۷'});
 await save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof}]);
+await db.exec('reset role');
+await db.exec(readFileSync(new URL('20261214183500_pras_approved_beneficiary_account_currencies.sql',sqlDir),'utf8'));
+await setIdentity(1);
+const currencyOptions = 'select public.budget_v2_pras_draft_payment_options($1,$2,$3)';
+const wrongCurrency = await scalar(currencyOptions,[company(1),payeeId,'JOD']);
+assert.equal(wrongCurrency.eligible,true);
+assert.deepEqual(wrongCurrency.accounts,[]);
+assert.deepEqual(wrongCurrency.account_currencies,['SAR','USD']);
+const rightCurrency = await scalar(currencyOptions,[company(1),payeeId,'USD']);
+assert.equal(rightCurrency.accounts.length,1);
+assert.deepEqual((await scalar(currencyOptions,[company(2),payeeId,'USD'])).account_currencies,[]);
+console.log('PASS approved account currencies without changing account eligibility or leaking across companies');
 const [payee] = await registry(5,company(1),'Sample Payee');
 assert.equal(payee.status,'approved');
 assert.equal(payee.bank_access,true);

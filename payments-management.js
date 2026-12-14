@@ -327,7 +327,11 @@
       fillSelect(bank, options, 'Select an approved account', currentBank);
       bank.disabled = !options.length;
       if (!options.length) {
-        feedback('#draft-payment-feedback', 'There is no approved account for this beneficiary and currency.', true);
+        const currencies = result.account_currencies ?? [];
+        const message = currencies.length
+          ? 'No approved account in ' + currency.value + '. Approved account currencies: ' + currencies.join(', ') + '. Choose the correct payment currency or use an approved account in ' + currency.value + '.'
+          : 'This beneficiary has no approved bank account. Check the accounts in the beneficiary record.';
+        feedback('#draft-payment-feedback', message, true);
       } else if (currentBank && !bank.value) {
         feedback('#draft-payment-feedback', previousWarning || 'The previous account is unavailable. Select an approved account.', true);
       } else {
