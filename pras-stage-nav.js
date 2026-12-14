@@ -24,6 +24,7 @@
   const workflow = [
     stage('requests','Request Creators','المنشئين',
       pane('drafts','Payment Requests','طلبات الدفع','pras-requester-panel'),
+      pane('corrections','Returned Bank Files','ملفات الدفعات المعادة','bank-corrections-panel'),
       pane('cash','Cash Advances','العهد النقدية','pras-cash-batches'),
       pane('register','Beneficiary Register','تعريف المستفيدين','beneficiary-registry'),
       pane('notifications','Notifications','الإشعارات','payment-notifications'),
@@ -84,7 +85,7 @@
   let active = initial==='company' || previousLimitsLink ? 'system' : initial;
   let selected = previousLimitsLink ? 'treasury_limits' : initial==='company' ? 'companies' : initialSection;
   const redirects = {
-    'beneficiaries/register':['requests','register'], 'requests/cash':['cash','cash'],
+    'beneficiaries/register':['requests','register'], 
     'requests/manager':['department','manager'], 'bank/queue':['initial','authorization'],
     'system/units':['system','departments'], 'system/centers':['system','budgets'],
     'proof/records':['handoff','records'], 'proof/notifications':['accounting','notifications']
@@ -147,6 +148,25 @@
     }
   }
 
+  const flowMenus = [
+    [get('pras-bank-flow'), [
+      ['requests','drafts','Creator','المنشئ'], ['project','manager','Project Manager','مدير المشروع'],
+      ['department','manager','Department Manager','مدير القسم'], ['initial','queue','Finance Review','مراجعة المدير المالي'],
+      ['handoff','allocation','Bank Officer','مسؤول البنوك'], ['initial','authorization','Finance Bank Approval','اعتماد المدير المالي'],
+      ['handoff','records','Bank Execution & Final Bank Approval','مسؤول البنوك والتعميد النهائي في البنك'],
+      ['accounting','records','Accounting','المحاسبة']
+    ]],
+    [get('pras-cash-flow'), [
+      ['requests','cash','Creator','المنشئ'], ['project','cash','Project Manager','مدير المشروع'],
+      ['department','cash','Department Manager','مدير القسم'], ['cash','cash','Treasury','الخزينة'],
+      ['accounting','audit','Accounting Review','تدقيق المحاسبة'], ['initial','cash','Finance Approval','اعتماد المدير المالي'],
+      ['accounting','cash','Accounting Posting','التسجيل المحاسبي']
+    ]]
+  ];
+  for (const [container, links] of flowMenus) for (const link of links) {
+    link.push(button(container,language==='ar' ? link[3] : link[2],() => navigate(link[0],link[1])));
+  }
+
   function render(interactive = false) {
     const ready = !operations.hidden || !review.hidden || get('pras-cash-batches').dataset.ready==='yes';
     const visible = stages.filter(item=>(ready && workflow.includes(item)) || item.sections.some(section=>section.ids.some(id=>available(get(id),item))));
@@ -157,6 +177,12 @@
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;
+    for (const [,links] of flowMenus) for (const [stageId,sectionId,,,control] of links) {
+      const target = stages.find(stage=>stage.key===stageId);
+      const section = target.sections.find(pane=>pane.key===sectionId);
+      control.disabled = !section.ids.some(id=>available(get(id),target));
+      control.setAttribute('aria-pressed',String(stageId===currentItem && sectionId===currentSection));
+    }
     for (const parent of stages) {
       parent.button.hidden = !visible.includes(parent);
       parent.button.setAttribute('aria-pressed',String(parent===item));
@@ -239,6 +265,12 @@
     translate('sign-out','Sign out','تسجيل الخروج');
     translate('pras-back','Back','رجوع');
     translate('pras-movement-title','Workflow','قائمة الحركات');
+    translate('pras-bank-flow-title','Bank payments','الدفع البنكي');
+    translate('pras-cash-flow-title','Cash advances','العهد النقدية');
+    for (const [container,links] of flowMenus) {
+      container.dir = direction;
+      for (const [,,en,ar,control] of links) control.textContent = arabic ? ar : en;
+    }
     translate('pras-no-work','No actions are available for your account in this section.','لا توجد حركات متاحة لحسابك في هذا القسم حاليًا.');
     translate('new-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');
     translate('draft-add-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');

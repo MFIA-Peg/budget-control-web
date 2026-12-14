@@ -132,7 +132,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
     $('#execution-confirm').textContent = title;
     $('#execution-description').textContent = [record.reference,record.beneficiary,
       'SAR ' + record.amount_sar,record.funding_account,
-      entry ? foreign ? 'Check the bank terms before paying, then attach proof after payment.' : 'Enter the date and receipt for the completed manual payment.' : 'Returning releases the Treasury reservation and sends the request to Finance.'].join(' · ');
+      entry ? foreign ? 'Check the bank terms before paying, then attach proof after payment.' : 'Enter the date and receipt for the completed manual payment.' : record.payment_method === 'bank_transfer' ? 'Confirm the bank payment is unpaid and any active bank submission has been cancelled.' : 'Returning releases the Treasury reservation and sends the request to Finance.'].join(' · ');
     feedback('#execution-feedback','');
     dialog.showModal();
   }
@@ -198,17 +198,22 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
         Object.assign(params,await readProof(fields.namedItem('proof').files[0]));
       } else {
         if (!fields.namedItem('unpaid').checked) throw new Error('Confirm the request is unpaid before returning it.');
-        params.p_reason = fields.namedItem('reason').value;
+        if (record.payment_method === 'bank_transfer') {
+          params.p_stage = 'execute';
+          params.p_note = fields.namedItem('reason').value;
+          params.p_unpaid = true;
+        } else params.p_reason = fields.namedItem('reason').value;
       }
       if (id !== dialogId) return;
-      if (id !== dialogId) return;
-      await rpc(kind === 'record' ? foreign ? 'record_fx_payment' : 'record_executed_payment' : 'return_approved_payment',params);
+      const action = kind === 'record' ? foreign ? 'record_fx_payment' : 'record_executed_payment'
+        : record.payment_method === 'bank_transfer' ? 'return_bank_to_creator' : 'return_approved_payment';
+      await rpc(action,params);
       if (id !== dialogId) return;
       form.reset();
       dialog.close();
       if (company?.id === selected.id) {
         void refreshTreasury(selected);
-        await open(selected,0,kind === 'record' ? 'Payment recorded and balances updated.' : 'Unpaid request returned to Finance.');
+        await open(selected,0,kind === 'record' ? 'Payment recorded and balances updated.' : record.payment_method === 'bank_transfer' ? 'Unpaid request returned to the creator.' : 'Unpaid request returned to Finance.');
       }
     } catch (error) {
       if (id === dialogId) feedback('#execution-feedback',error.message,true);

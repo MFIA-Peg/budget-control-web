@@ -1,4 +1,4 @@
-window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proofButton}) => {
+window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proofButton,readProof}) => {
   const $ = selector => document.querySelector(selector);
   const dialog = $('#pras-handoff-dialog');
   const form = $('#pras-handoff-form');
@@ -11,6 +11,12 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
   let page = 0;
   let query = 0;
   let task;
+  let creatorRevision = 0;
+  let creatorPage = 0;
+  let reviewTask;
+  let deciding = false;
+  const reviewDialog = $('#bank-workflow-dialog');
+  const reviewForm = $('#bank-workflow-form');
 
   function clear(role) {
     const id = prefix[role];
@@ -25,6 +31,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     const same = company?.id === assignment?.id && company?.role === assignment?.role;
     company = assignment;
     if (!same && dialog.open) dialog.close();
+    if (!same && reviewDialog.open && reviewTask?.action !== 'resubmit') reviewDialog.close();
     for (const role of Object.keys(prefix)) {
       $(`#${prefix[role]}-panel`).hidden = assignment?.role !== role;
       clear(role);
@@ -37,12 +44,12 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     feedback(status,'Loading payments…');
     try {
       const args = {p_company:assignment.id,p_page:target};
-      const action = treasury ? 'payment_execution_stage_queue' : accounting ? 'payment_report_by' : 'bank_authorization_queue';
-      const filters = treasury ? {p_stage:'treasury'} : accounting ? {p_view:'paid',p_from:null,p_to:null,p_dimension:'all',p_term:null} : {};
+      const action = treasury ? 'payment_execution_stage_queue' : accounting ? 'bank_posting_queue' : 'bank_authorization_queue';
+      const filters = treasury ? {p_stage:'treasury'} : {};
       const rows = await rpc(action,{...args,...filters});
       if (request !== query) return;
       page = target;
-      $(`#${id}-list`).replaceChildren(...rows.slice(0,25).map(record => accounting ? renderProof(record,status) : render(record,treasury)));
+      $(`#${id}-list`).replaceChildren(...rows.slice(0,25).map(record => accounting ? renderProof(record,status,assignment) : render(record,treasury)));
       $(`#${id}-prev`).hidden = target === 0;
       $(`#${id}-next`).hidden = rows.length <= 25;
       feedback(status,message || (rows.length ? '' : accounting ? 'No payment proofs have been recorded for this company.' : 'No payments awaiting this step.'));
@@ -51,11 +58,18 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     }
   }
 
-  function renderProof(record,status) {
+  function renderProof(record,status,assignment = null) {
     const row = document.createElement('li');
     row.textContent = [record.reference,record.beneficiary,record.funding_account,'SAR ' + record.amount_sar,
       record.report_date,record.payment_reference].filter(Boolean).join(' · ') + ' ';
     row.append(documents.button(record.id,record.reference),proofButton(record.id,status));
+    if (record.note) row.append(' · ' + record.note + ' ');
+    if (record.stage === 'posted') row.append(' · Posted');
+    else if (assignment && record.stage === 'review') {
+      row.append(actionButton('Post Payment',() => openReview('post',record,assignment)),
+        actionButton('Return File to Creator',() => openReview('return',record,assignment)));
+    } else if (assignment) row.append(' · Awaiting creator correction');
+    else row.append(actionButton('Resubmit File',() => openReview('resubmit',record)));
     return row;
   }
 
@@ -76,6 +90,9 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     const row = document.createElement('li');
     row.textContent = describe(record) + ' ';
     row.append(documents.button(record.id,record.reference));
+    if (treasury && record.actionable && record.can_approve!==false && record.payment_method==='bank_transfer') {
+      row.append(actionButton('Return to Creator',() => openReview('prepare',record,company)));
+    }
     if (treasury && (!record.actionable || record.can_approve===false || record.destination_blocked || Number(record.shortfall_sar) > 0)) {
       row.append(record.destination_blocked ? 'Payment details require review.' : Number(record.shortfall_sar)>0
         ? 'Full liquidity is required.' : 'An independent Treasury operator is required.');
@@ -86,6 +103,9 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     button.textContent = title(record,treasury);
     button.onclick = () => start(record,treasury);
     row.append(button);
+    if (!treasury) {
+      row.append(actionButton('Return to Creator',() => openReview(treasury ? 'prepare' : 'authorize',record,company)));
+    }
     return row;
   }
 
@@ -140,11 +160,105 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     }
   };
 
+  function actionButton(label, action) {
+    const button = document.createElement('button');
+    button.type = 'button';
+    button.textContent = label;
+    button.onclick = action;
+    return button;
+  }
+
+  async function loadCreator(target = 0) {
+    const token = ++creatorRevision;
+    try {
+      const items = await rpc('bank_posting_queue',{p_company:null,p_page:target});
+      if (token !== creatorRevision) return;
+      creatorPage = target;
+      $('#bank-corrections-panel').hidden = !items.length && target === 0;
+      $('#bank-corrections-list').replaceChildren(...items.slice(0,25).map(record => renderProof(record,'#bank-corrections-status')));
+      $('#bank-corrections-prev').hidden = target === 0;
+      $('#bank-corrections-next').hidden = items.length <= 25;
+      feedback('#bank-corrections-status',items.length ? '' : 'No bank files awaiting correction.');
+    } catch (error) {
+      if (token === creatorRevision) feedback('#bank-corrections-status',error.message,true);
+    }
+  }
+
+  function clearCreator() {
+    ++creatorRevision;
+    $('#bank-corrections-panel').hidden = true;
+    $('#bank-corrections-list').replaceChildren();
+    if (reviewDialog.open) reviewDialog.close();
+  }
+
+  function openReview(action,record,assignment) {
+    reviewForm.reset();
+    const unpaid = ['prepare','authorize'].includes(action);
+    reviewTask = {action,record,assignment,unpaid};
+    const labels = {post:'Post Bank Payment',return:'Return Bank File for Correction',resubmit:'Resubmit Bank File',
+      prepare:'Return Unpaid Request',authorize:'Return Unpaid Request'};
+    $('#bank-workflow-title').textContent = labels[action];
+    $('#bank-workflow-context').textContent = [record.reference,record.beneficiary,record.payment_reference,
+      action === 'return' ? 'The recorded transfer and its proof remain on file.' : ''].filter(Boolean).join(' · ');
+    $('#bank-workflow-note-label').textContent = action === 'post' ? 'Accounting Posting Reference'
+      : action === 'resubmit' ? 'Correction Summary' : 'Return Reason';
+    $('#bank-workflow-unpaid').hidden = !unpaid;
+    reviewForm.elements.unpaid.required = unpaid;
+    $('#bank-workflow-attachment').hidden = action !== 'resubmit';
+    feedback('#bank-workflow-feedback','');
+    reviewDialog.showModal();
+  }
+
+  reviewForm.onsubmit = async event => {
+    event.preventDefault();
+    if (!reviewTask || deciding) return;
+    const pending = reviewTask;
+    const {action,record,assignment,unpaid} = pending;
+    const button = event.submitter;
+    deciding = true;
+    button.disabled = true;
+    try {
+      const p_note = reviewForm.elements.note.value;
+      if (unpaid) await rpc('return_bank_to_creator',{
+        p_id:record.id,p_version:record.version,p_stage:action,p_company:assignment.id,p_note,
+        p_unpaid:reviewForm.elements.unpaid.checked
+      });
+      else {
+        const params = {p_id:record.id,p_version:record.review_version,p_action:action,p_note};
+        const file = reviewForm.elements.attachment.files[0];
+        if (action === 'resubmit' && file) {
+          const proof = await readProof(file);
+          if (reviewTask !== pending) return;
+          Object.assign(params,{p_name:proof.p_proof_name,p_mime:proof.p_proof_mime,p_base64:proof.p_proof_base64});
+        }
+        await rpc('decide_bank_posting',params);
+      }
+      if (reviewTask !== pending) return;
+      reviewDialog.close();
+      if (action === 'resubmit') await loadCreator();
+      else {
+        await open(assignment,0,action === 'post' ? 'Bank payment posted.' : 'Returned to the creator.');
+        if (unpaid && assignment.role === 'treasury') void refreshExecution(assignment);
+      }
+    } catch (error) {
+      if (reviewTask === pending) feedback('#bank-workflow-feedback',error.message,true);
+    } finally {
+      deciding = false;
+      button.disabled = false;
+    }
+  };
+
+  $('#bank-workflow-close').onclick = () => { if (!deciding) reviewDialog.close(); };
+  reviewDialog.addEventListener('cancel',event => { if (deciding) event.preventDefault(); });
+  reviewDialog.addEventListener('close',() => { reviewTask = undefined; reviewForm.reset(); });
+  $('#bank-corrections-prev').onclick = () => loadCreator(Math.max(creatorPage-1,0));
+  $('#bank-corrections-next').onclick = () => loadCreator(creatorPage+1);
+
   for (const id of Object.values(prefix)) {
     $(`#${id}-prev`).onclick = () => open(company,Math.max(page-1,0));
     $(`#${id}-next`).onclick = () => open(company,page+1);
   }
   $('#pras-handoff-close').onclick = () => dialog.close();
   dialog.addEventListener('close',() => {task = undefined; form.reset();});
-  return {open};
+  return {open,loadCreator,clearCreator};
 };

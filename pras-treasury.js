@@ -57,7 +57,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, execution, receipts, s
         'Available SAR ' + record.available_sar].join(' · ') + ' ');
       line.append(documents.button(record.id,record.reference));
       if (record.actionable && record.can_approve!==false) line.append(button('Allocate', () => openDialog('allocate', record)));
-      if (record.actionable && record.can_return!==false) line.append(button('Return to Finance', () => openDialog('return_payment', record)));
+      if (record.actionable && record.can_return!==false) line.append(button(record.payment_method === 'bank_transfer' ? 'Return to Creator' : 'Return to Finance', () => openDialog('return_payment', record)));
       return line;
     });
   }
@@ -116,7 +116,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, execution, receipts, s
   function openDialog(kind, record) {
     ++dialogRequest;
     task = {kind, record, company};
-    const title = {create:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance',allocate:'Reserve Liquidity',return_payment:'Return Payment to Finance'}[kind];
+    const title = {create:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance',allocate:'Reserve Liquidity',return_payment:record?.payment_method === 'bank_transfer' ? 'Return Payment to Creator' : 'Return Payment to Finance'}[kind];
     const create = kind === 'create';
     const allocate = kind === 'allocate';
     const returnPayment = kind === 'return_payment';
@@ -141,7 +141,7 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, execution, receipts, s
     $('#treasury-description').textContent = create ? company.label : allocate
       ? [record.reference,record.account_label,'Requested SAR ' + record.amount_sar,
         'Available SAR ' + record.available_sar,'Partial or zero coverage is recorded as a shortfall.'].join(' · ')
-      : returnPayment ? record.reference + ' · The budget reservation stays in place.'
+      : returnPayment ? record.reference + (record.payment_method === 'bank_transfer' ? ' · The budget reservation will be released.' : ' · The budget reservation stays in place.')
       : [record.label,'Opening SAR ' + record.opening_sar,'Minimum SAR ' + record.minimum_sar,'Evidence: ' + record.evidence_reference].join(' · ');
     feedback('#treasury-feedback', '');
     dialog.showModal();
@@ -183,9 +183,11 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, execution, receipts, s
       action = 'allocate_payment';
       Object.assign(payload,{p_id:record.id,p_version:record.version,p_movement:value('movement')});
     } else if (kind === 'return_payment') {
-      action = 'return_treasury_payment';
-      Object.assign(payload,{p_id:record.id,p_version:record.version,p_reason:value('note')});
-      message = 'Payment returned to Finance.';
+      const bankPayment = record.payment_method === 'bank_transfer';
+      action = bankPayment ? 'return_bank_to_creator' : 'return_treasury_payment';
+      Object.assign(payload,{p_id:record.id,p_version:record.version});
+      Object.assign(payload,bankPayment ? {p_stage:'allocation',p_note:value('note'),p_unpaid:true} : {p_reason:value('note')});
+      message = bankPayment ? 'Payment returned to the creator.' : 'Payment returned to Finance.';
     } else {
       action = 'decide_treasury_account';
       Object.assign(payload,{p_id:record.id,p_approve:kind === 'approve',p_note:value('note')});

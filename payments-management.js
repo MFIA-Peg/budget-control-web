@@ -46,7 +46,7 @@
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,
     documents,readProof:execution.readProof,loadWorkspace});
-  const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton});
+  const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton,readProof:execution.readProof});
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
@@ -404,6 +404,7 @@
       paymentRequests.updateBudgetSelectors(data);
     }
     operations.hidden = false;
+    void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
     notifications.start();
     return 'ready';
@@ -431,6 +432,7 @@
     $('#payment-notifications').hidden = true;
     beneficiaryReview.reset();
     operations.hidden = true;
+    handoff.clearCreator();
     ++registryRequest;
     ++pickerRequest;
     ++paymentRequest;

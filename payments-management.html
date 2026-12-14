@@ -10,8 +10,8 @@
 <script defer src="./pras-bank-accounts.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-beneficiary-review.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-payment-requests.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-treasury.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-payment-execution.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-treasury.js?v=20261214-workflows"></script>
+<script defer src="./pras-payment-execution.js?v=20261214-workflows"></script>
 <script defer src="./pras-payment-reports.js?v=2"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=20261213-session-mfa"></script>
@@ -30,12 +30,12 @@
 <script defer src="./pras-overdraft.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
-<script defer src="./pras-payment-handoff.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-cash-batches.js?v=20261214-cash-review"></script>
+<script defer src="./pras-payment-handoff.js?v=20261214-workflows"></script>
+<script defer src="./pras-cash-batches.js?v=20261214-workflows"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-session-mfa"></script>
-<script defer src="./payments-management.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-stage-nav.js?v=20261214-cash-review"></script>
+<script defer src="./payments-management.js?v=20261214-workflows"></script>
+<script defer src="./pras-stage-nav.js?v=20261214-workflows"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -62,7 +62,7 @@
   .pras-currency-picker select{min-width:0}
   .pras-currency-picker p{margin:0}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
-  #draft-dialog,#beneficiary-dialog,#payee-bank-details,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
+  #bank-workflow-dialog,#draft-dialog,#beneficiary-dialog,#payee-bank-details,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog::backdrop{background:#102a4380}
   #treasury-statement-table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
@@ -70,7 +70,7 @@
   #treasury-statement-table th:nth-last-child(-n+2),#treasury-statement-table td:nth-last-child(-n+2){text-align:right;white-space:nowrap}
   .statement-totals{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:8px 16px}
   .statement-totals dd{margin:0;font-weight:650;font-variant-numeric:tabular-nums}
-  #draft-dialog::backdrop,#beneficiary-dialog::backdrop,#payee-bank-details::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop,#supporting-documents-dialog::backdrop{background:#102a4380}
+  #bank-workflow-dialog::backdrop,#draft-dialog::backdrop,#beneficiary-dialog::backdrop,#payee-bank-details::backdrop,#review-dialog::backdrop,#bank-dialog::backdrop,#payment-request-dialog::backdrop,#treasury-dialog::backdrop,#execution-dialog::backdrop,#receipt-dialog::backdrop,#transfer-dialog::backdrop,#beneficiary-hold-dialog::backdrop,#overdraft-dialog::backdrop,#supporting-documents-dialog::backdrop{background:#102a4380}
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
@@ -99,6 +99,10 @@
       <nav id="pras-stage-nav" class="pras-stage-nav" aria-label="Main sections"></nav>
       <div id="pras-movement-title" class="pras-movement-title">Workflow</div>
       <nav id="pras-movements" class="pras-stage-nav" aria-label="Workflow"></nav>
+      <div id="pras-bank-flow-title" class="pras-movement-title">Bank payments</div>
+      <nav id="pras-bank-flow" class="pras-stage-nav" aria-labelledby="pras-bank-flow-title"></nav>
+      <div id="pras-cash-flow-title" class="pras-movement-title">Cash advances</div>
+      <nav id="pras-cash-flow" class="pras-stage-nav" aria-labelledby="pras-cash-flow-title"></nav>
       <nav id="pras-section-nav" class="pras-stage-nav pras-section-nav" aria-label="Subsections" hidden></nav>
     </div>
     <p id="pras-no-work" class="panel" hidden>No actions are available for your account in this section.</p>
@@ -159,6 +163,15 @@
       <div class="pras-actions"><button type="submit">Save Assignment</button></div>
     </form>
   </section>
+      <section id="bank-corrections-panel" class="panel pras-panel" hidden>
+        <h3>Bank Payments Returned for Correction</h3>
+        <p id="bank-corrections-status" role="status"></p>
+        <ul id="bank-corrections-list"></ul>
+        <div class="pras-actions">
+          <button id="bank-corrections-prev" type="button" hidden>Previous</button>
+          <button id="bank-corrections-next" type="button" hidden>Next</button>
+        </div>
+      </section>
       <section id="pras-requester-panel" class="panel pras-panel" aria-labelledby="drafts-title">
         <div class="pras-toolbar">
           <div><h2 id="drafts-title">Payment Requests</h2><p class="muted">Submit payments against the available SAR budget. Foreign-currency bank transfers use an approved exchange quote.</p></div>
@@ -419,7 +432,7 @@
         <div class="pras-actions"><button type="button" id="bank-authorization-prev" hidden>Previous</button><button type="button" id="bank-authorization-next" hidden>Next</button></div>
       </section>
       <section id="accounting-proof-panel" hidden aria-labelledby="accounting-proof-heading">
-        <h3 id="accounting-proof-heading">Received Payment Proof</h3>
+        <h3 id="accounting-proof-heading">Bank Reconciliation and Posting</h3>
         <p id="accounting-proof-feedback" class="pras-feedback" role="status"></p>
         <ul id="accounting-proof-list" class="pras-handoff-list"></ul>
         <div class="pras-actions"><button type="button" id="accounting-proof-prev" hidden>Previous</button><button type="button" id="accounting-proof-next" hidden>Next</button></div>
@@ -534,6 +547,17 @@
       </div>
       <p class="pras-feedback" id="pras-workflow-review-status" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-workflow-review-close">Close</button><button type="submit" id="pras-workflow-confirm">Confirm</button></div>
+    </form>
+  </dialog>
+  <dialog id="bank-workflow-dialog" aria-labelledby="bank-workflow-title">
+    <form id="bank-workflow-form" class="pras-form">
+      <h2 id="bank-workflow-title"></h2>
+      <p id="bank-workflow-context"></p>
+      <label><span id="bank-workflow-note-label"></span> <textarea name="note" required maxlength="1000"></textarea></label>
+      <label id="bank-workflow-unpaid" hidden><input type="checkbox" name="unpaid"> I confirm the bank payment is unpaid and no submission can still execute.</label>
+      <label id="bank-workflow-attachment" hidden>Supporting document <input type="file" name="attachment" accept=".pdf,.png,.jpg,.jpeg"></label>
+      <p id="bank-workflow-feedback" class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button id="bank-workflow-close" type="button">Close</button><button type="submit">Confirm</button></div>
     </form>
   </dialog>
   <dialog id="pras-handoff-dialog" aria-labelledby="pras-handoff-title">
