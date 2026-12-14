@@ -18,6 +18,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
   let request = 0;
   let task;
   let busy = false;
+  let selectedUser = null;
 
   function element(tag,text,parent) {
     const node = document.createElement(tag);
@@ -55,7 +56,8 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
 
   function render() {
     const names = sections[section].columns;
-    const records = directory[section];
+    const records = selectedUser && section==='assignments' ? directory.assignments.filter(row=>row.user_id===selectedUser) : directory[section];
+    $('pras-functional-clear-user').hidden = !selectedUser || section!=='assignments';
     const columns = $('pras-functional-columns');
     const body = $('pras-functional-rows');
     columns.replaceChildren();
@@ -152,8 +154,8 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
   function assignmentForm(row) {
     const users = directory.users.map(user=>({...user,name:[user.name,user.email,
       user.pras_access === false ? 'PRAS access required' : ''].filter(Boolean).join(' · ')}));
-    const user = dropdown('user','User',users,'Select a user',row?.user_id);
-    user.disabled = !!row;
+    const user = dropdown('user','User',users,'Select a user',row?.user_id ?? selectedUser);
+    user.disabled = !!row || !!selectedUser;
     const grantLabel = element('label','Enable PRAS access for this user',fields);
     const grant = element('input',null,grantLabel);
     grant.name = 'grant_pras';
@@ -256,7 +258,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
         const permissions = Object.fromEntries(Object.keys(labels).map(name=>[name,data.getAll(name)]).filter(([,options])=>options.length));
         await rpc('save_functional_role',{p_id:id,p_name:value('name'),p_permissions:permissions});
       } else {
-        await rpc('save_scoped_assignment',{p_id:id,p_user:row?.user_id ?? value('user'),p_role:value('role'),p_company:value('company'),
+        await rpc('save_scoped_assignment',{p_id:id,p_user:row?.user_id ?? selectedUser ?? value('user'),p_role:value('role'),p_company:value('company'),
           p_department:value('department'),p_project:value('project'),p_grant:data.has('grant_pras')});
       }
       if (task!==current) return;
@@ -270,6 +272,10 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
     }
   };
 
+  $('pras-functional-clear-user').onclick = () => {
+    selectedUser = null;
+    if (directory) { feedback('#pras-functional-feedback',''); render(); }
+  };
   $('pras-functional-add').onclick = () => open('add');
   $('pras-functional-refresh').onclick = () => load();
   cancel.onclick = () => dialog.close();
@@ -278,6 +284,13 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
   panel.addEventListener('pras-functional-section',event=>{
     if (panel.hidden || !sections[event.detail]) return;
     section = event.detail;
+    selectedUser = null;
+    if (section==='assignments') {
+      try {
+        selectedUser = sessionStorage.getItem('pras-selected-user-assignment');
+        sessionStorage.removeItem('pras-selected-user-assignment');
+      } catch {}
+    }
     $('pras-functional-title').textContent = sections[section].title;
     $('pras-functional-add').textContent = 'Add New '+sections[section].unit;
     $('pras-functional-guidance').hidden = section!=='roles';

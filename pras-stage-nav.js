@@ -125,6 +125,11 @@
     render(true);
   }
 
+  window.addEventListener('hashchange', () => {
+    const [stage,section] = location.hash.slice(1).split('/');
+    if (stages.some(item=>item.key===stage && item.sections.some(pane=>pane.key===section))) navigate(stage,section);
+  });
+
   backButton.onclick = () => {
     const previous = previousViews.pop();
     if (!previous) {
@@ -215,7 +220,7 @@
         }
       } else delete panel.dataset.scope;
     }
-    if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras';
+    if (shown.has(get('pras-user-setup')) && !frame.hasAttribute('src')) frame.src = './user-admin.html?embed=pras&v=20261214-user-actions';
     if (interactive) {
       history.replaceState(history.state,'','#'+item.key+'/'+child.key);
       heading.focus({preventScroll:true});
