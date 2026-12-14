@@ -272,4 +272,34 @@ assert.equal(await scalar('select public.budget_v2_pras_role_navigation_access()
 await setIdentity(2,{aal:'aal1'});
 assert.equal(await scalar('select public.budget_v2_pras_role_navigation_access()'),false);
 console.log('PASS Finance all-role navigation, stage oversight, company isolation, and MFA');
+await db.exec('reset role');
+await db.exec("insert into budget_v2.departments values(2,'Fabrication')");
+await db.query(`insert into pras_private.functional_assignments(user_id,role_id,company_id,department_id,changed_by)
+  select $1,id,$2,2,$3 from pras_private.functional_roles where name='Department Manager'`,[user(4),company(1),user(3)]);
+const linkAndRoute = readFileSync(new URL('../supabase/migrations/20261214155500_pras_department_payment_mapping.sql',import.meta.url),'utf8');
+await db.exec(linkAndRoute);
+await db.exec(linkAndRoute);
+const mapped = await scalar('select id from pras_private.cost_centers where company_id=$1 and department_id=2',[company(1)]);
+assert.ok(mapped);
+assert.equal(await scalar('select count(*)::int from pras_private.cost_centers where company_id=$1 and department_id=2',[company(1)]),1);
+assert.equal(await scalar('select count(*)::int from pras_private.payment_monthly_limits where cost_center_id=$1',[mapped]),0);
+await db.query('insert into pras_private.requester_departments values($1,$2,2)',[user(1),company(1)]);
+await setIdentity(1);
+assert.ok((await scalar("select public.budget_v2_pras_creator_workspace(0,'drafts')")).cost_centers.some(center=>center.id===mapped));
+assert.ok((await cashWork(1,'creator_drafts')).centers.some(center=>center.id===mapped));
+await db.exec('reset role');
+await db.query(`update pras_private.payment_line_managers set manager_id=$1 where requester_id=$2 and company_id=$3`,[user(6),user(1),company(1)]);
+await db.query(`insert into pras_private.payment_drafts(id,cost_center_id,created_by,purpose,currency,amount,due_date,beneficiary_id,payment_method,bank_account_id)
+  select $1,$2,created_by,'Department-routed payment','SAR',5,due_date,beneficiary_id,payment_method,bank_account_id from pras_private.payment_drafts where id=$3`,[draft(4),mapped,draft(3)]);
+await fail(runAs(1,'select public.budget_v2_pras_submit_payment($1,1)',[draft(4)]),'22023','Record an approved payment budget');
+await db.exec('reset role');
+await db.query(`insert into pras_private.payment_monthly_limits(cost_center_id,period,limit_sar,source_reference)
+  values($1,date_trunc('month',current_date)::date,50,'TEST-ONLY')`,[mapped]);
+await runAs(1,'select public.budget_v2_pras_submit_payment($1,1)',[draft(4)]);
+await db.exec('reset role');
+assert.equal(await scalar('select manager_id from pras_private.payment_request_submissions where draft_id=$1',[draft(4)]),user(4));
+await fail(runAs(6,'select public.budget_v2_pras_decide_manager_payment($1,2,true,null)',[draft(4)]),'42501','assigned');
+await runAs(4,'select public.budget_v2_pras_decide_manager_payment($1,2,true,null)',[draft(4)]);
+assert.equal(await status(4),'pending_finance');
+console.log('PASS managed department appears for bank and cash, budget still required, and bank review goes to the assigned department manager');
 await db.close();
