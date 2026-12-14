@@ -105,6 +105,20 @@ const registry = async (actor,scope,query='') => {
 };
 await db.exec('reset role');
 await db.query("delete from pras_private.beneficiary_review_roles where company_id=$1 and user_id=$2",[company(2),user(5)]);
+
+await db.exec(readFileSync(new URL('20261214174000_pras_specific_bank_account_errors.sql',sqlDir),'utf8'));
+const rejectedBanks = [
+  [{...sa,kind:'account',number:'123456789'},'Enter the Saudi IBAN'],
+  [{...sa,number:'SA0380000000608010167510'},'Enter a valid IBAN'],
+  [{...sa,bic:'TESTUS33'},'does not match the selected bank country'],
+  [{...us,bic:''},'Enter the SWIFT/BIC code for the selected bank outside Saudi Arabia'],
+  [{...us,intermediary:'Intermediate Test Bank'},'Enter both the intermediary bank name and its SWIFT/BIC code'],
+  [{...us,currency:'US'},'Choose a currency'],
+];
+for (const [bank,message] of rejectedBanks) {
+  await fail(save(1,payeeId,null,company(1),[{...bank,...proof}]),'22023',message);
+}
+console.log('PASS invalid bank details identify the specific field');
 await fail(save(1,payeeId,null,company(1),[]),'22023','Attach proof');
 await fail(save(1,payeeId,null,company(1),[sa]),'22023','Attach an account ownership proof');
 await fail(save(1,payeeId,null,company(1),[{...sa,...proof},{...us,...proof,proof_base64:'dGVzdA=='}]),'22023','Proof content');
