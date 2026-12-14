@@ -158,6 +158,17 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <div class="actions"><button type="submit">Save Portal Access</button><button type="button" class="secondary" id="portal-only-close">Close</button></div>
  </form>
 </dialog>
+<dialog id="assignments-guide" aria-labelledby="assignments-guide-title">
+ <h2 id="assignments-guide-title">Assignments</h2>
+ <p id="assignments-guide-user" class="muted"></p>
+ <p id="assignments-guide-instruction"></p>
+ <div class="actions">
+  <button id="assignments-guide-open" type="button">Open settings</button>
+  <button id="assignments-guide-previous" type="button" class="secondary">Previous</button>
+  <button id="assignments-guide-next" type="button" class="secondary">Next</button>
+  <button id="assignments-guide-close" type="button" class="secondary">Close</button>
+ </div>
+</dialog>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -409,17 +420,8 @@ async function loadMemberPage(page){
   '</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
- if((available&&(u.budget_portal||u.pricing_portal||u.project_manager))||(isSystemAdministrator()&&(u.pras_portal||u.system_admin)))actions.append(userRowAction('Assign Roles by Portal','roles','secondary',name,()=>openPortalRoles(u,available?cfg:null)));
- if(available){
-  actions.append(userRowAction('Portal Access','portals','secondary',name,()=>openPortalChoices(u)));
-  actions.append(userRowAction('Manage Permissions','permissions','secondary',name,()=>openEdit(u,cfg)));
- }
- if(isSystemAdministrator()){
-  if(!u.system_admin){
-   actions.append(userRowAction('Assign Departments','departments','secondary',name,()=>openUserAssignmentScope(u,'departments')));
-   actions.append(userRowAction('Assign Projects','projects','secondary',name,()=>openUserAssignmentScope(u,'projects')));
-  }
-  actions.append(userRowAction('Payment Assignments','payments','secondary',name,()=>openPaymentAssignments(u)));
+ if(available||isSystemAdministrator()){
+  actions.append(userRowAction('Assignments','roles','secondary',name,()=>openAssignmentGuide(u,available?cfg:null)));
  }
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
  if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
@@ -519,6 +521,64 @@ function isSystemAdministrator(){
  return users.some(member=>member.self&&member.active&&member.system_admin);
 }
 
+
+
+const assignmentGuide=$('#assignments-guide');
+const guideOpen=$('#assignments-guide-open');
+const guidePrevious=$('#assignments-guide-previous');
+const guideNext=$('#assignments-guide-next');
+const guideReturnKey='shared-assignment-guide-return';
+let guideTarget,guideConfig,guideStep=0;
+const guideSteps=[
+ ['Department','Open the department assignments for this user.', 'Assign Department'],
+ ['Portals','Choose which portals this user may access.', 'Choose Portals'],
+ ['Roles','Choose a portal to manage its available roles.', 'Assign Roles'],
+ ['Permissions','Review and save the user’s permissions.', 'Manage Permissions']
+];
+function renderAssignmentGuide(){
+ const [title,description,action]=guideSteps[guideStep];
+ $('#assignments-guide-title').textContent=(guideStep+1)+' / '+guideSteps.length+' · '+title;
+ $('#assignments-guide-user').textContent=guideTarget.username||guideTarget.display_name||guideTarget.email;
+ $('#assignments-guide-instruction').textContent=description;
+ guideOpen.textContent=action;
+ guideOpen.disabled=guideStep===0 ? !isSystemAdministrator()||guideTarget.system_admin :
+   guideStep===2 ? !guideConfig&&!(isSystemAdministrator()&&(guideTarget.pras_portal||guideTarget.system_admin)) : !guideConfig;
+ guidePrevious.disabled=guideStep===0;
+ guideNext.textContent=guideStep===guideSteps.length-1?'Done':'Next';
+}
+function openAssignmentGuide(user,cfg,step=0){
+ guideTarget=user;guideConfig=cfg;guideStep=step;
+ renderAssignmentGuide();
+ if(!assignmentGuide.open)assignmentGuide.showModal();
+}
+guidePrevious.onclick=()=>{if(guideStep>0){guideStep--;renderAssignmentGuide();}};
+guideNext.onclick=()=>{if(guideStep===guideSteps.length-1)assignmentGuide.close();else{guideStep++;renderAssignmentGuide();}};
+$('#assignments-guide-close').onclick=()=>assignmentGuide.close();
+guideOpen.onclick=()=>{
+ const user=users.find(item=>item.user_id===guideTarget.user_id)||guideTarget;
+ assignmentGuide.close();
+ if(guideStep===0){
+  if(!isSystemAdministrator()||user.system_admin)return;
+  sessionStorage.setItem(guideReturnKey,JSON.stringify({userId:user.user_id,step:1}));
+  openUserAssignmentScope(user,'departments');
+  return;
+ }
+ if(guideStep===1)openPortalChoices(user);
+ else if(guideStep===2)openPortalRoles(user,guideConfig);
+ else openEdit(user,guideConfig);
+};
+async function restoreAssignmentGuide(){
+ const raw=sessionStorage.getItem(guideReturnKey);
+ if(!raw)return;
+ sessionStorage.removeItem(guideReturnKey);
+ try{
+  const pending=JSON.parse(raw);
+  const user=users.find(item=>item.user_id===pending.userId);
+  if(!user||pending.step!==1||!isSystemAdministrator())return;
+  const [cfg]=await pagePermissions([user]);
+  openAssignmentGuide(user,cfg||null,1);
+ }catch(error){msg(error.message,'error');}
+}
 
 const portalRolesDialog=$('#portal-roles-dialog');
 $('#portal-roles-close').onclick=()=>portalRolesDialog.close();
@@ -1327,5 +1387,5 @@ const trainingSim=(()=>{
  dialog.addEventListener('close',()=>{++loadId;});
  return {open,invalidate};
 })();
-init().then(() => { if (!document.documentElement.dataset.prasEmbed) return initTrainingDemo(); });
+init().then(async () => { await restoreAssignmentGuide(); if (!document.documentElement.dataset.prasEmbed) return initTrainingDemo(); });
 </script></html>
