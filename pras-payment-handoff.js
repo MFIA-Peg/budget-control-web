@@ -1,6 +1,6 @@
 window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proofButton,readProof}) => {
   const $ = selector => document.querySelector(selector);
-  const dialog = $('#pras-handoff-dialog');
+  const dialog = $('#payment-request-dialog');
   const form = $('#pras-handoff-form');
   const prefix = {treasury:'treasury-handoff',finance:'bank-authorization',accounting:'accounting-proof'};
   const bankOperations = {
@@ -9,6 +9,8 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
   };
   let company;
   let page = 0;
+  let sentPage = 0;
+  let sentQuery = 0;
   let query = 0;
   let task;
   let creatorRevision = 0;
@@ -26,11 +28,41 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     feedback(`#${id}-feedback`,'');
   }
 
+  async function loadSent(assignment,target = 0) {
+    const id = ++sentQuery;
+    $('#bank-sent-panel').hidden = assignment?.role !== 'treasury';
+    $('#bank-sent-list').replaceChildren();
+    $('#bank-sent-prev').hidden = true;
+    $('#bank-sent-next').hidden = true;
+    if ($('#bank-sent-panel').hidden) return;
+    feedback('#bank-sent-feedback','Loading payments…');
+    try {
+      const rows = await rpc('bank_sent_queue',{p_company:assignment.id,p_page:target});
+      if (id !== sentQuery) return;
+      $('#bank-sent-list').replaceChildren(...rows.slice(0,25).map(record=>{
+        const row = document.createElement('li');
+        row.textContent = describe(record)+' ';
+        row.append(documents.button(record.id,record.reference));
+        return row;
+      }));
+      sentPage = target;
+      $('#bank-sent-prev').hidden = target===0;
+      $('#bank-sent-next').hidden = rows.length<=25;
+      feedback('#bank-sent-feedback',rows.length ? '' : 'No payments awaiting Finance authorization.');
+    } catch (error) {
+      if (id===sentQuery) feedback('#bank-sent-feedback',error.message,true);
+    }
+  }
+
+  $('#bank-sent-prev').onclick = () => loadSent(company,sentPage-1);
+  $('#bank-sent-next').onclick = () => loadSent(company,sentPage+1);
+
   async function open(assignment, target = 0, message = '') {
     const request = ++query;
     const same = company?.id === assignment?.id && company?.role === assignment?.role;
     company = assignment;
-    if (!same && dialog.open) dialog.close();
+    if (!same || target===0) void loadSent(assignment);
+    if (!same && task && dialog.open) dialog.close();
     if (!same && reviewDialog.open && reviewTask?.action !== 'resubmit') reviewDialog.close();
     for (const role of Object.keys(prefix)) {
       $(`#${prefix[role]}-panel`).hidden = assignment?.role !== role;
@@ -44,7 +76,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     feedback(status,'Loading payments…');
     try {
       const args = {p_company:assignment.id,p_page:target};
-      const action = treasury ? 'payment_execution_stage_queue' : accounting ? 'bank_posting_queue' : 'bank_authorization_queue';
+      const action = treasury ? 'payment_execution_stage_queue' : accounting ? 'bank_posting_action_queue' : 'bank_authorization_queue';
       const filters = treasury ? {p_stage:'treasury'} : {};
       const rows = await rpc(action,{...args,...filters});
       if (request !== query) return;
@@ -74,7 +106,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
   }
 
   function title(record, treasury) {
-    if (!treasury) return 'Record Initial Bank Approval and Route Payment';
+    if (!treasury) return 'Confirm Finance Authorization in Bank';
     return record.payment_method === 'cash' ? 'Confirm Cash Payment' : 'Confirm Bank Upload';
   }
 
@@ -82,7 +114,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     return [record.reference,record.beneficiary,record.purpose,record.funding_account,'SAR ' + record.amount_sar,
       record.scheduled_payment_on && 'Scheduled ' + record.scheduled_payment_on,
       record.treasury_handoff_reference && 'Bank or receipt reference ' + record.treasury_handoff_reference,
-      bankOperations[record.bank_operation],record.bank_beneficiary_name && 'Bank beneficiary: ' + record.bank_beneficiary_name
+      record.bank_operator && 'Bank officer: '+record.bank_operator,bankOperations[record.bank_operation],record.bank_beneficiary_name && 'Bank beneficiary: ' + record.bank_beneficiary_name
     ].filter(Boolean).join(' · ');
   }
 
@@ -125,8 +157,11 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     reference.disabled = !treasury;
     $('#pras-handoff-reference-label').hidden = !treasury;
     $('#pras-handoff-reference-title').textContent = cash ? 'Cash Receipt Reference' : 'Bank Submission Reference';
-    $('#pras-handoff-title').textContent = title(record,treasury);
-    $('#pras-handoff-description').textContent = describe(record);
+    $('#payment-decision-fields').hidden = true;
+    form.hidden = false;
+    $('#payment-request-title').textContent = title(record,treasury);
+    $('#payment-request-description').textContent = describe(record);
+    $('#payment-request-documents').replaceChildren(documents.button(record.id,record.reference));
     $('#pras-handoff-attestation').textContent = !treasury ? 'I completed the initial approval and routed the payment to the final approver in the bank portal.'
       : cash ? 'I confirm that the cash payment was made.' : 'I confirm that this payment was uploaded to the bank portal.';
     feedback('#pras-handoff-dialog-feedback','');

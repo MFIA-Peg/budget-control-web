@@ -227,12 +227,19 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     confirm.disabled = true;
     fillSelect(select, [], 'Loading approved accounts…');
     try {
-      const rows = await rpc('payment_funding_options', { p_company: company.id, p_method: record.payment_method });
+      const bank = record.payment_method==='bank_transfer';
+      const [rows,operators] = await Promise.all([
+        rpc('payment_funding_options',{p_company:company.id,p_method:record.payment_method}),
+        bank ? rpc('bank_dispatch_choices',{p_company:company.id,p_id:record.id}) : []
+      ]);
       if (id !== dialogRequest || !dialog.open) return;
       fillSelect(select, rows.map(item => [item.id, item.label]), 'Select approved account');
       select.disabled = !rows.length;
-      confirm.disabled = !rows.length;
-      if (!rows.length) feedback('#payment-request-feedback', 'No approved funding source matches this payment method.', true);
+      fillSelect(decision.elements.bank_operator,operators.map(item=>[item.id,item.name]),'Select bank officer');
+      decision.elements.bank_operator.disabled = !bank || !operators.length;
+      confirm.disabled = !rows.length || (bank && !operators.length);
+      if (!rows.length) feedback('#payment-request-feedback','No approved funding source matches this payment method.',true);
+      else if (bank && !operators.length) feedback('#payment-request-feedback','No independent bank officer is assigned to this company.',true);
     } catch (error) {
       if (id === dialogRequest && dialog.open) feedback('#payment-request-feedback', error.message, true);
     }
@@ -278,6 +285,10 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
       exec_approve: record.status === 'pending_executive' ? 'This sends the request to Executive Approver 2.' : 'This records final Executive approval.',
       exec_return: 'This releases reserved liquidity. The budget reservation stays in place.'
     }[kind];
+    $('#payment-decision-fields').hidden = false;
+    $('#pras-handoff-form').hidden = true;
+    $('#payment-request-documents').replaceChildren();
+    if (review) $('#payment-request-documents').append(documents.button(record.id,record.reference));
     $('#payment-request-title').textContent = title;
     $('#payment-request-description').textContent = [
       record.reference || record.request_reference, record.purpose, record.due_date,
@@ -294,6 +305,10 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     decision.elements.fx_fee.value = foreign ? '0.00' : '';
     $('#payment-funding-label').hidden = !funding;
     $('#payment-date-label').hidden = !funding;
+    const assignBank = funding && record.payment_method==='bank_transfer';
+    $('#payment-operator-label').hidden = !assignBank;
+    decision.elements.bank_operator.required = assignBank;
+    decision.elements.bank_operator.disabled = true;
     const paymentDate = decision.elements.payment_on;
     paymentDate.disabled = !funding;
     paymentDate.required = funding;
@@ -333,6 +348,10 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
           if (!decision.elements.funding.value) throw new Error('Select an approved funding source.');
           payload.p_account = decision.elements.funding.value;
           payload.p_payment_on = decision.elements.payment_on.value;
+          if (record.payment_method==='bank_transfer') {
+            payload.p_operator = decision.elements.bank_operator.value;
+            payload.p_company = currentQueue.id;
+          }
         } else if (executive) {
           payload.p_company = currentQueue.id;
           payload.p_decision = kind === 'exec_approve' ? 'approve' : 'return';
@@ -340,7 +359,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
         payload.p_note = decision.elements.note.value;
       }
       if (id !== dialogRequest) return;
-      let action = { approve: 'schedule_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
+      let action = { approve: record.payment_method==='bank_transfer' ? 'dispatch_bank_payment' : 'schedule_funded_payment', return: 'decide_payment_finance', submit: 'submit_payment', withdraw: 'withdraw_payment',
         exec_approve: 'decide_payment_executive', exec_return: 'decide_payment_executive' }[kind];
       if (kind === 'submit' && record.currency !== 'SAR') {
         if (!quote) throw new Error('Load the approved exchange quote first.');

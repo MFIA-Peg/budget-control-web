@@ -23,6 +23,9 @@
   let page = 0;
   let data;
   let draft;
+  let creatorView = 'drafts';
+  const createMethod = $('#pras-create-method');
+  const cashForm = $('#pras-cash-create-form');
   let savingDraft = false;
   let registryPage = 0;
   let registryCompanies = [];
@@ -45,7 +48,7 @@
   const execution = window.createPrasPaymentExecution({ rpc, feedback, documents,
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,
-    documents,readProof:execution.readProof,loadWorkspace});
+    documents,readProof:execution.readProof,loadWorkspace,editCash:openCashDraft});
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton,readProof:execution.readProof});
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
@@ -197,6 +200,29 @@
       ?? (candidates.length === 1 ? candidates[0] : null);
   }
 
+  function showPaymentMethod(method, editing) {
+    createMethod.value = method;
+    createMethod.disabled = editing;
+    draftForm.hidden = method === 'cash';
+    cashForm.hidden = method !== 'cash';
+  }
+
+  function openCashDraft(record) {
+    showPaymentMethod('cash',!!record);
+    $('#draft-title').textContent = record ? 'Edit Payment Request' : 'New Payment Request';
+    if (!draftDialog.open) draftDialog.showModal();
+    return workflow.prepareCash(record);
+  }
+
+  createMethod.onchange = () => {
+    if (createMethod.value === 'cash') void openCashDraft();
+    else {
+      showPaymentMethod('bank_transfer',false);
+      void refreshBeneficiaryPicker();
+      void refreshPaymentOptions();
+    }
+  };
+
   function openDraft(record) {
     if (!data?.cost_centers.some(center => canUseDraftCenter(center,'new')) && !record) return;
     draft = {
@@ -205,7 +231,7 @@
       originalBudgetMapping: record?.cost_center_id
     };
     draftForm.reset();
-    $('#draft-title').textContent = record ? 'Edit Payment Draft' : 'New Payment Draft';
+    $('#draft-title').textContent = record ? 'Edit Payment Request' : 'New Payment Request';
     const initialCompany = record?.company_id ?? (data.companies.length === 1 ? data.companies[0].id : '');
     fillSelect(draftForm.elements.company, companyOptions(), 'Select company', initialCompany);
     feedback('#draft-form-feedback', '');
@@ -214,8 +240,9 @@
     draftForm.elements.purpose.value = record?.purpose ?? '';
     draftForm.elements.amount.value = record?.amount ?? '';
     draftForm.elements.due.value = record?.due_date ?? '';
-    draftForm.elements.payment_method.value = record?.payment_method ?? '';
-    draftDialog.showModal();
+    draftForm.elements.payment_method.value = record?.payment_method === 'cash' ? 'cash' : 'bank_transfer';
+    showPaymentMethod('bank_transfer',!!record);
+    if (!draftDialog.open) draftDialog.showModal();
     const selected = record?.beneficiary_id
       ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
     void refreshBeneficiaryPicker(selected);
@@ -363,6 +390,7 @@
     $('#draft-prev').hidden = page === 0;
     $('#draft-next').hidden = data.drafts.length <= 25;
     newDraft.disabled = !data.cost_centers.some(center => canUseDraftCenter(center,'new'));
+    newDraft.hidden = false;
     const message = newDraft.disabled
       ? data.administrator ? 'Link a department to a payment budget to create a draft.' : 'No departments with a payment budget are available in your assigned scope.'
       : !data.drafts.length ? 'No payment drafts yet.' : '';
@@ -380,7 +408,7 @@
   async function loadWorkspace(targetPage = 0) {
     const id = generation;
     const requestId = ++workspaceRequest;
-    const result = await rpc('draft_workspace', { p_page: targetPage });
+    const result = await rpc('creator_workspace', { p_page: targetPage, p_view: creatorView });
     if (id !== generation || requestId !== workspaceRequest) return false;
     if (result?.state !== 'ready') {
       if (operations.hidden) return result?.state;
@@ -404,7 +432,8 @@
       paymentRequests.updateBudgetSelectors(data);
     }
     operations.hidden = false;
-    void handoff.loadCreator();
+    $('#pras-requester-panel').hidden = false;
+    if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
     notifications.start();
     return 'ready';
@@ -427,11 +456,13 @@
     approverLimit.reset();
     requesterAccess.reset();
     workflow.reset();
+    creatorView = 'drafts';
     projectLinks.reset();
     notifications.reset();
     $('#payment-notifications').hidden = true;
     beneficiaryReview.reset();
     operations.hidden = true;
+    $('#pras-requester-panel').hidden = true;
     handoff.clearCreator();
     ++registryRequest;
     ++pickerRequest;
@@ -910,6 +941,14 @@
     }
   }
 
+  $('#pras-requester-panel').addEventListener('pras-queue-scope',event => {
+    if (creatorView===event.detail) return;
+    creatorView = event.detail;
+    $('#draft-rows').replaceChildren();
+    $('#draft-table-wrap').hidden = true;
+    feedback('#draft-feedback','Loading payments…');
+    void loadWorkspace().catch(error => feedback('#draft-feedback',error.message,true));
+  });
   newDraft.onclick = () => openDraft();
   draftForm.elements.department.onchange = () => {
     feedback('#draft-form-feedback', '');
@@ -965,7 +1004,11 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      await rpc('save_project_payment_draft', {
+      const files = [...draftForm.elements.attachments.files];
+      if (files.length > 3) throw new Error('Attach up to three supporting documents at a time.');
+      const attachments = await Promise.all(files.map(documents.encodeFile));
+      await rpc('save_creator_bank_draft', {
+        p_documents: attachments,
         p_id: draft.id, p_version: draft.version, p_cost_center_id: budgetMapping.id, p_purpose: purpose.value,
         p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
         p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,

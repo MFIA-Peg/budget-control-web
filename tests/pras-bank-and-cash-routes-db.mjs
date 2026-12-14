@@ -189,4 +189,66 @@ await db.exec('reset role');
 assert.equal(await scalar('select payment_reference from pras_private.payment_executions where draft_id=$1',[draft(1)]),'BANK-REF');
 console.log('PASS bank approval order, Accounting return, owner correction and posting preserve the bank execution');
 
+await db.exec(readFileSync(new URL('../supabase/migrations/20261214143000_pras_role_workspace.sql',import.meta.url),'utf8'));
+await setIdentity(1);
+assert.ok((await scalar("select public.budget_v2_pras_operational_tabs()")).includes("requests"));
+assert.ok((await scalar("select public.budget_v2_pras_creator_workspace(0,'sent')")).drafts.every(row=>row.request_status!=='returned'));
+const cashWork = async (actor,scope) => (await runAs(actor,'select public.budget_v2_pras_cash_batch_workspace(0,$1) as result',[scope])).rows[0].result;
+const cashId = draft(92);
+const saveCash = (version,send) => runAs(1,'select public.budget_v2_pras_save_cash_request($1,$2,null,$3,$4,$5,$6)',[cashId,center(1),'Edited Cash Payment',lines,version,send]);
+await saveCash(null,false);
+assert.ok((await cashWork(1,'creator_drafts')).batches.some(row=>row.id===cashId && row.editable));
+assert.ok(!(await cashWork(4,'department')).batches.some(row=>row.id===cashId));
+await saveCash(1,true);
+assert.ok((await cashWork(4,'department')).batches.some(row=>row.id===cashId));
+await decide(4,cashId,2,false,'Revise payment');
+assert.ok(!(await cashWork(4,'department')).batches.some(row=>row.id===cashId));
+assert.ok((await cashWork(1,'creator_returned')).batches.some(row=>row.id===cashId));
+assert.ok((await cashWork(4,'history')).batches.some(row=>row.id===cashId));
+await setIdentity(4);
+assert.equal((await scalar('select public.budget_v2_pras_cash_batch_detail($1)',[cashId])).events.at(-1).status,'returned');
+await runAs(1,'select public.budget_v2_pras_delete_cash_request($1,3)',[cashId]);
+await check(cashId,'deleted');
+assert.ok(!(await cashWork(1,'creator_returned')).batches.some(row=>row.id===cashId));
+assert.ok(!(await cashWork(7,'posting')).batches.some(row=>row.id===corrected));
+console.log('PASS cash draft, edit, private delete, role queue transitions and history');
+await db.exec('reset role');
+await db.query(`
+  insert into pras_private.payment_drafts(id,cost_center_id,created_by,purpose,currency,amount,due_date,beneficiary_id,payment_method,bank_account_id)
+    select $1,cost_center_id,created_by,'New bank payment','SAR',10,due_date,beneficiary_id,payment_method,bank_account_id
+    from pras_private.payment_drafts where id=$2
+`,[draft(3),draft(1)]);
+await db.query("insert into pras_private.beneficiary_review_roles values($1,$2,'treasury')",[company(1),user(6)]);
+await runAs(1,'select public.budget_v2_pras_submit_payment($1,1)',[draft(3)]);
+await runAs(4,'select public.budget_v2_pras_decide_manager_payment($1,2,true,null)',[draft(3)]);
+await setIdentity(2);
+assert.ok((await scalar('select public.budget_v2_pras_bank_dispatch_choices($1,$2)',[company(1),draft(3)])).some(row=>row.id===user(5)));
+await runAs(2,'select public.budget_v2_pras_dispatch_bank_payment($1,$2,3,$3,null,$4,$5)',[company(1),draft(3),account(91),day,user(5)]);
+await setIdentity(6);
+assert.ok(!(await scalar('select public.budget_v2_pras_treasury_payment_queue($1,0)',[company(1)])).some(row=>row.id===draft(3)));
+await fail(runAs(6,'select public.budget_v2_pras_allocate_payment($1,$2,4,$3)',[company(1),draft(3),'local']),'42501','assigned');
+await runAs(5,'select public.budget_v2_pras_allocate_payment($1,$2,4,$3)',[company(1),draft(3),'local']);
+await runAs(5,handoff,[company(1),draft(3),5,'treasury','BANK-NEW','internal','New Payee']);
+await setIdentity(5);
+assert.equal((await scalar('select public.budget_v2_pras_bank_sent_queue($1,0)',[company(1)]))[0].id,draft(3));
+await setIdentity(2);
+assert.equal((await scalar('select public.budget_v2_pras_bank_authorization_queue($1,0)',[company(1)]))[0].bank_operator,'Test Actor 5');
+await runAs(2,handoff,[company(1),draft(3),6,'bank',null,null,null]);
+await setIdentity(5);
+assert.deepEqual(await scalar('select public.budget_v2_pras_bank_sent_queue($1,0)',[company(1)]),[]);
+await runAs(5,proof,[company(1),draft(3),7,day,'BANK-NEW','proof.pdf','application/pdf',pdf]);
+await setIdentity(5);
+assert.deepEqual(await scalar("select public.budget_v2_pras_payment_execution_stage_queue($1,0,'proof')",[company(1)]),[]);
+await setIdentity(7);
+assert.deepEqual((await scalar('select public.budget_v2_pras_bank_posting_action_queue($1,0)',[company(1)])).map(row=>row.id),[draft(3)]);
+console.log('PASS assigned bank officer, Finance authorization, recorded proof, and Accounting-only action queue');
+
+assert.ok((await cashWork(1,'creator_returned')).batches.some(row=>row.id===batch && !row.can_delete));
+await fail(runAs(1,'select public.budget_v2_pras_delete_cash_request($1,6)',[batch]),'42501','unpaid');
+const fixPaid = (payload) => runAs(1,'select public.budget_v2_pras_save_cash_request($1,$2,null,$3,$4,6,true)',[batch,center(1),'Cash batch',payload]);
+await fail(fixPaid(lines.replace('30.50','31.50')),'22023','already been paid');
+await fixPaid(lines);
+await check(batch,'accounting_audit');
+assert.ok(!(await cashWork(5,'cash')).batches.some(row=>row.id===batch));
+console.log('PASS returned cash already paid cannot be deleted or paid a second time');
 await db.close();

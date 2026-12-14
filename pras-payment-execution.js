@@ -83,7 +83,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
       if (dialog.open) dialog.close();
       return;
     }
-    feedback('#execution-queue-feedback','Loading payment records…');
+    feedback('#execution-queue-feedback','Loading payments awaiting proof…');
     try {
       const items = await rpc('payment_execution_stage_queue',{p_company:assignment.id,p_page:nextPage,p_stage:'proof'});
       if (id !== request) return;
@@ -91,7 +91,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
       rows.replaceChildren(...items.slice(0,25).map(listRow));
       $('#execution-prev').hidden = nextPage === 0;
       $('#execution-next').hidden = items.length <= 25;
-      feedback('#execution-queue-feedback',message || (items.length ? '' : 'No verified payments awaiting proof or recorded for this company.'));
+      feedback('#execution-queue-feedback',message || (items.length ? '' : 'No authorized bank payments awaiting proof.'));
     } catch (error) {
       if (id === request) feedback('#execution-queue-feedback',error.message,true);
     }
