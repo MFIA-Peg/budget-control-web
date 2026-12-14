@@ -669,10 +669,76 @@ function renderAssignmentGuide(){
   row(permissions,permission);
  }
  const permissionAction=action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
+ if(user.active&&user.pras_portal&&!user.system_admin&&isSystemAdministrator()){
+  const payments=branch(rolesBranch,'Payments Management',false);
+  const paymentGroup=payments.parentElement;
+  const loadRoles=action(payments,'عرض شركات الدفعات',false,async()=>{
+   loadRoles.disabled=true;
+   const message=row(payments,'جارٍ جلب الشركات…');
+   try{
+    await rpc('pras_touch_session');
+    const access=await rpc('pras_beneficiary_review_access');
+    if(!access.admin)throw Error('يلزم وصول مدير نظام الدفعات.');
+    message.textContent=access.companies.length?'اختر الشركة لعرض أدوارها.':'لا توجد شركات متاحة.';
+    const options=Array.from(assignmentRole.options).filter(option=>option.value&&option.value!=='remove');
+    for(const company of access.companies){
+     const fields=branch(payments,company.label,false);
+     const companyGroup=fields.parentElement;
+     companyGroup.addEventListener('toggle',async()=>{
+      if(!companyGroup.open||companyGroup.dataset.loaded)return;
+      companyGroup.dataset.loaded='true';
+      const status=row(fields,'جارٍ جلب الدور…');
+      try{
+       const result=await rpc('pras_beneficiary_role_settings',{p_company_id:company.id});
+       const assigned=result.roles.find(item=>item.user_id===user.user_id);
+       if(assigned?.role&&!options.some(option=>option.value===assigned.role))throw Error('راجع الدور الحالي في إعدادات الدفعات.');
+       status.textContent='يمكن اختيار دور واحد لكل شركة.';
+       const controls=options.map(option=>{
+        const label=document.createElement('label');
+        label.className='assignment-item';
+        const input=document.createElement('input');
+        input.type='checkbox';
+        input.value=option.value;
+        input.checked=assigned?.role===option.value&&assigned.active!==false;
+        label.append(input,' '+option.textContent);
+        fields.append(label);
+        return input;
+       });
+       const selected=()=>controls.find(control=>control.checked)?.value||'remove';
+       let saved=selected();
+       const save=action(fields,'حفظ دور الدفعات',true,async()=>{
+        const role=selected();
+        for(const control of controls)control.disabled=true;
+        save.disabled=true;
+        try{
+         await rpc('pras_set_beneficiary_role',{p_company_id:company.id,p_email:user.email,p_role:role});
+         saved=role;
+         status.textContent='تم حفظ دور الدفعات.';
+        }catch(error){status.textContent=error.message;}
+        finally{
+         for(const control of controls)control.disabled=false;
+         save.disabled=selected()===saved;
+        }
+       });
+       for(const control of controls)control.onchange=()=>{
+        if(control.checked)for(const other of controls)if(other!==control)other.checked=false;
+        save.disabled=selected()===saved;
+       };
+      }catch(error){status.textContent=error.message;delete companyGroup.dataset.loaded;}
+     });
+    }
+    loadRoles.remove();
+   }catch(error){message.textContent=error.message;loadRoles.disabled=false;}
+  });
+  portalControls.find(({key})=>key==='pras').control.addEventListener('change',event=>{
+   paymentGroup.hidden=!event.currentTarget.checked;
+  });
+ }
  if(budgetEditable){
   const budgetPermissions=branch(permissions,'Project Budgeting',false);
+  const budgetRoles=branch(rolesBranch,'Project Budgeting',false);
   const status=$('#assignments-guide-instruction');
-  const saveBudget=action(departmentBranch,'حفظ أقسام وصلاحيات الموازنات',true,async()=>{
+  const saveBudget=action(departmentBranch,'حفظ تعيينات الموازنات',true,async()=>{
    if(saveBudget.disabled)return;
    const selected=budgetFields.filter(({control})=>control.checked);
    try{
@@ -690,6 +756,7 @@ function renderAssignmentGuide(){
     for(const field of budgetFields){
      field.control.disabled=true;
      for(const [,input] of field.capabilities)input.disabled=true;
+     for(const [input] of field.roles)input.disabled=true;
     }
     savePortals.disabled=true;
     for(const {control} of portalControls)control.disabled=true;
@@ -715,8 +782,15 @@ function renderAssignmentGuide(){
    const changed=budgetFields.some(({control,previous,capabilities})=>control.checked!==!!previous||
     (control.checked&&capabilities.some(([key,input])=>input.checked!==!!previous?.[key])));
    for(const field of budgetFields){
-    field.group.parentElement.hidden=!field.control.checked;
-    for(const [,input] of field.capabilities)input.disabled=!field.control.checked;
+    const hasBudget=portalControls.some(({key,control})=>key==='budget'&&control.checked);
+    field.group.parentElement.hidden=field.roleGroup.parentElement.hidden=!field.control.checked;
+    for(const [input,keys] of field.roles){
+     const count=field.capabilities.filter(([key,control])=>keys.includes(key)&&control.checked).length;
+     input.checked=count===keys.length;
+     input.indeterminate=count>0&&count<keys.length;
+     input.disabled=!hasBudget||!field.control.checked;
+    }
+    for(const [,input] of field.capabilities)input.disabled=!hasBudget||!field.control.checked;
    }
    saveBudget.disabled=!changed||portalControls.some(({key,control})=>key==='budget'&&!control.checked);
   }
@@ -732,6 +806,27 @@ function renderAssignmentGuide(){
     label.append(input,' '+title);
     field.group.append(label);
     return [key,input];
+   });
+   field.roleGroup=branch(budgetRoles,field.department.department_name,false);
+   field.roles=[
+    ['منشئ',['can_add','can_edit','can_delete']],
+    ['مراجع الموازنات',['can_review']],
+    ['معتمد نهائي',['can_final_approve']]
+   ].map(([title,keys])=>{
+    const label=document.createElement('label');
+    label.className='assignment-item';
+    const input=document.createElement('input');
+    input.type='checkbox';
+    input.onchange=()=>{
+     for(const [key,capability] of field.capabilities){
+      if(keys.includes(key))capability.checked=input.checked;
+      else if(input.checked&&key!=='can_export')capability.checked=false;
+     }
+     syncBudget();
+    };
+    label.append(input,' '+title);
+    field.roleGroup.append(label);
+    return [input,keys];
    });
    field.control.onchange=syncBudget;
   }
