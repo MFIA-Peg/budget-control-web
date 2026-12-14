@@ -16,6 +16,15 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
 .issuer-scope{margin:8px 0 4px;padding:10px 12px;border:1px solid #cbd8e7;border-radius:10px;background:#f9fbfe}.issuer-scope legend{padding:0 5px;font-weight:700;color:#163e62}.issuer-scope button{margin:0 0 8px}.issuer-scope .dept-choices{max-height:220px;overflow:auto;padding:2px}
+#editor[data-editor-scope="roles"] .department-picker,
+#editor[data-editor-scope="roles"] .dept-permissions,
+#editor[data-editor-scope="roles"] #new-workflow-assignment,
+#editor[data-editor-scope="roles"] #technical-pricing,
+#editor[data-editor-scope="permissions"] .department-picker,
+#editor[data-editor-scope="permissions"] .role-field,
+#editor[data-editor-scope="permissions"] #new-workflow-assignment,
+#editor[data-editor-scope="permissions"] #new-workflow-note,
+#editor[data-editor-scope="permissions"] #technical-pricing{display:none!important}
 .user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:18rem;max-width:34rem}
 .user-row-actions button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0}
 .user-row-actions .user-portal-access{white-space:normal;max-width:16rem;min-width:8rem;padding-inline-start:4px}
@@ -194,7 +203,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <div id="portal-panels" class="portal-panels two">
 <section class="portal-card" id="budget-panel"><h3>Project Budgeting</h3>
 <p id="budget-off" class="muted" hidden>Enable Project Budgeting under Portal access to edit these permissions.</p>
-<details class="permission-group" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments this user may access in Project Budgeting.</p><div id="budget-dept-choices" class="dept-choices"></div></div></details>
+<details class="permission-group department-picker" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments this user may access in Project Budgeting.</p><div id="budget-dept-choices" class="dept-choices"></div></div></details>
 <details class="permission-group" open><summary>Project Budgeting Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="budget_role"><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Final approver</option><option value="report_viewer">View and reports</option></select></label><div id="budget-dept-permissions" class="dept-permissions"></div></div></details>
 </section>
 <section class="portal-card" id="pricing-panel"><h3>Supplier Pricing</h3>
@@ -207,7 +216,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 </div>
 <div id="issuer-pricing" hidden><h4>Vendor Purchase Order Issuance</h4><p class="muted">Department access for this role is managed in Vendor PO Issuer Departments above.</p></div>
 <div id="commercial-pricing">
-<details class="permission-group" open><summary id="pricing-department-summary">Departments</summary><div class="detail-content"><p class="muted">Choose the departments whose pricing records this user may access.</p><div id="pricing-dept-choices" class="dept-choices"></div></div></details>
+<details class="permission-group department-picker" open><summary id="pricing-department-summary">Departments</summary><div class="detail-content"><p class="muted">Choose the departments whose pricing records this user may access.</p><div id="pricing-dept-choices" class="dept-choices"></div></div></details>
 <details class="permission-group" open><summary>Supplier Pricing Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="pricing_role" aria-describedby="pricing-reviewer-help"><option value="custom">Custom permissions</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer (Purchasing Manager)</option><option value="approver">Financial Manager</option><option value="report_viewer">View and reports</option></select></label><p id="pricing-reviewer-help" class="muted">Select Reviewer to allow purchasing review for the selected departments.</p><div id="pricing-dept-permissions" class="dept-permissions"></div></div></details>
 </div>
 </section>
@@ -430,8 +439,9 @@ async function loadMemberPage(page){
 $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
 $('#user-next').onclick=()=>loadMemberPage(memberPage+1);
 $('#user-page-retry').onclick=()=>loadMemberPage(memberPage);
-function openNew(){rolePortal='';$('#budget-panel').hidden=$('#pricing-panel').hidden=false;$('#new-workflow-role').closest('label').hidden=false;permissionEdit=false;$('#user-editor-details').hidden=$('#user-editor-portal-access').hidden=false;editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
+function openNew(){delete $('#editor').dataset.editorScope;rolePortal='';$('#budget-panel').hidden=$('#pricing-panel').hidden=false;$('#new-workflow-role').closest('label').hidden=false;permissionEdit=false;$('#user-editor-details').hidden=$('#user-editor-portal-access').hidden=false;editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
 function openEdit(u,cfg,portal=''){
+ $('#editor').dataset.editorScope=portal?'roles':'permissions';
  rolePortal=portal;
  $('#budget-panel').hidden=portal==='pricing';
  $('#pricing-panel').hidden=portal==='budget';
@@ -441,7 +451,7 @@ function openEdit(u,cfg,portal=''){
  editing=u;editingPermissions=cfg;pendingNewUser=null;
  const form=$('#form');
  form.reset();resetNewWorkflowRole();
- $('#form-title').textContent='Manage Permissions — '+(u.username||u.display_name||u.email);
+ $('#form-title').textContent=(portal?'Assign Roles':'Manage Permissions')+' — '+(u.username||u.display_name||u.email);
  document.querySelectorAll('.new-only').forEach(field=>field.hidden=true);
  configureEmailField();
  form.elements.username.value=u.username||u.display_name||'';
