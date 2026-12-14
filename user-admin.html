@@ -566,6 +566,16 @@ function renderAssignmentGuide(){
   return item;
  };
  const hasPortal=!!(user.budget_portal||user.pricing_portal||user.pras_portal||user.project_manager||user.system_admin);
+ const lockedOption=(parent,title,checked=false)=>{
+  const label=document.createElement('label');
+  label.className='assignment-item';
+  const input=document.createElement('input');
+  input.type='checkbox';
+  input.checked=checked;
+  input.disabled=true;
+  label.append(input,' '+title);
+  parent.append(label);
+ };
  const departmentBranch=branch(tree,'الأقسام',true);
  if(!hasPortal)$('#assignments-guide-instruction').textContent='لم تُعيّن لهذا المستخدم أي بوابة. اختر البوابات واحفظها لتظهر إعداداتها في الشجرة.';
  const editablePortals=[
@@ -596,10 +606,17 @@ function renderAssignmentGuide(){
   });
  }
  if(!editablePortals.length){
-  for(const department of departments)row(departmentBranch,department.department_name);
+  const assigned=new Set([
+   ...(guideConfig?.budget||[]).filter(item=>item.can_view),
+   ...(guideConfig?.supplier_pricing||[]).filter(item=>item.can_view),
+   ...(guideConfig?.po_issuer_departments||[])
+  ].map(item=>String(item.department_id)));
+  for(const department of departments){
+   lockedOption(departmentBranch,department.department_name,!!user.system_admin||assigned.has(String(department.department_id)));
+  }
  }
  action(departmentBranch,'تعيين الأقسام',!isSystemAdministrator()||user.system_admin,()=>start(0));
- const portalBranch=branch(departmentBranch,'البوابات',!hasPortal||guideStep>=1);
+ const portalBranch=branch(departmentBranch,'البوابات',true);
  const portals=[
   ['Project Budgeting','budget',user.budget_portal,user.finance_admin],
   ['Supplier Pricing','pricing',user.pricing_portal||user.project_manager,user.project_manager],
@@ -670,13 +687,24 @@ function renderAssignmentGuide(){
    update();
   }
  };
- const rolesBranch=branch(portalBranch,'الأدوار',guideStep>=2);
+ const rolesBranch=branch(portalBranch,'الأدوار',true);
  for(const role of [
   'منشئ','مدير مشروع','مدير قسم','منشئ أوامر شراء موردين','مدير نظام','مدير مالي',
   'مدير مشتريات','مدير موازنات','أمين عهدة نقدية','مسؤول بنوك','محاسب','معتمد نهائي'
  ])row(rolesBranch,role);
  const roleAction=action(rolesBranch,'تعيين الأدوار',!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin),()=>start(2));
- const permissions=branch(rolesBranch,'الصلاحيات',guideStep>=3);
+ const permissions=branch(rolesBranch,'الصلاحيات',true);
+ if(!editablePortals.length){
+  for(const title of ['منشئ','مدير مشروع','مدير قسم','منشئ أوامر شراء موردين','مدير نظام','مدير مالي',
+   'مدير مشتريات','مدير موازنات','أمين عهدة نقدية','مسؤول بنوك','محاسب','معتمد نهائي']){
+   lockedOption(rolesBranch,title,(title==='مدير مشروع'&&!!user.project_manager)||(title==='مدير نظام'&&!!user.system_admin));
+  }
+  for(const title of ['إضافة','تعديل','حذف','اعتماد مبدئي','اعتماد نهائي','الاطلاع','طباعة','تصدير إلى Excel']){
+   lockedOption(permissions,title);
+  }
+  row(permissions,hasPortal?'تُفعّل الصلاحيات حسب البوابة ونوع تعيين المستخدم.':'اختر البوابة واحفظها لتفعيل خياراتها.');
+ }
+
  for(const permission of ['إضافة','تعديل','حذف','اعتماد مبدئي','اعتماد نهائي','الاطلاع','طباعة','تصدير إلى Excel']){
   row(permissions,permission);
  }
@@ -843,8 +871,8 @@ function renderAssignmentGuide(){
  }
  for(const portal of editablePortals){
   const {fields,departmentGroup}=portal;
-  const portalPermissions=branch(permissions,portal.label,false);
-  const portalRoles=branch(rolesBranch,portal.label,false);
+  const portalPermissions=branch(permissions,portal.label,true);
+  const portalRoles=branch(rolesBranch,portal.label,true);
   const portalControl=portalControls.find(({key})=>key===portal.key).control;
   const status=$('#assignments-guide-instruction');
   const savePermissions=action(portalPermissions,portal.saveLabel,true,async()=>{
@@ -903,7 +931,7 @@ function renderAssignmentGuide(){
     (control.checked&&capabilities.some(([key,input])=>input.checked!==!!previous?.[key])));
    for(const field of fields){
     const portalEnabled=portalControl.checked;
-    field.group.parentElement.hidden=field.roleGroup.parentElement.hidden=!field.control.checked;
+    field.group.parentElement.hidden=field.roleGroup.parentElement.hidden=false;
     for(const [input,keys] of field.roles){
      const count=field.capabilities.filter(([key,control])=>keys.includes(key)&&control.checked).length;
      input.checked=count===keys.length;
@@ -915,7 +943,7 @@ function renderAssignmentGuide(){
    savePermissions.disabled=!changed||!portalControl.checked;
   }
   for(const field of fields){
-   field.group=branch(portalPermissions,field.department.department_name,false);
+   field.group=branch(portalPermissions,field.department.department_name,field.control.checked||fields.length===1);
    field.capabilities=Object.entries(departmentFields).map(([key,title])=>{
     const label=document.createElement('label');
     label.className='assignment-item';
@@ -927,7 +955,7 @@ function renderAssignmentGuide(){
     field.group.append(label);
     return [key,input];
    });
-   field.roleGroup=branch(portalRoles,field.department.department_name,false);
+   field.roleGroup=branch(portalRoles,field.department.department_name,field.control.checked||fields.length===1);
    field.roles=[
     ['منشئ',['can_add','can_edit','can_delete']],
     [portal.key==='budget'?'مراجع الموازنات':'مدير مشتريات',['can_review']],
