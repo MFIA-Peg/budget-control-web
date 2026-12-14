@@ -566,29 +566,34 @@ function renderAssignmentGuide(){
   return item;
  };
  const departmentBranch=branch(tree,'الأقسام',guideStep>0);
- const budgetRows=new Map((guideConfig?.budget||[]).filter(item=>item.can_view)
-  .map(item=>[String(item.department_id),{...item}]));
- const budgetEditable=!!(guideConfig&&user.active&&user.budget_portal&&!user.system_admin);
- const budgetFields=[];
- const budgetCapabilities=[
-  ['can_add','إضافة'],['can_edit','تعديل'],['can_delete','حذف'],['can_review','اعتماد مبدئي'],
-  ['can_final_approve','اعتماد نهائي'],['can_export','تصدير']
- ];
- if(budgetEditable){
-  const context=row(departmentBranch,'Project Budgeting');
-  for(const department of departments){
+ const editablePortals=[
+  {key:'budget',api:'budget',label:'Project Budgeting',saveLabel:'حفظ تعيينات الموازنات',
+   editable:user.budget_portal},
+  {key:'pricing',api:'supplier_pricing',label:'Supplier Pricing',saveLabel:'حفظ تعيينات تسعير الموردين',
+   editable:user.pricing_portal&&!user.project_manager&&!guideConfig?.po_issuer_departments?.length}
+ ].filter(portal=>guideConfig&&user.active&&!user.system_admin&&portal.editable);
+ const departmentFields={
+  'can_add':'إضافة','can_edit':'تعديل','can_delete':'حذف','can_review':'اعتماد مبدئي',
+  'can_final_approve':'اعتماد نهائي','can_export':'تصدير'
+ };
+ for(const portal of editablePortals){
+  const rows=new Map((guideConfig[portal.api]||[]).filter(item=>item.can_view)
+   .map(item=>[String(item.department_id),item]));
+  portal.departmentGroup=branch(departmentBranch,portal.label,true);
+  portal.fields=departments.map(department=>{
    const id=String(department.department_id);
-   const previous=budgetRows.get(id);
+   const previous=rows.get(id);
    const label=document.createElement('label');
    label.className='assignment-item';
    const control=document.createElement('input');
    control.type='checkbox';
    control.checked=!!previous;
    label.append(control,' '+department.department_name);
-   context.append(label);
-   budgetFields.push({id,department,previous,control});
-  }
- }else{
+   portal.departmentGroup.append(label);
+   return {id,department,previous,control};
+  });
+ }
+ if(!editablePortals.length){
   for(const department of departments)row(departmentBranch,department.department_name);
  }
  action(departmentBranch,'تعيين الأقسام',!isSystemAdministrator()||user.system_admin,()=>start(0));
@@ -604,11 +609,11 @@ function renderAssignmentGuide(){
  savePortals.className='secondary';
  savePortals.textContent='حفظ البوابات';
  savePortals.disabled=true;
- let saving=false;
+ let saving=false, savingPermissions=false;
  const update=()=>{
   const dirty=portalControls.some(({control})=>control.checked!==control.defaultChecked);
   const accessible=portalControls.some(({control})=>control.checked);
-  savePortals.disabled=saving||!dirty;
+  savePortals.disabled=saving||savingPermissions||!dirty;
   roleAction.disabled=saving||dirty||!accessible;
   permissionAction.disabled=saving||dirty||!accessible||!guideConfig;
  };
@@ -734,15 +739,17 @@ function renderAssignmentGuide(){
    paymentGroup.hidden=!event.currentTarget.checked;
   });
  }
- if(budgetEditable){
-  const budgetPermissions=branch(permissions,'Project Budgeting',false);
-  const budgetRoles=branch(rolesBranch,'Project Budgeting',false);
+ for(const portal of editablePortals){
+  const {fields,departmentGroup}=portal;
+  const portalPermissions=branch(permissions,portal.label,false);
+  const portalRoles=branch(rolesBranch,portal.label,false);
+  const portalControl=portalControls.find(({key})=>key===portal.key).control;
   const status=$('#assignments-guide-instruction');
-  const saveBudget=action(departmentBranch,'حفظ تعيينات الموازنات',true,async()=>{
-   if(saveBudget.disabled)return;
-   const selected=budgetFields.filter(({control})=>control.checked);
+  const savePermissions=action(portalPermissions,portal.saveLabel,true,async()=>{
+   if(savePermissions.disabled||saving||savingPermissions)return;
+   const selected=fields.filter(({control})=>control.checked);
    try{
-    if(!selected.length)throw Error('اختر قسمًا واحدًا على الأقل أو أوقف بوابة الموازنات من فرع البوابات.');
+    if(!selected.length)throw Error('اختر قسمًا واحدًا على الأقل أو أوقف البوابة من فرع البوابات.');
     const assignments=selected.map(({id,capabilities})=>{
      const values=Object.fromEntries(capabilities.map(([key,input])=>[key,input.checked]));
      const entry=values.can_add||values.can_edit||values.can_delete;
@@ -752,65 +759,76 @@ function renderAssignmentGuide(){
      const role_code=values.can_final_approve?'final_approver':values.can_review?'reviewer':entry?'data_entry':'report_viewer';
      return {department_id:Number(id),can_view:true,role_code,...values};
     });
-    saveBudget.disabled=true;
-    for(const field of budgetFields){
+    savingPermissions=true;
+    savePermissions.disabled=true;
+    for(const field of fields){
      field.control.disabled=true;
      for(const [,input] of field.capabilities)input.disabled=true;
      for(const [input] of field.roles)input.disabled=true;
     }
     savePortals.disabled=true;
     for(const {control} of portalControls)control.disabled=true;
-    await rpc('save_portal_department_permissions',{p_email:user.email,p_portal:'budget',p_assignments:assignments});
+    await rpc('save_portal_department_permissions',{p_email:user.email,p_portal:portal.api,p_assignments:assignments});
+    if(portal.api==='supplier_pricing'){
+     await rpc('save_pricing_user_permissions',{
+      p_email:user.email,p_active:true,p_can_enter:true,p_can_read:true,p_assignments:assignments,
+      p_can_review:assignments.some(item=>item.can_review),p_can_add:assignments.some(item=>item.can_add),
+      p_can_edit:assignments.some(item=>item.can_edit),p_can_delete:assignments.some(item=>item.can_delete),
+      p_can_approve:assignments.some(item=>item.can_final_approve)
+     });
+    }
     if(assignmentGuide.open&&guideTarget?.user_id===user.user_id){
-     guideConfig={...guideConfig,budget:assignments};
+     guideConfig={...guideConfig,[portal.api]:assignments};
      guideStep=3;
      renderAssignmentGuide();
-     status.textContent='تم حفظ أقسام وصلاحيات الموازنات.';
+     status.textContent='تم حفظ الأقسام والأدوار والصلاحيات.';
     }
     await loadMemberPage(memberPage);
    }catch(error){
+    savingPermissions=false;
     status.textContent=error.message;
-    for(const field of budgetFields)field.control.disabled=false;
+    for(const field of fields)field.control.disabled=false;
     for(const {control,key} of portalControls){
      control.disabled=!!(!user.active||user.system_admin||portals.find(([,name])=>name===key)?.[3]);
     }
-    syncBudget();
+    syncPermissions();
     update();
    }
   });
-  function syncBudget(){
-   const changed=budgetFields.some(({control,previous,capabilities})=>control.checked!==!!previous||
+  action(departmentGroup,portal.saveLabel,false,()=>savePermissions.click());
+  function syncPermissions(){
+   const changed=fields.some(({control,previous,capabilities})=>control.checked!==!!previous||
     (control.checked&&capabilities.some(([key,input])=>input.checked!==!!previous?.[key])));
-   for(const field of budgetFields){
-    const hasBudget=portalControls.some(({key,control})=>key==='budget'&&control.checked);
+   for(const field of fields){
+    const portalEnabled=portalControl.checked;
     field.group.parentElement.hidden=field.roleGroup.parentElement.hidden=!field.control.checked;
     for(const [input,keys] of field.roles){
      const count=field.capabilities.filter(([key,control])=>keys.includes(key)&&control.checked).length;
      input.checked=count===keys.length;
      input.indeterminate=count>0&&count<keys.length;
-     input.disabled=!hasBudget||!field.control.checked;
+     input.disabled=!portalEnabled||!field.control.checked;
     }
-    for(const [,input] of field.capabilities)input.disabled=!hasBudget||!field.control.checked;
+    for(const [,input] of field.capabilities)input.disabled=!portalEnabled||!field.control.checked;
    }
-   saveBudget.disabled=!changed||portalControls.some(({key,control})=>key==='budget'&&!control.checked);
+   savePermissions.disabled=!changed||!portalControl.checked;
   }
-  for(const field of budgetFields){
-   field.group=branch(budgetPermissions,field.department.department_name,false);
-   field.capabilities=budgetCapabilities.map(([key,title])=>{
+  for(const field of fields){
+   field.group=branch(portalPermissions,field.department.department_name,false);
+   field.capabilities=Object.entries(departmentFields).map(([key,title])=>{
     const label=document.createElement('label');
     label.className='assignment-item';
     const input=document.createElement('input');
     input.type='checkbox';
     input.checked=!!field.previous?.[key];
-    input.onchange=syncBudget;
+    input.onchange=syncPermissions;
     label.append(input,' '+title);
     field.group.append(label);
     return [key,input];
    });
-   field.roleGroup=branch(budgetRoles,field.department.department_name,false);
+   field.roleGroup=branch(portalRoles,field.department.department_name,false);
    field.roles=[
     ['منشئ',['can_add','can_edit','can_delete']],
-    ['مراجع الموازنات',['can_review']],
+    [portal.key==='budget'?'مراجع الموازنات':'مدير مشتريات',['can_review']],
     ['معتمد نهائي',['can_final_approve']]
    ].map(([title,keys])=>{
     const label=document.createElement('label');
@@ -822,16 +840,16 @@ function renderAssignmentGuide(){
       if(keys.includes(key))capability.checked=input.checked;
       else if(input.checked&&key!=='can_export')capability.checked=false;
      }
-     syncBudget();
+     syncPermissions();
     };
     label.append(input,' '+title);
     field.roleGroup.append(label);
     return [input,keys];
    });
-   field.control.onchange=syncBudget;
+   field.control.onchange=syncPermissions;
   }
-  portalControls.find(({key})=>key==='budget').control.addEventListener('change',syncBudget);
-  syncBudget();
+  portalControl.addEventListener('change',syncPermissions);
+  syncPermissions();
  }
  update();
 }
