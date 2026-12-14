@@ -128,9 +128,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       createForm.querySelector('[value=send]').textContent = paidCorrection ? 'Send Documents to Accounting' : 'Send to Manager';
       fillSelect(createForm.elements.cost_center,centers.map(c => [c.id,c.label]),'Select department budget',
         detail?.center_id ?? (centers.length===1 ? centers[0].id : ''));
-      for (const option of createForm.elements.cost_center.options) {
-        option.dataset.company = centers.find(center=>center.id===option.value)?.company ?? '';
-      }
       fillProjects();
       createForm.elements.project.value = detail?.project_id ?? '';
       createForm.elements.title.value = detail?.title ?? '';

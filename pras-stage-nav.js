@@ -257,7 +257,7 @@
     translate('draft-add-beneficiary','+ Add Beneficiary','+ إضافة مستفيد');
     nav.setAttribute('aria-label',arabic ? 'الأقسام الرئيسية' : 'Main sections');
     translate('new-draft','+ Payment Request','+ طلب دفع');
-    translate('browse-payment-beneficiaries','Beneficiary Register','سجل المستفيدين');
+    translate('browse-payment-beneficiaries','Manage Existing Beneficiaries','إدارة المستفيدين المسجلين');
     translate('drafts-title','Bank Payments','الدفعات البنكية');
     translate('pras-cash-heading','Cash Payments','الدفعات النقدية');
     secondary.setAttribute('aria-label',arabic ? 'الأقسام الفرعية' : 'Subsections');

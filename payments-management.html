@@ -31,11 +31,11 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
 <script defer src="./pras-payment-handoff.js?v=20261214-role-workspace"></script>
-<script defer src="./pras-cash-batches.js?v=20261214-top-navigation"></script>
+<script defer src="./pras-cash-batches.js?v=20261214-beneficiary-entry"></script>
 <script defer src="./pras-master-data.js?v=2"></script>
 <script defer src="./pras-functional-access.js?v=20261213-session-mfa"></script>
-<script defer src="./payments-management.js?v=20261214-top-navigation"></script>
-<script defer src="./pras-stage-nav.js?v=20261214-top-navigation"></script>
+<script defer src="./payments-management.js?v=20261214-beneficiary-entry"></script>
+<script defer src="./pras-stage-nav.js?v=20261214-beneficiary-entry"></script>
 <style>
   [hidden]{display:none!important}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
@@ -545,7 +545,6 @@
   <dialog id="draft-dialog" aria-labelledby="draft-title">
     <h2 id="draft-title">New Payment Request</h2>
     <label>Payment Method <select id="pras-create-method"><option value="">Select payment method</option><option value="bank_transfer">Bank Transfer</option><option value="cash">Cash from Treasury</option></select></label>
-    <div class="pras-actions"><button id="browse-payment-beneficiaries" type="button" disabled>Beneficiary Register</button></div>
     <button id="close-unselected-payment" type="button">Close</button>
     <form id="draft-form" class="pras-form" hidden>
       <div class="pras-form-row">
@@ -617,6 +616,7 @@
     <form id="beneficiary-form" class="pras-form" autocomplete="off">
       <h2 id="beneficiary-title">New Beneficiary</h2>
       <p id="beneficiary-company" class="muted"></p>
+      <div class="pras-actions"><button id="browse-payment-beneficiaries" type="button" disabled>Manage Existing Beneficiaries</button></div>
       <label>Beneficiary Name <input name="name" maxlength="150" required></label>
       <div class="pras-form-row">
         <label>Type <select name="type" required><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>

@@ -867,9 +867,8 @@
 
   $('#browse-payment-beneficiaries').onclick = () => {
     if (registry.hidden) return;
-    const selected = createMethod.value==='cash'
-      ? cashForm.elements.cost_center.selectedOptions[0]?.dataset.company
-      : draftForm.elements.company.value;
+    const selected = registration?.company;
+    beneficiaryDialog.close();
     if (registryCompanies.some(company=>company.id===selected)) registrySearch.elements.company.value = selected;
     registryDialog.showModal();
     void loadRegistry();
