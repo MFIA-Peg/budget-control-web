@@ -17,7 +17,6 @@ if (new URLSearchParams(location.search).get('embed') === 'pras' && parent !== w
 .issuer-scope{margin:8px 0 4px;padding:10px 12px;border:1px solid #cbd8e7;border-radius:10px;background:#f9fbfe}.issuer-scope legend{padding:0 5px;font-weight:700;color:#163e62}.issuer-scope button{margin:0 0 8px}.issuer-scope .dept-choices{max-height:220px;overflow:auto;padding:2px}
 .user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:18rem;max-width:34rem}
 .user-row-actions button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0}
-.user-row-actions .user-access-action{display:block;width:auto;flex:0 0 auto;padding:0 9px;font-size:.8rem;white-space:nowrap}
 .user-row-actions .user-portal-access{white-space:normal;max-width:16rem;min-width:8rem;padding-inline-start:4px}
 .user-row-actions svg{display:block;width:17px;height:17px}
 .user-row-actions button:focus-visible{outline:2px solid #1769aa;outline-offset:2px}
@@ -305,6 +304,11 @@ function setPortalFieldsDisabled(disabled){
 }
 async function init(){if(!sess?.token){if(document.documentElement.dataset.prasEmbed){msg('Sign in from the Payments Management workspace to continue.','error');return}location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
 const userActionIcons={
+ portals:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
+ departments:'M9 3h6v5H9zM3 16h6v5H3zM15 16h6v5h-6zM12 8v4M6 16v-4h12v4',
+ projects:'M3 7V5a1 1 0 0 1 1-1h5l2 3h9a1 1 0 0 1 1 1v11a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1zM3 9h18M8 15h8',
+ permissions:'M12 22s7-3 7-10V5l-7-3-7 3v7c0 7 7 10 7 10zM9 12l2 2 4-4',
+ payments:'M4 6h16a1 1 0 0 1 1 1v10a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1zM3 10h18M7 14h4',
  edit:'M13.5 6.5l4 4M4 20l4.5-1 11-11a2.8 2.8 0 0 0-4-4l-11 11L4 20z',
  password:'M15.5 13a4.5 4.5 0 1 0-4.3-5.8L4 14.5V20h5v-3h3l2.1-2.1M16 8h.01',
  email:'M4 5h16a1 1 0 0 1 1 1v12a1 1 0 0 1-1 1H4a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1zM3 7l9 6 9-6',
@@ -378,23 +382,16 @@ async function loadMemberPage(page){
   '</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
- function userControl(label,action) {
-  const button=document.createElement('button');
-  button.type='button';button.className='secondary user-access-action';button.textContent=label;
-  button.setAttribute('aria-label',label+' — '+name);
-  button.onclick=action;
-  actions.append(button);
- }
  if(available){
-  userControl('Portal Access',()=>openEdit(u,cfg,true));
-  userControl('Manage Permissions',()=>openEdit(u,cfg));
+  actions.append(userRowAction('Portal Access','portals','secondary',name,()=>openEdit(u,cfg,true)));
+  actions.append(userRowAction('Manage Permissions','permissions','secondary',name,()=>openEdit(u,cfg)));
  }
  if(isSystemAdministrator()){
   if(!u.system_admin){
-   userControl('Assign Departments',()=>openUserAssignmentScope(u,'departments'));
-   userControl('Assign Projects',()=>openUserAssignmentScope(u,'projects'));
+   actions.append(userRowAction('Assign Departments','departments','secondary',name,()=>openUserAssignmentScope(u,'departments')));
+   actions.append(userRowAction('Assign Projects','projects','secondary',name,()=>openUserAssignmentScope(u,'projects')));
   }
-  userControl('Payment Assignments',()=>openPaymentAssignments(u));
+  actions.append(userRowAction('Payment Assignments','payments','secondary',name,()=>openPaymentAssignments(u)));
  }
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
  if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
