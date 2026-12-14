@@ -1,0 +1,17 @@
+name: Central directory isolation
+on:
+  push:
+    branches: [central-directory-foundation]
+permissions:
+  contents: read
+jobs:
+  database:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - run: npm install --no-save --no-package-lock @electric-sql/pglite@0.3.14
+      - run: node central-directory/tests/directory-db.mjs
