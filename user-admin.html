@@ -15,7 +15,7 @@ if (new URLSearchParams(location.search).get('embed') === 'pras' && parent !== w
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
 .issuer-scope{margin:8px 0 4px;padding:10px 12px;border:1px solid #cbd8e7;border-radius:10px;background:#f9fbfe}.issuer-scope legend{padding:0 5px;font-weight:700;color:#163e62}.issuer-scope button{margin:0 0 8px}.issuer-scope .dept-choices{max-height:220px;overflow:auto;padding:2px}
-.user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:nowrap;width:max-content}
+.user-row-actions{display:flex;align-items:center;gap:6px;flex-wrap:wrap;min-width:18rem;max-width:34rem}
 .user-row-actions button{display:grid;place-items:center;flex:0 0 36px;width:36px;height:36px;padding:0}
 .user-row-actions .user-access-action{display:block;width:auto;flex:0 0 auto;padding:0 9px;font-size:.8rem;white-space:nowrap}
 .user-row-actions .user-portal-access{white-space:normal;max-width:16rem;min-width:8rem;padding-inline-start:4px}
@@ -150,7 +150,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <p id="edit-email-note" class="muted" role="status" hidden></p>
 </div>
 </div></section>
-<section class="form-step"><h3>2. Portal access</h3><p class="muted">Select the portals this user may open. Permissions are configured separately for each selected portal.</p>
+<section id="user-editor-portal-access" class="form-step"><h3>2. Portal access</h3><p class="muted">Select the portals this user may open. Permissions are configured separately for each selected portal.</p>
 <div class="portal-checks"><label class="inline"><input type="checkbox" name="budget"> Project Budgeting</label><label class="inline"><input type="checkbox" name="pricing"> <span id="pricing-access-label">Supplier Pricing</span></label><label class="inline"><input type="checkbox" name="pras"> Payments Management (PRAS)</label></div>
 </section>
 <section class="form-step" aria-labelledby="edit-permissions-title">
@@ -385,8 +385,17 @@ async function loadMemberPage(page){
   button.onclick=action;
   actions.append(button);
  }
- if(available)userControl('Manage Permissions',()=>openEdit(u,cfg));
- if(isSystemAdministrator())userControl('Payment Assignments',()=>openPaymentAssignments(u));
+ if(available){
+  userControl('Portal Access',()=>openEdit(u,cfg,true));
+  userControl('Manage Permissions',()=>openEdit(u,cfg));
+ }
+ if(isSystemAdministrator()){
+  if(!u.system_admin){
+   userControl('Assign Departments',()=>openUserAssignmentScope(u,'departments'));
+   userControl('Assign Projects',()=>openUserAssignmentScope(u,'projects'));
+  }
+  userControl('Payment Assignments',()=>openPaymentAssignments(u));
+ }
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
  if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
  actions.append(u.active
@@ -406,11 +415,11 @@ $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
 $('#user-next').onclick=()=>loadMemberPage(memberPage+1);
 $('#user-page-retry').onclick=()=>loadMemberPage(memberPage);
 function openNew(){editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
-function openEdit(u,cfg){
+function openEdit(u,cfg,portalAccess=false){
  editing=u;editingPermissions=cfg;pendingNewUser=null;
  const form=$('#form');
  form.reset();resetNewWorkflowRole();
- $('#form-title').textContent='Edit user';
+ $('#form-title').textContent=portalAccess?'Portal Access — '+(u.username||u.display_name||u.email):'Edit user';
  document.querySelectorAll('.new-only').forEach(field=>field.hidden=true);
  configureEmailField();
  form.elements.username.value=u.username||u.display_name||'';
@@ -432,6 +441,10 @@ function openEdit(u,cfg){
  syncWorkflowRole(false);
  originalWorkspaceFields=workspaceFields();
  $('#reset-password').hidden=!canResetPassword(u);$('#editor').showModal();
+ if(portalAccess){
+  $('#user-editor-portal-access').scrollIntoView({block:'start'});
+  form.elements.pras.focus({preventScroll:true});
+ }
 }
 $('#editor').addEventListener('close',()=>{pendingNewUser=null;});
 $('#add').onclick=openNew;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
@@ -556,12 +569,14 @@ assignmentForm.onsubmit=async event=>{
 assignmentClose.onclick=()=>assignmentDialog.close();
 assignmentDialog.addEventListener('cancel',event=>{if(assignmentSaving)event.preventDefault();});
 assignmentDialog.addEventListener('close',()=>{++assignmentGeneration;assignmentTarget=assignmentDirectory=undefined;});
-functionalLink.onclick=()=>{
- if(!assignmentTarget)return;
- sessionStorage.setItem('pras-selected-user-assignment',assignmentTarget.user_id);
+function openUserAssignmentScope(user,scope='') {
+ sessionStorage.setItem('pras-selected-user-assignment',user.user_id);
+ if(scope)sessionStorage.setItem('pras-selected-assignment-scope',scope);
+ else sessionStorage.removeItem('pras-selected-assignment-scope');
  const target=document.documentElement.dataset.prasEmbed?window.parent:window;
  target.location.assign('./payments-management.html#system/assignments');
-};
+}
+functionalLink.onclick=()=>{if(assignmentTarget)openUserAssignmentScope(assignmentTarget);};
 
 function configureEmailField(){
  const input=$('#form [name=email]'),action=$('#edit-login-email'),note=$('#edit-email-note');

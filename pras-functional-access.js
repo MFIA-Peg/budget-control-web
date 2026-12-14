@@ -19,6 +19,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
   let task;
   let busy = false;
   let selectedUser = null;
+  let assignmentScope = '';
 
   function element(tag,text,parent) {
     const node = document.createElement(tag);
@@ -56,7 +57,8 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
 
   function render() {
     const names = sections[section].columns;
-    const records = selectedUser && section==='assignments' ? directory.assignments.filter(row=>row.user_id===selectedUser) : directory[section];
+    const records = selectedUser && section==='assignments' ? directory.assignments.filter(row=>row.user_id===selectedUser
+      && (assignmentScope==='departments' ? !row.project_id : assignmentScope==='projects' ? !!row.project_id : true)) : directory[section];
     $('pras-functional-clear-user').hidden = !selectedUser || section!=='assignments';
     const columns = $('pras-functional-columns');
     const body = $('pras-functional-rows');
@@ -175,6 +177,10 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
       row?.company_id ?? (directory.companies.length===1 ? directory.companies[0].id : ''));
     const department = dropdown('department','Department',[],'All Departments');
     const project = dropdown('project','Project',[],'All Projects');
+    const departmentOnly = assignmentScope==='departments';
+    const projectOnly = assignmentScope==='projects';
+    project.closest('label').hidden = departmentOnly;
+    project.required = projectOnly;
     const guidance = element('p','',fields);
     guidance.className = 'muted';
 
@@ -184,24 +190,33 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
 
     function syncProjects(selected = project.value) {
       const departments = Array.from(department.options,option=>option.value).filter(Boolean);
-      const choices = company.value ? directory.projects.filter(item=>
+      const choices = company.value && !departmentOnly && (!projectOnly || department.value) ? directory.projects.filter(item=>
         linkedDepartments(String(item.id)).some(id=>department.value ? id===department.value : departments.includes(id))) : [];
-      selectOptions(project,choices,'All Projects',selected);
+      selectOptions(project,choices,projectOnly ? 'Select a project' : 'All Projects',selected);
       project.disabled = !company.value || !choices.length;
       const scopedDepartment = requiresDepartment(row,company.value);
-      department.required = scopedDepartment || !!project.value;
-      guidance.textContent = scopedDepartment ? 'Choose a department from this assignment’s current scope.'
+      department.required = departmentOnly || projectOnly || scopedDepartment || !!project.value;
+      guidance.textContent = departmentOnly ? '' : projectOnly && !department.value && company.value
+        ? 'Choose one of this user’s assigned departments first.' : scopedDepartment ? 'Choose a department from this assignment’s current scope.'
         : project.value && !department.value ? 'Choose a department linked to this project.'
         : !choices.length && company.value ? 'No projects are linked to the selected department scope.' : '';
       guidance.hidden = !guidance.textContent;
+    }
+
+    function projectDepartmentAllowed(id) {
+      return !projectOnly || (directory.requester_departments ?? []).some(grant=>
+        grant.user_id===user.value && grant.company_id===company.value && String(grant.department_id)===id)
+        || directory.assignments.some(assignment=>assignment.user_id===user.value && assignment.company_id===company.value
+          && !assignment.project_id && (assignment.department_id != null ? String(assignment.department_id)===id
+            : !assignment.unit_id || legacyDepartmentIds(assignment).includes(id)));
     }
 
     function syncDepartments(selected = department.value,projectId = project.value) {
       const restrict = requiresDepartment(row,company.value);
       const existing = restrict ? legacyDepartmentIds(row) : [];
       const choices = company.value
-        ? directory.departments.filter(item=>!restrict || existing.includes(String(item.id))) : [];
-      selectOptions(department,choices,restrict ? 'Select a department' : 'All Departments',selected);
+        ? directory.departments.filter(item=>(!restrict || existing.includes(String(item.id))) && projectDepartmentAllowed(String(item.id))) : [];
+      selectOptions(department,choices,(restrict || departmentOnly || projectOnly) ? 'Select a department' : 'All Departments',selected);
       department.disabled = !company.value;
       syncProjects(projectId);
     }
@@ -242,6 +257,10 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
 
     const value = name => data.get(name) || null;
     const id = row?.id ?? null;
+    if (key==='assignments' && action!=='delete' && assignmentScope==='projects' && (!value('department') || !value('project'))) {
+      feedback('#pras-functional-dialog-feedback','Select an assigned department and a project.',true);
+      return;
+    }
     if (key==='assignments' && action!=='delete' && requiresDepartment(row,value('company')) &&
       !legacyDepartmentIds(row).includes(String(value('department')))) {
       feedback('#pras-functional-dialog-feedback','Select a department from the current assignment scope.',true);
@@ -258,7 +277,7 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
         const permissions = Object.fromEntries(Object.keys(labels).map(name=>[name,data.getAll(name)]).filter(([,options])=>options.length));
         await rpc('save_functional_role',{p_id:id,p_name:value('name'),p_permissions:permissions});
       } else {
-        await rpc('save_scoped_assignment',{p_id:id,p_user:row?.user_id ?? selectedUser ?? value('user'),p_role:value('role'),p_company:value('company'),
+        await rpc(assignmentScope==='projects' ? 'save_user_project_assignment' : 'save_scoped_assignment',{p_id:id,p_user:row?.user_id ?? selectedUser ?? value('user'),p_role:value('role'),p_company:value('company'),
           p_department:value('department'),p_project:value('project'),p_grant:data.has('grant_pras')});
       }
       if (task!==current) return;
@@ -274,6 +293,9 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
 
   $('pras-functional-clear-user').onclick = () => {
     selectedUser = null;
+    assignmentScope = '';
+    $('pras-functional-title').textContent = sections[section].title;
+    $('pras-functional-add').textContent = 'Add New '+sections[section].unit;
     if (directory) { feedback('#pras-functional-feedback',''); render(); }
   };
   $('pras-functional-add').onclick = () => open('add');
@@ -285,14 +307,20 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
     if (panel.hidden || !sections[event.detail]) return;
     section = event.detail;
     selectedUser = null;
+    assignmentScope = '';
     if (section==='assignments') {
       try {
         selectedUser = sessionStorage.getItem('pras-selected-user-assignment');
         sessionStorage.removeItem('pras-selected-user-assignment');
+        const scope = sessionStorage.getItem('pras-selected-assignment-scope');
+        sessionStorage.removeItem('pras-selected-assignment-scope');
+        if (selectedUser && ['departments','projects'].includes(scope)) assignmentScope = scope;
       } catch {}
     }
-    $('pras-functional-title').textContent = sections[section].title;
-    $('pras-functional-add').textContent = 'Add New '+sections[section].unit;
+    $('pras-functional-title').textContent = assignmentScope==='departments' ? 'Department Assignments'
+      : assignmentScope==='projects' ? 'Project Assignments' : sections[section].title;
+    $('pras-functional-add').textContent = assignmentScope==='departments' ? 'Assign Department'
+      : assignmentScope==='projects' ? 'Assign Project' : 'Add New '+sections[section].unit;
     $('pras-functional-guidance').hidden = section!=='roles';
     void load();
   });
