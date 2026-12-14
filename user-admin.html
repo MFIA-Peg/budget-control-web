@@ -42,7 +42,7 @@ html[data-pras-embed] body{background:#fff}
 html[data-pras-embed] body>header,html[data-pras-embed] #training-demo{display:none!important}
 html[data-pras-embed] body>main{margin:0;max-width:none;padding:0}
 html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
-.assignment-tree details{margin:.5rem 0}.assignment-tree summary{cursor:pointer;font-weight:600}.assignment-tree .assignment-children{margin-inline-start:1.35rem;border-inline-start:1px solid #c5d0dd;padding-inline-start:.75rem}.assignment-tree button{margin:.35rem 0}.assignment-tree input[type=checkbox]{width:auto}
+.assignment-tree details{margin:.5rem 0}.assignment-tree .assignment-item{padding:.2rem 0}.assignment-tree summary{cursor:pointer;font-weight:600}.assignment-tree .assignment-children{margin-inline-start:1.35rem;border-inline-start:1px solid #c5d0dd;padding-inline-start:.75rem}.assignment-tree button{margin:.35rem 0}.assignment-tree input[type=checkbox]{width:auto}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
@@ -161,7 +161,6 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 </dialog>
 <dialog id="assignments-guide" aria-labelledby="assignments-guide-title">
  <h2 id="assignments-guide-title">Assignments</h2>
- <p id="assignments-guide-user" class="muted"></p>
  <p id="assignments-guide-instruction" role="status"></p>
  <div id="assignments-guide-tree" class="assignment-tree"></div>
  <div class="actions">
@@ -533,8 +532,7 @@ const guideSteps=[
 ];
 function renderAssignmentGuide(){
  const user=users.find(item=>item.user_id===guideTarget.user_id)||guideTarget;
- $('#assignments-guide-title').textContent='Assignments';
- $('#assignments-guide-user').textContent=user.username||user.display_name||user.email;
+ $('#assignments-guide-title').textContent=user.username||user.display_name||user.email;
  $('#assignments-guide-instruction').textContent=guideSteps[guideStep][1];
  const tree=$('#assignments-guide-tree');
  tree.replaceChildren();
@@ -559,40 +557,56 @@ function renderAssignmentGuide(){
   parent.append(button);
  };
  const start=step=>{guideStep=step;openCurrentGuideEditor();};
- const departmentBranch=branch(tree,'Departments',guideStep===0);
- action(departmentBranch,'Assign Departments',!isSystemAdministrator()||user.system_admin,()=>start(0));
- const portalBranch=branch(tree,'Portals',true);
- action(portalBranch,'Choose Portals',!user.active||user.system_admin,()=>start(1));
+ const row=(parent,title)=>{
+  const item=document.createElement('div');
+  item.className='assignment-item';
+  item.textContent=title;
+  parent.append(item);
+  return item;
+ };
+ const departmentBranch=branch(tree,'الأقسام',guideStep>0);
+ const departmentIds=new Set([
+  ...(guideConfig?.budget||[]).filter(item=>item.can_view),
+  ...(guideConfig?.supplier_pricing||[]).filter(item=>item.can_view),
+  ...(guideConfig?.po_issuer_departments||[])
+ ].map(item=>String(item.department_id)));
+ for(const department of departments){
+  const item=row(departmentBranch,department.department_name);
+  if(user.system_admin||departmentIds.has(String(department.department_id))){
+   const mark=document.createElement('span');
+   mark.textContent='✓ ';
+   mark.setAttribute('aria-label','Assigned');
+   item.prepend(mark);
+  }
+ }
+ action(departmentBranch,'تعيين الأقسام',!isSystemAdministrator()||user.system_admin,()=>start(0));
+ const portalBranch=branch(departmentBranch,'البوابات',guideStep>=1);
+ action(portalBranch,'تعيين البوابات',!user.active||user.system_admin,()=>start(1));
  const portals=[
-  ['Project Budgeting',user.budget_portal,'budget'],
-  ['Supplier Pricing',user.pricing_portal||user.project_manager,'pricing'],
-  ['Payments Management',user.pras_portal,'pras']
+  ['Project Budgeting',user.budget_portal],
+  ['Supplier Pricing',user.pricing_portal||user.project_manager],
+  ['Payments Management',user.pras_portal]
  ];
- for(const [title,enabled,key] of portals){
-  const portal=branch(portalBranch,title,guideStep>=2);
-  const summary=portal.previousElementSibling;
+ for(const [title,enabled] of portals){
+  const item=row(portalBranch,title);
   const checked=document.createElement('input');
   checked.type='checkbox';
   checked.checked=!!(enabled||user.system_admin);
   checked.disabled=true;
   checked.setAttribute('aria-label',title);
-  summary.prepend(checked,' ');
-  if(!checked.checked){
-   const details=portal.parentElement;
-   const row=document.createElement('div');
-   row.append(...summary.childNodes);
-   details.replaceWith(row);
-   continue;
-  }
-  action(portal,'Assign Roles',key==='pras'?!isSystemAdministrator():!guideConfig,()=>{
-   guideStep=guideEditorStep=2;
-   assignmentGuide.close();
-   if(key==='pras')openPaymentAssignments(user);
-   else openEdit(user,guideConfig,key);
-  });
+  item.prepend(checked,' ');
  }
- const permissions=branch(tree,'Permissions',guideStep===3);
- action(permissions,'Manage Permissions',!guideConfig,()=>start(3));
+ const rolesBranch=branch(portalBranch,'الأدوار',guideStep>=2);
+ for(const role of [
+  'منشئ','مدير مشروع','مدير قسم','منشئ أوامر شراء موردين','مدير نظام','مدير مالي',
+  'مدير مشتريات','مدير موازنات','أمين عهدة نقدية','مسؤول بنوك','محاسب','معتمد نهائي'
+ ])row(rolesBranch,role);
+ action(rolesBranch,'تعيين الأدوار',!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin),()=>start(2));
+ const permissions=branch(rolesBranch,'الصلاحيات',guideStep>=3);
+ for(const permission of ['إضافة','تعديل','حذف','اعتماد مبدئي','اعتماد نهائي','الاطلاع','طباعة','تصدير إلى Excel']){
+  row(permissions,permission);
+ }
+ action(permissions,'تعيين الصلاحيات',!guideConfig,()=>start(3));
 }
 function openAssignmentGuide(user,cfg,step=0){
  guideTarget=user;guideConfig=cfg;guideStep=step;
