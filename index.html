@@ -229,9 +229,19 @@ async function run(button,operation) {
 const authConfig={url:"https://intacxurcibujhozrxoq.supabase.co",key:"sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D"};
 const sessionKey='budget-v2-session';
 let refreshPending;
+function hasWorkspaceTotp(token){
+ try{
+  const encoded=token.split('.')[1].replace(/-/g,'+').replace(/_/g,'/');
+  const claims=JSON.parse(atob(encoded));
+  return claims.aal==='aal2' && Array.isArray(claims.amr)
+   && claims.amr.some(item=>['totp','mfa/totp'].includes(item?.method));
+ }catch{return false;}
+}
 function saveSession(result){
  session={...authConfig,token:result.access_token,refresh:result.refresh_token,expires:Date.now()+result.expires_in*1000};
- sessionStorage.setItem(sessionKey,JSON.stringify({token:session.token,refresh:session.refresh,expires:session.expires}));
+ if(hasWorkspaceTotp(session.token)){
+  sessionStorage.setItem(sessionKey,JSON.stringify({token:session.token,refresh:session.refresh,expires:session.expires}));
+ }else sessionStorage.removeItem(sessionKey);
  window.dispatchEvent(new Event('workspace-session-change'));
 }
 async function refreshSession(){
@@ -524,6 +534,9 @@ async function openSharedHistory(){
 }
 byId('shared-history-module').onclick=()=>run(byId('shared-history-module'),openSharedHistory);
 async function openSession(){
+ if(!session)throw new Error('Sign in first.');
+ if(session.expires<=Date.now()+30000)await refreshSession();
+ if(!(await openWorkspaceLogin()))return;
  const access=await rpc('access',{});
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
  const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
@@ -536,7 +549,6 @@ async function openSession(){
   error.code='workspace_access_denied';
   throw error;
  }
- if(pras && !(await openPrasLogin()))return;
  currentAccess=access;currentPricingAccess=pricing;
  byId('project-budgeting-live-module').hidden=!access.can_view;
  byId('pricing-module').hidden=!pricing.can_enter;
@@ -714,15 +726,9 @@ function clearWorkspaceMfa(){
  workspaceMfaStatus.textContent='';
 }
 
-async function openPrasLogin(){
- const {state}=await rpc('pras_touch_session',{});
- if(state==='ready'){clearWorkspaceMfa();return true;}
- if(state==='expired'){
-  const error=new Error('Your session has expired. Sign in again.');
-  error.code='session_expired';
-  throw error;
- }
- if(state!=='mfa_required')throw new Error('Payments Management access could not be verified.');
+async function openWorkspaceLogin(){
+ if(hasWorkspaceTotp(session.token)){clearWorkspaceMfa();return true;}
+ sessionStorage.removeItem(sessionKey);
  clearWorkspaceMfa();
  login.hidden=true;
  byId('sign-in-progress').hidden=true;
@@ -736,7 +742,7 @@ async function openPrasLogin(){
   workspaceMfaForm.hidden=!workspaceFactor;
   workspaceMfaEnroll.hidden=factors.length>0;
   if(workspaceFactor)workspaceMfaForm.elements.code.focus();
-  else if(factors.length)workspaceMfaStatus.textContent='An authenticator app is required for Payments Management.';
+  else if(factors.length)workspaceMfaStatus.textContent='An authenticator app is required to open Workspace Home.';
  }catch(error){
   workspaceMfaStatus.textContent=error.message;
  }
@@ -775,6 +781,7 @@ workspaceMfaForm.onsubmit=event=>{
    if(session!==active)return;
    const tokens=await request(active,path+'/verify',{challenge_id:challenge.id,code:code.value});
    if(session!==active)return;
+   if(!hasWorkspaceTotp(tokens.access_token))throw new Error('Authenticator verification did not complete. Try again.');
    saveSession(tokens);
    await openSession();
   }catch(error){
