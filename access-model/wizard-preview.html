@@ -1,28 +1,106 @@
 <!doctype html>
 <html lang="ar" dir="rtl">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
-<title>معالج التعيينات</title>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>شجرة التعيينات الإدارية</title>
 <style>
-html{font:16px system-ui;color:#102a43;background:#f4f7fb}main{max-width:680px;margin:10vh auto;padding:24px}
-button,select{font:inherit;padding:8px 14px}dialog{width:min(540px,88vw);border:1px solid #bac8d8;border-radius:10px;padding:24px}dialog::backdrop{background:#102a4377}
-fieldset{border:1px solid #cad6e3;margin:12px 0}label{display:block;margin:7px 0}select{display:block;margin-top:8px}[role=status]{min-height:1.3em;color:#90302d}
-</style></head>
-<body><main><h1>المستخدمون</h1><p>عرض تجريبي ببيانات افتراضية.</p><button id="assign" title="التعيينات" aria-label="التعيينات">⚙</button><output id="result"></output></main>
-<dialog id="assignment"><form><h2></h2><div data-fields></div><p role="status"></p>
-<button type="button" data-close>إغلاق</button> <button type="button" data-back>السابق</button> <button type="submit"></button></form></dialog>
-<script type="module">
-import {attachAssignmentWizard} from './wizard.mjs';
-const permissions=[['add','إضافة'],['edit','تعديل'],['delete','حذف'],['initial_approval','اعتماد مبدئي'],['final_approval','اعتماد نهائي'],['view','الاطلاع'],['print','طباعة'],['excel_export','تصدير إلى Excel']].map(([id,label])=>({id,label}));
-const catalog={
- departments:[{id:'operations',label:'العمليات',portalIds:['budget','pras']},{id:'procurement',label:'المشتريات',portalIds:['pricing','pras']}],
- projects:[{id:'operations-demo',label:'مشروع العمليات',departmentIds:['operations']},{id:'pricing-demo',label:'مشروع المشتريات',departmentIds:['procurement']}],
- portals:[
-  {id:'budget',label:'ميزانية المشاريع',roles:[{id:'creator',label:'منشئ',permissionIds:['add','edit','view']},{id:'budget_manager',label:'مدير موازنات',permissionIds:['view','initial_approval','excel_export']}]},
-  {id:'pricing',label:'تسعير الموردين',roles:[{id:'purchasing_manager',label:'مدير مشتريات',permissionIds:['view','initial_approval']}]},
-  {id:'pras',label:'الدفعات',roles:[{id:'creator',label:'منشئ',permissionIds:['add','edit','view']},{id:'finance_manager',label:'مدير مالي',permissionIds:['view','initial_approval','final_approval','print']}]}
- ],permissions
-};
-document.getElementById('assign').onclick=attachAssignmentWizard(document.getElementById('assignment'),catalog,async assignment=>{
- document.getElementById('result').textContent=' تم تأكيد التعيين التجريبي لـ '+assignment.portalIds.length+' بوابة في هذه الجلسة.';
+:root{font:16px system-ui,sans-serif;color:#17304c;background:#f2f6fa}
+main{max-width:44rem;margin:6vh auto;padding:1.5rem;background:white;border:1px solid #cbd7e4;border-radius:.75rem}
+details{margin:.55rem 0}summary{cursor:pointer;padding:.4rem .25rem;font-weight:650}
+.branch{margin-inline-start:1rem;padding-inline-start:.75rem;border-inline-start:1px solid #ccd9e7}
+label{display:block;padding:.3rem .25rem;cursor:pointer}input{accent-color:#185f9e}
+button{font:inherit;color:white;background:#164f84;border:0;border-radius:.4rem;padding:.65rem 1.15rem;cursor:pointer}
+footer{display:flex;align-items:center;gap:.8rem;margin-top:1rem}
+[role=status]{margin:0}
+</style>
+<main>
+<p>معاينة ببيانات تجريبية</p>
+<form id="assignment">
+ <h1 id="user-name"></h1>
+ <details open><summary>الأقسام الإدارية</summary><div id="departments" class="branch"></div></details>
+ <footer><button type="submit">حفظ التعيينات</button><p role="status"></p></footer>
+</form>
+</main>
+<script>
+const member={id:'sample',name:'مستخدم تجريبي'};
+const departments=[['operations','العمليات'],['finance','المالية'],['procurement','المشتريات']];
+const roles=[
+ ['creator','منشئ'],['project_manager','مدير مشروع'],['department_manager','مدير قسم'],
+ ['order_creator','منشئ أوامر شراء موردين'],['system_admin','مدير نظام'],['finance_manager','مدير مالي'],
+ ['purchasing_manager','مدير مشتريات'],['budget_manager','مدير موازنات'],['custodian','أمين عهدة نقدية'],
+ ['bank_officer','مسؤول بنوك'],['accountant','محاسب'],['final_approver','معتمد نهائي']
+];
+const permissions=[
+ ['add','إضافة'],['edit','تعديل'],['delete','حذف'],['initial_approval','اعتماد مبدئي'],
+ ['final_approval','اعتماد نهائي'],['view','الاطلاع'],['print','طباعة'],['excel_export','تصدير إلى Excel']
+];
+function readTree(departments) {
+ return departments.filter(department=>department.input.checked).map(department=>({
+  id:department.id,
+  roles:department.roles.filter(role=>role.input.checked).map(role=>({
+   id:role.id,
+   permissions:role.permissions.filter(permission=>permission.input.checked).map(permission=>permission.id)
+  }))
+ }));
+}
+const key='department-assignment-preview-v1:'+member.id;
+let saved=[];
+try{const data=JSON.parse(localStorage.getItem(key));if(Array.isArray(data))saved=data;}catch{}
+document.getElementById('user-name').textContent=member.name;
+const form=document.getElementById('assignment');
+const status=form.querySelector('[role=status]');
+function element(tag,parent,text){
+ const node=document.createElement(tag);
+ if(text)node.textContent=text;
+ parent.append(node);
+ return node;
+}
+function item(parent,text,checked){
+ const label=element('label',parent);
+ const input=element('input',label);
+ input.type='checkbox';
+ input.checked=checked;
+ label.append(' '+text);
+ return input;
+}
+function branch(parent,name,selected){
+ const details=element('details',parent);
+ details.open=selected;
+ element('summary',details,name);
+ const content=element('div',details);
+ content.className='branch';
+ const input=item(content,'تعيين '+name,selected);
+ const children=element('div',content);
+ children.className='branch';
+ return {input,children};
+}
+const fields=departments.map(([id,name])=>{
+ const record=saved.find(item=>item.id===id);
+ const {input,children}=branch(document.getElementById('departments'),name,!!record);
+ const roleFields=roles.map(([roleId,title])=>{
+  const assigned=record?.roles?.find(item=>item.id===roleId);
+  const role=branch(children,title,!!assigned);
+  const permissionFields=permissions.map(([permissionId,label])=>({
+   id:permissionId,input:item(role.children,label,!!assigned?.permissions?.includes(permissionId))
+  }));
+  return {id:roleId,...role,permissions:permissionFields};
+ });
+ const sync=()=>{
+  children.hidden=!input.checked;
+  for(const role of roleFields)role.children.hidden=!role.input.checked;
+ };
+ input.addEventListener('change',sync);
+ for(const role of roleFields)role.input.addEventListener('change',sync);
+ sync();
+ return {id,input,roles:roleFields};
 });
-</script></body></html>
+form.addEventListener('change',()=>{status.textContent='تغييرات بانتظار الحفظ.';});
+form.addEventListener('submit',event=>{
+ event.preventDefault();
+ try{
+  localStorage.setItem(key,JSON.stringify(readTree(fields)));
+  status.textContent='حُفظت التعيينات التجريبية في هذا المتصفح.';
+ }catch{status.textContent='تعذر الحفظ في هذا المتصفح.';}
+});
+</script>
+</html>
