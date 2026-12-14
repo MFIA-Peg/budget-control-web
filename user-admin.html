@@ -530,7 +530,7 @@ const guideSteps=[
  ['Roles','Choose a portal to manage its available roles.', 'Assign Roles'],
  ['Permissions','Review and save the user’s permissions.', 'Manage Permissions']
 ];
-function renderAssignmentGuide(){
+function renderAssignmentGuide(drafts={}){
  const user=users.find(item=>item.user_id===guideTarget.user_id)||guideTarget;
  $('#assignments-guide-title').textContent=user.username||user.display_name||user.email;
  $('#assignments-guide-instruction').textContent=guideSteps[guideStep][1];
@@ -580,9 +580,9 @@ function renderAssignmentGuide(){
  if(!hasPortal)$('#assignments-guide-instruction').textContent='لم تُعيّن لهذا المستخدم أي بوابة. اختر البوابات واحفظها لتظهر إعداداتها في الشجرة.';
  const editablePortals=[
   {key:'budget',api:'budget',label:'Project Budgeting',saveLabel:'حفظ تعيينات الموازنات',
-   editable:user.budget_portal},
+   editable:true},
   {key:'pricing',api:'supplier_pricing',label:'Supplier Pricing',saveLabel:'حفظ تعيينات تسعير الموردين',
-   editable:user.pricing_portal&&!user.project_manager&&!guideConfig?.po_issuer_departments?.length}
+   editable:!user.project_manager&&!guideConfig?.po_issuer_departments?.length}
  ].filter(portal=>guideConfig&&user.active&&!user.system_admin&&portal.editable);
  const departmentFields={
   'can_add':'إضافة','can_edit':'تعديل','can_delete':'حذف','can_review':'اعتماد مبدئي',
@@ -599,10 +599,11 @@ function renderAssignmentGuide(){
    label.className='assignment-item';
    const control=document.createElement('input');
    control.type='checkbox';
-   control.checked=!!previous;
+   const draft=drafts[portal.key]?.[id];
+   control.checked=draft?.checked??!!previous;
    label.append(control,' '+department.department_name);
    portal.departmentGroup.append(label);
-   return {id,department,previous,control};
+   return {id,department,previous,control,draft};
   });
  }
  if(!editablePortals.length){
@@ -654,6 +655,13 @@ function renderAssignmentGuide(){
   const status=$('#assignments-guide-instruction');
   const changes=Object.fromEntries(portalControls.map(({key,control})=>['p_'+key,
    control.disabled||control.checked===control.defaultChecked?null:control.checked]));
+  const pending=Object.fromEntries(editablePortals.filter(portal=>
+   portalControls.some(({key,control})=>key===portal.key&&control.checked)).map(portal=>[
+    portal.key,Object.fromEntries(portal.fields.map(field=>[field.id,{
+     checked:field.control.checked,
+     capabilities:Object.fromEntries(field.capabilities.map(([key,control])=>[key,control.checked]))
+    }]))
+   ]));
   saving=true;
   update();
   const inputs=portalControls.filter(({control})=>!control.disabled).map(({control})=>control);
@@ -674,8 +682,8 @@ function renderAssignmentGuide(){
     try{[current]=await pagePermissions([updated]);}catch{}
     if(assignmentGuide.open&&guideTarget?.user_id===user.user_id){
      guideConfig=current??guideConfig;
-     renderAssignmentGuide();
-     status.textContent='تم حفظ البوابات.';
+     renderAssignmentGuide(pending);
+     status.textContent='تم حفظ البوابات. احفظ التعيينات من فرع الصلاحيات بعد اختيارها.';
     }
    }
    await loadMemberPage(memberPage);
@@ -688,10 +696,6 @@ function renderAssignmentGuide(){
   }
  };
  const rolesBranch=branch(portalBranch,'الأدوار',true);
- for(const role of [
-  'منشئ','مدير مشروع','مدير قسم','منشئ أوامر شراء موردين','مدير نظام','مدير مالي',
-  'مدير مشتريات','مدير موازنات','أمين عهدة نقدية','مسؤول بنوك','محاسب','معتمد نهائي'
- ])row(rolesBranch,role);
  const roleAction=action(rolesBranch,'تعيين الأدوار',!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin),()=>start(2));
  const permissions=branch(rolesBranch,'الصلاحيات',true);
  if(!editablePortals.length){
@@ -931,6 +935,7 @@ function renderAssignmentGuide(){
     (control.checked&&capabilities.some(([key,input])=>input.checked!==!!previous?.[key])));
    for(const field of fields){
     const portalEnabled=portalControl.checked;
+    field.control.disabled=!portalEnabled;
     field.group.parentElement.hidden=field.roleGroup.parentElement.hidden=false;
     for(const [input,keys] of field.roles){
      const count=field.capabilities.filter(([key,control])=>keys.includes(key)&&control.checked).length;
@@ -940,7 +945,7 @@ function renderAssignmentGuide(){
     }
     for(const [,input] of field.capabilities)input.disabled=!portalEnabled||!field.control.checked;
    }
-   savePermissions.disabled=!changed||!portalControl.checked;
+   savePermissions.disabled=!changed||!portalControl.checked||!portalControl.defaultChecked;
   }
   for(const field of fields){
    field.group=branch(portalPermissions,field.department.department_name,field.control.checked||fields.length===1);
@@ -949,7 +954,7 @@ function renderAssignmentGuide(){
     label.className='assignment-item';
     const input=document.createElement('input');
     input.type='checkbox';
-    input.checked=!!field.previous?.[key];
+    input.checked=field.draft?.capabilities?.[key]??!!field.previous?.[key];
     input.onchange=syncPermissions;
     label.append(input,' '+title);
     field.group.append(label);
@@ -976,7 +981,13 @@ function renderAssignmentGuide(){
     field.roleGroup.append(label);
     return [input,keys];
    });
-   field.control.onchange=syncPermissions;
+   field.control.onchange=()=>{
+    if(field.control.checked){
+     field.group.parentElement.open=true;
+     field.roleGroup.parentElement.open=true;
+    }
+    syncPermissions();
+   };
   }
   portalControl.addEventListener('change',syncPermissions);
   syncPermissions();
