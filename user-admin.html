@@ -528,7 +528,7 @@ const guideOpen=$('#assignments-guide-open');
 const guidePrevious=$('#assignments-guide-previous');
 const guideNext=$('#assignments-guide-next');
 const guideReturnKey='shared-assignment-guide-return';
-let guideTarget,guideConfig,guideStep=0;
+let guideTarget,guideConfig,guideStep=0,guideEditorStep=null;
 const guideSteps=[
  ['Department','Open the department assignments for this user.', 'Assign Department'],
  ['Portals','Choose which portals this user may access.', 'Choose Portals'],
@@ -554,19 +554,49 @@ function openAssignmentGuide(user,cfg,step=0){
 guidePrevious.onclick=()=>{if(guideStep>0){guideStep--;renderAssignmentGuide();}};
 guideNext.onclick=()=>{if(guideStep===guideSteps.length-1)assignmentGuide.close();else{guideStep++;renderAssignmentGuide();}};
 $('#assignments-guide-close').onclick=()=>assignmentGuide.close();
-guideOpen.onclick=()=>{
+function openCurrentGuideEditor(){
  const user=users.find(item=>item.user_id===guideTarget.user_id)||guideTarget;
- assignmentGuide.close();
  if(guideStep===0){
   if(!isSystemAdministrator()||user.system_admin)return;
-  sessionStorage.setItem(guideReturnKey,JSON.stringify({userId:user.user_id,step:1}));
+  sessionStorage.setItem(guideReturnKey,JSON.stringify({userId:user.user_id,step:0}));
+  assignmentGuide.close();
   openUserAssignmentScope(user,'departments');
   return;
  }
+ if(guideStep===2&&!(user.budget_portal||user.pricing_portal||user.project_manager||user.pras_portal||user.system_admin)){
+  $('#assignments-guide-instruction').textContent='Enable at least one portal before assigning roles.';
+  if(!assignmentGuide.open)assignmentGuide.showModal();
+  return;
+ }
+ guideEditorStep=guideStep;
+ assignmentGuide.close();
  if(guideStep===1)openPortalChoices(user);
  else if(guideStep===2)openPortalRoles(user,guideConfig);
  else openEdit(user,guideConfig);
-};
+}
+guideOpen.onclick=openCurrentGuideEditor;
+function finishGuideEditor(step,userId){
+ if(guideEditorStep!==step||guideTarget?.user_id!==userId)return null;
+ guideEditorStep=null;
+ return step+1;
+}
+async function advanceGuide(userId,step){
+ if(step===null||step>=guideSteps.length)return;
+ const user=users.find(item=>item.user_id===userId);
+ if(!user)return;
+ let cfg=guideConfig;
+ try{
+  const [current]=await pagePermissions([user]);
+  cfg=current??cfg;
+ }catch{}
+ guideTarget=user;guideConfig=cfg;guideStep=step;
+ openCurrentGuideEditor();
+}
+function returnToGuideIfCancelled(){
+ if(guideEditorStep===null||portalOnlyDialog.open||portalRolesDialog.open||assignmentDialog.open||$('#editor').open)return;
+ guideEditorStep=null;
+ if(!assignmentGuide.open){renderAssignmentGuide();assignmentGuide.showModal();}
+}
 async function restoreAssignmentGuide(){
  const raw=sessionStorage.getItem(guideReturnKey);
  if(!raw)return;
@@ -574,9 +604,10 @@ async function restoreAssignmentGuide(){
  try{
   const pending=JSON.parse(raw);
   const user=users.find(item=>item.user_id===pending.userId);
-  if(!user||pending.step!==1||!isSystemAdministrator())return;
+  if(!user||![0,1].includes(pending.step)||!isSystemAdministrator())return;
   const [cfg]=await pagePermissions([user]);
-  openAssignmentGuide(user,cfg||null,1);
+  if(pending.step===0)openAssignmentGuide(user,cfg||null,0);
+  else {guideTarget=user;guideConfig=cfg||null;guideStep=1;openCurrentGuideEditor();}
  }catch(error){msg(error.message,'error');}
 }
 
@@ -624,16 +655,18 @@ portalOnlyForm.onsubmit=async event=>{
  const controls=portalNames.map(key=>portalOnlyForm.elements[key]);
  const changes=Object.fromEntries(controls.map(item=>['p_'+item.name,
   item.disabled||item.checked===item.defaultChecked?null:item.checked]));
- if(Object.values(changes).every(value=>value===null)){portalOnlyDialog.close();return;}
+ const userId=portalOnlyUser.user_id;
  const submit=event.submitter;
  savingPortalOnly=true;
  const disabled=controls.map(item=>item.disabled);
  for(const control of [...controls,submit,portalOnlyClose])control.disabled=true;
  portalOnlyStatus.textContent='Saving portal access…';
  try{
-  await rpc('set_user_portal_choices',{p_user_id:portalOnlyUser.user_id,...changes});
+  if(Object.values(changes).some(value=>value!==null))await rpc('set_user_portal_choices',{p_user_id:userId,...changes});
+  const next=finishGuideEditor(1,userId);
   portalOnlyDialog.close();
   await load();
+  await advanceGuide(userId,next);
  }catch(error){
   if(portalOnlyDialog.open)portalOnlyStatus.textContent=error.message;
   else msg(error.message,'error');
@@ -704,7 +737,10 @@ assignmentForm.onsubmit=async event=>{
  assignmentCompany.disabled=assignmentRole.disabled=assignmentSave.disabled=assignmentClose.disabled=true;
  try {
   const changed=await rpc('pras_set_beneficiary_role',{p_company_id:assignmentCompany.value,p_email:assignmentTarget.email,p_role:assignmentRole.value});
-  await refreshUserAssignment(changed?'Workflow role saved.':'No change needed.');
+  const userId=assignmentTarget.user_id;
+  const next=finishGuideEditor(2,userId);
+  if(next===null)await refreshUserAssignment(changed?'Workflow role saved.':'No change needed.');
+  else {assignmentDialog.close();await advanceGuide(userId,next);}
  }catch(error){
   assignmentNotice.textContent=error.message;
   assignmentRole.disabled=assignmentSave.disabled=false;
@@ -1033,11 +1069,13 @@ $('#form').onsubmit=async event=>{
   save.disabled=false;
   cancel.disabled=false;
  }
+ const editedId=editing?.user_id;
+ const next=finishGuideEditor(rolePortal?2:3,editedId);
  const generatedPassword=pendingNewUser?.password;
  pendingNewUser=null;
  $('#editor').close();
  if(generatedPassword)displayTemporaryPassword(email,generatedPassword);
- try{await load();msg(creating?'User account and permissions created.':'Permissions saved.','ok');}
+ try{await load();msg(creating?'User account and permissions created.':'Permissions saved.','ok');await advanceGuide(editedId,next);}
  catch(error){msg('User saved. Reload the user list to see the update. '+error.message,'ok');}
 };
 let trainingDemo=null,trainingDemoBusy=false;
@@ -1387,5 +1425,7 @@ const trainingSim=(()=>{
  dialog.addEventListener('close',()=>{++loadId;});
  return {open,invalidate};
 })();
+for(const modal of [portalOnlyDialog,portalRolesDialog,assignmentDialog,$('#editor')])
+ modal.addEventListener('close',returnToGuideIfCancelled);
 init().then(async () => { await restoreAssignmentGuide(); if (!document.documentElement.dataset.prasEmbed) return initTrainingDemo(); });
 </script></html>

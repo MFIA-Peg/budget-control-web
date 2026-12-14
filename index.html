@@ -423,7 +423,7 @@ function openSharedUsers(){
  ++sharedRegisterRequest;
  setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
  const frame=byId('shared-users-frame');
- if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=20261215-single-assignment';
+ if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=20261215-auto-assignments';
 }
 function openSharedAssignments(){
  if(currentAccess?.system_admin!==true){openSharedUsers();return;}
@@ -432,8 +432,23 @@ function openSharedAssignments(){
  byId('shared-assignment-frame').src='./payments-management.html?embed=shared-assignments#system/assignments';
 }
 byId('shared-users-tab').onclick=openSharedUsers;
+window.addEventListener('message',event=>{
+ const frame=byId('shared-assignment-frame');
+ if(event.origin!==location.origin||event.source!==frame.contentWindow||byId('shared-assignment-view').hidden
+  ||currentAccess?.system_admin!==true||event.data?.type!=='shared-user-department-saved')return;
+ try {
+  const key='shared-assignment-guide-return';
+  const pending=JSON.parse(sessionStorage.getItem(key)||'null');
+  if(!pending||pending.step!==0||pending.userId!==event.data.userId)return;
+  sessionStorage.setItem(key,JSON.stringify({userId:pending.userId,step:1}));
+  frame.removeAttribute('src');
+  byId('shared-users-frame').removeAttribute('src');
+  openSharedUsers();
+ }catch{}
+});
 byId('shared-assignment-back').onclick=()=>{
  byId('shared-assignment-frame').removeAttribute('src');
+ byId('shared-users-frame').removeAttribute('src');
  openSharedUsers();
 };
 function openSharedPurchaseHistory(){

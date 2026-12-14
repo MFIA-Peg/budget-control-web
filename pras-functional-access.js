@@ -285,6 +285,10 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
       }
       if (task!==current) return;
       dialog.close();
+      if (key==='assignments' && action!=='delete' && assignmentScope==='departments' && selectedUser
+        && document.documentElement.dataset.sharedAssignments==='true' && window.parent!==window) {
+        window.parent.postMessage({type:'shared-user-department-saved',userId:selectedUser},location.origin);
+      }
       await load(action==='delete' ? 'Record deleted.' : 'Record saved.');
     } catch (error) {
       if (task===current) feedback('#pras-functional-dialog-feedback',error.message,true);
