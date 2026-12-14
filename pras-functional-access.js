@@ -156,10 +156,10 @@ window.createPrasFunctionalAccess = ({rpc,feedback}) => {
         item.append(' '+option.textContent);
         check.onchange=()=>{
           control.value=check.checked?option.value:'';
-          control.dispatchEvent(new Event('change'));
           for(const input of list.querySelectorAll('input')) {
             if(input!==check)input.checked=false;
           }
+          control.dispatchEvent(new Event('change'));
         };
       }
     };
