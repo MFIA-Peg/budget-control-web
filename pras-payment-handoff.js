@@ -2,6 +2,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
   const $ = selector => document.querySelector(selector);
   const dialog = $('#payment-request-dialog');
   const form = $('#pras-handoff-form');
+  const provenance = window.createPrasPaymentProvenance({rpc,feedback});
   const prefix = {treasury:'treasury-handoff',finance:'bank-authorization',accounting:'accounting-proof'};
   const bankOperations = {
     internal:'Within Bank',local:'Local Transfer',international:'International Transfer',
@@ -90,11 +91,34 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     }
   }
 
+  function requestSummary(row, record) {
+    const fields = document.createElement('dl');
+    fields.className = 'pras-request-summary';
+    const values = [
+      ['Request', record.reference], ['Beneficiary', record.beneficiary],
+      ['Amount (SAR)', record.amount_sar == null ? null : Number(record.amount_sar).toLocaleString('en-SA', {minimumFractionDigits:2, maximumFractionDigits:2})],
+      ['Purpose', record.purpose], ['Funding account', record.funding_account],
+      ['Scheduled payment', record.scheduled_payment_on], ['Bank or receipt reference', record.treasury_handoff_reference],
+      ['Bank officer', record.bank_operator], ['Transfer type', bankOperations[record.bank_operation]],
+      ['Bank beneficiary', record.bank_beneficiary_name], ['Report date', record.report_date],
+      ['Payment reference', record.payment_reference]
+    ];
+    for (const [label, value] of values) {
+      if (value == null || value === '') continue;
+      const term = document.createElement('dt');
+      const definition = document.createElement('dd');
+      term.textContent = label;
+      definition.textContent = value;
+      fields.append(term, definition);
+    }
+    row.append(fields);
+  }
+
   function renderProof(record,status,assignment = null) {
     const row = document.createElement('li');
-    row.textContent = [record.reference,record.beneficiary,record.funding_account,'SAR ' + record.amount_sar,
-      record.report_date,record.payment_reference].filter(Boolean).join(' · ') + ' ';
-    row.append(documents.button(record.id,record.reference),proofButton(record.id,status));
+    requestSummary(row, record);
+    row.append(documents.button(record.id,record.reference),proofButton(record.id,status,{openInBrowser:Boolean(assignment)}));
+    if (assignment?.role === 'accounting') row.append(...provenance.controls(record,status));
     if (record.note) row.append(' · ' + record.note + ' ');
     if (record.stage === 'posted') row.append(' · Posted');
     else if (assignment && record.stage === 'review') {
@@ -120,7 +144,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
 
   function render(record,treasury) {
     const row = document.createElement('li');
-    row.textContent = describe(record) + ' ';
+    requestSummary(row, record);
     row.append(documents.button(record.id,record.reference));
     if (treasury && record.actionable && record.can_approve!==false && record.payment_method==='bank_transfer') {
       row.append(actionButton('Return to Creator',() => openReview('prepare',record,company)));
