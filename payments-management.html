@@ -11,8 +11,8 @@
 <script defer src="./pras-beneficiary-review.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-payment-requests.js?v=20261214-role-workspace"></script>
 <script defer src="./pras-treasury.js?v=20261214-workflows"></script>
-<script defer src="./pras-payment-execution.js?v=20261214-role-workspace"></script>
-<script defer src="./pras-payment-reports.js?v=2"></script>
+<script defer src="./pras-payment-execution.js?v=20261217-portal-review"></script>
+<script defer src="./pras-payment-reports.js?v=20261217-portal-review"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-treasury-statement.js?v=4"></script>
@@ -30,7 +30,7 @@
 <script defer src="./pras-overdraft.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
-<script defer src="./pras-payment-handoff.js?v=20261214-role-workspace"></script>
+<script defer src="./pras-payment-handoff.js?v=20261217-portal-review"></script>
 <script defer src="./pras-cash-batches.js?v=20261214-beneficiary-entry"></script>
 <script defer src="./pras-master-data.js?v=20261214-local-registers"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
@@ -83,6 +83,9 @@
   #draft-dialog .pras-actions,#beneficiary-dialog .pras-actions{justify-content:flex-end}
   .pras-feedback{min-height:1.35em;color:var(--erp-muted)}
   .pras-feedback[data-error="true"]{color:var(--erp-danger)}
+  .pras-request-summary{display:grid;grid-template-columns:minmax(8rem,auto) minmax(0,1fr);gap:.25rem .8rem;margin:0 0 .75rem}
+  .pras-request-summary dt{font-weight:600}.pras-request-summary dd{margin:0;overflow-wrap:anywhere}
+  #payment-report-table :is(th:nth-child(6),.pras-review-amount){text-align:end;font-variant-numeric:tabular-nums;white-space:nowrap}
 </style>
 <link rel="stylesheet" href="./power-energy-brand.css?v=2">
 <link rel="stylesheet" href="./pras-demo.css?v=1">
