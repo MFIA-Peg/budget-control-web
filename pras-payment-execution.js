@@ -21,22 +21,32 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
     return control;
   }
 
-  function proofButton(id, feedbackId) {
-    return button('Download Payment Proof', async event => {
+  function proofButton(id, feedbackId, {openInBrowser=false} = {}) {
+    return button(openInBrowser ? 'Open Treasury Payment Proof' : 'Download Payment Proof', async event => {
       const control = event.currentTarget;
       control.disabled = true;
+      let preview;
       try {
+        if (openInBrowser) {
+          preview = window.open('about:blank','_blank');
+          if (!preview) throw new Error('Allow pop-ups to open the payment proof.');
+          preview.opener = null;
+        }
         const proof = await rpc('payment_proof', {p_id:id});
-        if (!control.isConnected) return;
+        if (!control.isConnected) { preview?.close(); return; }
         if (!mimeTypes.has(proof.mime)) throw new Error('Unsupported proof format.');
         const file = new Blob([Uint8Array.from(atob(proof.content), character => character.charCodeAt(0))], {type:proof.mime});
         const url = URL.createObjectURL(file);
         const link = document.createElement('a');
         link.href = url;
-        link.download = proof.name;
-        link.click();
+        if (preview) preview.location.replace(url);
+        else {
+          link.download = proof.name;
+          link.click();
+        }
         setTimeout(() => URL.revokeObjectURL(url), 30000);
       } catch (error) {
+        preview?.close();
         if (control.isConnected) feedback(feedbackId,error.message,true);
       } finally {
         control.disabled = false;
