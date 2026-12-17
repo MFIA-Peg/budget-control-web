@@ -2,6 +2,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
   const $ = selector => document.querySelector(selector);
   const dialog = $('#payment-request-dialog');
   const form = $('#pras-handoff-form');
+  const provenance = window.createPrasPaymentProvenance({rpc,feedback});
   const prefix = {treasury:'treasury-handoff',finance:'bank-authorization',accounting:'accounting-proof'};
   const bankOperations = {
     internal:'Within Bank',local:'Local Transfer',international:'International Transfer',
@@ -117,6 +118,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     const row = document.createElement('li');
     requestSummary(row, record);
     row.append(documents.button(record.id,record.reference),proofButton(record.id,status,{openInBrowser:Boolean(assignment)}));
+    if (assignment?.role === 'accounting') row.append(...provenance.controls(record,status));
     if (record.note) row.append(' · ' + record.note + ' ');
     if (record.stage === 'posted') row.append(' · Posted');
     else if (assignment && record.stage === 'review') {
