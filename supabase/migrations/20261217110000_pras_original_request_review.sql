@@ -18,11 +18,12 @@ begin
   select d.id,jsonb_build_object('reference',s.reference,'submitted_at',new.recorded_at,
     'initiator',m.display_name,'amount',to_jsonb(d)->'amount',
     'currency',coalesce(to_jsonb(d)->'currency',to_jsonb(d)->'currency_code'),
-    'beneficiary',coalesce(to_jsonb(d)->'beneficiary',to_jsonb(d)->'beneficiary_name'),
+    'beneficiary',b.name,
     'purpose',to_jsonb(d)->'purpose','company_id',s.company_id,'cost_center_id',d.cost_center_id),
     coalesce((select array_agg(a.id order by a.uploaded_at,a.id) from pras_private.payment_documents a
       where a.draft_id=d.id and a.withdrawn_at is null),'{}'::uuid[])
   from pras_private.payment_drafts d join pras_private.payment_request_submissions s on s.draft_id=d.id
+  left join pras_private.beneficiaries b on b.id=d.beneficiary_id and b.company_id=s.company_id
   left join budget_v2.members m on m.user_id=new.actor_id where d.id=new.draft_id
   on conflict(draft_id) do nothing;
   return new;
