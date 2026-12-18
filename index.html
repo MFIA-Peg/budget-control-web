@@ -162,6 +162,13 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <p id="first-login-error" role="alert"></p>
 </section>
 <section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a></div></section>
+<section id="assigned-workspace-entry" hidden aria-labelledby="assigned-workspace-title">
+ <h2 id="assigned-workspace-title" tabindex="-1">Workspace</h2>
+ <p>Your saved assignment opens this workspace. Workflow actions that are not yet available remain locked.</p>
+ <ul id="assigned-workspace-roles"></ul>
+ <section id="assigned-report-actions" aria-label="Reports" hidden></section>
+ <button class="secondary" type="button" id="assigned-workspace-back">Workspace Home</button>
+</section>
 <section id="shared-history" hidden>
  <div class="shared-register-heading"><h2 id="shared-area-title">Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
@@ -197,7 +204,86 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 const byId = id => document.getElementById(id);
 const status = byId('status');
 const login = byId('login');
-let currentAccess=null,currentPricingAccess=null,currentSharedHistory=false;
+let currentAccess=null,currentPricingAccess=null,currentSharedHistory=false,currentWorkspaceEntries=[];
+const assignedWorkspaceNames={pras:'Payments Management (PRAS)',pricing:'Supplier Pricing',budget:'Project Budgeting'};
+function hasAssignedWorkspace(portal){return currentWorkspaceEntries.some(x=>x.portal===portal);}
+function assignedWorkspaceUrl(portal){return './?view=workspace-entry&workspace='+encodeURIComponent(portal);}
+const reportFields={pras:['reference','currency','amount','date'],pricing:['reference','title','status','date'],budget:['reference','status','date']};
+function reportCsv(fields,rows){
+ const cell=v=>{
+   const raw=String(v??'');
+   const safe=/^[\s\uFEFF]*[=+@-]|^[\t\r\n]/.test(raw)?"'"+raw:raw;
+   return '"'+safe.replaceAll('"','""')+'"';
+ };
+ return [fields.map(cell).join(','),...rows.map(r=>fields.map(k=>cell(r[k])).join(','))].join('\r\n');
+}
+function mountAssignedReportActions(portal,entries){
+ const panel=byId('assigned-report-actions');
+ panel.replaceChildren();panel.hidden=true;
+ const companies=new Map();
+ for(const e of entries){
+  if(!e.company_id||!['read','export'].includes(e.permission_code))continue;
+  if(!companies.has(e.company_id))companies.set(e.company_id,{name:e.company,ops:new Set()});
+  companies.get(e.company_id).ops.add(e.permission_code);
+ }
+ if(!companies.size)return;
+ panel.hidden=false;
+ const tableFields=reportFields[portal];
+ for(const [id,c] of companies){
+  const group=show('section','',panel);
+  show('h3',c.name+' · Reports',group);
+  const controls=show('div','',group);
+  const status=show('p','',group);status.setAttribute('role','status');
+  const data=show('div','',group);
+  for(const operation of c.ops){
+   const button=show('button',operation==='read'?'View Reports':'Export Reports',controls);
+   button.type='button';button.dataset.reportOperation=operation;
+   button.onclick=async()=>{
+    if(button.disabled)return;
+    button.disabled=true;status.textContent='Loading report…';
+    try{
+     const rows=[];const cursors=new Set();let after=null;
+     do{
+      const response=await rpc('assignment_report_register',{p_portal:portal,p_company:id,p_operation:operation,p_after:after});
+      if(!group.isConnected)return;
+      if(!Array.isArray(response?.records))throw Error('Report did not load.');
+      rows.push(...response.records);after=response.next||null;
+      if(after&&(!response.records.length||cursors.has(after)))throw Error('Could not read the next report page.');
+      if(after)cursors.add(after);
+      if(cursors.size>199)throw Error('Report limit reached. Refine the requested scope before retrying.');
+     }while(after);
+     if(operation==='read'){
+      data.replaceChildren();const table=show('table','',data);
+      const heading=show('tr','',show('thead','',table));tableFields.forEach(k=>show('th',k,heading));
+      const body=show('tbody','',table);
+      for(const row of rows){const tr=show('tr','',body);tableFields.forEach(k=>show('td',String(row[k]??''),tr));}
+      status.textContent=rows.length?'Report ready.':'No records in the assigned scope.';
+     }else{
+      const url=URL.createObjectURL(new Blob([reportCsv(tableFields,rows)],{type:'text/csv;charset=utf-8'}));
+      const a=show('a','',group);a.href=url;a.download=portal+'-report.csv';a.click();a.remove();
+      setTimeout(()=>URL.revokeObjectURL(url),1000);status.textContent='Report exported.';
+     }
+    }catch(error){if(group.isConnected){if(operation==='read')data.replaceChildren();status.textContent=error.message||'This report action is unavailable.';}}
+    finally{button.disabled=false;}
+   };
+  }
+ }
+}
+function openAssignedWorkspace(portal){
+ if(!Object.hasOwn(assignedWorkspaceNames,portal)||!hasAssignedWorkspace(portal)||!currentAccess||currentAccess.system_admin)return false;
+ const panel=byId('assigned-workspace-entry'),roles=byId('assigned-workspace-roles');
+ byId('assigned-workspace-title').textContent=assignedWorkspaceNames[portal];
+ roles.replaceChildren();
+ for(const x of currentWorkspaceEntries.filter(x=>x.portal===portal)){
+  show('li',[x.company,x.department,x.role,x.permission].map(v=>String(v??'')).join(' / '),roles);
+ }
+ mountAssignedReportActions(portal,currentWorkspaceEntries.filter(x=>x.portal===portal));
+ byId('module-hub').hidden=true;byId('shared-history').hidden=true;panel.hidden=false;
+ byId('workspace').dataset.view='workspace-entry';
+ const url=new URL(location.href);url.searchParams.set('view','workspace-entry');url.searchParams.set('workspace',portal);
+ url.searchParams.delete('register');history.replaceState(null,'',url);
+ byId('assigned-workspace-title').focus();return true;
+}
 let session = null;
 let busy = false;
 function show(tag, content, parent) {
@@ -372,6 +458,14 @@ function showSharedEditor(key,directory,record){
   main.onchange=()=>populate('');
  }
 
+ if(key==='departments'&&!record){
+  const label=show('label','Company',fields),company=show('select','',label);
+  company.name='company_id';company.required=true;company.add(new Option('Select a company',''));
+  void rpc('company_department_options',{}).then(options=>{
+   if(!dialog.isConnected)return;
+   for(const x of options||[])company.add(new Option(x.name,x.id));
+  }).catch(()=>{if(dialog.isConnected)feedback.textContent='Company options could not be loaded. Reopen the form.';});
+ }
  const feedback=show('p','',content);feedback.className='portal-dialog__feedback';feedback.setAttribute('role','status');
  const actions=show('footer','',form);actions.className='portal-dialog__foot';
  const cancel=show('button','Close',actions),save=show('button','Save & Close',actions);save.type='submit';save.className='portal-dialog__primary';cancel.type='button';cancel.className='secondary';
@@ -386,7 +480,9 @@ function showSharedEditor(key,directory,record){
   try{
    const data=Object.fromEntries(new FormData(form));
    if(key==='orders'&&record)data.project_id=record.project_id;
-   await rpc('shared_save_record',{p_register:key,p_id:record?.id??null,p_data:data});
+   if(key==='departments'&&!record){
+    await rpc('create_company_department',{p_company:data.company_id,p_name:data.name,p_code:data.code||null});
+   }else await rpc('shared_save_record',{p_register:key,p_id:record?.id??null,p_data:data});
    dialog.close();
    await openSharedRegister(key);
   }catch(error){feedback.textContent=error.message;}
@@ -423,7 +519,7 @@ function openSharedUsers(){
  ++sharedRegisterRequest;
  setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
  const frame=byId('shared-users-frame');
- if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=scoped-finance-121';
+ if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=workspace-entry-122';
 }
 function openSharedAssignments(){
  if(currentAccess?.system_admin!==true){openSharedUsers();return;}
@@ -634,23 +730,34 @@ async function openSession(){
   return;
  }
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
+ const assigned=await rpc('my_workspace_entries',{}).catch(()=>[]);
+ currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
+ byId('assigned-workspace-entry').hidden=true;
  const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
  const [projectManager,poIssuer,pras]=await Promise.all([
   rpc('pricing_project_manager_access',{}).catch(()=>false),rpc('pricing_line_inbox_access',{}).catch(()=>false),
   rpc('pras_access',{}).then(value=>value===true).catch(()=>false)
  ]);
- if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras){
+ if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras&&!currentWorkspaceEntries.length){
   const error=new Error('This account has no active workspace permission.');
   error.code='workspace_access_denied';
   throw error;
  }
  currentAccess=access;currentPricingAccess=pricing;currentSharedHistory=sharedHistory===true;
- byId('project-budgeting-live-module').hidden=!access.can_view;
- byId('pricing-module').hidden=!pricing.can_enter;
+ const budgetCard=byId('project-budgeting-live-module');
+ budgetCard.hidden=!access.can_view&&!hasAssignedWorkspace('budget');
+ const budgetAssignedAction=currentWorkspaceEntries.some(e=>e.portal==='budget'&&(
+  e.role_code==='entry'&&e.permission_code==='add' || e.role_code==='reviewer'&&['review','review_second'].includes(e.permission_code) ||
+  e.role_code==='approver'&&e.permission_code==='approve'
+ ));
+ budgetCard.href=access.can_view||budgetAssignedAction?'./project-budgeting.html':assignedWorkspaceUrl('budget');
+ byId('pricing-module').hidden=!pricing.can_enter&&!hasAssignedWorkspace('pricing');
  byId('project-manager-module').hidden=!projectManager;
  byId('pricing-issuer-module').hidden=!poIssuer;
  byId('shared-history-module').hidden=!sharedHistory;
- byId('pras-module').hidden=!pras;
+ const prasCard=byId('pras-module');
+ prasCard.hidden=!pras&&!hasAssignedWorkspace('pras');
+ prasCard.href=pras?'./payments-management.html':assignedWorkspaceUrl('pras');
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';
  login.hidden=true;byId('sign-in-label').hidden=true;
@@ -659,6 +766,7 @@ async function openSession(){
  const requested=new URL(location.href);
  const requestedView=requested.searchParams.get('view');
  const registers=new Set(['customers','departments','projects','orders','closed-orders']);
+ if(requestedView==='workspace-entry'&&openAssignedWorkspace(requested.searchParams.get('workspace')))return;
  if(requestedView==='shared-data'&&sharedHistory){await openSharedHistory();return;}
  if(requestedView==='system-administration'){requested.searchParams.delete('view');requested.searchParams.delete('register');history.replaceState(null,'',requested);}
  if(registers.has(requestedView)&&sharedHistory){
@@ -674,11 +782,17 @@ async function openSession(){
 function showWorkspaceHub(){
  if(!currentAccess)return;
  if(currentAccess.system_admin===true){void openCentralAdministration();return;}
- const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('register');history.replaceState(null,'',url);
+ const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('register');url.searchParams.delete('workspace');history.replaceState(null,'',url);
+ byId('assigned-workspace-entry').hidden=true;
  byId('module-hub').hidden=false;byId('shared-history').hidden=true;byId('workspace').dataset.view='module-hub';
  status.textContent='Choose a workspace.';
 }
-byId('pricing-module').onclick=()=>{if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261203-workspace-pages'};
+byId('pricing-module').onclick=()=>{
+ if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261218-scoped-assignments';
+ else if(currentPricingAccess?.scoped_issue)location.href='./supplier-workflow.html?stage=issue';
+ else openAssignedWorkspace('pricing');
+};
+byId('assigned-workspace-back').onclick=showWorkspaceHub;
 byId('project-manager-module').onclick=()=>{location.href='./supplier-workflow.html?stage=project'};
 byId('pricing-issuer-module').onclick=()=>{location.href='./supplier-workflow.html?stage=issue'};
 byId('workspace-home').onclick=showWorkspaceHub;
