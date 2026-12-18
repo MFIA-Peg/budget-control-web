@@ -200,7 +200,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
 </dialog>
 <script defer src="./pras-permissions-pdf.js?v=1"></script>
-<script defer src="./pras-central-tree.js?v=independent-read-20261218"></script>
+<script defer src="./pras-central-tree.js?v=fixed-role-tabs-20261218"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -626,10 +626,11 @@ function openUserAssignments(member,configuration=null){
  workspaceOtherPortalConfig=configuration;
  scopedAssignmentTarget=member;
  const compat=$('#staged-portal-compat');
- compat.hidden=member.system_admin===true;
+ const primaryOnly=!sessionStorage.getItem('pras-first-entry-company');
+ compat.hidden=primaryOnly||member.system_admin===true;
  compat.open=false;
  window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
- void window.openCentralTree(member,rpc,{workspaceOnly:member.system_admin===true});
+ void window.openCentralTree(member,rpc,{workspaceOnly:member.system_admin===true,primaryOnly});
 }
 $('#tree-other-portal-link').onclick=event=>{
  event.preventDefault();
