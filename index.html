@@ -458,14 +458,6 @@ function showSharedEditor(key,directory,record){
   main.onchange=()=>populate('');
  }
 
- if(key==='departments'&&!record){
-  const label=show('label','Company',fields),company=show('select','',label);
-  company.name='company_id';company.required=true;company.add(new Option('Select a company',''));
-  void rpc('company_department_options',{}).then(options=>{
-   if(!dialog.isConnected)return;
-   for(const x of options||[])company.add(new Option(x.name,x.id));
-  }).catch(()=>{if(dialog.isConnected)feedback.textContent='Company options could not be loaded. Reopen the form.';});
- }
  const feedback=show('p','',content);feedback.className='portal-dialog__feedback';feedback.setAttribute('role','status');
  const actions=show('footer','',form);actions.className='portal-dialog__foot';
  const cancel=show('button','Close',actions),save=show('button','Save & Close',actions);save.type='submit';save.className='portal-dialog__primary';cancel.type='button';cancel.className='secondary';
@@ -480,9 +472,7 @@ function showSharedEditor(key,directory,record){
   try{
    const data=Object.fromEntries(new FormData(form));
    if(key==='orders'&&record)data.project_id=record.project_id;
-   if(key==='departments'&&!record){
-    await rpc('create_company_department',{p_company:data.company_id,p_name:data.name,p_code:data.code||null});
-   }else await rpc('shared_save_record',{p_register:key,p_id:record?.id??null,p_data:data});
+   await rpc('shared_save_record',{p_register:key,p_id:record?.id??null,p_data:data});
    dialog.close();
    await openSharedRegister(key);
   }catch(error){feedback.textContent=error.message;}
@@ -519,7 +509,7 @@ function openSharedUsers(){
  ++sharedRegisterRequest;
  setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
  const frame=byId('shared-users-frame');
- if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=workspace-entry-122';
+ if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=budget-pricing-assignments';
 }
 function openSharedAssignments(){
  if(currentAccess?.system_admin!==true){openSharedUsers();return;}
