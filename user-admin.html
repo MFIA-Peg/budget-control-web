@@ -35,11 +35,11 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 #training-sim-dialog{width:min(1340px,calc(100vw - 24px))}
 #new-user-profile-dialog,#user-details-dialog{width:min(540px,calc(100vw - 24px))}
-#pras-central.matrix[open]{width:min(1240px,calc(100vw - 26px));height:min(880px,calc(100dvh - 26px));max-width:none;max-height:none}
+#pras-central.matrix[open]{width:min(1240px,calc(100vw - 26px));position:fixed;inset-block:0;margin-block:0;height:100dvh;max-width:none;max-height:none}
 #pras-central.matrix #pras-central-tree{min-height:0;overscroll-behavior:contain}
 #pras-central.matrix .actions{flex-shrink:0}
 @media(max-width:620px){
- #pras-central.matrix[open]{width:calc(100vw - 12px);height:calc(100dvh - 12px)}
+ #pras-central.matrix[open]{width:calc(100vw - 12px)}
  #pras-central.matrix .actions{padding:8px;gap:6px}
  #pras-central.matrix .actions button{min-width:0;padding:6px 9px;font-size:13px}
 }
