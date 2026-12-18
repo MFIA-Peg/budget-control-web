@@ -96,7 +96,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
  <p id="training-demo-feedback" role="status" aria-live="polite"></p>
 </section>
-<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Departments and permissions</th><th>Status</th><th>Access and Actions</th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button type="button" id="user-previous" class="secondary" disabled>Previous</button><span id="user-page-status" role="status" aria-live="polite"></span><button type="button" id="user-next" class="secondary" disabled>Next</button><button type="button" id="user-page-retry" class="secondary" hidden>Retry page</button></div></section></main>
+<div id="message" class="status" hidden></div><section><div class="actions" style="justify-content:space-between"><div><h2>Users</h2><p class="muted">Review each user’s portal access, department scope, and current role. Removing access disables system access while preserving records.</p></div><button id="add">Add user</button></div><div class="table-wrap"><table><thead><tr><th>Username</th><th>Email</th><th>Role</th><th>Department</th><th>Permissions</th><th>Status</th><th>Actions</th></tr></thead><tbody id="rows"></tbody></table></div><div class="actions"><button type="button" id="user-previous" class="secondary" disabled>Previous</button><span id="user-page-status" role="status" aria-live="polite"></span><button type="button" id="user-next" class="secondary" disabled>Next</button><button type="button" id="user-page-retry" class="secondary" hidden>Retry page</button></div></section></main>
 <dialog id="training-sim-dialog" aria-labelledby="training-sim-title">
  <div class="actions sim-heading">
   <div><span class="sim-tag">TRAINING SIMULATION</span><h2 id="training-sim-title">Practice all pricing roles</h2></div>
@@ -513,16 +513,23 @@ async function loadMemberPage(page){
   const pricingKnown=pricingSummaries[n]!==null,pricingAssigned=!!pricingSummaries[n]?.length;
   const pricingScopeIds=new Set((pricingSummaries[n]||[]).map(path=>String(path).split('/')[1]));
   const scopedPricingNames=departments.filter(d=>pricingScopeIds.has(String(d.department_id))).map(d=>d.department_name);
-  const budgetNames=(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=[...new Set([...(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),...scopedPricingNames])],issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=u.system_admin?'System Administration':[budgetNames.length?'Budget: '+budgetNames.join(', '):'',pricingNames.length?'Supplier Pricing: '+pricingNames.join(', '):pricingAssigned?'Supplier Pricing':'',issuerNames.length?'Vendor PO Issuance: '+issuerNames.join(', '):''].filter(Boolean).join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
+  const budgetNames=(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=[...new Set([...(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),...scopedPricingNames])],issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
  const portals=[
   u.system_admin?'System Administration':'',
-  !u.system_admin&&(u.budget_portal||u.finance_admin)?'Project Budgeting':'',
-  !u.system_admin&&(pricingAssigned||u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
+  !u.system_admin&&(budgetNames.length||u.budget_portal||u.finance_admin)?'Project Budgeting':'',
+  !u.system_admin&&(pricingNames.length||pricingAssigned||u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
   !u.system_admin&&u.pras_portal?'Payments Management':''
  ].filter(Boolean);
+ const deptNames=[...new Set([...budgetNames,...pricingNames,...issuerNames].filter(Boolean))];
+ const deptSummary=u.system_admin||!u.active?'—':deptNames.join(', ')||(!available||!pricingKnown?'Unavailable':'—');
+ const pricingPermissions=[...new Set((pricingSummaries[n]||[]).map(path=>path.split('/')[4]).filter(Boolean))]
+  .map(code=>({submit:'Send for review',add:'Create comparison',issue:'Issue vendor PO',approve:'Approve',review:'Review',technical_review:'Technical review'})[code]||code.replaceAll('_',' '));
+ const permissionsSummary=u.system_admin?'System Administration':!u.active?'No access':!available||!pricingKnown?'Permissions unavailable':
+  ([...portals.map(portal=>portal==='Supplier Pricing'&&pricingPermissions.length?portal+': '+pricingPermissions.join(', '):portal),
+     ...(issuerNames.length&&!pricingPermissions.includes('Issue vendor PO')?['Vendor PO Issuance']:[])].join(' · ')||'No access');
  const name=u.display_name||u.username||u.email;
  tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc((u.system_admin?'System Administrator':roles)||'No role')+
-  '</td><td>'+esc(u.system_admin?'System Administration':!u.active?'No access':!available||!pricingKnown?'Permissions unavailable':caps||(portals.length?'No departments listed':'No access'))+'</td><td>'+(u.active?'Active':'Suspended')+
+  '</td><td>'+esc(deptSummary)+'</td><td>'+esc(permissionsSummary)+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
  if(isSystemAdministrator()){
@@ -544,10 +551,6 @@ async function loadMemberPage(page){
    actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
   }
  }
- const portalAccess=document.createElement('small');
- portalAccess.className='muted user-portal-access';
- portalAccess.textContent=!u.active?'Access suspended':portals.join(' · ')||(available&&pricingKnown?'No portal access':'Access unavailable');
- actions.append(portalAccess);
  body.append(tr);
  }
 }
