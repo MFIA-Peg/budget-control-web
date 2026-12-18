@@ -37,88 +37,103 @@
  `
  document.head.append(css)
  function el(tag,parent,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
- const save=el('button',footer,'إضافة الدور المحدد');save.type='button';save.id='tree-save'
+ const save=el('button',footer,'حفظ التعيينات');save.type='button';save.id='tree-save'
  const summary=el('span',footer);summary.id='tree-summary';footer.prepend(summary)
  let run=0
  window.openCentralTree=async(user,rpc)=>{
  const seq=++run
- dialog.classList.add('matrix');root.replaceChildren();summary.textContent='';title.textContent='تعيينات المستخدم';el('span',title,'براس   /   إدارة الصلاحيات')
+ document.getElementById('pras-central-close').onclick=()=>dialog.close()
+ dialog.onclose=()=>{++run}
+ dialog.classList.add('matrix');root.replaceChildren();summary.textContent='';title.textContent='تعيينات المستخدم';el('span',title,'إدارة الصلاحيات')
  status.textContent='جارٍ تحميل التعيينات…';save.disabled=true
  document.getElementById('pras-central-close').textContent='إغلاق'
  if(!dialog.open)dialog.showModal()
  try{
- const [companies,directory]=await Promise.all([rpc('pras_first_entry'),rpc('pras_functional_directory')])
+ const data=await rpc('tree_read',{p_user:user.user_id})
  if(seq!==run)return
- const member=directory.users.find(m=>m.id===user.user_id)
- if(!member)throw Error('Unavailable member')
+ const values=new Set(data.keys),opened=new Set(),nodes=new Map()
+ let old=new Set(values)
+ const effective=k=>k.split('/').every((x,i,t)=>values.has(t.slice(0,i+1).join('/')))
+ const diff=()=>[...nodes.keys()].filter(k=>old.has(k)!==values.has(k)).map(path=>({path,checked:values.has(path)}))
+ const help='السهم لفتح الفرع وإغلاقه فقط. حدّد كل مستوى والصلاحيات المطلوبة، ثم احفظ مرة واحدة.'
+ function sync(){
+ let roles=0,permissions=0
+ for(const [path,{box,mark}] of nodes){
+ const depth=path.split('/').length
+ box.checked=values.has(path)
+ const on=effective(path)
+ if(on&&depth===5)permissions++
+ if(on&&depth===4)roles++
+ if(mark){
+ const count=[...values].filter(k=>k.startsWith(path+'/')&&k.split('/').length===5&&effective(k)).length
+ mark.className=count?'mark':''
+ mark.textContent=count?(count===1?'صلاحية واحدة':count===2?'صلاحيتان':count+' صلاحيات'):box.checked&&!on?'بانتظار تفعيل الفرع':depth===4?'دون صلاحيات':['','شركة','قسم','بوابة'][depth]
+ }}
+ summary.textContent=roles+' أدوار مفعّلة   •   '+permissions+' صلاحيات نافذة'
+ save.disabled=!diff().length
+ }
+ function check(parent,path,name){
+ const box=el('input',parent);box.type='checkbox';box.dataset.key=path;box.setAttribute('aria-label',name)
+ nodes.set(path,{box})
+ box.onchange=()=>{if(box.checked)values.add(path);else values.delete(path);status.textContent=help;sync()}
+ }
+ function branch(parent,path,name,open=false){
+ const depth=path.split('/').length
+ const wrap=el('div',parent,'','limb level'+depth),rail=el('div',wrap,'','rail')
+ const fold=el('button',rail,'‹','fold');fold.type='button';fold.dataset.fold=path;fold.setAttribute('aria-label','فتح أو إغلاق '+name)
+ check(rail,path,name);el('span',rail,name);nodes.get(path).mark=el('small',rail)
+ const nest=el('div',wrap,'',depth===4?'nest perms':'nest')
+ function expand(v){nest.hidden=!v;fold.setAttribute('aria-expanded',String(v));if(v)opened.add(path);else opened.delete(path)}
+ expand(open)
+ fold.onclick=()=>expand(!opened.has(path))
+ return nest
+ }
+ dialog.classList.remove('assigned')
+ const identity=el('div',root,'','rail');const toggle=el('button',identity,'‹','fold');toggle.type='button';toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-label','المستخدم')
+ el('strong',identity,data.name);el('small',identity,'المستخدم')
+ const filter=el('button',identity,'عرض الأدوار المعيّنة فقط','role-filter')
+ filter.type='button'
+ filter.onclick=()=>{
+ const filtered=dialog.classList.toggle('assigned')
+ filter.setAttribute('aria-pressed',String(filtered))
+ filter.textContent=filtered?'عرض كل الأدوار':'عرض الأدوار المعيّنة فقط'
+ }
  const pending=sessionStorage.getItem('pras-first-entry-company')
- const assigned=directory.assignments.filter(a=>a.user_id===member.id)
- el('strong',root,member.name || member.email)
- let selected
- function branch(parent,name,open){
-   const section=el('details',parent,'','limb')
-   section.open=open
-   el('summary',section,name,'rail')
-   return el('div',section,'','nest')
- }
- for(const c of companies){
-   if(pending && pending!==c.id)continue
-   const company=branch(root,c.name,true)
-   const current=assigned.filter(a=>a.company_id===c.id)
-   for(const a of current){
-     const role=directory.roles.find(r=>r.id===a.role_id)
-     const dept=directory.departments.find(d=>d.id===String(a.department_id))
-     const project=directory.projects.find(p=>p.id===String(a.project_id))
-     const unit=directory.units.find(u=>u.id===a.unit_id)
-     el('p',company,['تعيين قائم',role?.name,unit?.name,dept?.name,project?.name].filter(Boolean).join(' · '))
-   }
-   if(![c.departments,c.banks,c.budgets,c.roles,c.policy].every(Boolean)){
-     el('p',company,'أكمل تعريفات الشركة في براس أولًا.')
-     continue
-   }
-   for(const id of c.centers){
-     const dept=directory.departments.find(d=>d.id===id)
-     if(!dept)continue
-     const portal=branch(branch(company,dept.name,false),'PRAS',true)
-     for(const role of directory.roles){
-       const label=el('label',portal,'','rail')
-       const box=el('input',label)
-       box.type='radio'
-       box.name='pras-new-role'
-       const exists=current.some(a=>a.role_id===role.id && String(a.department_id)===id && a.project_id==null)
-       box.disabled=exists
-       el('span',label,role.name+(exists?' · معيّن':''))
-       el('small',label,Object.entries(role.permissions).map(([key,v])=>key+' ('+Array.isArray(v)?v.join(', '):String(v)+')').join(' · '))
-       box.onchange=()=>{
-         selected={p_id:null,p_user:member.id,p_role:role.id,p_company:c.id,p_department:id,p_project:null,p_grant:!member.pras_access}
-         summary.textContent=[c.name,dept.name,role.name].join(' · ')
-         save.disabled=false
-       }
-     }
-   }
- }
- if(pending){
-   const back=el('button',root,'العودة إلى براس')
+ if(pending && data.centers.some(x=>x.company_id===pending)){
+   const back=el('button',identity,'العودة إلى براس')
    back.type='button'
    back.onclick=()=>{
      sessionStorage.removeItem('pras-first-entry-company')
      window.top.location.href='./payments-management.html?first_entry_company='+encodeURIComponent(pending)
    }
+   data.centers.sort((a,b)=>Number(b.company_id===pending)-Number(a.company_id===pending))
  }
- status.textContent='اختر دورًا لإضافته على مستوى القسم. تبقى التعيينات الحالية كما هي.'+
-   (member.pras_access?'':' سيمنح الحفظ أيضًا حق دخول براس.')
+ const companies=el('div',root);toggle.onclick=()=>{companies.hidden=!companies.hidden;toggle.setAttribute('aria-expanded',String(!companies.hidden))}
+ const groups=new Map()
+ for(const x of data.centers){
+ if(!groups.has(x.company_id))groups.set(x.company_id,branch(companies,x.company_id,x.company,true))
+ const dp=x.company_id+'/'+x.department_id
+ const dept=branch(groups.get(x.company_id),dp,x.department,false)
+ for(const [portal,meta] of Object.entries(data.catalog)){
+ const pk=dp+'/'+portal,sub=branch(dept,pk,meta.title,false)
+ for(const [role,[label,...actions]] of Object.entries(meta.roles)){
+ const key=pk+'/'+role,items=branch(sub,key,label,false)
+ for(const a of actions){const lab=el('label',items);check(lab,key+'/'+a,data.labels[a]);lab.append(data.labels[a])}
+ }
+ }}
+ status.textContent=help;sync()
  save.onclick=async()=>{
-   if(seq!==run || !selected)return
-   if(!member.pras_access && !confirm('منح '+(member.name || member.email)+' حق دخول براس مع الدور المحدد؟'))return
-   save.disabled=true
-   root.inert=true
-   try{
-     await rpc('pras_save_scoped_assignment',selected)
-     if(seq===run)await window.openCentralTree(user,rpc)
-   }catch{
-     if(seq===run)status.textContent='تعذّر حفظ الدور. تحقّق من الصلاحيات والمصادقة وأعد فتح الشجرة.'
-   }finally{root.inert=false}
+ const edits=diff();if(!edits.length)return
+ save.disabled=true;root.inert=true
+ try{
+ const fresh=await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
+ if(seq!==run)return
+ data.version=fresh.version;old=new Set(fresh.keys);values.clear();for(const k of old)values.add(k)
+ status.textContent='تم حفظ التعيينات'
+
+ }catch{status.textContent='تعذّر الحفظ. تحقّق من فصل المهام وحداثة التعيينات. أعد فتح الشجرة للتحقق من آخر التعديلات.'}
+ finally{root.inert=false;sync()}
  }
- }catch{if(seq===run)status.textContent='تعذّر فتح صلاحيات هذا المستخدم.'}
+ }catch{status.textContent='تعذّر فتح صلاحيات هذا المستخدم. تحقّق من المصادقة.'}
  }
 })()
