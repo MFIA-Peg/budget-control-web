@@ -38,7 +38,8 @@ begin
     'budget_v2.pricing_members'::regclass,'budget_v2.pricing_finance_overlap_grants'::regclass,
     'budget_v2.pricing_po_issuers'::regclass,'budget_v2.pricing_project_managers'::regclass,
     'pras_private.functional_access_users'::regclass,'pras_private.functional_assignments'::regclass,
-    'pras_private.requester_departments'::regclass,'pras_private.project_manager_assignments'::regclass,
+    -- Project manager assignments are a view over functional_assignments, guarded above.
+    'pras_private.requester_departments'::regclass,
     'pras_private.beneficiary_review_roles'::regclass,'budget_dashboard_private.allowed_users'::regclass,
     'budget_dashboard_private.project_editors'::regclass
   ] loop
