@@ -167,6 +167,15 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <button id="assignments-guide-close" type="button" class="secondary">Close</button>
  </div>
 </dialog>
+<dialog id="pras-central" aria-labelledby="pras-central-title">
+ <h2 id="pras-central-title">Assignments</h2>
+ <p id="pras-central-instruction" role="status"></p>
+ <div id="pras-central-tree" class="assignment-tree"></div>
+ <div class="actions">
+  <button id="pras-central-close" type="button" class="secondary">Close</button>
+ </div>
+</dialog>
+<script defer src="./pras-central-tree.js?v=20261218"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -420,6 +429,9 @@ async function loadMemberPage(page){
  const actions=tr.querySelector('.user-row-actions');
  if(available||isSystemAdministrator()){
   actions.append(userRowAction('Assignments','roles','secondary',name,()=>openAssignmentGuide(u,available?cfg:null)));
+ }
+ if(isSystemAdministrator() && u.active && !u.system_admin){
+  actions.append(userRowAction('PRAS permissions','roles','secondary',name,()=>window.openCentralTree(u,rpc)));
  }
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
  if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
