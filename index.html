@@ -720,7 +720,7 @@ async function openSession(){
   return;
  }
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
- const assigned=await rpc('my_workspace_entries',{}).catch(()=>[]);
+ const assigned=await rpc('my_pricing_assignments',{}).catch(()=>[]);
  currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
  byId('assigned-workspace-entry').hidden=true;
  const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
