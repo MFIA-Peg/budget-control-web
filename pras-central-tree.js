@@ -79,6 +79,15 @@
     window.openPrasPermissionsPdf({name:data?.name||nameOf(user),workspaceRole:'Workspace role: '+roleOf(user),rows:data?savedRows(data,saved):[]});
    }catch(error){status.textContent=error.message||'The permissions PDF could not be opened.';}
  }
+ async function requireTreeSession(rpc){
+  const result=await rpc('pras_touch_session');
+  if(result?.state==='ready')return;
+  const error=new Error(result?.state==='denied'
+   ?'لا تملك صلاحية إدارة التعيينات في براس.'
+   :'جدّد تسجيل دخول مدير النظام برمز تطبيق المصادقة، ثم افتح التعيينات من جديد.');
+  error.treeSession=true;
+  throw error;
+ }
  let run=0
  window.openCentralTree=async(user,rpc,{workspaceOnly=false}={})=>{
  const seq=++run
@@ -91,6 +100,8 @@
  save.hidden=workspaceOnly; root.hidden=workspaceOnly
  if(workspaceOnly){status.textContent='هذا الحساب مخصّص لإدارة النظام، ولا تُمنح له صلاحيات تشغيل البوابات.';print.disabled=false;print.onclick=()=>printable(user,null,null);return}
  try{
+ await requireTreeSession(rpc)
+ if(seq!==run)return
  const data=await rpc('tree_read',{p_user:user.user_id})
  if(seq!==run)return
  const values=new Set(data.keys),opened=new Set(),nodes=new Map()
@@ -172,14 +183,16 @@
  if(portals.length && !confirm('حفظ التعيينات للبوابات التالية فقط؟ راجع الشركة والقسم والدور والصلاحيات قبل الحفظ.\n'+portals.map(k=>data.catalog[k].title).join('، ')))return
  save.disabled=true;root.inert=true
  try{
+ await requireTreeSession(rpc)
+ if(seq!==run)return
  const fresh=await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
  if(seq!==run)return
  data.version=fresh.version;old=new Set(fresh.keys);values.clear();for(const k of old)values.add(k)
  status.textContent='تم حفظ التعيينات'
 
- }catch{status.textContent='تعذّر الحفظ. تحقّق من فصل المهام وحداثة التعيينات. أعد فتح الشجرة للتحقق من آخر التعديلات.'}
+ }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:'تعذّر الحفظ. تحقّق من فصل المهام وحداثة التعيينات. أعد فتح الشجرة للتحقق من آخر التعديلات.'}
  finally{root.inert=false;sync()}
  }
- }catch{status.textContent='تعذّر فتح صلاحيات هذا المستخدم. تحقّق من المصادقة.'}
+ }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:'تعذّر فتح صلاحيات هذا المستخدم. تأكّد أنه حساب نشط بغير دور مدير النظام.'}
  }
 })()
