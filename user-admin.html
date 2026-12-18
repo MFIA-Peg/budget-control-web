@@ -35,6 +35,7 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 #training-sim-dialog{width:min(1340px,calc(100vw - 24px))}
 #new-user-profile-dialog,#user-details-dialog{width:min(540px,calc(100vw - 24px))}
+#pras-central{width:min(960px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px)}
 #user-details-form>label{margin-block:8px}
 .assignment-workspace-role{padding:10px 20px;border-bottom:1px solid #dce6ec}
 .assignment-workspace-role h3,.assignment-workspace-role p{margin:0 0 5px}
@@ -182,24 +183,23 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <h2 id="pras-central-title">Assignments</h2>
  <p id="pras-central-instruction" role="status"></p>
  <div id="pras-central-tree" class="assignment-tree"></div>
+ <details id="staged-portal-compat" class="assignment-workspace-role">
+  <summary>Budgeting and Pricing access | إعداد البوابات الأخرى</summary>
+  <p class="muted">Use the tree above for department and workspace roles. These separate settings are retained for existing compatibility.</p>
  <details id="workspace-role-options">
-  <summary>Account-wide role (optional) | دور الحساب العام</summary>
+  <summary>Legacy Finance access (optional)</summary>
  <form id="workspace-role-form" class="assignment-workspace-role">
-  <h3 id="workspace-role-heading">Workspace Role | دور الحساب</h3>
+  <h3 id="workspace-role-heading">Account-wide Finance access</h3>
   <p id="workspace-role-member"></p>
   <div class="workspace-role-controls" aria-labelledby="workspace-role-heading">
    <label class="inline"><input type="checkbox" id="workspace-role-finance"> Finance Manager | المدير المالي</label>
-   <label class="inline"><input type="checkbox" id="workspace-role-admin"> System Administrator | مدير النظام</label>
   </div>
-  <p class="muted">Leave both unchecked for scoped roles only. Set company and portal permissions in the tree above.</p>
+  <p class="muted">Leave unchecked for scoped roles only. Set company and portal permissions in the tree above.</p>
   <p class="muted">Finance Manager operates the work portals without system administration. Department assignments and approval safeguards are unchanged.</p>
   <p id="workspace-role-feedback" role="status"></p>
   <div class="workspace-role-controls"><button type="submit" id="workspace-role-save">Save Account Role</button></div>
  </form>
  </details>
- <details id="staged-portal-compat" class="assignment-workspace-role">
-  <summary>Budgeting and Pricing access | إعداد البوابات الأخرى</summary>
-  <p class="muted">For Budgeting and Supplier Pricing only. Use the tree above for PRAS.</p>
   <a href="#existing-portal-access" id="tree-other-portal-link">Open existing Budgeting / Pricing setup</a>
  </details>
  <div class="actions">
@@ -541,21 +541,16 @@ async function loadMemberPage(page){
  }
 }
 let workspaceRoleTarget,workspaceOtherPortalConfig;
-const roleFinance=$('#workspace-role-finance'),roleAdmin=$('#workspace-role-admin');
+const roleFinance=$('#workspace-role-finance');
 function configureWorkspaceRole(member){
  workspaceRoleTarget=member;
- roleAdmin.checked=member.system_admin===true;
- roleFinance.checked=!roleAdmin.checked&&member.finance_admin===true;
- roleFinance.disabled=roleAdmin.disabled=member.system_admin===true;
- $('#workspace-role-options').open=member.system_admin===true;
+ roleFinance.checked=member.finance_admin===true;
+ $('#workspace-role-options').open=false;
  $('#workspace-role-member').textContent=member.display_name||member.username||member.email;
- $('#workspace-role-feedback').textContent=member.system_admin&&member.finance_admin
-  ? 'This account still carries the Finance role. Assign another Finance Manager before saving this account as System Administrator only.' : '';
+ $('#workspace-role-feedback').textContent='';
 }
-roleFinance.onchange=()=>{if(roleFinance.checked)roleAdmin.checked=false;};
-roleAdmin.onchange=()=>{if(roleAdmin.checked)roleFinance.checked=false;};
 function openUserAssignments(member,configuration=null){
- if(!isSystemAdministrator()||!member.active)return;
+ if(!isSystemAdministrator()||!member.active||member.system_admin)return;
  workspaceOtherPortalConfig=configuration;
  configureWorkspaceRole(member);
  const compat=$('#staged-portal-compat');
@@ -573,18 +568,14 @@ $('#tree-other-portal-link').onclick=event=>{
 };
 $('#workspace-role-form').onsubmit=async event=>{
  event.preventDefault();
- if(!workspaceRoleTarget?.active)return;
+ if(!workspaceRoleTarget?.active||workspaceRoleTarget.system_admin)return;
  const save=$('#workspace-role-save'),feedback=$('#workspace-role-feedback');
  save.disabled=true;feedback.textContent='';
- const target=workspaceRoleTarget,role=roleAdmin.checked?'system_admin':roleFinance.checked?'finance_manager':'portal_roles_only';
- if(role==='system_admin'&&!target.system_admin&&!confirm('Set this account to System Administrator only? It will no longer operate in the work portals.')){save.disabled=false;return;}
+ const target=workspaceRoleTarget,role=roleFinance.checked?'finance_manager':'portal_roles_only';
  try{
   await rpc('set_workspace_role',{p_user:target.user_id,p_role:role});
-  const becameAdmin=role==='system_admin'&&!target.system_admin;
-  target.system_admin=role==='system_admin';
   target.finance_admin=role==='finance_manager';
   if(workspaceRoleTarget===target&&$('#pras-central').open){
-   if(becameAdmin)openUserAssignments(target);
    feedback.textContent='Workspace role saved. Department assignments unchanged.';
   }
   await load().catch(()=>{});
