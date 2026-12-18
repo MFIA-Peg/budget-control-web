@@ -1,4 +1,4 @@
-window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
+window.createPrasPaymentReports = ({ rpc, feedback, execution, exportRecords }) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#payment-reports');
   const form = $('#payment-report-filter');
@@ -32,6 +32,8 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
     payment_recorded:'Payment Recorded', payment_returned_for_reapproval:'Returned for Reapproval'
   };
   let company;
+  window.bindScopedExport($('#export-pras'),'pras',exportRecords,
+    ()=>({p_company:company,p_view:form.elements.view.value}));
   let filters;
   let page = 0;
   let query = 0;

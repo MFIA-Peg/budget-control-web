@@ -67,7 +67,9 @@
   const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,loadWorkspace});
   const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
-  const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
+  const reports = window.createPrasPaymentReports({ rpc, feedback, execution,
+    exportRecords:async params=>request('/rest/v1/rpc/budget_v2_scoped_export',params,await accessToken())
+  });
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect,
     refreshTreasury: assignment => treasury.open(assignment) });
   const approverLimit = window.createPrasApproverLimits({rpc,feedback,fillSelect});

@@ -17,9 +17,11 @@
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
 .chart-axis-labels{font-size:.76rem;margin:.35rem 0}
 </style><link rel="stylesheet" href="./power-energy-brand.css?v=2">
+<script defer src="./vendor/exceljs-4.4.0.min.js"></script>
+<script defer src="./scoped-export.js?v=1"></script>
 </head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
-<header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><span class="badge">Shared workspace</span></header>
+<header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><button type="button" class="secondary" id="export-budget" hidden>Export budgets</button><span class="badge">Shared workspace</span></header>
 <main><p class="intro">Save once in the shared workspace. Access is governed by your Budget department permissions. <a href="./">Workspace Home</a></p>
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="workspace"></div>
 <footer>Project Budgeting · shared records in SAR</footer></main>
@@ -1273,7 +1275,7 @@ async function bootLive(){
   try{
     liveCatalog=await liveRpc('project_budget_catalog',{});
     if(!liveCatalog?.access?.can_view)throw Error('This account does not have Budget access.');
-    saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());render();
+    saved=await fetchBudgets();liveReady=true;E('export-budget').hidden=false;work=structuredClone(saved[0]||fresh());render();
   }catch(e){E('nav').hidden=true;E('workspace').innerHTML='<section class="panel"><h2>Project Budgeting sign-in</h2><p>'+esc(e.message)+'</p><a href="./">Open Workspace Home</a></section>';}
 }
 function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:'Reviewed · awaiting approval',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
