@@ -191,16 +191,16 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <p id="pras-central-instruction" role="status"></p>
  <div id="pras-central-tree" class="assignment-tree"></div>
  <details id="staged-portal-compat" class="assignment-workspace-role">
-  <summary>Budgeting and Pricing access | إعداد البوابات الأخرى</summary>
-  <p class="muted">Use the tree above for department and workspace roles. These separate settings are retained for existing compatibility.</p>
-  <a href="#existing-portal-access" id="tree-other-portal-link">Open existing Budgeting / Pricing setup</a>
+  <summary>Existing Budgeting access | إعداد الموازنات الحالي</summary>
+  <p class="muted">Use the tree above for new Supplier Pricing assignments. Existing Budgeting settings remain available below.</p>
+  <a href="#existing-portal-access" id="tree-other-portal-link">Open existing Budgeting setup</a>
  </details>
  <div class="actions">
   <button id="pras-central-close" type="button" class="secondary">Close</button>
  </div>
 </dialog>
 <script defer src="./pras-permissions-pdf.js?v=1"></script>
-<script defer src="./pras-central-tree.js?v=scoped-finance-121"></script>
+<script defer src="./pras-central-tree.js?v=pricing-only-20261218"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -520,7 +520,10 @@ async function loadMemberPage(page){
   editLink.setAttribute('aria-label','Edit User: '+name);
   editLink.onclick=event=>{event.preventDefault();void openUserDetails(u);};
   tr.cells[0].replaceChildren(editLink);
-  if(u.active&&!u.system_admin)actions.append(userRowAction('Assignments','roles','secondary',name,()=>openUserAssignments(u,available?cfg:null)));
+  if(u.active&&!u.system_admin){
+   const entry=userRowAction(window.employeeAssignmentsLabel?.()||'Employee Assignments','roles','secondary',name,()=>openUserAssignments(u,available?cfg:null));
+   entry.dataset.assignmentLabel='true';actions.append(entry);
+  }
   if(!u.self&&!u.system_admin){
    actions.append(u.active
     ? userRowAction('Remove access','suspend','danger',name,()=>toggle(u))
