@@ -27,7 +27,7 @@
  .matrix .perms label:has(:checked){color:#07594f;background:#e8f7f1;border-color:#b9ded1}
  .matrix .nest[hidden]{display:none!important}
  #pras-central.matrix[open]::after{display:none!important}
- #pras-central.matrix.assigned .level4:not(:has(>.rail input:checked)){display:none}
+ #pras-central.matrix.assigned .level4:not(:has(>.rail input:checked)),#pras-central.matrix.assigned .directory-only{display:none}
  #pras-central.matrix .role-filter{border:1px solid #b8cfd4;background:white;box-shadow:none;color:#17525d;padding:4px 11px;border-radius:6px;cursor:pointer;font:600 13px "Segoe UI",Arial}
  #pras-central.matrix .actions{display:flex;align-items:center;background:#f6f9fb;margin:0;padding:12px 22px;gap:9px;border-top:1px solid #dce6ec}
  #pras-central.matrix .actions button{width:auto;min-width:96px;border-radius:8px;padding:8px 18px;font:600 15px "Segoe UI",Arial;margin:0;cursor:pointer;box-shadow:none}
@@ -104,6 +104,8 @@
  if(seq!==run)return
  const data=await rpc('tree_read',{p_user:user.user_id})
  if(seq!==run)return
+ data.centers=[...(data.centers||[]),...(data.directory_only||[])].sort((a,b)=>
+  a.company.localeCompare(b.company)||a.company_id.localeCompare(b.company_id)||a.department.localeCompare(b.department));
  const values=new Set(data.keys),opened=new Set(),nodes=new Map()
  let old=new Set(values)
  print.disabled=false;print.onclick=()=>printable(user,data,old)
@@ -167,6 +169,12 @@
  for(const x of data.centers){
  if(!groups.has(x.company_id))groups.set(x.company_id,branch(companies,x.company_id,x.company,true))
  const dp=x.company_id+'/'+x.department_id
+ if(Array.isArray(x.portals)&&x.portals.length===0){
+   const row=el('div',groups.get(x.company_id),'','rail directory-only');
+   el('span',row,x.department);
+   el('small',row,'No workspace available for assignment');
+   continue;
+ }
  const dept=branch(groups.get(x.company_id),dp,x.department,false)
  for(const [portal,meta] of Object.entries(data.catalog)){
  if(Array.isArray(x.portals)&&!x.portals.includes(portal))continue
