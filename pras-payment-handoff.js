@@ -31,7 +31,8 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
 
   async function loadSent(assignment,target = 0) {
     const id = ++sentQuery;
-    $('#bank-sent-panel').hidden = assignment?.role !== 'treasury';
+    $('#bank-sent-panel').hidden = assignment?.role !== 'treasury' ||
+      (assignment.nativeOnly && !assignment.permissions?.includes('bank/upload'));
     $('#bank-sent-list').replaceChildren();
     $('#bank-sent-prev').hidden = true;
     $('#bank-sent-next').hidden = true;
@@ -65,14 +66,15 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     if (!same || target===0) void loadSent(assignment);
     if (!same && task && dialog.open) dialog.close();
     if (!same && reviewDialog.open && reviewTask?.action !== 'resubmit') reviewDialog.close();
+    const upload=assignment?.role!=='treasury' || !assignment.nativeOnly || assignment.permissions?.includes('bank/upload');
     for (const role of Object.keys(prefix)) {
-      $(`#${prefix[role]}-panel`).hidden = assignment?.role !== role;
+      $(`#${prefix[role]}-panel`).hidden = assignment?.role !== role || !upload;
       clear(role);
     }
     const treasury = assignment?.role === 'treasury';
     const accounting = assignment?.role === 'accounting';
     const id = prefix[assignment?.role];
-    if (!id) return;
+    if (!id || !upload) return;
     const status = `#${id}-feedback`;
     feedback(status,'Loading payments…');
     try {
@@ -96,6 +98,7 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
     fields.className = 'pras-request-summary';
     const values = [
       ['Request', record.reference], ['Beneficiary', record.beneficiary],
+      ['Department', record.department], ['Project', record.project ?? record.project_name],
       ['Amount (SAR)', record.amount_sar == null ? null : Number(record.amount_sar).toLocaleString('en-SA', {minimumFractionDigits:2, maximumFractionDigits:2})],
       ['Purpose', record.purpose], ['Funding account', record.funding_account],
       ['Scheduled payment', record.scheduled_payment_on], ['Bank or receipt reference', record.treasury_handoff_reference],

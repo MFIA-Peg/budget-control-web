@@ -122,20 +122,20 @@ test('assignments use existing departments and preserve the scope of legacy grou
   assert.deepEqual(control('department').options.map(o=>o.value),['','1','2','3']);
 });
 
-test('legacy units link opens Departments and cost-center setup lives under budgets', () => {
-  for (const [hash,route] of [['#system/units','departments'],['#system/centers','budgets']]) {
+test('legacy units and center links open the native Departments setup', () => {
+  for (const [hash,route] of [['#system/units','departments'],['#system/centers','departments']]) {
     const {document,get} = fixture();
     const registers = [];
     get('pras-master-data').addEventListener('pras-register',event=>registers.push(event.detail));
     vm.runInNewContext(source('pras-stage-nav.js'),{
-      document,location:{hash},history:{replaceState(){}},CustomEvent,
+      document,location:{hash},history:{replaceState(){}},CustomEvent,URLSearchParams,window:{addEventListener(){}},
       MutationObserver:class {observe(){}},
     });
     assert.equal(get('pras-stages').dataset.prasSection,route);
     const buttons = get('pras-section-nav').children.map(button=>button.textContent);
     assert.ok(!buttons.includes('Management Units') && !buttons.includes('Cost Centers'));
-    assert.equal(registers[0],route==='budgets'?'centers':'departments');
-    assert.equal(get('project-cost-centers').hasAttribute('data-pras-off'),route!=='budgets');
+    assert.equal(registers[0],'departments');
+    assert.equal(get('pras-native-organization').hasAttribute('data-pras-off'),false);
   }
 });
 

@@ -56,7 +56,7 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
 
   function listRow(record) {
     const line = document.createElement('li');
-    const labels = [record.reference,record.beneficiary,record.purpose,'SAR ' + record.amount_sar,record.funding_account,
+    const labels = [record.reference,record.beneficiary,record.department,record.project ?? record.project_name,record.purpose,'SAR ' + record.amount_sar,record.funding_account,
       movement[record.movement_type],record.beneficiary_last_four ? 'Beneficiary account ending ' + record.beneficiary_last_four : ''];
     if (record.scheduled_payment_on) labels.push('Scheduled ' + record.scheduled_payment_on);
     if (record.treasury_handoff_reference) labels.push('Submission reference ' + record.treasury_handoff_reference);
@@ -116,6 +116,14 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
     date.min = entry ? record.scheduled_payment_on || '' : '';
     if (entry) form.elements.namedItem('reference').value = record.treasury_handoff_reference || '';
     const verifyBank = entry && record.payment_method === 'bank_transfer';
+    const externalExecutive = verifyBank && record.single_external_bank_executive === true;
+    const externalRef = form.elements.namedItem('external_exec_ref');
+    externalRef.disabled = !externalExecutive;
+    externalRef.required = externalExecutive;
+    $('#execution-external-executive').hidden = !externalExecutive;
+    $('#execution-bank-verification-text').textContent = externalExecutive
+      ? 'I verified the payment and the single final executive approval in the bank portal.'
+      : 'I verified the completed payment in the bank portal.';
     const confirmation = form.elements.namedItem('bank_verified');
     confirmation.disabled = !verifyBank;
     confirmation.required = verifyBank;
@@ -201,6 +209,11 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
       if (kind === 'record') {
         params.p_executed_on = fields.namedItem('execution_date').value;
         params.p_reference = fields.namedItem('reference').value;
+        if (record.single_external_bank_executive === true) {
+          if (!fields.namedItem('bank_verified').checked) throw new Error('Verify the final executive approval in the bank.');
+          params.p_external_approval_reference = fields.namedItem('external_exec_ref').value.trim();
+          if (!params.p_external_approval_reference) throw new Error('Enter the final executive bank approval reference.');
+        }
         if (foreign) {
           params.p_rate = fields.namedItem('actual_rate').value;
           params.p_fee = fields.namedItem('actual_fee').value;
@@ -215,7 +228,8 @@ window.createPrasPaymentExecution = ({ rpc, feedback, refreshTreasury, documents
         } else params.p_reason = fields.namedItem('reason').value;
       }
       if (id !== dialogId) return;
-      const action = kind === 'record' ? foreign ? 'record_fx_payment' : 'record_executed_payment'
+      const action = kind === 'record' ? record.single_external_bank_executive === true ? 'record_external_executive_payment'
+        : foreign ? 'record_fx_payment' : 'record_executed_payment'
         : record.payment_method === 'bank_transfer' ? 'return_bank_to_creator' : 'return_approved_payment';
       await rpc(action,params);
       if (id !== dialogId) return;

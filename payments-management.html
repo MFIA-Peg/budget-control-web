@@ -8,35 +8,42 @@
 <link rel="stylesheet" href="./pras-stage-nav.css?v=20261213-language-back">
 <script defer src="./pras-currency-picker.js?v=20261213-search"></script>
 <script defer src="./pras-bank-accounts.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-beneficiary-review.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-payment-requests.js?v=20261214-role-workspace"></script>
-<script defer src="./pras-treasury.js?v=20261214-workflows"></script>
-<script defer src="./pras-payment-execution.js?v=20261217-portal-review"></script>
-<script defer src="./pras-payment-reports.js?v=20261217-portal-review"></script>
+<script defer src="./pras-beneficiary-review.js?v=native-operating-access-1"></script>
+<script defer src="./pras-native-budget-admin.js?v=1"></script>
+<script defer src="./pras-budget-advisory.js?v=1"></script>
+<script defer src="./pras-project-budget-alerts.js?v=1"></script>
+<script defer src="./pras-payment-requests.js?v=pras-native-budget-admin"></script>
+<script defer src="./pras-treasury.js?v=native-operating-access-1"></script>
+<script defer src="./pras-payment-execution.js?v=pras-department-project-views"></script>
+<script defer src="./pras-payment-reports.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-treasury-statement.js?v=4"></script>
+<script defer src="./pras-treasury-statement.js?v=native-payroll-1"></script>
 <script defer src="./pras-treasury-limits.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-treasury-transfers.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-requester-access.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-financial-controls.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-approver-limits.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-reviewer-work.js?v=20261213-direct-payees"></script>
 <script defer src="./pras-fx-rates.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-project-cost-centers.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-payment-backup.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-native-organization-admin.js?v=1"></script>
+<script defer src="./pras-native-filing-admin.js?v=1"></script>
+<script defer src="./pras-payment-backup.js?v=pras-department-project-views"></script>
 <script defer src="./pras-master-review-backup.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-fx-payment-policy.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-overdraft.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
-<script defer src="./pras-payment-provenance.js?v=20261217"></script>
-<script defer src="./pras-payment-handoff.js?v=20261217-provenance"></script>
-<script defer src="./pras-cash-batches.js?v=20261214-beneficiary-entry"></script>
-<script defer src="./pras-master-data.js?v=20261214-local-registers"></script>
+<script defer src="./pras-payment-provenance.js?v=pras-department-project-views"></script>
+<script defer src="./pras-payment-handoff.js?v=native-operating-access-1"></script>
+<script defer src="./pras-cash-batches.js?v=native-cash-2"></script>
+<script defer src="./pras-master-data.js?v=native-20261214-local-registers"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
-<script defer src="./payments-management.js?v=20261218-first-entry-only"></script>
-<script defer src="./pras-stage-nav.js?v=20261218-first-entry-only"></script>
+<script defer src="./pras-payroll-allocation.js?v=1"></script>
+<script defer src="./pras-native-payroll-processing.js?v=native-operating-access-1"></script>
+<script defer src="./pras-native-filing.js?v=2"></script>
+<script defer src="./pras-native-payroll-review.js?v=1"></script>
+<script defer src="./payments-management.js?v=native-operating-access-1"></script>
+<script defer src="./pras-stage-nav.js?v=native-operating-access-1"></script>
 <style>
   [hidden]{display:none!important}
   html[data-shared-assignments] body>header,
@@ -55,6 +62,7 @@
   .pras-toolbar,.pras-actions{display:flex;align-items:center;gap:8px;flex-wrap:wrap}
   .pras-toolbar{justify-content:space-between;margin-bottom:12px}
   .pras-work-company{display:flex;align-items:center;gap:8px;margin:0 0 14px}
+  .pras-budget-advisory{padding:8px 26px;border:1px solid #a46500;background:#fff5d6;color:#503500;border-radius:6px}
   #draft-dialog>label{display:flex;align-items:center;gap:10px;margin-bottom:16px}
   #pras-stage-bar{position:sticky;top:0;z-index:3}
   #pras-stage-nav button,#pras-section-nav button{flex:0 0 auto}
@@ -109,11 +117,11 @@
   <div id="payments-workspace" hidden>
     <section id="pras-first-entry" class="panel pras-panel" hidden aria-labelledby="first-entry-title">
       <h2 id="first-entry-title">PRAS first entry · Company setup</h2>
-      <p>Review this company’s existing setup. Assign users manually in central User Management after completing the definitions.</p>
+      <p>Review this company’s setup and assign employees manually in central User Management. Roles and permissions are never assigned automatically.</p>
       <label>Company <select id="first-entry-company"></select></label>
       <p id="first-entry-stage" role="status"></p>
       <ol id="first-entry-checklist"></ol>
-      <div class="pras-actions"><button id="first-entry-next" class="primary" type="button" hidden>Open central Users</button></div>
+      <div class="pras-actions"><button id="first-entry-next" class="primary" type="button" hidden>Open System Administration → Users</button></div>
       <button id="first-entry-refresh" type="button">Recheck setup</button>
     </section>
     <div id="pras-stages">
@@ -127,9 +135,16 @@
       <p id="pras-role-overview-status" class="pras-feedback" role="status"></p>
       <ul id="pras-role-overview-list"></ul>
     </section>
+    <section class="panel pras-panel" id="pras-native-payroll-processing" hidden aria-label="Consolidated payroll">
+        <h3>Consolidated payroll / مسيرات الرواتب</h3>
+        <button type="button">Refresh Payroll</button>
+        <p role="status"></p>
+        <ul></ul>
+    </section>
     <p id="pras-no-work" class="panel" hidden>No actions are available for your account in this section.</p>
     <h2 id="pras-stage-heading" class="pras-stage-heading" tabindex="-1" hidden></h2>
     <label id="pras-work-company" class="pras-work-company" hidden>Company <select id="review-company"></select></label>
+    <label id="pras-work-role" class="pras-work-company" hidden>Operating role <select id="review-operating-role"></select></label>
       <details class="panel" id="payment-notifications" hidden>
         <summary>Payment Notifications <span id="payment-notification-count"></span></summary>
         <div class="pras-actions"><button type="button" id="payment-notification-refresh">Refresh</button></div>
@@ -143,7 +158,9 @@
   <section class="panel pras-panel" id="pras-manager-payments" hidden>
     <div class="pras-toolbar"><h2>Manager Payment Review</h2><button type="button" id="pras-manager-refresh">Refresh</button></div>
     <p class="pras-feedback" id="pras-manager-status" role="status"></p>
+    <div id="pras-project-budget-notices" aria-live="polite" hidden></div>
     <ul id="pras-manager-list"></ul>
+    <section id="pras-native-payroll-review-panel" aria-label="Payroll department review" hidden></section>
     <div class="pras-actions"><button type="button" id="pras-manager-prev" hidden>Previous</button><button type="button" id="pras-manager-next" hidden>Next</button></div>
   </section>
       <section id="pras-requester-panel" class="panel pras-panel" hidden aria-labelledby="drafts-title">
@@ -152,9 +169,10 @@
           <button id="new-draft" class="primary" type="button">+ Payment Request</button>
         </div>
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
+        <label id="draft-view-controls" hidden>Bank Draft View <select id="draft-view"><option value="native">Current Bank Drafts</option><option value="archive">Historical Drafts (Read Only)</option></select></label>
         <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
           <table>
-            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company</th><th scope="col">Department</th><th scope="col">Beneficiary</th><th scope="col">Payment Method</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
+            <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company and Origin</th><th scope="col">Charged Department</th><th scope="col">Beneficiary</th><th scope="col">Payment Method</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
             <tbody id="draft-rows"></tbody>
           </table>
         </div>
@@ -164,6 +182,9 @@
     <div class="pras-toolbar"><h2 id="pras-cash-heading">Cash Payments</h2>
       <div class="pras-actions"><button type="button" id="pras-cash-refresh">Refresh</button></div>
     </div>
+    <label>Cash records <select id="pras-cash-generation">
+      <option value="native">Current Cash Requests</option><option value="legacy">Previous Cash Records</option>
+    </select></label>
     <p class="pras-feedback" id="pras-cash-status" role="status"></p>
     <ul id="pras-cash-list"></ul>
     <div class="pras-actions"><button type="button" id="pras-cash-prev" hidden>Previous</button><button type="button" id="pras-cash-next" hidden>Next</button></div>
@@ -190,16 +211,6 @@
       <section id="pras-user-setup" class="panel pras-panel pras-user-setup" aria-label="User Management" hidden>
         <a href="./?view=shared-data&amp;register=users">Open User Management in Shared Data</a>
       </section>
-  <section class="panel pras-panel" id="pras-line-managers" hidden>
-    <h2>Line Managers for Bank Requests</h2>
-    <form id="pras-line-manager-form" class="pras-form">
-      <label>Company <select name="company" required></select></label>
-      <label>Requester Email <input type="email" name="requester" required maxlength="254"></label>
-      <label>Line Manager Email <input type="email" name="manager" required maxlength="254"></label>
-      <p class="pras-feedback" id="pras-line-manager-status" role="status"></p>
-      <div class="pras-actions"><button type="submit">Save Assignment</button></div>
-    </form>
-  </section>
       <section id="bank-corrections-panel" class="panel pras-panel" hidden>
         <h3>Bank Payments Returned for Correction</h3>
         <p id="bank-corrections-status" role="status"></p>
@@ -256,29 +267,42 @@
           </table>
         </div>
       </section>
-      <details id="requester-access" class="panel pras-panel" hidden>
-        <summary>Payment Requester Access</summary>
-        <form class="pras-form" id="requester-access-form">
+      <details id="pras-native-filing-admin" class="panel pras-panel" hidden>
+        <summary data-filing-admin-copy="title">Cross-department Filing</summary>
+        <p class="muted" data-filing-admin-copy="intro">Authorize one employee to create their own requests for a specific department or project in the same company. This does not grant access to other requests or approval rights.</p>
+        <form class="pras-form" id="pras-filing-admin-form">
           <div class="pras-form-row">
-            <label>Company <select name="company" required></select></label>
-            <label>Department <select name="department" required></select></label>
-            <label>User Email <input type="email" name="email" maxlength="254" required></label>
-            <label>Access <select name="action"><option value="grant">Grant Access</option><option value="remove">Remove Access</option></select></label>
+            <label><span data-filing-admin-copy="company">Company</span> <select name="company" required></select></label>
+            <label><span data-filing-admin-copy="origin">Originating Department</span> <select name="origin" required disabled></select></label>
+            <label><span data-filing-admin-copy="member">Employee</span> <select name="member" required disabled></select></label>
+            <label><span data-filing-admin-copy="department">Charged Department</span> <select name="department" required disabled></select></label>
+            <label><span data-filing-admin-copy="project">Project (optional)</span> <select name="project" disabled></select></label>
           </div>
-          <div class="pras-actions"><button type="submit">Save Access</button></div>
+          <div class="pras-actions"><button type="submit" data-filing-admin-copy="grant" disabled>Grant Filing Only</button>
+            <button type="button" id="pras-filing-admin-reload" data-filing-admin-copy="reload">Reload</button></div>
         </form>
-        <p id="requester-access-feedback" class="pras-feedback" role="status"></p>
-        <ul id="requester-access-list" aria-label="Current requester access"></ul>
+        <p class="pras-feedback" id="pras-filing-admin-status" role="status"></p>
+        <div class="table-wrap">
+          <table id="pras-filing-admin-table" hidden>
+            <thead><tr>
+              <th scope="col" data-filing-admin-copy="member">Employee</th><th scope="col" data-filing-admin-copy="origin">Originating Department</th>
+              <th scope="col" data-filing-admin-copy="department">Charged Department</th><th scope="col" data-filing-admin-copy="project">Project</th>
+              <th scope="col" data-filing-admin-copy="state">Status</th><th scope="col" data-filing-admin-copy="actions">Actions</th>
+            </tr></thead>
+            <tbody id="pras-filing-admin-rows"></tbody>
+          </table>
+        </div>
       </details>
       <details class="panel pras-panel" id="payment-approval-policy">
         <summary>Payment Approval Workflow</summary>
-        <p class="muted">Finance is the final approver by default. Changes apply to requests the next time Finance approves them.</p>
+        <p class="muted">Changes apply the next time Finance sends the request to Treasury. External executive approval takes place only in the bank portal; third-party payments retain their separate approval controls.</p>
         <form id="payment-policy-form" class="pras-form">
           <div class="pras-form-row">
             <label>Company <select name="company" required></select></label>
             <label>Approvals <select name="mode" required disabled>
               <option value="finance">Finance Approval Only</option>
               <option value="executive">Finance + Two Executive Approvals</option>
+              <option value="external_one" hidden disabled>Finance + One Executive Approval in Bank</option>
             </select></label>
           </div>
           <div class="pras-actions"><button type="submit" disabled>Save Workflow</button></div>
@@ -297,19 +321,31 @@
         </form>
         <p id="approver-limit-feedback" class="pras-feedback" role="status"></p>
       </details>
-      <details class="panel pras-panel" id="project-cost-centers" hidden>
-        <summary>Project Cost Centers</summary>
-        <form class="pras-form" id="project-cost-center-form">
+      <details class="panel pras-panel" id="pras-native-organization" hidden>
+        <summary data-pras-org-copy="title">Company Departments and Projects</summary>
+        <p class="muted" data-pras-org-copy="intro">Add an existing PRAS department to the selected company. Add projects only where needed. This does not assign any employees or permissions.</p>
+        <div class="pras-form-row">
+          <label><span data-pras-org-copy="company">Company</span> <select id="pras-native-organization-company"></select></label>
+          <button type="button" id="pras-native-organization-reload" data-pras-org-copy="reload">Reload</button>
+        </div>
+        <form class="pras-form" id="pras-native-organization-department-form">
           <div class="pras-form-row">
-            <label>Company <select name="company" required></select></label>
-            <label>Project <select name="project" required></select></label>
-            <label>Cost Center <select name="center" required></select></label>
-            <label>Action <select name="action"><option value="link">Link</option><option value="unlink">Remove Link</option></select></label>
+            <label><span data-pras-org-copy="department">Department</span> <select name="department" required disabled></select></label>
+            <button type="submit" data-pras-org-copy="addDepartment" disabled>Add Department</button>
           </div>
-          <div class="pras-actions"><button type="submit">Save Project Link</button><button type="button" id="project-link-refresh">Refresh Links</button></div>
         </form>
-        <p class="pras-feedback" id="project-link-feedback" role="status"></p>
-        <ul id="project-link-list"></ul>
+        <h4 data-pras-org-copy="departmentList">Departments for this company</h4>
+        <ul id="pras-native-organization-departments"></ul>
+        <form class="pras-form" id="pras-native-organization-project-form">
+          <div class="pras-form-row">
+            <label><span data-pras-org-copy="department">Department</span> <select name="department" required disabled></select></label>
+            <label><span data-pras-org-copy="project">Project</span> <select name="project" required disabled></select></label>
+            <button type="submit" data-pras-org-copy="addProject" disabled>Add Project</button>
+          </div>
+        </form>
+        <h4 data-pras-org-copy="projectList">Projects for this company</h4>
+        <ul id="pras-native-organization-projects"></ul>
+        <p class="pras-feedback" id="pras-native-organization-feedback" role="status"></p>
       </details>
       <details class="panel pras-panel" id="fiscal-periods" hidden>
         <summary>Fiscal Period Closing</summary>
@@ -339,19 +375,23 @@
         <p id="fx-policy-feedback" class="pras-feedback" role="status"></p>
       </details>
       <details id="payment-budget" class="panel pras-panel">
-        <summary>Monthly Payment Budget</summary>
-        <p class="muted">Record an approved SAR limit for the company, cost center and payment due month.</p>
+        <summary data-budget-copy="title">Monthly Payment Budget</summary>
+        <p class="muted" data-budget-copy="help">Set an approved SAR limit for a department or project. Payroll uses the department only.</p>
         <form id="payment-limit-form" class="pras-form">
           <div class="pras-form-row">
-            <label>Company <select name="company" required></select></label>
-            <label>Cost Center <select name="center" required></select></label>
-            <label>Budget Month <input type="month" name="period" required></label>
+            <label><span data-budget-copy="company">Company</span> <select name="company" required></select></label>
+            <label><span data-budget-copy="department">Charge Department</span> <select name="department" required disabled></select></label>
+            <label><span data-budget-copy="project">Project (optional)</span> <select name="project" disabled></select></label>
+            <label><span data-budget-copy="kind">Budget Category</span>
+              <select name="kind" required><option value="operating" data-budget-copy="operating">Operating</option><option value="payroll" data-budget-copy="payroll">Payroll</option></select></label>
+            <label><span data-budget-copy="period">Budget Month</span> <input type="month" name="period" required></label>
           </div>
           <div class="pras-form-row">
-            <label>Approved Limit (SAR) <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required disabled></label>
-            <label>Approved Budget Reference <input name="source" maxlength="150" required disabled></label>
+            <label><span data-budget-copy="amount">Approved Limit (SAR)</span> <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required disabled></label>
+            <label><span data-budget-copy="source">Approved Budget Reference</span> <input name="source" maxlength="150" required disabled></label>
           </div>
-          <div class="pras-actions"><button type="submit" disabled>Save Approved Limit</button></div>
+          <div class="pras-actions"><button type="submit" data-budget-copy="save" disabled>Save Approved Limit</button>
+            <button type="button" id="payment-native-budget-reload" data-budget-copy="reload">Reload</button></div>
         </form>
         <p id="payment-limit-feedback" class="pras-feedback" role="status"></p>
       </details>
@@ -477,7 +517,7 @@
         <form id="payment-report-filter" class="pras-form">
           <div class="pras-form-row">
             <label>Report <select name="view"><option value="outstanding">Outstanding Requests</option><option value="paid">Executed Payments</option></select></label>
-            <label>Filter By <select name="dimension"><option value="all">All Payments</option><option value="account">Bank or Cash Box</option><option value="beneficiary">Beneficiary</option><option value="department">Department</option><option value="center">Cost Center</option></select></label>
+            <label>Filter By <select name="dimension"><option value="all">All Payments</option><option value="account">Bank or Cash Box</option><option value="beneficiary">Beneficiary</option><option value="department">Department</option><option value="project">Project</option></select></label>
             <label id="payment-report-term-label" hidden>Search Value <input name="term" type="search" maxlength="150"></label>
             <label><span id="payment-report-from-label">Submitted From</span> <input type="date" name="from" min="1900-01-01" max="9999-12-31"></label>
             <label><span id="payment-report-to-label">Submitted To</span> <input type="date" name="to" min="1900-01-01" max="9999-12-31"></label>
@@ -487,7 +527,7 @@
         <p id="payment-report-feedback" class="pras-feedback" role="status"></p>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Payment report">
           <table id="payment-report-table" hidden>
-            <thead><tr><th scope="col">Request</th><th scope="col">Beneficiary</th><th scope="col">Funding Account</th><th scope="col">Department</th><th scope="col">Cost Center</th><th scope="col">Amount (SAR)</th><th scope="col">Status</th><th scope="col" id="payment-report-date">Submitted</th><th scope="col" id="payment-report-reference">Due Date</th><th scope="col">Actions</th></tr></thead>
+            <thead><tr><th scope="col">Request</th><th scope="col">Beneficiary</th><th scope="col">Funding Account</th><th scope="col">Department</th><th scope="col">Project</th><th scope="col">Amount (SAR)</th><th scope="col">Status</th><th scope="col" id="payment-report-date">Submitted</th><th scope="col" id="payment-report-reference">Due Date</th><th scope="col">Actions</th></tr></thead>
             <tbody id="payment-report-rows"></tbody>
           </table>
         </div>
@@ -561,6 +601,15 @@
     <ol id="payment-report-events"></ol>
     <div class="pras-actions"><button type="button" id="payment-report-more" hidden>Load Older Events</button><form method="dialog"><button type="submit">Close</button></form></div>
   </dialog>
+  <dialog id="pras-native-payroll-action" aria-labelledby="pras-native-payroll-action-title">
+    <h3 id="pras-native-payroll-action-title"></h3>
+    <p data-payroll-reference></p>
+    <form class="pras-form">
+      <div class="pras-form-row" data-payroll-fields></div>
+      <p class="pras-feedback" role="status"></p>
+      <div class="pras-actions"><button type="submit">Confirm</button><button type="button">Close</button></div>
+    </form>
+  </dialog>
   <dialog id="draft-dialog" aria-labelledby="draft-title">
     <h2 id="draft-title">New Payment Request</h2>
     <label>Payment Method <select id="pras-create-method"><option value="">Select payment method</option><option value="bank_transfer">Bank Transfer</option><option value="cash">Cash from Treasury</option></select></label>
@@ -568,9 +617,15 @@
     <form id="draft-form" class="pras-form" hidden>
       <div class="pras-form-row">
         <label>Company <select name="company" required></select></label>
-        <label>Department <select name="department" required></select></label>
-        <label>Project <select name="project"></select></label>
+        <label>Originating Department <select name="origin_department" required></select></label>
+        <label>Bank Draft Type <select name="request_kind"><option value="direct">Direct Bank Payment</option><option value="payroll">Payroll</option></select></label>
       </div>
+      <fieldset data-bank-direct-fields class="pras-form">
+        <legend>Direct Bank Payment</legend>
+        <div class="pras-form-row">
+          <label>Charged Department <select name="department" required></select></label>
+          <label>Project <select name="project"></select></label>
+        </div>
       <div class="pras-form-row">
         <label>Find Beneficiary <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference" autocomplete="off"></label>
         <label>Beneficiary (Optional) <select name="beneficiary"></select></label>
@@ -584,22 +639,31 @@
       </div>
       <p id="draft-payment-feedback" class="pras-feedback" role="status"></p>
       <label>Payment Purpose <textarea name="purpose" rows="4" maxlength="1000" required></textarea></label>
-      <div class="pras-form-row">
-        <label>Amount <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
-        <div class="pras-currency-picker" data-pras-currency>
-            <label>Search Currency <input type="search" placeholder="Code or name" maxlength="60" autocomplete="off" aria-controls="pras-currency-list-1"></label>
-            <label>Currency <select name="currency" id="pras-currency-list-1" required></select></label>
-            <p class="muted" data-currency-status role="status" hidden></p>
-          </div>
-        <label>Due Date <input name="due" type="date" required></label>
+      <div class="pras-currency-picker" data-pras-currency>
+        <label>Search Currency <input type="search" placeholder="Code or name" maxlength="60" autocomplete="off" aria-controls="pras-currency-list-1"></label>
+        <label>Currency <select name="currency" id="pras-currency-list-1" required></select></label>
+        <p class="muted" data-currency-status role="status" hidden></p>
       </div>
       <label>Supporting Documents <input name="attachments" type="file" accept=".pdf,.png,.jpeg,.jpg" multiple></label>
+      </fieldset>
+      <div data-bank-payroll-fields hidden>
+        <p class="muted">Save department totals only in SAR. Do not enter employee-level information. This does not submit a payroll payment.</p>
+        <div data-payroll-allocation></div>
+      </div>
+      <div class="pras-form-row">
+        <label><span data-bank-amount-label>Amount</span> <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
+        <label>Due Date <input name="due" type="date" required></label>
+      </div>
       <p id="draft-form-feedback" class="pras-feedback" role="status"></p>
       <div class="pras-actions"><button id="close-draft" type="button">Close</button><button type="submit">Save Draft</button></div>
     </form>
     <form id="pras-cash-create-form" class="pras-form" hidden>
-      <label>Department Budget <select name="cost_center" required></select></label>
-      <label>Project <select name="project"></select></label>
+      <div class="pras-form-row">
+        <label>Company <select name="company" required></select></label>
+        <label>Originating Department <select name="origin_department" required></select></label>
+        <label>Charged Department <select name="department" required></select></label>
+        <label>Project (optional) <select name="project"></select></label>
+      </div>
       <label>Payment Title <input name="title" required maxlength="180"></label>
       <div id="pras-cash-movements"></div>
       <button type="button" id="pras-cash-add-movement">Add Movement</button>
@@ -929,7 +993,8 @@
     <p id="execution-description" class="muted"></p>
     <form class="pras-form" id="execution-form">
       <div id="execution-proof-fields" class="pras-form-row" hidden>
-        <label id="execution-bank-verification" hidden><input name="bank_verified" type="checkbox" disabled> I verified the completed payment in the bank portal.</label>
+        <label id="execution-bank-verification" hidden><input name="bank_verified" type="checkbox" disabled> <span id="execution-bank-verification-text">I verified the completed payment in the bank portal.</span></label>
+        <label id="execution-external-executive" hidden>Final executive approval reference shown in the bank <input name="external_exec_ref" maxlength="120" disabled></label>
         <label>Execution Date <input type="date" name="execution_date"></label>
         <label>Bank or Cash Receipt Reference <input name="reference" maxlength="120"></label>
         <label>Payment Proof (PDF, PNG or JPEG, up to 2 MB) <input name="proof" type="file" accept="application/pdf,image/png,image/jpeg"></label>

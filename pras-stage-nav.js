@@ -54,17 +54,17 @@
     ...workflow,
     stage('system','System Administration','إدارة النظام',
       pane('companies','Companies','الشركات','pras-master-data'),
-      pane('departments','Departments','الأقسام','pras-master-data'),
-      pane('projects','Projects','المشاريع','pras-master-data'),
+      pane('departments','Departments','الأقسام','pras-master-data','pras-native-organization'),
+      pane('projects','Projects','المشاريع','pras-master-data','pras-native-organization'),
       pane('users','Users','المستخدمون','pras-user-setup'),
       pane('assignments','User Assignments','تعيينات المستخدمين','pras-functional-configuration'),
       pane('roles','Functional Roles','الأدوار الوظيفية','pras-functional-configuration'),
       pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
       pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data'),
       pane('treasury_limits','Treasury Account Limits','حدود حسابات الخزينة','pras-treasury-settings'),
-      pane('access','Access and Roles','الوصول والأدوار','requester-access','review-settings','pras-line-managers','master-review-backup-mount'),
+      pane('access','Access and Roles','الوصول والأدوار','pras-native-filing-admin','review-settings','master-review-backup-mount'),
       pane('audit','Session Audit','تدقيق الجلسات','pras-session-audit'),
-      pane('budgets','Budgets and Periods','الميزانيات والفترات','payment-budget','fiscal-periods','pras-master-data','project-cost-centers'),
+      pane('budgets','Budgets and Periods','الميزانيات والفترات','payment-budget','fiscal-periods'),
       pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy'),
       pane('backup','Act on Behalf','العمل بالنيابة','payment-backup-panel')),
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
@@ -81,7 +81,7 @@
     'requests/register':['requests','drafts'], 'handoff/payees':['handoff','incoming'],
     'beneficiaries/register':['requests','drafts'], 'beneficiaries/banks':['requests','drafts'], 'beneficiaries/holds':['requests','drafts'], 
     'requests/manager':['department','review'], 'bank/queue':['initial','authorization'],
-    'system/units':['system','departments'], 'system/centers':['system','budgets'],
+    'system/units':['system','departments'], 'system/centers':['system','departments'],
     'proof/records':['handoff','sent'], 'proof/notifications':['reports','notifications'],
     'handoff/allocation':['handoff','incoming'], 'handoff/confirmation':['handoff','incoming'], 'handoff/records':['handoff','sent'],
     'project/manager':['project','review'], 'department/manager':['department','review'], 'accounting/cash':['accounting','posting'],
@@ -157,7 +157,11 @@
     const financeOverview = !setup && visibility.dataset.financeOverview==='yes';
     const hasWork = (item,section) => (!setup || (item.key==='system' && setup.includes(section.key))) && section.ids.some(id=>available(get(id),item));
     const visible = stages.filter(item=>(!embeddedAssignments || item.key==='system') && (financeOverview || item.sections.some(section=>hasWork(item,section))));
-    const preferred = financeOverview ? ['initial','requests','system'] : ['requests','system','initial','final','handoff','accounting'];
+    const operating=get('review-company').dataset.operatingRole;
+    const roleStage={finance:'initial',treasury:'handoff',accounting:'accounting',
+      executive_first:'final',executive_second:'final'}[operating];
+    const preferred = financeOverview ? ['initial','requests','system']
+      : [roleStage,'requests','system','initial','final','handoff','accounting'].filter(Boolean);
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
     const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (financeOverview || hasWork(item,section))) ?? [];
@@ -173,12 +177,16 @@
       }
     }
     get('pras-stage-bar').hidden = !item;
-    get('pras-work-company').hidden = review.hidden || (!financeOverview && !['initial','final','handoff','reports','accounts','system','accounting'].includes(item?.key));
+    get('pras-work-company').hidden = review.hidden || (!!setup && item?.key!=='system');
+    const rolePicker=get('review-operating-role');
+    if (rolePicker) get('pras-work-role').hidden=get('pras-work-company').hidden || rolePicker.dataset.multiple!=='yes';
+
     get('pras-no-work').hidden = !item || !!child;
     heading.hidden = !child;
     secondary.hidden = !child || children.length===1;
     if (!child) {
       overview.hidden = true;
+      window.dispatchEvent(new CustomEvent('pras-operating-scope',{detail:{scope:'',company:'',language}}));
       for (const panel of panels) panel.toggleAttribute('data-pras-off',true);
       review.toggleAttribute('data-pras-off',true);
       treasury.toggleAttribute('data-pras-off',true);
@@ -194,7 +202,7 @@
     if (interactive && workflow.includes(item)) item.button.scrollIntoView?.({block:'nearest',inline:'nearest'});
     const shown = new Set(child.ids.map(get).filter(panel=>available(panel,item)));
     overview.hidden = !financeOverview || shown.size>0;
-    if (!overview.hidden) updateOverview();
+    updateOverview();
     for (const panel of panels) {
       const on = shown.has(panel);
       const activated = on && panel.hasAttribute('data-pras-off');
@@ -206,7 +214,7 @@
     review.toggleAttribute('data-pras-off',![...shown].some(panel=>review.contains(panel)));
     treasury.toggleAttribute('data-pras-off',![...shown].some(panel=>treasury.contains(panel)));
     updateReviewHeading();
-    const currentMaster = shown.has(master) ? child.key==='budgets' ? 'centers' : child.key : undefined;
+    const currentMaster = shown.has(master) ? child.key : undefined;
     if (currentMaster && currentMaster!==previousMaster) master.dispatchEvent(new CustomEvent('pras-register',{detail:currentMaster}));
     previousMaster = currentMaster;
     const functional = get('pras-functional-configuration');
@@ -235,8 +243,12 @@
 
   function updateOverview(force = false) {
     const scope = currentItem+'/'+currentSection;
+    const selector=get('review-company');
+    const company=selector.value;
+    window.dispatchEvent(new CustomEvent('pras-operating-scope',{detail:{scope,company,language,
+      operatingRole:selector.dataset.operatingRole??'',nativeOnly:selector.dataset.nativeOnly==='yes',
+      permissions:(selector.dataset.nativePermissions??'').split(' ').filter(Boolean)}}));
     if (overview.hidden) return;
-    const company = get('review-company').value;
     if (force || overview.dataset.scope!==scope || overview.dataset.company!==company) {
       overview.dataset.scope = scope;
       overview.dataset.company = company;
@@ -245,6 +257,7 @@
   }
 
   get('review-company').addEventListener('change',()=>updateOverview(true));
+  get('review-company').addEventListener('pras-operating-selection',()=>{render();updateOverview(true);});
 
   function updateReviewHeading() {
     get('review-heading').textContent = language==='ar' ? 'قائمة أعمال الشركة' : 'Company Queue';

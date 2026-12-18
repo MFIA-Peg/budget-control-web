@@ -49,7 +49,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
 
   function renderRow(record) {
     const row = document.createElement('tr');
-    const values = [record.reference,record.beneficiary,record.funding_account,record.department,record.cost_center,amount.format(record.amount_sar),
+    const values = [record.reference,record.beneficiary,record.funding_account,record.department,record.project,amount.format(record.amount_sar),
       statuses[record.status] || record.status,record.report_date,filters.p_view === 'paid' ? record.payment_reference : record.due_date];
     for (const [index,value] of values.entries()) {
       const cell = document.createElement('td');

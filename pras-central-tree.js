@@ -115,6 +115,7 @@
  const dp=x.company_id+'/'+x.department_id
  const dept=branch(groups.get(x.company_id),dp,x.department,false)
  for(const [portal,meta] of Object.entries(data.catalog)){
+ if(Array.isArray(x.portals)&&!x.portals.includes(portal))continue
  const pk=dp+'/'+portal,sub=branch(dept,pk,meta.title,false)
  for(const [role,[label,...actions]] of Object.entries(meta.roles)){
  const key=pk+'/'+role,items=branch(sub,key,label,false)

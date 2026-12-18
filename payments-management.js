@@ -12,6 +12,8 @@
   const draftDialog = $('#draft-dialog');
   const draftForm = $('#draft-form');
   const newDraft = $('#new-draft');
+  const nativeFiling = window.createPrasNativeFiling({form:draftForm,rpc,fillSelect,feedback});
+  const projectBudgetAlerts=window.installPrasProjectBudgetAlerts?.({rpc,panel:$('#pras-manager-payments')});
   const registry = $('#beneficiary-registry');
   const registrySearch = $('#beneficiary-search');
   const beneficiaryDialog = $('#beneficiary-dialog');
@@ -24,6 +26,7 @@
   let data;
   let draft;
   let creatorView = 'drafts';
+  let archivedDrafts = false;
   const createMethod = $('#pras-create-method');
   const cashForm = $('#pras-cash-create-form');
   const registryDialog = $('#payment-beneficiary-register');
@@ -56,6 +59,14 @@
     documents,readProof:execution.readProof,loadWorkspace,editCash:openCashDraft,
     registerCashBeneficiary:(companyId,field) => openRegistration(null,false,companyId,name=>{field.value=name;})});
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton,readProof:execution.readProof});
+  const payrollProcessing=window.installPrasNativePayrollProcessing?.({rpc,overview,readProof:execution.readProof});
+  const payrollReviewRegion=$('#pras-native-payroll-review-panel');
+  const payrollReview=payrollReviewRegion && window.PrasNativePayrollReview?.createManagerPanel({container:payrollReviewRegion,rpc});
+  $('#pras-manager-payments')?.addEventListener('pras-queue-scope',event=>{
+    if (!payrollReview) return;
+    payrollReviewRegion.hidden=event.detail!=='department';
+    if (payrollReviewRegion.hidden) payrollReview.reset(); else void payrollReview.open();
+  });
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
@@ -64,8 +75,8 @@
   const statement = window.createPrasTreasuryStatement({ rpc, feedback });
   const overdraft = window.createPrasOverdraft({ rpc, feedback, refreshAccounts: assignment => treasury.open(assignment) });
   const treasury = window.createPrasTreasury({ rpc, feedback, fillSelect, execution, receipts, statement, overdraft, documents, refreshHandoff: assignment => handoff.open(assignment) });
-  const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,loadWorkspace});
-  const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect });
+  const nativeOrganization = window.createPrasNativeOrganizationAdmin({rpc,feedback,fillSelect,refreshWorkspace:refreshMasterWorkspace});
+  const filingAdmin = window.createPrasNativeFilingAdmin({rpc,feedback,fillSelect});
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
   const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect,
@@ -152,58 +163,12 @@
     return data.companies.map(company => [company.id, company.code + ' · ' + company.name]);
   }
 
-  function draftProjectOptions(center,mode) {
-    return (data?.project_options ?? []).filter(item => item.center===center
-      && (!data.scoped_roles || (mode==='new' ? item.can_create : item.can_edit)));
+  function canOpenBankDraft() {
+    return data?.nativeOrigins?.some(origin=>origin.can_add) === true;
   }
 
-  function canUseDraftCenter(center, mode) {
-    if (!center.available || !center.department_id) return false;
-    return canUseDraftCenterWithoutProject(center, mode) || draftProjectOptions(center.id, mode).length > 0;
-  }
-
-  function canUseDraftCenterWithoutProject(center, mode) {
-    return !data.scoped_roles || (mode === 'new' ? center.can_create_without_project : center.can_edit_without_project);
-  }
-
-  function draftDepartmentCenters(company, department) {
-    const mode = draft?.version ? 'edit' : 'new';
-    return data.cost_centers.filter(center => center.company_id === company
-      && (!department || center.department_id === department) && canUseDraftCenter(center, mode));
-  }
-
-  function fillDraftDepartments(current = '', project = '') {
-    const { company, department } = draftForm.elements;
-    const rows = draftDepartmentCenters(company.value);
-    const departments = new Map(rows.map(center => [center.department_id, center.department]));
-    fillSelect(department, [...departments].sort((a, b) => a[1].localeCompare(b[1])), 'Select department', current);
-    department.disabled = !departments.size;
-    draftForm.querySelector('[type=submit]').disabled = !departments.size;
-    fillDraftProjects(project);
-    if (current && !department.value) feedback('#draft-form-feedback', 'Choose a department available in your assigned scope.', true);
-  }
-
-  function fillDraftProjects(selected = '') {
-    const { company, department, project } = draftForm.elements;
-    const mode = draft?.version ? 'edit' : 'new';
-    const centers = department.value ? draftDepartmentCenters(company.value, department.value) : [];
-    const projects = new Map(centers.flatMap(center => draftProjectOptions(center.id, mode))
-      .map(item => [item.id, item.name]));
-    project.required = centers.length > 0 && !centers.some(center => canUseDraftCenterWithoutProject(center, mode));
-    fillSelect(project, [...projects].sort((a, b) => a[1].localeCompare(b[1])),
-      project.required ? 'Select an assigned project' : 'No project', selected);
-    if (selected && !project.value) feedback('#draft-form-feedback', 'Choose a project available in your assigned scope.', true);
-  }
-
-  function draftBudgetMapping() {
-    const { company, department, project } = draftForm.elements;
-    if (!department.value) return null;
-    const mode = draft?.version ? 'edit' : 'new';
-    const candidates = draftDepartmentCenters(company.value, department.value).filter(center => project.value
-      ? draftProjectOptions(center.id, mode).some(item => item.id === project.value)
-      : canUseDraftCenterWithoutProject(center, mode));
-    return candidates.find(center => center.id === draft.originalBudgetMapping)
-      ?? (candidates.length === 1 ? candidates[0] : null);
+  function canOpenCashDraft() {
+    return data?.nativeOrigins?.some(origin=>origin.can_add) === true;
   }
 
   overview.addEventListener('pras-overview-scope',async event => {
@@ -260,48 +225,43 @@
   };
 
   function openDraft(record) {
-    if (!data?.cost_centers.some(center => canUseDraftCenter(center,'new')) && !record) return;
-    draft = {
-      id: record?.id ?? crypto.randomUUID(),
-      version: record?.version ?? null,
-      originalBudgetMapping: record?.cost_center_id
-    };
+    if (record ? record.native!==true || !record.editable : !canOpenBankDraft()) return;
+    draft = {id:record?.id ?? crypto.randomUUID(),version:record?.version ?? null};
     draftForm.reset();
-    $('#draft-title').textContent = record ? 'Edit Payment Request' : 'New Payment Request';
-    const initialCompany = record?.company_id ?? (data.companies.length === 1 ? data.companies[0].id : '');
-    fillSelect(draftForm.elements.company, companyOptions(), 'Select company', initialCompany);
+    $('#draft-title').textContent = record ? 'Edit Bank Draft' : 'New Bank Draft';
     feedback('#draft-form-feedback', '');
-    fillDraftDepartments(data.cost_centers.find(center => center.id === record?.cost_center_id)?.department_id, record?.project_id);
     window.prasCurrencyPicker(draftForm.elements.currency, record?.currency ?? 'SAR');
     draftForm.elements.purpose.value = record?.purpose ?? '';
     draftForm.elements.amount.value = record?.amount ?? '';
     draftForm.elements.due.value = record?.due_date ?? '';
-    draftForm.elements.payment_method.value = record?.payment_method === 'cash' ? 'cash' : 'bank_transfer';
+    draftForm.elements.payment_method.value = 'bank_transfer';
     showPaymentMethod('bank_transfer',!!record);
     if (!draftDialog.open) draftDialog.showModal();
+    void nativeFiling.open(data.nativeOrigins,record);
     const selected = record?.beneficiary_id
-      ? [record.beneficiary_id, 'BEN-' + record.beneficiary_no + ' · ' + record.beneficiary_name] : null;
+      ? [record.beneficiary_id, record.beneficiary_name || 'Previously selected beneficiary'] : null;
     void refreshBeneficiaryPicker(selected);
-    void refreshPaymentOptions(record?.bank_account_id, record?.payment_warning);
+    void refreshPaymentOptions(record?.bank_account_id,record?.payment_warning);
   }
 
   async function refreshPaymentOptions(currentBank = '', previousWarning = '') {
     const id = ++paymentRequest;
-    const { company, beneficiary, currency, payment_method: method, bank_account: bank } = draftForm.elements;
+    const {company,origin_department:origin,beneficiary,currency,payment_method:method,bank_account:bank}=draftForm.elements;
     const isTransfer = method.value === 'bank_transfer';
     const show = $('#draft-bank-field');
     show.hidden = !isTransfer;
-    bank.required = isTransfer;
+    bank.required = false; // Native bank drafts may be incomplete; this is not submission.
     bank.disabled = true;
     paymentEligible = false;
     fillSelect(bank, [], 'Select an approved account');
 
+    if (nativeFiling.payrollMode()) { show.hidden=true; return; }
     if (!method.value) {
       feedback('#draft-payment-feedback', '');
       return;
     }
-    if (!company.value || !beneficiary.value) {
-      feedback('#draft-payment-feedback', 'Select an approved beneficiary for the payment method.');
+    if (!company.value || !origin.value || !beneficiary.value) {
+      feedback('#draft-payment-feedback', 'A beneficiary and approved account will be required before submission.');
       return;
     }
     if (isTransfer && !currency.value) {
@@ -310,8 +270,9 @@
     }
     feedback('#draft-payment-feedback', 'Checking payment options…');
     try {
-      const result = await rpc('draft_payment_options', {
-        p_company_id: company.value, p_beneficiary_id: beneficiary.value, p_currency: currency.value
+      const result=await rpc('native_draft_payment_options',{
+        p_company:company.value,p_origin:origin.value,p_action:draft?.version?'edit':'add',
+        p_beneficiary_id:beneficiary.value,p_currency:currency.value
       });
       if (id !== paymentRequest || !draftDialog.open) return;
       paymentEligible = result.eligible === true;
@@ -345,18 +306,37 @@
   function renderDrafts() {
     const rows = $('#draft-rows');
     rows.replaceChildren();
-    const departmentByMapping = new Map(data.cost_centers.map(center => [center.id, center.department]));
-    for (const record of data.drafts.slice(0, 25)) {
+    const archive = archivedDrafts;
+    const showingNative = !archive;
+    const records = showingNative ? data.nativeDrafts : data.drafts;
+    const archivedDepartmentLabels = showingNative ? new Map() :
+      new Map((data.cost_centers??[]).map(item => [item.id,item.department]));
+    $('#draft-view-controls').hidden = false;
+    $('#draft-view').value = archive ? 'archive' : 'native';
+    for (const record of records.slice(0, 25)) {
       const row = rows.insertRow();
-      const method = record.payment_method === 'cash' ? 'Cash' : record.payment_method === 'bank_transfer'
+      const payroll=record.native && record.request_kind==='payroll';
+      const method = payroll ? 'Payroll (SAR)' : record.payment_method === 'cash' ? 'Cash' : record.payment_method === 'bank_transfer'
         ? ['Bank Transfer',record.payment_bank_name,record.payment_bank_last_four && 'Ending ' + record.payment_bank_last_four].filter(Boolean).join(' · ') : 'Undecided';
       const values = [
-        record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code, departmentByMapping.get(record.cost_center_id) ?? '—',
+        record.request_reference || record.id.slice(0, 8).toUpperCase(), record.purpose, record.company_code ?? '—', payroll
+          ? String(record.payroll_allocations?.length??0)+' payroll departments'
+          : record.department ?? archivedDepartmentLabels.get(record.cost_center_id) ?? '—',
         record.beneficiary_name ?? '—', method, record.due_date, record.currency + ' ' + record.amount,
         paymentRequests.statusLabel(record.request_status, record.executive_approval_required)
       ];
       for (const value of values) row.insertCell().textContent = value;
       row.cells[7].className = 'amount';
+      if (record.native) {
+        const originName=data.nativeOrigins.find(item=>item.company_id===record.company_id &&
+          item.department_id===record.origin_department_id)?.department_name;
+        if (originName) {
+          const context=document.createElement('div');
+          context.className='muted';
+          context.textContent='Origin: '+originName;
+          row.cells[2].append(context);
+        }
+      }
       if (record.project_name) {
         const project = document.createElement('div');
         project.className = 'muted';
@@ -392,7 +372,7 @@
         row.cells[8].append(note);
       }
       const cell = row.insertCell();
-      if (record.editable) {
+      if (record.native && record.editable) {
         const button = document.createElement('button');
         button.type = 'button';
         button.textContent = 'Edit';
@@ -400,7 +380,7 @@
         button.onclick = () => openDraft(record);
         cell.append(button);
       }
-      if (record.can_delete) {
+      if (!archive && !record.native && record.can_delete) {
         const remove = document.createElement('button');
         remove.type = 'button';
         remove.textContent = 'Delete';
@@ -420,40 +400,87 @@
         };
         cell.append(remove);
       }
-      paymentRequests.renderAction(cell, record);
+      if (record.native && record.request_kind!=='payroll' && record.can_submit===true) paymentRequests.renderAction(cell, record);
+      if (record.request_kind==='payroll') {
+        const payrollAction=window.PrasNativePayrollReview?.ownerButton({
+          record,rpc,onDone:result=>{void loadWorkspace().then(()=>feedback('#draft-feedback','Payroll '+result.reference+' sent for department review.'))
+            .catch(error=>feedback('#draft-feedback',error.message,true));},
+          onError:error=>feedback('#draft-feedback',error.message,true)
+        });
+        if (payrollAction) cell.append(payrollAction);
+      }
+      if (record.native && !record.can_submit && record.request_status==='draft') {
+        const draftOnly = document.createElement('span');
+        draftOnly.className='muted';
+        draftOnly.textContent=payroll?'Payroll draft only':'Draft only';
+        cell.append(draftOnly);
+      }
       if (record.can_view_documents) cell.append(documents.button(record.id,values[0]));
       if (record.can_view_proof) {
         cell.append(execution.proofButton(record.id, '#draft-feedback'));
       }
     }
-    $('#draft-table-wrap').hidden = !data.drafts.length;
+    $('#draft-table-wrap').hidden = !records.length;
     $('#draft-prev').hidden = page === 0;
-    $('#draft-next').hidden = data.drafts.length <= 25;
-    newDraft.disabled = !data.cost_centers.some(center => canUseDraftCenter(center,'new'));
+    $('#draft-next').hidden = records.length <= 25;
+    newDraft.disabled = !canOpenBankDraft() && !canOpenCashDraft();
     newDraft.hidden = false;
-    const message = newDraft.disabled
-      ? data.administrator ? 'Link a department to a payment budget to create a draft.' : 'No departments with a payment budget are available in your assigned scope.'
-      : !data.drafts.length ? 'No payment drafts yet.' : '';
-    feedback('#draft-feedback', message);
+    const message = showingNative && data.nativeError ? data.nativeError
+      : archive ? 'Historical payment requests are read-only.'
+      : !records.length ? 'No payment drafts yet.'
+      : '';
+    feedback('#draft-feedback', message, showingNative && !!data.nativeError);
+  }
+
+  async function operatingAccess() {
+    const [legacy,native]=await Promise.allSettled([rpc('beneficiary_review_access'),rpc('native_operating_access')]);
+    if (legacy.status==='rejected' && native.status==='rejected') throw native.reason;
+    const old=legacy.status==='fulfilled'?legacy.value:null;
+    const moved=native.status==='fulfilled'?native.value:null;
+    if (old?.state==='mfa_required' || moved?.state==='mfa_required') return {state:'mfa_required'};
+    const directory=new Map();
+    for (const item of old?.state==='ready'?old.companies??[]:[]) {
+      directory.set(item.id+'/'+(item.role??''),{...item,nativeOnly:false});
+    }
+    for (const item of moved?.state==='ready'?moved.companies??[]:[]) {
+      if (!item.id || !['finance','treasury','accounting'].includes(item.role) || !Array.isArray(item.permissions)) continue;
+      const allowed={finance:['finance/approve'],treasury:['bank/upload','bank/proof'],accounting:['accounting/post']}[item.role];
+      const permissions=item.permissions.filter(permission=>allowed.includes(permission));
+      if (!permissions.length) continue;
+      const key=item.id+'/'+item.role;
+      const current=directory.get(key);
+      directory.set(key,{...item,permissions,nativeOnly:!current});
+    }
+    return {state:directory.size||old?.state==='ready'?'ready':'landing',
+      admin:old?.state==='ready'&&old.admin===true,companies:[...directory.values()]};
   }
 
   async function refreshMasterWorkspace() {
     const id = generation;
     const selected = $('#review-company').value;
     if (await loadWorkspace(page) !== 'ready' || id !== generation) return;
-    const result = await rpc('beneficiary_review_access');
+    const result=await operatingAccess();
     if (id === generation && result.state === 'ready') beneficiaryReview.open(result,selected);
   }
 
+  const requiredSetupLabels = Object.freeze({
+    departments: 'Departments', banks: 'Approved treasury funding',
+    roles: 'Functional roles', policy: 'Approval policy'
+  });
+  const missingSetup = company => Object.keys(requiredSetupLabels).filter(key => !company[key]);
+  const isSetupReady = company => missingSetup(company).length === 0 && !!company.assigned;
+
   function showFirstEntry(companies) {
-    const labels = {departments:'Departments and cost centers', banks:'Approved treasury funding',
-      budgets:'Active budget links', roles:'Functional roles', policy:'Approval policy'};
     const select = $('#first-entry-company');
     const requested = new URLSearchParams(location.search).get('first_entry_company');
-    const missing = c => Object.keys(labels).filter(key => !c[key]);
     const company = companies.find(c=>c.id===requested) ||
-      companies.find(c=>missing(c).length || !c.assigned);
-    if (!company && companies.length) return false;
+      companies.find(c=>!isSetupReady(c));
+    if (!company && companies.length) {
+      $('#pras-first-entry').hidden = true;
+      $('#pras-stages').hidden = false;
+      delete $('#pras-stages').dataset.setup;
+      return false;
+    }
     select.replaceChildren(...companies.map(c=>new Option(c.name,c.id)));
     select.value = company?.id || '';
     select.onchange = () => {
@@ -467,20 +494,28 @@
       if (company) url.searchParams.set('first_entry_company',company.id);
       location.assign(url);
     };
-    const gaps = company ? missing(company) : ['companies'];
-    const pending = gaps.length>0 || !company.assigned;
+    const gaps = company ? missingSetup(company) : ['companies'];
+    const pending = !company || !isSetupReady(company);
+    const needsAssignments = !!company && !company.assigned;
     const panel = $('#pras-first-entry');
     panel.hidden = !pending;
-    $('#first-entry-stage').textContent = gaps.length ? 'Complete the missing definitions and recheck setup.'
-      : 'Open Users, choose the employee and use Assignments to select PRAS permissions within existing access. Return to PRAS to recheck setup.';
+    $('#first-entry-stage').textContent = gaps.length
+      ? 'Complete the missing definitions and recheck setup. A project or approved budget is not required to assign users.'
+      : 'System Administration → Users → Assignments. Select the company, department, PRAS, role and permissions for each employee, then save and recheck setup.';
     $('#first-entry-checklist').replaceChildren(...gaps.map(key=>{
       const li=document.createElement('li');
-      li.textContent=labels[key] || 'Company';
+      li.textContent=requiredSetupLabels[key] || 'Company';
       return li;
     }));
+    if (needsAssignments) {
+      const item = document.createElement('li');
+      item.textContent = 'Assign PRAS roles and permissions in central User Management.';
+      $('#first-entry-checklist').append(item);
+    }
     const next=$('#first-entry-next');
-    next.hidden = !pending || gaps.length>0;
+    next.hidden = !pending || !company;
     next.onclick = () => {
+      if (!company) return;
       sessionStorage.setItem('pras-first-entry-company',company.id);
       location.assign('./?view=shared-data&register=users');
     };
@@ -494,7 +529,7 @@
   async function loadWorkspace(targetPage = 0) {
     const id = generation;
     const requestId = ++workspaceRequest;
-    const result = await rpc('creator_workspace', { p_page: targetPage, p_view: creatorView });
+    const result=await rpc('native_bootstrap');
     if (id !== generation || requestId !== workspaceRequest) return false;
     if (result?.state !== 'ready') {
       if (operations.hidden) return result?.state;
@@ -509,17 +544,31 @@
       const companies = await rpc('onboarding_status');
       if (id !== generation || requestId !== workspaceRequest) return false;
       setup = showFirstEntry(companies);
-      const ready = new Set(companies.filter(c=>c.departments && c.banks && c.budgets && c.roles && c.policy && c.assigned).map(c=>c.id));
-      if (!setup) result.cost_centers = result.cost_centers.filter(cc=>ready.has(cc.company_id));
+    }
+    if (!setup && !embeddedEditor) {
+      const native = await Promise.allSettled([
+        rpc('native_filing_origins'),
+        archivedDrafts ? rpc('creator_workspace',{p_page:targetPage,p_view:creatorView}) :
+          rpc('native_bank_workspace',{p_page:targetPage,p_view:creatorView})
+      ]);
+      if (id !== generation || requestId !== workspaceRequest) return false;
+      result.nativeOrigins=native[0].status==='fulfilled' && Array.isArray(native[0].value) ? native[0].value : [];
+      result.drafts=archivedDrafts && native[1].status==='fulfilled' ? native[1].value?.drafts??[] : [];
+      result.cost_centers=archivedDrafts && native[1].status==='fulfilled' ? native[1].value?.cost_centers??[] : [];
+      result.nativeDrafts=!archivedDrafts && native[1].status==='fulfilled' && Array.isArray(native[1].value)
+        ? native[1].value.map(row=>({...row,native:true,request_status:row.request_status??'draft',
+          company_code:row.company_code??result.nativeOrigins.find(origin=>origin.company_id===row.company_id)?.company_code,
+          payment_method:row.bank_account_id?'bank_transfer':null,can_view_documents:row.can_view_documents??true})) : [];
+      result.nativeError=native.some(item=>item.status==='rejected')
+        ? 'The bank draft workspace is unavailable. Refresh or contact your administrator.' : '';
     }
     data = result;
     page = targetPage;
     if (!setup) renderDrafts();
     for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
-    requesterAccess.configure(data);
-    workflow.configure(data.administrator,companyOptions());
     functionalAccess.configure(data.administrator);
-    projectLinks.configure(data);
+    nativeOrganization.configure(data);
+    filingAdmin.configure(data);
     fiscal.configure(data);
     sessionAudit.configure(data.administrator);
     fxPolicy.configure(data);
@@ -554,10 +603,14 @@
     fiscal.reset();
     fxPolicy.reset();
     approverLimit.reset();
-    requesterAccess.reset();
     workflow.reset();
     creatorView = 'drafts';
-    projectLinks.reset();
+    nativeOrganization.reset();
+    filingAdmin.reset();
+    projectBudgetAlerts?.reset();
+    payrollProcessing?.reset();
+    payrollReview?.reset();
+    if (payrollReviewRegion) payrollReviewRegion.hidden=true;
     notifications.reset();
     $('#payment-notifications').hidden = true;
     beneficiaryReview.reset();
@@ -591,9 +644,11 @@
     feedback('#draft-payment-feedback', '');
     draft = undefined;
     data = undefined;
+    nativeFiling.close();
+    archivedDrafts=false;
     if (draftDialog.open) draftDialog.close();
     draftForm.reset();
-    for (const select of draftForm.querySelectorAll('select')) {
+    for (const select of draftForm.querySelectorAll('select:not([name=request_kind])')) {
       select.replaceChildren();
     }
     $('#draft-rows').replaceChildren();
@@ -646,7 +701,7 @@
       void paymentBackup.initialize();
       void masterReviewBackup.initialize();
       try {
-        const result = await rpc('beneficiary_review_access');
+        const result=await operatingAccess();
         if (id !== generation) return;
         if (result?.state === 'mfa_required') { location.replace('./'); return; }
         if (result?.state === 'ready') {
@@ -1017,20 +1072,22 @@
   async function refreshBeneficiaryPicker(selected = null) {
     clearTimeout(pickerTimer);
     const id = ++pickerRequest;
-    const { company, beneficiary, beneficiary_query } = draftForm.elements;
+    const {company,origin_department:origin,beneficiary,beneficiary_query}=draftForm.elements;
     const matches = $('#draft-beneficiary-matches');
     matches.replaceChildren();
     matches.hidden = true;
     const options = selected ? [selected] : [];
     fillSelect(beneficiary, options, 'No beneficiary selected', selected?.[0]);
-    beneficiary.disabled = !company.value;
-    beneficiary_query.disabled = !company.value;
-    $('#draft-add-beneficiary').disabled = !company.value;
-    feedback('#draft-beneficiary-feedback', company.value ? 'Loading eligible registrations…' : '');
-    if (!company.value) return;
+    const canSearch=!!(company.value&&origin.value)&&!nativeFiling.payrollMode();
+    beneficiary.disabled=!canSearch;
+    beneficiary_query.disabled=!canSearch;
+    $('#draft-add-beneficiary').disabled=!canSearch;
+    feedback('#draft-beneficiary-feedback',canSearch?'Loading eligible registrations…':'');
+    if (!canSearch) return;
     try {
-      const records = await rpc('beneficiaries', {
-        p_company_id: company.value, p_query: beneficiary_query.value, p_page: 0, p_for_draft: true
+      const records=await rpc('native_draft_beneficiaries',{
+        p_company:company.value,p_origin:origin.value,p_action:draft?.version?'edit':'add',
+        p_query:beneficiary_query.value,p_page:0
       });
       if (id !== pickerRequest || !draftDialog.open) return;
       const current = beneficiary.value;
@@ -1074,8 +1131,16 @@
     feedback('#draft-feedback','Loading payments…');
     void loadWorkspace().catch(error => feedback('#draft-feedback',error.message,true));
   });
+  $('#draft-view').onchange = () => {
+    archivedDrafts=$('#draft-view').value==='archive';
+    void loadWorkspace(0).catch(error=>feedback('#draft-feedback',error.message,true));
+  };
   newDraft.onclick = () => {
     $('#draft-title').textContent = 'New Payment Request';
+    for (const option of createMethod.options) {
+      if (option.value==='bank_transfer') option.disabled=!canOpenBankDraft();
+      if (option.value==='cash') option.disabled=!canOpenCashDraft();
+    }
     showPaymentMethod('',false);
     draftDialog.showModal();
     createMethod.focus();
@@ -1084,17 +1149,32 @@
   draftDialog.addEventListener('close',() => {
     if (draftDialog.open) return;
     draft = undefined;
+    nativeFiling.close();
     cashPrepared = false;
     ++pickerRequest;
     ++paymentRequest;
   });
   draftForm.elements.department.onchange = () => {
     feedback('#draft-form-feedback', '');
-    fillDraftProjects();
+    nativeFiling.projectChanged();
+  };
+  draftForm.elements.origin_department.onchange = () => {
+    void nativeFiling.refresh();
+    draftForm.elements.beneficiary_query.value='';
+    void refreshBeneficiaryPicker();
+    void refreshPaymentOptions();
+  };
+  draftForm.elements.project.onchange = () => nativeFiling.updateSave();
+  draftForm.elements.amount.oninput = nativeFiling.amountChanged;
+  draftForm.elements.request_kind.onchange = () => {
+    void nativeFiling.kindChanged();
+    draftForm.elements.beneficiary_query.value='';
+    void refreshBeneficiaryPicker();
+    void refreshPaymentOptions();
   };
   draftForm.elements.company.onchange = () => {
     feedback('#draft-form-feedback', '');
-    fillDraftDepartments();
+    void nativeFiling.companyChanged();
     draftForm.elements.beneficiary_query.value = '';
     void refreshBeneficiaryPicker();
     void refreshPaymentOptions();
@@ -1125,16 +1205,18 @@
     event.preventDefault();
     if (savingDraft || !draft) return;
     const id = generation;
-    const { purpose, amount, currency, due, beneficiary, payment_method: method, bank_account: bank } = draftForm.elements;
-    const budgetMapping = draftBudgetMapping();
-    if (!budgetMapping) {
-      feedback('#draft-form-feedback', 'A unique payment budget is required for the selected department and project. Contact your administrator.', true);
+    const {purpose,amount,currency,due,beneficiary,bank_account:bank}=draftForm.elements;
+    const isPayroll=nativeFiling.payrollMode();
+    let scope;
+    try { scope=nativeFiling.payload(); }
+    catch(error) { feedback('#draft-form-feedback',error.message,true); return; }
+    if (!isPayroll && bank.value && (!paymentEligible || !beneficiary.value)) {
+      feedback('#draft-form-feedback','Select a beneficiary and its approved account.',true);
       return;
     }
-    if (method.value && (!paymentEligible || (method.value === 'bank_transfer' && !bank.value))) {
-      feedback('#draft-form-feedback', 'Select a beneficiary and an approved account for this payment.', true);
-      return;
-    }
+    const basePayload={...scope,p_id:draft.id,p_version:draft.version,p_amount:amount.value,p_due_date:due.value};
+    const payload=isPayroll?basePayload:{...basePayload,p_purpose:purpose.value,p_currency:currency.value,
+      p_beneficiary:beneficiary.value||null,p_bank_account:bank.value||null};
     const button = event.submitter;
     const close = $('#close-draft');
     savingDraft = true;
@@ -1142,19 +1224,18 @@
     close.disabled = true;
     feedback('#draft-form-feedback', '');
     try {
-      const files = [...draftForm.elements.attachments.files];
-      if (files.length > 3) throw new Error('Attach up to three supporting documents at a time.');
-      const attachments = await Promise.all(files.map(documents.encodeFile));
-      await rpc('save_creator_bank_draft', {
-        p_documents: attachments,
-        p_id: draft.id, p_version: draft.version, p_cost_center_id: budgetMapping.id, p_purpose: purpose.value,
-        p_amount: amount.value, p_currency: currency.value, p_due_date: due.value,
-        p_beneficiary_id: beneficiary.value || null, p_payment_method: method.value || null,
-        p_bank_account_id: method.value === 'bank_transfer' ? bank.value : null,
-        p_project: draftForm.elements.project.value || null
-      });
+      if (isPayroll) {
+        await rpc('save_native_payroll_draft',payload);
+      } else {
+        const files = [...draftForm.elements.attachments.files];
+        if (files.length > 3) throw new Error('Attach up to three supporting documents at a time.');
+        const attachments = await Promise.all(files.map(documents.encodeFile));
+        await rpc('save_native_bank_draft',{...payload,p_documents:attachments});
+      }
       if (id !== generation) return;
       draftDialog.close();
+      archivedDrafts=false;
+      creatorView='drafts';
       feedback('#draft-feedback', 'Draft saved.');
       try {
         if (await loadWorkspace(0) === 'ready' && id === generation) feedback('#draft-feedback', 'Draft saved.');
@@ -1165,7 +1246,7 @@
       if (id === generation) feedback('#draft-form-feedback', error.message, true);
     } finally {
       savingDraft = false;
-      button.disabled = false;
+      nativeFiling.updateSave();
       close.disabled = false;
     }
   };

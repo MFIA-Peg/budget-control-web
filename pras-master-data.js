@@ -18,7 +18,6 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
   const registers = {
     companies:{title:'Companies',one:'Company',columns:[['code','Code'],['name','Company Name']]},
     departments:{title:'Departments',one:'Department',columns:[['code','Code'],['name','Department Name']]},
-    centers:{title:'Cost Centers',one:'Cost Center',columns:[['code','Code'],['name','Cost Center Name'],['company','Company'],['department','Department']]},
     projects:{title:'Projects',one:'Project',columns:[['name','Project Name'],['customer','Customer'],['department','Department'],['status','Status']]},
     banks:{title:'Bank Accounts',one:'Bank Account',treasuryKind:'bank',columns:[['name','Bank Account Name'],['company','Company'],['status','Status']]},
     cash_boxes:{title:'Cash Boxes',one:'Cash Box',treasuryKind:'cash',columns:[['name','Cash Box Name'],['company','Company'],['status','Status']]}
@@ -175,13 +174,6 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
         const company = appendInput('company_id','Company',data.company_id,{choices:directory.companies,required:true});
         company.disabled = !!record;
       }
-      if (register==='centers') {
-        const company = appendInput('company_id','Company',data.company_id,{choices:directory.companies,required:true});
-        const departments = data.department_missing && data.in_use
-          ? [...directory.departments,{id:data.department_id,name:data.department+' (Unavailable)'}] : directory.departments;
-        const department = appendInput('department_id','Department',data.department_id,{choices:departments,required:true});
-        company.disabled = department.disabled = data.in_use===true;
-      }
       if (register==='projects') {
         if (!record) {
           appendInput('department_id','Department',data.department_id,{choices:directory.departments,required:true});
@@ -215,10 +207,6 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
       } else if (action==='delete') await rpc('delete_admin_record',params);
       else {
         const data = Object.fromEntries(new FormData(form));
-        if (key==='centers' && record?.in_use) {
-          data.company_id = record.company_id;
-          data.department_id = record.department_id;
-        }
         await rpc('save_admin_record',{...params,p_data:data,p_expected:record ?? null});
       }
       if (task!==current) return;

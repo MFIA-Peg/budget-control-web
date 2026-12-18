@@ -11,6 +11,8 @@ window.createPrasPaymentProvenance = ({rpc,feedback}) => {
     const original = provenance.original ?? {};
     const lines = [
       'Internal Payment Report', `Request: ${record.reference}`, `Beneficiary: ${record.beneficiary ?? missing}`,
+      ...((record.department ?? original.department) ? [`Department: ${record.department ?? original.department}`] : []),
+      ...((record.project ?? record.project_name ?? original.project) ? [`Project: ${record.project ?? record.project_name ?? original.project}`] : []),
       `Amount (SAR): ${record.amount_sar ?? missing}`, `Payment reference: ${record.payment_reference ?? missing}`,
       `Initiated by: ${original.initiator ?? missing}`, `Submitted: ${original.submitted_at ?? missing}`,
       'Recorded actions and approvals',
@@ -81,7 +83,8 @@ window.createPrasPaymentProvenance = ({rpc,feedback}) => {
       dialog.append(title);
       const fields=document.createElement('dl');fields.className='pras-request-summary';dialog.append(fields);
       for (const [label,value] of Object.entries({Request:original?.reference,Initiator:original?.initiator,Submitted:original?.submitted_at,
-        Amount:original?.amount,Currency:original?.currency,Beneficiary:original?.beneficiary,Purpose:original?.purpose})) {
+        Amount:original?.amount,Currency:original?.currency,Beneficiary:original?.beneficiary,Purpose:original?.purpose,
+        ...(original?.department ? {Department:original.department} : {}),...(original?.project ? {Project:original.project} : {})})) {
         const term=document.createElement('dt'),description=document.createElement('dd');term.textContent=label;description.textContent=value??missing;
         fields.append(term,description);
       }
