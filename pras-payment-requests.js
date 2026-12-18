@@ -38,12 +38,18 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
 
   function updateBudgetSelectors(data) {
     workspace = data;
-    nativeBudget?.setCompanies(data.companies);
     const companies = data.companies.map(item => [item.id, item.code + ' · ' + item.name]);
     const policyCompany = policy.elements.company;
     fillSelect(policyCompany, companies, 'Select company',
       policyCompany.value || (companies.length === 1 ? companies[0][0] : ''));
     void loadPolicy();
+  }
+
+  function setFinanceBudgetCompanies(values) {
+    const panel=$('#payment-budget');
+    panel.hidden=!values.length;
+    if(values.length)nativeBudget?.setCompanies(values);
+    else nativeBudget?.reset();
   }
 
   function showPolicy() {
@@ -355,7 +361,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     ++dialogRequest;
     workspace = undefined;
     goal = undefined;
-    nativeBudget?.reset();
+    setFinanceBudgetCompanies([]);
     policy.reset();
     policy.elements.company.replaceChildren();
     showPolicy();
@@ -368,5 +374,5 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     void openQueue(null);
   }
 
-  return { openQueue, reset, statusLabel, renderAction, updateBudgetSelectors };
+  return { openQueue, reset, statusLabel, renderAction, updateBudgetSelectors, setFinanceBudgetCompanies };
 };

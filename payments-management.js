@@ -459,10 +459,21 @@
       admin:old?.state==='ready'&&old.admin===true,companies:[...directory.values()]};
   }
 
+  async function reloadFinanceBudgetAccess(id) {
+    if(adminFrame||id!==generation)return;
+    try {
+      const companies=await rpc('native_budget_companies');
+      if(id===generation)paymentRequests.setFinanceBudgetCompanies(Array.isArray(companies)?companies:[]);
+    } catch {
+      if(id===generation)paymentRequests.setFinanceBudgetCompanies([]);
+    }
+  }
+
   async function refreshMasterWorkspace() {
     const id = generation;
     const selected = $('#review-company').value;
     if (await loadWorkspace(page) !== 'ready' || id !== generation || adminFrame) return;
+    void reloadFinanceBudgetAccess(id);
     const result=await operatingAccess();
     if (id === generation && result.state === 'ready') beneficiaryReview.open(result,selected);
   }
@@ -573,7 +584,7 @@
     data = result;
     page = targetPage;
     if (!adminFrame) renderDrafts();
-    for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
+    for (const id of ['#pras-master-data','#pras-user-setup','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     functionalAccess.configure(data.administrator);
     nativeOrganization.configure(data);
     filingAdmin.configure(data);
@@ -706,6 +717,7 @@
       status.hidden = true;
       if (state === 'mfa_required') { location.replace('./'); return; }
       void initializeRegistry(id);
+      void reloadFinanceBudgetAccess(id);
       void workflow.refresh();
       void rpc('role_navigation_access').then(access => {
         if (id===generation) $('#pras-role-visibility').dataset.financeOverview = access ? 'yes' : 'no';

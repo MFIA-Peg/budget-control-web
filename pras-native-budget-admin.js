@@ -16,7 +16,7 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
       missing:'No approved budget for this selection and month. This is not a zero budget.',
       saved:'Approved budget saved.',stale:'Another user changed this budget. Reload before saving.',
       invalid:'Check the department, project, month, amount and approval reference.',
-      denied:'Verified administrator access is required.',unavailable:'The budget could not be loaded or saved.',
+      denied:'Verified Finance permissions are required for this scope.',unavailable:'The budget could not be loaded or saved.',
       available:'Available SAR',spent:'Spent SAR',reserved:'Reserved SAR',shortfall:'Above the approved limit SAR'},
     ar: {title:'موازنة الصرف الشهرية',help:'حدّد سقف الصرف المعتمد بالريال للقسم أو المشروع. الرواتب تُحمّل على القسم فقط.',
       company:'الشركة',department:'القسم المتحمّل للتكلفة',project:'المشروع (اختياري)',kind:'نوع الموازنة',period:'شهر الموازنة',
@@ -27,7 +27,7 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
       missing:'لا توجد موازنة معتمدة لهذا الاختيار والشهر. هذا لا يعني أن الموازنة صفر.',
       saved:'تم حفظ الموازنة المعتمدة.',stale:'عدّل مستخدم آخر هذه الموازنة. أعد التحميل قبل الحفظ.',
       invalid:'تحقّق من القسم والمشروع والشهر والمبلغ ومرجع الاعتماد.',
-      denied:'يتطلب الإجراء دخول مدير النظام المتحقق منه.',unavailable:'تعذّر تحميل الموازنة أو حفظها.',
+      denied:'يتطلب الإجراء صلاحية مالية مؤكّدة لهذا النطاق.',unavailable:'تعذّر تحميل الموازنة أو حفظها.',
       available:'المتاح بالريال',spent:'المصروف بالريال',reserved:'المحجوز بالريال',shortfall:'تجاوز السقف المعتمد بالريال'}
   };
   let companies=[], departments=[], sequence=0, companySequence=0, loaded=null, saving=false, dirty=false;
@@ -49,7 +49,7 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
   }
   function loadError(error) {
     if (error.code==='P0001' || /Reload before saving|Reload the latest plan/i.test(error.message)) return 'stale';
-    if (error.code==='42501' || /administrator|sign in again/i.test(error.message)) return 'denied';
+    if (error.code==='42501' || /finance approval access|sign in again/i.test(error.message)) return 'denied';
     if (error.code==='22023' || /Choose a valid month|Enter a SAR limit|Choose an active native PRAS/i.test(error.message)) return 'invalid';
     return 'unavailable';
   }
@@ -67,7 +67,7 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
     fillProjects();
   }
   function fillCompanies() {
-    fillSelect(company,companies.map(row=>[row.id,row.code+' · '+row.name]),text('selectCompany'),
+    fillSelect(company,companies.map(row=>[row.id,row.code ? row.code+' · '+row.name : row.name]),text('selectCompany'),
       company.value || (companies.length===1 ? companies[0].id : ''));
   }
   function translate() {
