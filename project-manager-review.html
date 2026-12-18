@@ -87,7 +87,7 @@ async function rpc(name,parameters={},technical=true){
   session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+(technical?'project_manager_':'')+name,{
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+(name==='workspace_access'?'access':'pricing_'+(technical?'project_manager_':'')+name),{
   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},
   body:JSON.stringify(parameters)
  });
@@ -161,7 +161,8 @@ function renderPurchaseRequests(rows){
  }
 }
 async function start(){
- if(adminMode){location.replace('./user-admin.html');return;}
+ if((await rpc('workspace_access',{},false))?.system_admin===true){location.replace('./?view=system-administration');return;}
+ if(adminMode){location.replace('./project-manager-review.html');return;}
   if(!await rpc('access'))throw Error('No Project Manager access has been assigned to this account.');
   const [orders,comparisons]=await Promise.allSettled([rpc('purchase_orders'),rpc('comparisons')]);
   id('purchase-requests').hidden=false;

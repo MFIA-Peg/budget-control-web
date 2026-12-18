@@ -36,20 +36,23 @@
 <script defer src="./pras-payment-provenance.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-handoff.js?v=native-operating-access-1"></script>
 <script defer src="./pras-cash-batches.js?v=native-cash-2"></script>
-<script defer src="./pras-master-data.js?v=native-20261214-local-registers"></script>
+<script defer src="./pras-master-data.js?v=central-admin-1"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
 <script defer src="./pras-payroll-allocation.js?v=1"></script>
 <script defer src="./pras-native-payroll-processing.js?v=native-operating-access-1"></script>
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
-<script defer src="./payments-management.js?v=native-operating-access-1"></script>
-<script defer src="./pras-stage-nav.js?v=native-operating-access-1"></script>
+<script defer src="./payments-management.js?v=central-admin-1"></script>
+<script defer src="./pras-stage-nav.js?v=central-admin-1"></script>
 <style>
   [hidden]{display:none!important}
+  html[data-central-admin] body>header,
+  html[data-central-admin] #pras-work-company,
   html[data-shared-assignments] body>header,
   html[data-shared-assignments] #pras-stage-bar,
   html[data-shared-assignments] #pras-stage-heading,
   html[data-shared-assignments] #pras-work-company{display:none!important}
+  html[data-central-admin] body>main,
   html[data-shared-assignments] body>main{margin:0;padding:0;max-width:none}
   .payments-overview{border:1px solid var(--erp-line);border-inline-start:4px solid var(--erp-primary);padding:clamp(16px,2vw,26px)}
   .payments-overview h2,.payments-grid h3{margin:0 0 6px}
@@ -80,6 +83,7 @@
   .pras-currency-picker select{min-width:0}
   .pras-currency-picker p{margin:0}
   .pras-form-row{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,155px),1fr));gap:12px}
+  #pras-master-dialog{box-sizing:border-box;width:min(520px,calc(100% - 24px));max-height:calc(100% - 24px);overflow:auto;border:1px solid var(--erp-line);border-radius:8px;padding:16px;color:var(--erp-ink)}
   #payment-beneficiary-register,#bank-workflow-dialog,#draft-dialog,#beneficiary-dialog,#payee-bank-details,#review-dialog,#bank-dialog,#payment-request-dialog,#treasury-dialog,#execution-dialog,#receipt-dialog,#transfer-dialog,#beneficiary-hold-dialog,#overdraft-dialog,#supporting-documents-dialog{box-sizing:border-box;width:min(660px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog{box-sizing:border-box;width:min(880px,calc(100% - 24px));max-height:calc(100% - 24px);border:1px solid var(--erp-line);border-radius:8px;padding:20px;color:var(--erp-ink)}
   #treasury-statement-dialog::backdrop{background:#102a4380}

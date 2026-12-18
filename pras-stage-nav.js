@@ -10,7 +10,12 @@
   const treasury = get('treasury-panel');
   const master = get('pras-master-data');
   const embeddedAssignments = new URLSearchParams(location.search).get('embed')==='shared-assignments' && window.parent!==window;
-  if (embeddedAssignments) document.documentElement.dataset.sharedAssignments='true';
+  const managedFrame = new URLSearchParams(location.search).get('embed')==='system-administration' && window.parent!==window;
+  const companiesOnly = managedFrame && new URLSearchParams(location.search).get('pane')==='companies';
+  const centralMode = embeddedAssignments || managedFrame;
+  if (embeddedAssignments || companiesOnly) document.documentElement.dataset.sharedAssignments='true';
+  if (managedFrame) document.documentElement.dataset.centralAdmin='true';
+
   const pane = (key,en,ar,...ids) => ({key,en,ar,ids});
   const stage = (key,en,ar,...sections) => ({key,en,ar,sections});
   const languageButton = get('pras-language');
@@ -48,7 +53,8 @@
       pane('payments','Bank Payments and History','المدفوعات البنكية ومسارها','payment-reports'),
       pane('cash','Cash Payments and History','الدفعات النقدية ومسارها','pras-cash-batches'),
       pane('accounts','Bank and Treasury Statements','كشوف البنوك والخزينة','treasury-account-area'),
-      pane('notifications','Notifications','الإشعارات','payment-notifications'))
+      pane('notifications','Notifications','الإشعارات','payment-notifications'),
+      pane('backup','Act on Behalf','العمل بالنيابة','payment-backup-panel','master-review-backup-mount'))
   ];
   const stages = [
     ...workflow,
@@ -62,11 +68,10 @@
       pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
       pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data'),
       pane('treasury_limits','Treasury Account Limits','حدود حسابات الخزينة','pras-treasury-settings'),
-      pane('access','Access and Roles','الوصول والأدوار','pras-native-filing-admin','review-settings','master-review-backup-mount'),
+      pane('access','Access and Roles','الوصول والأدوار','pras-native-filing-admin','review-settings'),
       pane('audit','Session Audit','تدقيق الجلسات','pras-session-audit'),
       pane('budgets','Budgets and Periods','الميزانيات والفترات','payment-budget','fiscal-periods'),
-      pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy'),
-      pane('backup','Act on Behalf','العمل بالنيابة','payment-backup-panel')),
+      pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
       pane('register','Bank and Cash Accounts','حسابات البنوك والصناديق','treasury-account-area'),
       pane('transfers','Treasury Transfers','تحويلات الخزينة','internal-transfers'),
@@ -120,7 +125,7 @@
 
   function navigate(item, section) {
     if (!embeddedAssignments && item==='system' && section==='users') {
-      location.assign('./?view=shared-data&register=users');
+      (managedFrame ? window.parent.location : location).assign('./?view=system-administration&register=users');
       return;
     }
     if (currentItem===item && (!section || currentSection===section)) return;
@@ -154,9 +159,9 @@
 
   function render(interactive = false) {
     const setup = root.dataset.setup?.split(' ');
-    const financeOverview = !setup && visibility.dataset.financeOverview==='yes';
+    const financeOverview = !centralMode && !setup && visibility.dataset.financeOverview==='yes';
     const hasWork = (item,section) => (!setup || (item.key==='system' && setup.includes(section.key))) && section.ids.some(id=>available(get(id),item));
-    const visible = stages.filter(item=>(!embeddedAssignments || item.key==='system') && (financeOverview || item.sections.some(section=>hasWork(item,section))));
+    const visible = stages.filter(item=>(centralMode ? item.key==='system' : item.key!=='system') && (financeOverview || item.sections.some(section=>hasWork(item,section))));
     const operating=get('review-company').dataset.operatingRole;
     const roleStage={finance:'initial',treasury:'handoff',accounting:'accounting',
       executive_first:'final',executive_second:'final'}[operating];
@@ -164,7 +169,7 @@
       : [roleStage,'requests','system','initial','final','handoff','accounting'].filter(Boolean);
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
-    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (financeOverview || hasWork(item,section))) ?? [];
+    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (financeOverview || hasWork(item,section))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;

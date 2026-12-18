@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-wDnn4NjlLPxMggwp/X+SCjQ+IMG5TXXzotY4vCLvhDY='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-lJ8ww8AGIQr8d0GxwhfG+BluJJRA1Ov1PkmTgxF1PpA='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=6"></script>
@@ -421,7 +421,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
  <button type="button" id="completed-comparisons-shortcut" hidden>Completed Comparisons</button>
  <button type="button" id="po-materials-shortcut" hidden>Materials by Client Purchase Request</button>
 </div>
-<nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group" id="pricing-admin-tab" hidden><a class="workflow-button" href="?view=system-administration">System administration</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="?view=system-administration#admin">Supplier Pricing Permissions</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
+<nav hidden class="workflow-nav" aria-label="Supplier pricing tabs"><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#comparison-records">Comparisons</a><details class="workflow-menu"><summary aria-label="Comparisons options">Options</summary><div class="workflow-options"><a href="#comparison-records">Saved comparisons</a><a href="#pricing-history">Item and supplier history</a><a href="#report-panel" hidden>Open comparison report</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-intake">New comparison</a><details class="workflow-menu"><summary aria-label="New comparison options">Options</summary><div class="workflow-options"><a href="#pricing-intake">Comparison details</a><a href="#xlsx">Import Excel items</a><a href="#add-item">Add items manually</a><a href="#add-supplier">Add suppliers</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-offers">Items and offers</a><details class="workflow-menu"><summary aria-label="Items and offers options">Options</summary><div class="workflow-options"><a href="#pricing-offers">Offer matrix</a><a href="#decision-advisor">Decision advisor</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="#pricing-approval">Terms and approval</a><details class="workflow-menu"><summary aria-label="Terms and approval options">Options</summary><div class="workflow-options"><a href="#supplier-terms">Supplier terms and attachments</a><a href="#save">Save draft</a></div></details></div><div class="workflow-group"><a class="workflow-button" style="display:block;text-decoration:none" href="./supplier-pricing-history.html">Historical Purchases</a><details class="workflow-menu"><summary>Options</summary><div class="workflow-options"><a href="./supplier-pricing-history.html#import-panel">Import historical data</a><a href="./supplier-pricing-history.html#reports-panel">Item, supplier and group reports</a><a href="./supplier-pricing-history.html#manage-panel">Manage items and groups</a></div></details></div></nav>
 <p id="status" role="status" aria-live="polite" style="margin-block:8px"></p><button type="button" id="pricing-resume-quote-cleanup" class="secondary" hidden>Retry Pending Quote File Cleanup</button><section class="metrics-grid" data-pricing-view="offers" aria-label="Comparison overview">
  <article class="metric-card"><span class="metric-label">Request lines</span><strong class="metric-value" id="metric-items">0</strong><small class="metric-note">Items in this comparison</small></article>
  <article class="metric-card"><span class="metric-label">Suppliers</span><strong class="metric-value" id="metric-suppliers">0</strong><small class="metric-note">Entered in this comparison</small></article>
@@ -554,7 +554,7 @@ const pricingViews={
  'comparison-records':'comparisons','pricing-history':'history','report-panel':'report',
  'pricing-intake':'intake','xlsx':'intake','add-item':'intake','add-supplier':'intake',
  'pricing-offers':'offers','decision-advisor':'offers','pricing-approval':'approval',
- 'supplier-terms':'approval','save':'approval','admin':'system-administration'
+ 'supplier-terms':'approval','save':'approval'
 };
 for(const link of pricingNavigation.querySelectorAll('a[href^="#"]')){
  const target=link.hash.slice(1);
@@ -569,7 +569,7 @@ function showPricingView(view,record=true,target='',confirmed=false){
     (view==='po-materials'&&document.getElementById('po-materials-shortcut').hidden)||
     (view==='sent-comparisons'&&(document.getElementById('sent-comparisons-shortcut').hidden||!document.getElementById('sent-comparisons-panel')))||
     (view==='report'&&document.getElementById('report-panel').hidden)||
-    (view==='system-administration'&&document.getElementById('pricing-admin-tab').hidden)||(view==='review-queue'&&document.getElementById('review-tab')?.hidden)||(view==='final-queue'&&document.getElementById('final-tab')?.hidden))view='comparisons';
+    (view==='review-queue'&&document.getElementById('review-tab')?.hidden)||(view==='final-queue'&&document.getElementById('final-tab')?.hidden))view='comparisons';
  if(!confirmed&&view!==visiblePricingView){
   const next=()=>showPricingView(view,record,target,true);
   if(visiblePricingView==='report'&&legacyReportDraft?.dirty()){
@@ -1411,6 +1411,7 @@ function createPricingPermanentDeleteButton(comparison){
 }
 q('#member-form').insertAdjacentHTML('beforebegin','<p class="subtle">Maximum 10 pricing accounts. Select existing sign-in accounts, then assign only the required rights. The Finance Manager keeps system-wide pricing administration.</p>');
 async function initializePricing(){
+ if((await rpc('access'))?.system_admin===true){location.replace('./?view=system-administration');return;}
  const access=await rpc('pricing_access');
  const workflowStages=await rpc('pricing_line_inbox_stages').catch(()=>[]);
  if(!access?.can_enter){
@@ -1433,8 +1434,7 @@ async function initializePricing(){
  const canEdit=!!(permissions.can_add||permissions.can_edit);
  const canReview=!!permissions.can_review;
  const canApprove=!!(permissions.can_approve||access.can_approve);
- q('#pricing-admin-tab').hidden=!access.can_manage;
- q('#admin').hidden=q('#pricing-admin-tab').hidden;
+ q('#admin').hidden=true;
  q('#review-tab').hidden=!canReview;
  const canTrackSent=!!(permissions.can_read&&(permissions.can_submit||canEdit));
  q('#sent-comparisons-shortcut').hidden=!canTrackSent;
@@ -1716,7 +1716,7 @@ q('#purchasing-review-shortcut').onclick=()=>{
  refreshReviewQueue();
 };
 q('#refresh-final-queue').onclick=()=>leaveLegacyQueue(()=>loadFinalQueue().catch(e=>message(e.message,'error')));
-if(pricingAccess?.can_manage){q('#pricing-admin-tab').hidden=false;q('#admin').hidden=false}
+
 
 
 /* Show audit trail in on-screen reports, PDF and XLSX exports. */

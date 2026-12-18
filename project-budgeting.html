@@ -1320,6 +1320,7 @@ async function fetchBudgets(){
 }
 async function bootLive(){
   try{
+    if((await liveRpc('access',{}))?.system_admin===true){location.replace('./?view=system-administration');return;}
     liveCatalog=await liveRpc('project_budget_catalog',{});
     if(!liveCatalog?.access?.can_view)throw Error('This account does not have Budget access.');
     saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());render();
@@ -1352,7 +1353,7 @@ function registryButtons(o){
   return registryActions(o).map(([k,label])=>'<button data-action="'+k+'" data-live-id="'+esc(o.id)+'">'+label+'</button>').join('');
 }
 const budgetBehalfStages={submit:'Draft submission',review:'Budget review',approve:'Final budget approval',return:'Return for correction',save:'Data entry'};
-function canActForBudget(){return !!(liveCatalog?.access?.finance_admin||liveCatalog?.access?.system_admin);}
+function canActForBudget(){return !!(liveCatalog?.access?.finance_admin);}
 function budgetBehalfActions(o){return canActForBudget()?registryActions(o).filter(([action])=>['submit','review','approve','return'].includes(action)):[];}
 function openBudgetBehalf(o, actions, editing=false){
   if(liveBusy||!o.version||!actions.length||!canActForBudget())return;

@@ -141,7 +141,7 @@ async function rpc(operation,args={}){
   session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+operation,{
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+(operation==='workspace_access'?'access':'pricing_'+operation),{
   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)
  });
  if(!response.ok){const error=await response.json();throw Object.assign(Error(error.message||'Request failed.'),{code:error.code});}
@@ -1083,15 +1083,7 @@ function selectInboxStage(requested,updateUrl){
   }
  }
  if(!allowedStages.includes(activeStage)){
-  const assignmentLinks={
-   issue:['Assign Vendor Purchase Order Issuers','./supplier-workflow.html?view=issuer-permissions'],
-   project:['Manage Project Manager Roles','./?view=shared-data&register=users']
-  };
   section.append(node('p','This stage requires an authorized workflow account.'));
-  const assignment=assignmentLinks[activeStage];
-  if(pricingPermissions.pricing_admin&&assignment){
-   const link=node('a',assignment[0]);link.href=assignment[1];section.append(link);
-  }
   return;
  }
  const earlier=previousQueues[activeStage];
@@ -1181,10 +1173,9 @@ window.addEventListener('popstate',()=>{
  if(!permissionsMode)selectInboxStage(new URLSearchParams(location.search).get('stage'),false);
 });
 async function refresh(){
+ if((await rpc('workspace_access'))?.system_admin===true){location.replace('./?view=system-administration');return;}
  if(permissionsMode){
-  document.querySelector('main').dataset.guideView='issuer-permissions';
-  byId('title').textContent='Vendor Purchase Order Issuer Permissions';
-  renderPermissions(await rpc('issuer_permissions'));
+  const target=new URL(location.href);target.searchParams.delete('view');target.searchParams.set('stage','issue');location.replace(target);return;
  }else{
   const mayAct=await rpc('finance_role_mode_access').catch(()=>false);
   financeMayAct=mayAct===true;

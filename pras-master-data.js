@@ -184,6 +184,9 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
         appendInput('end_date','End Date',data.end_date,{type:'date'});
       }
     }
+    if (document.documentElement.dataset.centralAdmin && window.frameElement) {
+      window.frameElement.scrollIntoView({block:'start',inline:'nearest'});
+    }
     dialog.showModal();
   }
 
