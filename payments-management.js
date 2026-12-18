@@ -31,6 +31,10 @@
   const cashForm = $('#pras-cash-create-form');
   const registryDialog = $('#payment-beneficiary-register');
   const overview = $('#pras-role-overview');
+  const frameMode = new URLSearchParams(location.search).get('embed');
+  const adminFrame = window.parent!==window && ['system-administration','shared-assignments'].includes(frameMode);
+  const adminUrl = './?view=system-administration&register=pras-settings';
+
   registryDialog.append($('#bank-queue'),$('#beneficiary-payment-holds'));
   let overviewRun = 0;
   let cashPrepared = false;
@@ -458,7 +462,7 @@
   async function refreshMasterWorkspace() {
     const id = generation;
     const selected = $('#review-company').value;
-    if (await loadWorkspace(page) !== 'ready' || id !== generation) return;
+    if (await loadWorkspace(page) !== 'ready' || id !== generation || adminFrame) return;
     const result=await operatingAccess();
     if (id === generation && result.state === 'ready') beneficiaryReview.open(result,selected);
   }
@@ -517,7 +521,7 @@
     next.onclick = () => {
       if (!company) return;
       sessionStorage.setItem('pras-first-entry-company',company.id);
-      location.assign('./?view=shared-data&register=users');
+      (adminFrame ? window.parent.location : location).assign('./?view=system-administration&register=users');
     };
     if (pending) {
       $('#pras-stages').dataset.setup = gaps.join(' ');
@@ -531,21 +535,25 @@
     const requestId = ++workspaceRequest;
     const result=await rpc('native_bootstrap');
     if (id !== generation || requestId !== workspaceRequest) return false;
+    if (result?.state==='ready' && result.administrator && !adminFrame) {
+      location.replace(adminUrl);
+      return 'redirected';
+    }
+    if (adminFrame && result?.administrator!==true) return 'denied';
     if (result?.state !== 'ready') {
       if (operations.hidden) return result?.state;
       await initialize();
       return false;
     }
-    let setup = false;
-    // The central Users page embeds this editor to complete the final step.
-    const embeddedEditor = window.parent !== window &&
-      new URLSearchParams(location.search).get('embed') === 'shared-assignments';
-    if (result.administrator && !embeddedEditor) {
+    if (result.administrator && frameMode==='system-administration' && !new URLSearchParams(location.search).has('pane')) {
       const companies = await rpc('onboarding_status');
       if (id !== generation || requestId !== workspaceRequest) return false;
-      setup = showFirstEntry(companies);
+      showFirstEntry(companies);
+      // Administration is available even while operational setup is incomplete.
+      delete $('#pras-stages').dataset.setup;
+      $('#pras-stages').hidden=false;
     }
-    if (!setup && !embeddedEditor) {
+    if (!adminFrame) {
       const native = await Promise.allSettled([
         rpc('native_filing_origins'),
         archivedDrafts ? rpc('creator_workspace',{p_page:targetPage,p_view:creatorView}) :
@@ -564,7 +572,7 @@
     }
     data = result;
     page = targetPage;
-    if (!setup) renderDrafts();
+    if (!adminFrame) renderDrafts();
     for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     functionalAccess.configure(data.administrator);
     nativeOrganization.configure(data);
@@ -578,8 +586,8 @@
       paymentRequests.updateBudgetSelectors(data);
     }
     operations.hidden = false;
-    $('#pras-requester-panel').hidden = setup;
-    if (setup) return 'setup_required';
+    $('#pras-requester-panel').hidden = adminFrame;
+    if (adminFrame) return 'ready';
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
     notifications.start();
@@ -680,6 +688,12 @@
       if (id !== generation) return;
       if (state === 'denied') {
         status.textContent = 'Your account does not have access to Payments Management.';
+        return;
+      }
+      if (state==='redirected') return;
+      if (adminFrame && state==='ready') {
+        workspace.hidden=false;
+        status.hidden=true;
         return;
       }
       if (state==='setup_required') {

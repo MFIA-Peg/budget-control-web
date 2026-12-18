@@ -54,7 +54,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 
 <link rel="stylesheet" href="./power-energy-brand.css?v=2">
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
-<header><div><h1>User and Permissions Administration</h1><div>Separate portal — Finance Manager / System Administrator only</div></div><div class="actions"><button class="secondary" id="back">Back to Portals</button><button id="logout" class="secondary">Sign out</button></div></header>
+<header><div><h1>User and Permissions Administration</h1><div>Central portal · System Administrator only</div></div><div class="actions"><button class="secondary" id="back">System Administration</button><button id="logout" class="secondary">Sign out</button></div></header>
 <main>
 <section id="training-demo" hidden aria-labelledby="training-demo-title">
  <h2 id="training-demo-title">Training Demo</h2>
@@ -182,6 +182,20 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <div id="portal-role-choices" class="actions"></div>
  <div class="actions"><button type="button" id="portal-roles-close">Close</button></div>
 </dialog>
+<dialog id="workspace-role-dialog" aria-labelledby="workspace-role-heading">
+ <form id="workspace-role-form">
+  <h2 id="workspace-role-heading">Workspace Role | دور المستخدم</h2>
+  <p id="workspace-role-member"></p>
+  <label>Workspace Role <select id="workspace-role">
+   <option value="portal_roles_only">Portal roles only</option>
+   <option value="finance_manager">Finance Manager | المدير المالي</option>
+   <option value="system_admin">System Administrator | مدير النظام</option>
+  </select></label>
+  <p class="muted">Finance Manager operates the work portals without system administration. Department assignments and approval safeguards are unchanged.</p>
+  <p id="workspace-role-feedback" role="status"></p>
+  <div class="actions"><button type="button" id="workspace-role-cancel" class="secondary">Cancel</button><button type="submit" id="workspace-role-save">Save Role</button></div>
+ </form>
+</dialog>
 <dialog id="editor"><form id="form">
 <h2 id="form-title">Add user</h2>
 <p class="hint new-only">A temporary password is generated automatically. The user must replace it at first sign-in.</p>
@@ -241,7 +255,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 </div>
 
 </section>
-<div id="system-admin-notice" class="hint" hidden>System Administrator — full access to every portal, department, and permission.</div>
+<div id="system-admin-notice" class="hint" hidden>System Administrator can configure workspaces and permissions, but cannot enter or operate payment, pricing, or budget workflows.</div>
 <p id="user-form-error" class="status error" role="alert" hidden></p>
 <div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Close</button><button type="button" id="reset-password" class="secondary" hidden>Reset password</button></div>
 </form></dialog>
@@ -346,7 +360,7 @@ function fullAccessRows(){return departments.map(d=>({department_id:d.department
 function setPortalFieldsDisabled(disabled){
  for(const field of $('#form').querySelectorAll('[name=budget],[name=pricing],[name=pras],.dept-choice input,.dept-permission input,[name=budget_role],[name=pricing_role]'))field.disabled=disabled;
 }
-async function init(){if(!sess?.token){if(document.documentElement.dataset.prasEmbed){msg('Sign in from Workspace Home to continue.','error');return}location.href='./';return}try{const ok=await rpc('can_manage_users');if(!ok)throw Error('This portal is restricted to the Finance Manager and System Administrator.');const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
+async function init(){if(!sess?.token){if(document.documentElement.dataset.prasEmbed){msg('Sign in from Workspace Home to continue.','error');return}location.href='./';return}try{const access=await rpc('access');if(access?.system_admin!==true)throw Error('System Administration is restricted to the System Administrator.');if(!document.documentElement.dataset.prasEmbed){location.replace('./?view=system-administration&register=users');return false;}const me=await fetch(API+'/auth/v1/user',{headers:{apikey:KEY,Authorization:'Bearer '+await adminToken()}}).then(r=>r.json());departments=(await rpc('member_department_access',{p_email:me.email})).map(d=>({department_id:d.department_id,department_name:d.department_name}));renderPortal('budget');renderPortal('pricing');$('#form [name=budget]').onchange=portalPanelSync;$('#form [name=pricing]').onchange=portalPanelSync;$('#form [name=pricing_role]').onchange=()=>{if($('#form [name=pricing_role]').value!=='custom')departments.forEach(d=>{const cb=$('#pricing-dept-choices [data-select-dept="'+d.department_id+'"]');if(cb?.checked)applyPermissionPreset($('#form [name=pricing_role]').value,$('#pricing-dept-permissions [data-perm-dept="'+d.department_id+'"]'))})};$('#form [name=budget_role]').onchange=()=>{for(const choice of portalRows('budget'))if(choice.checked)applyPermissionPreset($('#form [name=budget_role]').value,$('#budget-dept-permissions [data-perm-dept="'+choice.dataset.selectDept+'"]'));};await load()}catch(e){msg(e.message,'error');$('#add').disabled=true}}
 const userActionIcons={
  roles:'M12 12a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2M9 18h6',
  portals:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM14 14h7v7h-7z',
@@ -418,19 +432,23 @@ async function loadMemberPage(page){
   const u=members[n],available=!!details[n],cfg=details[n]||{};
   const budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
  const portals=[
-  u.system_admin||u.budget_portal?'Project Budgeting':'',
-  u.system_admin||u.pricing_portal||u.project_manager?'Supplier Pricing':'',
-  u.system_admin||u.pras_portal?'Payments Management':''
+  u.system_admin?'System Administration':'',
+  !u.system_admin&&(u.budget_portal||u.finance_admin)?'Project Budgeting':'',
+  !u.system_admin&&(u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
+  !u.system_admin&&u.pras_portal?'Payments Management':''
  ].filter(Boolean);
  const name=u.username||u.display_name||u.email;
  tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc(roles||'No role')+
   '</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
+ if(isSystemAdministrator() && u.active){
+  actions.append(userRowAction('Workspace Role','roles','secondary',name,()=>openWorkspaceRole(u)));
+ }
  if(isSystemAdministrator() && u.active && !u.system_admin){
   actions.append(userRowAction('Assignments','roles','secondary',name,()=>window.openCentralTree(u,rpc)));
  }
- if(available||isSystemAdministrator()){
+ if(!u.system_admin&&(available||isSystemAdministrator())){
   actions.append(userRowAction('Portal settings','roles','secondary',name,()=>openAssignmentGuide(u,available?cfg:null)));
  }
  if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
@@ -448,6 +466,29 @@ async function loadMemberPage(page){
  body.append(tr);
  }
 }
+let workspaceRoleTarget;
+function openWorkspaceRole(member){
+ workspaceRoleTarget=member;
+ const role=$('#workspace-role');
+ role.value=member.system_admin?'system_admin':member.finance_admin?'finance_manager':'portal_roles_only';
+ for(const option of role.options)option.disabled=member.system_admin&&option.value!=='system_admin';
+ $('#workspace-role-member').textContent=member.username||member.display_name||member.email;
+ $('#workspace-role-feedback').textContent=member.system_admin&&member.finance_admin
+  ? 'This account still carries the Finance role. Assign another Finance Manager before you save System Administrator only.' : '';
+ $('#workspace-role-dialog').showModal();
+}
+$('#workspace-role-cancel').onclick=()=>$('#workspace-role-dialog').close();
+$('#workspace-role-form').onsubmit=async event=>{
+ event.preventDefault();
+ if(!workspaceRoleTarget?.active)return;
+ const save=$('#workspace-role-save'),feedback=$('#workspace-role-feedback');
+ save.disabled=true;feedback.textContent='';
+ try{
+  await rpc('set_workspace_role',{p_user:workspaceRoleTarget.user_id,p_role:$('#workspace-role').value});
+  $('#workspace-role-dialog').close();await load();
+ }catch(error){feedback.textContent=error.message;}
+ finally{save.disabled=false;}
+};
 $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
 $('#user-next').onclick=()=>loadMemberPage(memberPage+1);
 $('#user-page-retry').onclick=()=>loadMemberPage(memberPage);
@@ -1206,7 +1247,7 @@ function openUserAssignmentScope(user,scope='') {
  if(scope)sessionStorage.setItem('pras-selected-assignment-scope',scope);
  else sessionStorage.removeItem('pras-selected-assignment-scope');
  const target=document.documentElement.dataset.prasEmbed?window.parent:window;
- target.location.assign(document.documentElement.dataset.prasEmbed==='shared' ? './?view=shared-data&register=user-assignments' : './payments-management.html#system/assignments');
+ target.location.assign('./?view=system-administration&register=user-assignments');
 }
 
 function configureEmailField(){
@@ -1877,5 +1918,5 @@ const trainingSim=(()=>{
 })();
 for(const modal of [portalOnlyDialog,portalRolesDialog,assignmentDialog,$('#editor')])
  modal.addEventListener('close',returnToGuideIfCancelled);
-init().then(async () => { await restoreAssignmentGuide(); if (!document.documentElement.dataset.prasEmbed) return initTrainingDemo(); });
+init().then(async result => { if(result===false)return; await restoreAssignmentGuide(); });
 </script></html>

@@ -28,7 +28,7 @@
    const t=await response.json();session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};
    sessionStorage.setItem(sessionKey,JSON.stringify(session));
   }
-  const response=await fetch(api+'/rest/v1/rpc/budget_v2_pricing_'+op,{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)});
+  const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+(op==='workspace_access'?'access':'pricing_'+op),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)});
   const body=await response.json();if(!response.ok)throw Object.assign(Error(body?.message||'The revision could not be loaded.'),{code:body?.code});return body;
  }
  async function call(action,extra={}){
@@ -413,6 +413,7 @@
   }catch(error){$('send-feedback').textContent=error.message;}
  };
  async function init(){
+  if((await rpc('workspace_access'))?.system_admin===true){location.replace('./?view=system-administration');return;}
   if(!valid(comparison))throw Error('Choose a comparison from All Comparisons.');
   const requested=qs.get('revision');if(requested!==null&&!valid(requested))throw Error('This revision link is invalid.');
   const result=await call(requested?'read':'open',requested?{p_revision_id:requested}:{});

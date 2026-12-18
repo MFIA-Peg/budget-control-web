@@ -163,9 +163,10 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </section>
 <section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a></div></section>
 <section id="shared-history" hidden>
- <div class="shared-register-heading"><h2>Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
+ <div class="shared-register-heading"><h2 id="shared-area-title">Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
   <button type="button" id="shared-companies-tab" hidden>Companies</button>
+  <button type="button" id="shared-pras-setup-tab" aria-pressed="false" hidden>PRAS Settings</button>
   <button type="button" id="shared-users-tab" aria-pressed="false" hidden>Users</button>
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
@@ -185,6 +186,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
   <div class="actions"><button id="shared-assignment-back" type="button">Back to Users</button></div>
   <iframe id="shared-assignment-frame" title="Department and Project Assignments" style="width:100%;height:76vh;min-height:440px;border:0"></iframe>
  </div>
+ <div id="shared-pras-setup-view" hidden><iframe id="shared-pras-setup-frame" title="PRAS Administration" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
  <div id="shared-history-view" hidden><iframe id="shared-history-frame" title="Historical Purchases" style="width:100%;height:76vh;min-height:440px;border:0;margin-top:12px"></iframe></div>
  <section id="shared-approval-history" aria-labelledby="shared-approval-title" hidden><div class="actions"><h3 id="shared-approval-title">Approved item and supplier history</h3><button id="print-shared-approved-history" type="button">Print Report</button></div><div id="shared-history-content"></div></section>
 </section>
@@ -401,7 +403,7 @@ function setSharedView(active,section,register,route){
  add.onclick=null;
  if(register)add.textContent='Add New '+sharedAddLabels[register];
  const url=new URL(location.href);
- if(url.searchParams.get('view')==='shared-data'){
+ if(['shared-data','system-administration'].includes(url.searchParams.get('view'))){
   url.searchParams.set('register',route||register||(section==='shared-approval-history'?'approved-history':'history'));
   history.replaceState(null,'',url);
  }
@@ -412,15 +414,12 @@ function setSharedView(active,section,register,route){
  byId('shared-supplier-tabs').hidden=!suppliersActive;
  byId('shared-supplier-list-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-register-results'));
  byId('shared-approved-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-approval-history'));
- for(const id of ['shared-register-results','shared-history-view','shared-approval-history','shared-users-view','shared-assignment-view']){
+ for(const id of ['shared-register-results','shared-history-view','shared-approval-history','shared-users-view','shared-assignment-view','shared-pras-setup-view']){
   byId(id).hidden=id!==section;
  }
 }
-function canManageSharedUsers(){
- return currentAccess?.system_admin===true||currentAccess?.finance_admin===true;
-}
 function openSharedUsers(){
- if(!canManageSharedUsers())return;
+ if(currentAccess?.system_admin!==true)return;
  ++sharedRegisterRequest;
  setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
  const frame=byId('shared-users-frame');
@@ -433,16 +432,42 @@ function openSharedAssignments(){
  byId('shared-assignment-frame').src='./payments-management.html?embed=shared-assignments#system/assignments';
 }
 byId('shared-users-tab').onclick=openSharedUsers;
-byId('shared-companies-tab').onclick=async()=>{
- const request=++sharedRegisterRequest,host=byId('shared-register-results');
- setSharedView(byId('shared-companies-tab'),'shared-register-results',null,'companies');
- host.textContent='Loading…';
- try{
-  const rows=await rpc('shared_companies',{});
-  if(request!==sharedRegisterRequest)return;
-  host.replaceChildren();show('h3','Companies',host);reportTable(host,['Code','Company'],rows);
- }catch{if(request===sharedRegisterRequest)host.textContent='Company directory unavailable.'}
-};
+byId('shared-companies-tab').onclick=()=>openCentralPrasSettings(true);
+byId('shared-pras-setup-tab').onclick=()=>openCentralPrasSettings(false);
+function openCentralPrasSettings(companiesOnly){
+ if(currentAccess?.system_admin!==true)return;
+ ++sharedRegisterRequest;
+ setSharedView(byId(companiesOnly?'shared-companies-tab':'shared-pras-setup-tab'),'shared-pras-setup-view',null,companiesOnly?'companies':'pras-settings');
+ const url=new URL('./payments-management.html',location.href);
+ url.searchParams.set('embed','system-administration');
+ url.searchParams.set('v','central-admin-1');
+ if(companiesOnly)url.searchParams.set('pane','companies');
+ url.hash=companiesOnly?'system/companies':'system/departments';
+ const frame=byId('shared-pras-setup-frame');
+ if(frame.src!==url.href)frame.src=url.href;
+}
+async function openCentralAdministration(){
+ if(currentAccess?.system_admin!==true)return;
+ const url=new URL(location.href);
+ url.searchParams.set('view','system-administration');
+ const register=url.searchParams.get('register')||'users';
+ history.replaceState(null,'',url);
+ byId('workspace').dataset.view='system-administration';
+ byId('module-hub').hidden=true;
+ byId('shared-history').hidden=false;
+ byId('workspace-home').hidden=true;
+ byId('shared-area-title').textContent='System Administration | إدارة النظام';
+ byId('shared-users-tab').hidden=false;
+ byId('shared-companies-tab').hidden=false;
+ byId('shared-pras-setup-tab').hidden=false;
+ byId('shared-purchase-history').hidden=true;
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
+ if(register==='companies'){openCentralPrasSettings(true);return;}
+ if(register==='pras-settings'){openCentralPrasSettings(false);return;}
+ if(register==='user-assignments'){openSharedAssignments();return;}
+ if(currentSharedHistory&&Object.hasOwn(sharedRegisters,register)){await openSharedRegister(register);return;}
+ openSharedUsers();
+}
 window.addEventListener('message',event=>{
  const frame=byId('shared-assignment-frame');
  if(event.origin!==location.origin||event.source!==frame.contentWindow||byId('shared-assignment-view').hidden
@@ -574,20 +599,21 @@ async function openSharedApprovedHistory(){
 byId('shared-approved-tab').onclick=openSharedApprovedHistory;
 byId('shared-supplier-list-tab').onclick=()=>openSharedRegister('suppliers');
 async function openSharedHistory(){
- if(!currentSharedHistory&&!canManageSharedUsers())return;
+ if(currentAccess?.system_admin===true){await openCentralAdministration();return;}
+ if(!currentSharedHistory)return;
  const workspace=byId('workspace'),url=new URL(location.href);
  workspace.dataset.view='shared-data';
  url.searchParams.set('view','shared-data');
  history.replaceState(null,'',url);
  byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('workspace-home').hidden=false;
  status.textContent='';
- byId('shared-users-tab').hidden=!canManageSharedUsers();
- byId('shared-companies-tab').hidden=!canManageSharedUsers();
+ byId('shared-area-title').textContent='Shared Data';
+ byId('shared-users-tab').hidden=true;
+ byId('shared-companies-tab').hidden=true;
+ byId('shared-pras-setup-tab').hidden=true;
  for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
  byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');
- if(register==='user-assignments'&&canManageSharedUsers()){openSharedAssignments();return;}
- if((register==='users'||!currentSharedHistory)&&canManageSharedUsers()){openSharedUsers();return;}
  if(register==='approved-history')await openSharedApprovedHistory();
  else if(register==='history'&&currentPricingAccess?.can_enter)openSharedPurchaseHistory();
  else await openSharedRegister(Object.hasOwn(sharedRegisters,register)?register:'departments');
@@ -598,6 +624,15 @@ async function openSession(){
  if(session.expires<=Date.now()+30000)await refreshSession();
  if(!(await openWorkspaceLogin()))return;
  const access=await rpc('access',{});
+ if(access.system_admin===true){
+  currentAccess=access;
+  currentPricingAccess=null;
+  currentSharedHistory=await rpc('shared_history_access',{}).catch(()=>false)===true;
+  login.hidden=true;byId('sign-in-label').hidden=true;byId('logout').hidden=false;
+  status.textContent='';
+  await openCentralAdministration();
+  return;
+ }
  const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
  const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
  const [projectManager,poIssuer,pras]=await Promise.all([
@@ -614,7 +649,7 @@ async function openSession(){
  byId('pricing-module').hidden=!pricing.can_enter;
  byId('project-manager-module').hidden=!projectManager;
  byId('pricing-issuer-module').hidden=!poIssuer;
- byId('shared-history-module').hidden=!sharedHistory&&!canManageSharedUsers();
+ byId('shared-history-module').hidden=!sharedHistory;
  byId('pras-module').hidden=!pras;
  byId('module-hub').hidden=false;
  byId('workspace').dataset.view='module-hub';
@@ -624,7 +659,8 @@ async function openSession(){
  const requested=new URL(location.href);
  const requestedView=requested.searchParams.get('view');
  const registers=new Set(['customers','departments','projects','orders','closed-orders']);
- if(requestedView==='shared-data'&&(sharedHistory||canManageSharedUsers())){await openSharedHistory();return;}
+ if(requestedView==='shared-data'&&sharedHistory){await openSharedHistory();return;}
+ if(requestedView==='system-administration'){requested.searchParams.delete('view');requested.searchParams.delete('register');history.replaceState(null,'',requested);}
  if(registers.has(requestedView)&&sharedHistory){
    requested.searchParams.set('view','shared-data');requested.searchParams.set('register',requestedView==='closed-orders'?'orders':requestedView);
    history.replaceState(null,'',requested);await openSharedHistory();return;
@@ -637,6 +673,7 @@ async function openSession(){
 }
 function showWorkspaceHub(){
  if(!currentAccess)return;
+ if(currentAccess.system_admin===true){void openCentralAdministration();return;}
  const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('register');history.replaceState(null,'',url);
  byId('module-hub').hidden=false;byId('shared-history').hidden=true;byId('workspace').dataset.view='module-hub';
  status.textContent='Choose a workspace.';
@@ -707,6 +744,7 @@ byId('logout').onclick=()=>{
   void request(session,'/rest/v1/rpc/budget_v2_pras_close_session',{}).catch(()=>{});
  }
  session=null;currentAccess=null;currentPricingAccess=null;currentSharedHistory=false;
+ for(const id of ['shared-users-frame','shared-assignment-frame','shared-pras-setup-frame'])byId(id).removeAttribute('src');
  ++sharedRegisterRequest;
  for(const id of ['shared-history-frame','shared-users-frame','shared-assignment-frame'])byId(id).removeAttribute('src');
  for(const id of ['shared-register-results','shared-history-content'])byId(id).replaceChildren();

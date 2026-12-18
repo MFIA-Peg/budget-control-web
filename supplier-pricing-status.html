@@ -91,6 +91,7 @@ async function load(){
  const key=++request;ready=false;q('#print').disabled=true;q('#refresh').disabled=true;
  q('#status').textContent='Loading comparison status…';
  try{
+  if((await rpc('access'))?.system_admin===true){location.replace('./?view=system-administration');return;}
   const [data,access,stages]=await Promise.all([rpc('pricing_open_comparison_status'),rpc('pricing_access').catch(()=>null),rpc('pricing_line_inbox_stages').catch(()=>[])]);
   if(key!==request)return;
   rows=data;ready=true;
