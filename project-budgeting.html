@@ -1201,7 +1201,7 @@ function renderWorkspace(){
     return;
   }
   if(section==='register'){
-    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>Add New Budget</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>Create New Budget</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
     E('register-new').onclick=()=>{readOnly=false;switchRecord('');};
     bindLiveRegister();return;
   }
@@ -1242,7 +1242,7 @@ function renderWorkspace(){
   }
   if(readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work))){
     w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
-    E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
+    E('save-status').textContent=(saveNotice?saveNotice+' ':'')+'This budget is read-only in this view. Check the status and available actions in Budget Register.';
   }
 }
 
@@ -1323,10 +1323,11 @@ async function bootLive(){
     if((await liveRpc('access',{}))?.system_admin===true){location.replace('./?view=system-administration');return;}
     liveCatalog=await liveRpc('project_budget_catalog',{});
     if(!liveCatalog?.access?.can_view)throw Error('This account does not have Budget access.');
-    saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());render();
+    saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());
+    if(liveCatalog.access.scoped_workflow)go('plan','register');else render();
   }catch(e){E('nav').hidden=true;E('workspace').innerHTML='<section class="panel"><h2>Project Budgeting sign-in</h2><p>'+esc(e.message)+'</p><a href="./">Open Workspace Home</a></section>';}
 }
-function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:'Reviewed · awaiting approval',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
+function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:'First review complete · awaiting Procurement',procurement_reviewed:'Procurement review complete · awaiting Finance',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
 function staged(o){return o.version&&o.workflow!=='draft';}
 async function liveSave(){
   if(liveBusy)return;
@@ -1342,9 +1343,10 @@ function upsertLive(o){saved= o.workflow==='archived'?saved.filter(x=>x.id!==o.i
 function registryActions(o){
   const acts=[];
   if(o.workflow==='draft'&&o.mayEdit)acts.push(['submit','Submit for review']);
-  if(o.workflow==='submitted'&&o.mayReview)acts.push(['review','Complete review']);
-  if(o.workflow==='reviewed'&&o.mayApprove)acts.push(['approve','Approve &amp; lock']);
-  if(['submitted','reviewed'].includes(o.workflow)&&(o.mayReview||o.mayApprove))acts.push(['return','Return to draft']);
+  if(o.workflow==='submitted'&&o.mayReview)acts.push(['review','Complete first review']);
+  if(o.workflow==='reviewed'&&o.mayReviewSecond)acts.push(['review_second','Complete Procurement review']);
+  if(o.workflow==='procurement_reviewed'&&o.mayApprove)acts.push(['approve','Approve &amp; lock']);
+  if(['submitted','reviewed','procurement_reviewed'].includes(o.workflow)&&(liveCatalog?.access?.scoped_workflow?o.mayReturn:(o.mayReview||o.mayApprove)))acts.push(['return','Return to draft']);
   if(o.workflow==='approved'&&o.mayReopen)acts.push(['reopen','Open budget revision']);
   if(o.workflow==='draft'&&o.mayArchive)acts.push(['archive','Archive']);
   return acts;

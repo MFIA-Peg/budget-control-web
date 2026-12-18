@@ -2,17 +2,34 @@
  const dialog=document.getElementById('pras-central')
  const root=document.getElementById('pras-central-tree'),title=document.getElementById('pras-central-title'),status=document.getElementById('pras-central-instruction')
  const footer=dialog.querySelector('.actions')
+ const localeKey='budget-workspace-language';
+ const language=()=>{let saved;try{saved=localStorage.getItem(localeKey)}catch{}return saved==='ar'||saved==='en'?saved:document.documentElement.lang.toLowerCase().startsWith('ar')?'ar':'en'};
+ const tr=(ar,en)=>language()==='ar'?ar:en;
+ const assignmentTitle=()=>tr('تعيينات الموظف في النظام','Employee Assignments');
+ window.employeeAssignmentsLabel=assignmentTitle;
+ const portalsAr={pras:'إدارة المدفوعات',pricing:'تسعير الموردين',budget:'موازنات المشاريع'};
+ const rolesAr={creator:'مسؤول المشتريات',manager:'مدير القسم',project:'مدير المشروع',finance:'المدير المالي',
+  treasury:'مسؤول الخزينة',bank:'مسؤول البنوك',accounting:'المحاسب',cash:'أمين العهدة',final:'المعتمد النهائي',
+  entry:'مسؤول المشتريات',reviewer:'مدير القسم',approver:'المدير المالي'};
+ const permissionsAr={add:'إضافة',edit:'تعديل',delete:'حذف',review:'مراجعة',review_second:'المراجعة الثانية',
+  approve:'الاعتماد النهائي',return:'إرجاع',post:'ترحيل قيد',upload:'رفع مستند',proof:'إرفاق إثبات',
+  issue:'إصدار أمر شراء للمورّد',export:'تصدير التقارير',read:'عرض التقارير'};
+ const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
+ const roleLabel=(p,k,label)=>p==='pras'?label:language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
+ const permissionLabel=(p,k,label)=>p==='pras'?label:k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
+
  const css=document.createElement('style')
  css.textContent=`
- #pras-central.matrix{direction:rtl;background:white;border:1px solid #d4dfe7;border-radius:17px;padding:0;width:min(990px,96vw);max-width:96vw;max-height:95vh;box-shadow:0 20px 80px #0a23354a;font:15px/1.5 "Segoe UI",Tahoma,Arial;color:#173348;overflow:hidden;text-align:right}
+ #pras-central.matrix{background:white;border:1px solid #d4dfe7;border-radius:17px;padding:0;width:min(990px,96vw);max-width:96vw;max-height:95vh;box-shadow:0 20px 80px #0a23354a;font:15px/1.5 "Segoe UI",Tahoma,Arial;color:#173348;overflow:hidden;text-align:start}
  #pras-central.matrix[open]{display:flex;flex-direction:column}
  #pras-central.matrix::backdrop{background:#102c4099;backdrop-filter:blur(3px)}
  .matrix #pras-central-title{margin:0;color:#fff;background:#112f43;font:700 21px "Segoe UI",Arial;padding:15px 25px;display:flex;align-items:center;gap:13px}
  .matrix #pras-central-title span{font-size:13px;font-weight:500;color:#aae3d4;margin-inline-start:auto}
  .matrix #pras-central-instruction{background:#edf6f6;color:#23575e;margin:0;padding:10px 25px;font-size:14px}
  .matrix #pras-central-tree{display:block;overflow:auto;flex:1;padding:12px 22px;max-height:none;background:white;margin:0}
+ .matrix .workspace-tabs{display:flex;gap:.5rem;flex-wrap:wrap;margin:0 0 .7rem}.matrix .workspace-tab[aria-pressed="true"]{font-weight:700;outline:2px solid #126f69}
  .matrix .limb{margin:0;padding:0;background:transparent;border:0}
- .matrix .nest{margin:0 17px 1px 0;padding:0 16px 0 0;border-right:1px solid #c7d7df}
+ .matrix .nest{margin-block:0 1px;margin-inline-start:17px;padding-inline-start:16px;border-inline-start:1px solid #c7d7df}
  .matrix .rail{display:flex;gap:10px;align-items:center;min-height:38px;padding:3px 6px;box-sizing:border-box;border-bottom:1px solid #eef2f4;border-radius:5px}
  .matrix .level1>.rail{background:#eaf0f6;color:#183b56;margin:6px 0 2px;font-size:16px;font-weight:700}
  .matrix .level2>.rail{font-weight:650;background:#f7f9fc}
@@ -55,11 +72,11 @@
      const company=String(section.company_id),department=String(section.department_id);
      for(const [portal,meta] of Object.entries(data.catalog||{})){
        if(Array.isArray(section.portals)&&!section.portals.includes(portal))continue;
-       for(const [role,[, ...permissions]] of Object.entries(meta.roles||{})){
+       for(const [role,[label, ...permissions]] of Object.entries(meta.roles||{})){
          for(const permission of permissions){
            const parts=[company,department,portal,role,permission];
            if(!parts.every((_,idx)=>keys.has(parts.slice(0,idx+1).join('/'))))continue;
-           const display=[section.company,section.department,portalsEn[portal]||portal,rolesEn[role]||role,permissionsEn[permission]||permission];
+           const display=[section.company,section.department,portalsEn[portal]||portal,label||rolesEn[role]||role,data.labels?.[permission]||permissionsEn[permission]||permission];
            let node=rootNode;
            parts.forEach((part,level)=>{
              if(!node.children.has(part))node.children.set(part,{children:new Map(),label:String(display[level]??part)});
@@ -80,25 +97,34 @@
    }catch(error){status.textContent=error.message||'The permissions PDF could not be opened.';}
  }
  async function requireTreeSession(rpc){
-  const result=await rpc('pras_touch_session');
-  if(result?.state==='ready')return;
-  const error=new Error(result?.state==='denied'
-   ?'لا تملك صلاحية إدارة التعيينات في براس.'
-   :'جدّد تسجيل دخول مدير النظام برمز تطبيق المصادقة، ثم افتح التعيينات من جديد.');
+  const verified=await rpc('can_manage_users');
+  if(verified===true)return;
+  const error=new Error('Sign in again as a verified System Administrator to manage assignments.');
   error.treeSession=true;
   throw error;
  }
  let run=0
- window.openCentralTree=async(user,rpc,{workspaceOnly=false}={})=>{
+ window.openCentralTree=async(user,rpc,{workspaceOnly=false,portal=null}={})=>{
  const seq=++run
  document.getElementById('pras-central-close').onclick=()=>dialog.close()
  dialog.onclose=()=>{++run}
- dialog.classList.add('matrix');root.replaceChildren();summary.textContent='';title.textContent='تعيينات المستخدم';el('span',title,'إدارة الصلاحيات')
- status.textContent='جارٍ تحميل التعيينات…';save.disabled=true;print.disabled=true;print.onclick=null
- document.getElementById('pras-central-close').textContent='إغلاق'
+ dialog.classList.add('matrix');dialog.lang=language();dialog.dir=tr('rtl','ltr');
+ root.replaceChildren();summary.textContent='';title.textContent=assignmentTitle();
+ el('span',title,tr('إدارة الصلاحيات','Access management'));
+ const locale=el('button',title,tr('English','العربية'));locale.type='button';
+ locale.setAttribute('aria-label',tr('عرض الشاشة بالإنجليزية','Show this screen in Arabic'));
+ locale.onclick=()=>{
+   if(root.inert||(!save.disabled&&!confirm(tr('تجاهل الاختيارات غير المحفوظة؟','Discard unsaved selections?'))))return;
+   try{localStorage.setItem(localeKey,tr('en','ar'))}catch{return}
+   document.querySelectorAll('[data-assignment-label]').forEach(button=>{button.textContent=assignmentTitle()});
+   void window.openCentralTree(user,rpc,{workspaceOnly,portal});
+ };
+ save.textContent=tr('حفظ التعيينات','Save assignments');print.textContent=tr('فتح ملف الصلاحيات','Open Permissions PDF');
+ status.textContent=tr('جارٍ تحميل التعيينات…','Loading assignments…');save.disabled=true;print.disabled=true;print.onclick=null
+ document.getElementById('pras-central-close').textContent=tr('إغلاق','Close')
  if(!dialog.open)dialog.showModal()
  save.hidden=workspaceOnly; root.hidden=workspaceOnly
- if(workspaceOnly){status.textContent='هذا الحساب مخصّص لإدارة النظام، ولا تُمنح له صلاحيات تشغيل البوابات.';print.disabled=false;print.onclick=()=>printable(user,null,null);return}
+ if(workspaceOnly){status.textContent=tr('هذا الحساب مخصّص لإدارة النظام، ولا تُمنح له صلاحيات تشغيل البوابات.','The System Administrator cannot be assigned portal workflow permissions.');print.disabled=false;print.onclick=()=>printable(user,null,null);return}
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
@@ -106,12 +132,41 @@
  if(seq!==run)return
  data.centers=[...(data.centers||[]),...(data.directory_only||[])].sort((a,b)=>
   a.company.localeCompare(b.company)||a.company_id.localeCompare(b.company_id)||a.department.localeCompare(b.department));
+ const allPortals=Object.entries(data.catalog||{});
+ const portalKeys=allPortals.map(([key])=>key);
+ if(portal&&!portalKeys.includes(portal))throw Error('Unknown workspace');
+ portal=portal||portalKeys[0];
+ if(!portal)throw Error('No configured workspaces');
+ data.catalog=Object.fromEntries(allPortals.filter(([key])=>key===portal));
+ const tabs=el('div',root,'','workspace-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label',tr('تعيينات البوابات','Workspace assignments'));
+ for(const [key,meta] of allPortals){
+  const tab=el('button',tabs,portalLabel(key,meta)||key,'workspace-tab');tab.type='button';
+  tab.dataset.workspace=key;tab.setAttribute('aria-pressed',String(key===portal));
+  tab.onclick=()=>{
+   if(key===portal)return;
+   if(root.inert||(!save.disabled&&!confirm(tr('تجاهل الاختيارات غير المحفوظة لهذه البوابة؟','Discard unsaved selections in this workspace?'))))return;
+   void window.openCentralTree(user,rpc,{workspaceOnly,portal:key});
+  };
+ }
+ const home=data.home_organization;
+ if(home)data.centers.sort((a,b)=>Number(b.company_id===home.company_id&&b.department_id===home.department_id)-Number(a.company_id===home.company_id&&a.department_id===home.department_id));
+ const allowed=Array.isArray(data.available_paths)?new Set(data.available_paths):null;
  const values=new Set(data.keys),opened=new Set(),nodes=new Map()
  let old=new Set(values)
  print.disabled=false;print.onclick=()=>printable(user,data,old)
- const effective=k=>k.split('/').every((x,i,t)=>values.has(t.slice(0,i+1).join('/')))
- const diff=()=>[...nodes.keys()].filter(k=>old.has(k)!==values.has(k)).map(path=>({path,checked:values.has(path)}))
- const help='السهم لفتح الفرع وإغلاقه فقط. في براس تُمنح فقط الصلاحيات التي تحدّدها لكل شركة وقسم. الموازنات والتسعير قد تحتاجان تفعيل الوصول الأساسي من إعدادات البوابات الحالية.'
+ const effective=k=>k.split('/').every((x,i,t)=>portal&&i<3||values.has(t.slice(0,i+1).join('/')))
+ const diff=()=>{
+  const edits=new Map([...nodes.keys()].filter(k=>old.has(k)!==values.has(k)).map(path=>[path,{path,checked:values.has(path)}]));
+  if(portal)for(const {path,checked} of [...edits.values()]){
+   const parts=path.split('/');
+   if(checked)for(let i=1;i<=3;i++){
+    const ancestor=parts.slice(0,i).join('/');
+    if(!old.has(ancestor))edits.set(ancestor,{path:ancestor,checked:true});
+   }
+  }
+  return [...edits.values()];
+ }
+ const help=tr('افتح الفرع بالسهم، وحدّد الصلاحيات المطلوبة واحفظ. الإجراءات غير الجاهزة تبقى مقفلة.','Expand with the arrow. Select permissions and save. Unsupported actions stay locked.')
  function sync(){
  let roles=0,permissions=0
  for(const [path,{box,mark}] of nodes){
@@ -123,21 +178,25 @@
  if(mark){
  const count=[...values].filter(k=>k.startsWith(path+'/')&&k.split('/').length===5&&effective(k)).length
  mark.className=count?'mark':''
- mark.textContent=count?(count===1?'صلاحية واحدة':count===2?'صلاحيتان':count+' صلاحيات'):box.checked&&!on?'بانتظار تفعيل الفرع':depth===4?'دون صلاحيات':['','شركة','قسم','بوابة'][depth]
+ mark.textContent=count?tr(count+' محددة',count+' selected'):box.checked&&!on?tr('بانتظار تفعيل الفرع','Parent not selected'):depth===4?tr('دون صلاحيات','No permissions'):tr(['','','شركة','قسم','بوابة'][depth]||'',['','','Company','Department','Portal'][depth]||'')
  }}
- summary.textContent=roles+' أدوار مفعّلة   •   '+permissions+' صلاحيات نافذة'
+ summary.textContent=tr(roles+' أدوار محددة • '+permissions+' صلاحيات محددة',roles+' selected roles • '+permissions+' selected permissions')
  save.disabled=!diff().length
  }
  function check(parent,path,name){
  const box=el('input',parent);box.type='checkbox';box.dataset.key=path;box.setAttribute('aria-label',name)
  nodes.set(path,{box})
- box.onchange=()=>{if(box.checked)values.add(path);else values.delete(path);status.textContent=help;sync()}
+ box.onchange=()=>{
+  if(box.checked)values.add(path);
+  else for(const key of [...values])if(key===path||key.startsWith(path+'/'))values.delete(key);
+  status.textContent=help;sync()
+ }
  }
  function branch(parent,path,name,open=false){
  const depth=path.split('/').length
  const wrap=el('div',parent,'','limb level'+depth),rail=el('div',wrap,'','rail')
- const fold=el('button',rail,'‹','fold');fold.type='button';fold.dataset.fold=path;fold.setAttribute('aria-label','فتح أو إغلاق '+name)
- check(rail,path,name);el('span',rail,name);nodes.get(path).mark=el('small',rail)
+ const fold=el('button',rail,'‹','fold');fold.type='button';fold.dataset.fold=path;fold.setAttribute('aria-label',tr('فتح أو إغلاق ','Expand or collapse ')+name)
+ if(!portal||depth>2)check(rail,path,name);el('span',rail,name);if(nodes.has(path))nodes.get(path).mark=el('small',rail)
  const nest=el('div',wrap,'',depth===4?'nest perms':'nest')
  function expand(v){nest.hidden=!v;fold.setAttribute('aria-expanded',String(v));if(v)opened.add(path);else opened.delete(path)}
  expand(open)
@@ -145,16 +204,16 @@
  return nest
  }
  dialog.classList.remove('assigned')
- const identity=el('div',root,'','rail');const toggle=el('button',identity,'‹','fold');toggle.type='button';toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-label','المستخدم')
- el('strong',identity,data.name);el('small',identity,'المستخدم')
- const filter=el('button',identity,'عرض الأدوار المعيّنة فقط','role-filter')
+ const identity=el('div',root,'','rail');const toggle=el('button',identity,'‹','fold');toggle.type='button';toggle.setAttribute('aria-expanded','true');toggle.setAttribute('aria-label',tr('الموظف','Employee'))
+ el('strong',identity,data.name);el('small',identity,tr('الموظف','Employee'))
+ const filter=el('button',identity,tr('عرض الأدوار المعيّنة فقط','Show assigned roles only'),'role-filter')
  filter.type='button'
  filter.onclick=()=>{
  const filtered=dialog.classList.toggle('assigned')
  filter.setAttribute('aria-pressed',String(filtered))
- filter.textContent=filtered?'عرض كل الأدوار':'عرض الأدوار المعيّنة فقط'
+ filter.textContent=filtered?tr('عرض كل الأدوار','Show all roles'):tr('عرض الأدوار المعيّنة فقط','Show assigned roles only')
  }
- const pending=sessionStorage.getItem('pras-first-entry-company')
+ const pending=portal?null:sessionStorage.getItem('pras-first-entry-company')
  if(pending && data.centers.some(x=>x.company_id===pending)){
    const back=el('button',identity,'العودة إلى براس')
    back.type='button'
@@ -172,24 +231,26 @@
  if(Array.isArray(x.portals)&&x.portals.length===0){
    const row=el('div',groups.get(x.company_id),'','rail directory-only');
    el('span',row,x.department);
-   el('small',row,'No workspace available for assignment');
+   el('small',row,tr('لا توجد بوابة متاحة للتعيين','No workspace available for assignment'));
    continue;
  }
- const dept=branch(groups.get(x.company_id),dp,x.department,false)
- for(const [portal,meta] of Object.entries(data.catalog)){
- if(Array.isArray(x.portals)&&!x.portals.includes(portal))continue
- const pk=dp+'/'+portal,sub=branch(dept,pk,meta.title,false)
+ if(portal&&Array.isArray(x.portals)&&!x.portals.includes(portal))continue;
+ const dept=branch(groups.get(x.company_id),dp,x.department,!!home&&x.company_id===home.company_id&&x.department_id===home.department_id)
+ for(const [portalKey,meta] of Object.entries(data.catalog)){
+ if(Array.isArray(x.portals)&&!x.portals.includes(portalKey))continue
+ const pk=dp+'/'+portalKey,sub=portal?dept:branch(dept,pk,meta.title,false)
  for(const [role,[label,...actions]] of Object.entries(meta.roles)){
- const displayLabel=portal==='pras'&&role==='finance'?'Finance Manager (Finance Approver)':label
- const key=pk+'/'+role,items=branch(sub,key,displayLabel,false)
- for(const a of actions){const lab=el('label',items);check(lab,key+'/'+a,data.labels[a]);lab.append(data.labels[a])}
+ const key=pk+'/'+role, visible=allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions;
+ if(!visible.length)continue;
+ const items=branch(sub,key,roleLabel(portalKey,role,label),false);
+ for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
  }
  }}
  status.textContent=help;sync()
  save.onclick=async()=>{
  const edits=diff();if(!edits.length)return
  const portals=[...new Set(edits.map(e=>e.path.split('/')[2]).filter(Boolean))]
- if(portals.length && !confirm('حفظ التعيينات للبوابات التالية فقط؟ راجع الشركة والقسم والدور والصلاحيات قبل الحفظ.\n'+portals.map(k=>data.catalog[k].title).join('، ')))return
+ if(portals.length && !confirm(tr('حفظ التعيينات لهذه البوابة؟','Save assignments for this workspace?')+'\n'+portals.map(k=>portalLabel(k,data.catalog[k])).join(', ')))return
  save.disabled=true;root.inert=true
  try{
  await requireTreeSession(rpc)
@@ -197,11 +258,11 @@
  const fresh=await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
  if(seq!==run)return
  data.version=fresh.version;old=new Set(fresh.keys);values.clear();for(const k of old)values.add(k)
- status.textContent='تم حفظ التعيينات'
+ status.textContent=tr('تم حفظ التعيينات','Assignments saved')
 
- }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:'تعذّر الحفظ. تحقّق من فصل المهام وحداثة التعيينات. أعد فتح الشجرة للتحقق من آخر التعديلات.'}
+ }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:tr('تعذّر الحفظ. أعد فتح الشاشة للتحقق من أحدث التعيينات.','Could not save. Reopen the screen to check the latest assignments.')}
  finally{root.inert=false;sync()}
  }
- }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:'تعذّر فتح صلاحيات هذا المستخدم. تأكّد أنه حساب نشط بغير دور مدير النظام.'}
+ }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:tr('تعذّر فتح تعيينات الموظف.','Could not open employee assignments.')}
  }
 })()
