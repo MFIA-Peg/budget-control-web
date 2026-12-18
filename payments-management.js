@@ -472,7 +472,7 @@
     const panel = $('#pras-first-entry');
     panel.hidden = !pending;
     $('#first-entry-stage').textContent = gaps.length ? 'Complete the missing definitions and recheck setup.'
-      : 'Open Users, choose the employee and use Assignments to set the PRAS department and role. Reopen PRAS from Workspace Home to recheck setup.';
+      : 'Open Users, choose the employee and use Assignments to select PRAS permissions within existing access. Return to PRAS to recheck setup.';
     $('#first-entry-checklist').replaceChildren(...gaps.map(key=>{
       const li=document.createElement('li');
       li.textContent=labels[key] || 'Company';
@@ -481,6 +481,7 @@
     const next=$('#first-entry-next');
     next.hidden = !pending || gaps.length>0;
     next.onclick = () => {
+      sessionStorage.setItem('pras-first-entry-company',company.id);
       location.assign('./?view=shared-data&register=users');
     };
     if (pending) {
