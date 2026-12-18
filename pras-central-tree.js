@@ -39,23 +39,66 @@
  function el(tag,parent,text,cls){const e=document.createElement(tag);if(text)e.textContent=text;if(cls)e.className=cls;parent.append(e);return e}
  const save=el('button',footer,'حفظ التعيينات');save.type='button';save.id='tree-save'
  const summary=el('span',footer);summary.id='tree-summary';footer.prepend(summary)
+ const print=el('button',footer,'Open Permissions PDF','secondary');print.type='button';print.id='tree-print-permissions';
+ const portalsEn={pras:'Payments Management (PRAS)',budget:'Project Budgeting',pricing:'Supplier Pricing'};
+ const rolesEn={treasury:'Treasury Reviewer',bank:'Bank Officer',creator:'Requester',manager:'Department Manager',
+   project:'Project Manager',finance:'Finance Approver',final:'Final Approver',procurement:'Purchasing Manager',
+   cash:'Cash Custodian',accounting:'Accounting',report:'Reports',reviewer:'Reviewer',
+   issuer:'Vendor PO Issuer',entry:'Data Entry',approver:'Final Approver'};
+ const permissionsEn={add:'Add',edit:'Edit',delete:'Delete',review:'Review',approve:'Approve',post:'Post accounting entry',
+   upload:'Upload bank transfer',proof:'Attach proof',issue:'Issue vendor purchase order',return:'Return',export:'Export',read:'Read'};
+ const nameOf=u=>u.display_name||u.username||'User';
+ const roleOf=u=>u.system_admin?'System Administrator':u.finance_admin?'Finance Manager':'Scoped portal roles only';
+ function savedRows(data,keys){
+   const rootNode={children:new Map()};
+   for(const section of data.centers||[]){
+     const company=String(section.company_id),department=String(section.department_id);
+     for(const [portal,meta] of Object.entries(data.catalog||{})){
+       if(Array.isArray(section.portals)&&!section.portals.includes(portal))continue;
+       for(const [role,[, ...permissions]] of Object.entries(meta.roles||{})){
+         for(const permission of permissions){
+           const parts=[company,department,portal,role,permission];
+           if(!parts.every((_,idx)=>keys.has(parts.slice(0,idx+1).join('/'))))continue;
+           const display=[section.company,section.department,portalsEn[portal]||portal,rolesEn[role]||role,permissionsEn[permission]||permission];
+           let node=rootNode;
+           parts.forEach((part,level)=>{
+             if(!node.children.has(part))node.children.set(part,{children:new Map(),label:String(display[level]??part)});
+             node=node.children.get(part);
+           });
+         }
+       }
+     }
+   }
+   const rows=[];
+   const append=(node,level)=>{for(const child of node.children.values()){rows.push({level,label:child.label});append(child,level+1);}};
+   append(rootNode,0);
+   return rows;
+ }
+ function printable(user,data,saved){
+   try{
+    window.openPrasPermissionsPdf({name:data?.name||nameOf(user),workspaceRole:'Workspace role: '+roleOf(user),rows:data?savedRows(data,saved):[]});
+   }catch(error){status.textContent=error.message||'The permissions PDF could not be opened.';}
+ }
  let run=0
- window.openCentralTree=async(user,rpc)=>{
+ window.openCentralTree=async(user,rpc,{workspaceOnly=false}={})=>{
  const seq=++run
  document.getElementById('pras-central-close').onclick=()=>dialog.close()
  dialog.onclose=()=>{++run}
  dialog.classList.add('matrix');root.replaceChildren();summary.textContent='';title.textContent='تعيينات المستخدم';el('span',title,'إدارة الصلاحيات')
- status.textContent='جارٍ تحميل التعيينات…';save.disabled=true
+ status.textContent='جارٍ تحميل التعيينات…';save.disabled=true;print.disabled=true;print.onclick=null
  document.getElementById('pras-central-close').textContent='إغلاق'
  if(!dialog.open)dialog.showModal()
+ save.hidden=workspaceOnly; root.hidden=workspaceOnly
+ if(workspaceOnly){status.textContent='هذا الحساب مخصّص لإدارة النظام، ولا تُمنح له صلاحيات تشغيل البوابات.';print.disabled=false;print.onclick=()=>printable(user,null,null);return}
  try{
  const data=await rpc('tree_read',{p_user:user.user_id})
  if(seq!==run)return
  const values=new Set(data.keys),opened=new Set(),nodes=new Map()
  let old=new Set(values)
+ print.disabled=false;print.onclick=()=>printable(user,data,old)
  const effective=k=>k.split('/').every((x,i,t)=>values.has(t.slice(0,i+1).join('/')))
  const diff=()=>[...nodes.keys()].filter(k=>old.has(k)!==values.has(k)).map(path=>({path,checked:values.has(path)}))
- const help='السهم لفتح الفرع وإغلاقه فقط. حدّد كل مستوى والصلاحيات المطلوبة. أول حفظ لبوابة يقيّدها بالفروع المحددة ضمن أذونات الموظف الحالية.'
+ const help='السهم لفتح الفرع وإغلاقه فقط. في براس تُمنح فقط الصلاحيات التي تحدّدها لكل شركة وقسم. الموازنات والتسعير قد تحتاجان تفعيل الوصول الأساسي من إعدادات البوابات الحالية.'
  function sync(){
  let roles=0,permissions=0
  for(const [path,{box,mark}] of nodes){
@@ -126,7 +169,7 @@
  save.onclick=async()=>{
  const edits=diff();if(!edits.length)return
  const portals=[...new Set(edits.map(e=>e.path.split('/')[2]).filter(Boolean))]
- if(portals.length && !confirm('حفظ القيود على البوابات التالية فقط؟ راجع جميع فروعها قبل الحفظ. لن يمنح هذا دخولًا جديدًا.\n'+portals.map(k=>data.catalog[k].title).join('، ')))return
+ if(portals.length && !confirm('حفظ التعيينات للبوابات التالية فقط؟ راجع الشركة والقسم والدور والصلاحيات قبل الحفظ.\n'+portals.map(k=>data.catalog[k].title).join('، ')))return
  save.disabled=true;root.inert=true
  try{
  const fresh=await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
