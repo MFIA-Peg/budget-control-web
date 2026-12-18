@@ -44,7 +44,7 @@ window.createPrasTreasuryStatement = ({ rpc, feedback }) => {
 
   function renderMovement(item) {
     const row = document.createElement('tr');
-    const label = {receipt:'Receipt',payment:'Payment',transfer_in:'Transfer In',transfer_out:'Transfer Out'}[item.kind];
+    const label = {receipt:'Receipt',payment:'Payment',payroll:'Payroll',transfer_in:'Transfer In',transfer_out:'Transfer Out'}[item.kind];
     for (const text of [item.movement_on,item.reference,label,numeric.format(item.amount_sar),numeric.format(item.balance_sar)]) {
       const cell = document.createElement('td');
       cell.textContent = text;

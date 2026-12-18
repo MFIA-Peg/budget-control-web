@@ -2,6 +2,7 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, bankAccounts,
   const $ = selector => document.querySelector(selector);
   const panel = $('#beneficiary-review');
   const company = $('#review-company');
+  const operatingRole = $('#review-operating-role');
   const settings = $('#review-settings');
   const roleForm = $('#review-role-form');
   const dialog = $('#review-dialog');
@@ -25,20 +26,44 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, bankAccounts,
     $('#review-role-list').replaceChildren();
   }
 
+  function companyRoles() {
+    return (access?.companies??[]).filter(item=>item.id===company.value&&item.role);
+  }
+
+  function populateRoles() {
+    const role=operatingRole?.value;
+    if (!operatingRole) return;
+    const roles=companyRoles();
+    const rows=roles.map(item=>[item.role,item.nativeOnly
+      ? ({finance:'Finance Manager',treasury:'Bank Officer',accounting:'Accounting'}[item.role]??item.role)
+      : labels[item.role]??item.role]);
+    fillSelect(operatingRole,rows,'Select operating role',rows.some(([key])=>key===role)?role:rows[0]?.[0]);
+    operatingRole.disabled=roles.length<2;
+    if (roles.length>1) operatingRole.dataset.multiple='yes';
+    else delete operatingRole.dataset.multiple;
+  }
+
   async function load() {
     const id = ++request;
-    const assignment = access?.companies.find(item => item.id === company.value);
+    const roles=companyRoles();
+    const assignment=roles.find(item=>item.role===operatingRole?.value)??roles[0]??
+      access?.companies.find(item=>item.id===company.value);
+    const legacy=assignment?.nativeOnly?null:assignment;
+    company.dataset.operatingRole=assignment?.role??'';
+    company.dataset.nativeOnly=assignment?.nativeOnly?'yes':'no';
+    company.dataset.nativePermissions=(assignment?.permissions??[]).join(' ');
     clearSettings();
     feedback('#review-role-feedback', '');
-    bankAccounts.openQueue(['executive_first','executive_second','accounting'].includes(assignment?.role) ? null : assignment);
+    bankAccounts.openQueue(['executive_first','executive_second','accounting'].includes(legacy?.role) ? null : legacy);
     paymentRequests.openQueue(assignment);
     treasury.open(assignment);
     handoff.open(assignment);
-    reports.selectCompany(assignment);
-    transfers.selectCompany(assignment);
-    holds.selectCompany(assignment);
-    reviewerWork.selectCompany(assignment);
-    fxRates.selectCompany(assignment);
+    reports.selectCompany(legacy);
+    transfers.selectCompany(legacy);
+    holds.selectCompany(legacy);
+    reviewerWork.selectCompany(legacy);
+    fxRates.selectCompany(legacy);
+    company.dispatchEvent(new Event('pras-operating-selection'));
     if (!assignment || !access.admin) return;
     try {
       const permissions = await rpc('beneficiary_role_settings',{p_company_id:assignment.id});
@@ -103,7 +128,8 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, bankAccounts,
   };
 
   close.onclick = () => dialog.close();
-  company.onchange = () => load();
+  company.onchange = () => {populateRoles();void load();};
+  if (operatingRole) operatingRole.onchange=()=>void load();
   $('#refresh-review').onclick = () => load();
 
   function reset() {
@@ -120,6 +146,8 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, bankAccounts,
     ++dialogRequest;
     access = undefined;
     company.replaceChildren();
+    for (const key of ['operatingRole','nativeOnly','nativePermissions']) delete company.dataset[key];
+    if (operatingRole) {operatingRole.replaceChildren();delete operatingRole.dataset.multiple;}
     clearSettings();
     roleForm.reset();
     $('#review-history').replaceChildren();
@@ -140,7 +168,9 @@ window.createPrasBeneficiaryReview = ({ rpc, feedback, fillSelect, bankAccounts,
     settings.hidden = !access.admin;
     panel.hidden = false;
     const preferred = access.companies.find(item => item.id === selected) || access.companies.find(item => item.role) || access.companies[0];
-    fillSelect(company, access.companies.map(item => [item.id, item.label + (item.role ? ' · ' + labels[item.role] : '')]), 'Select company', preferred.id);
+    const companies=[...new Map(access.companies.map(item=>[item.id,item.label])).entries()];
+    fillSelect(company,companies,'Select company',preferred.id);
+    populateRoles();
     return load();
   }
 

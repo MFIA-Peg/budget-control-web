@@ -82,7 +82,7 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
     form.reset();
     $('record').textContent = [entry.reference || 'Unsubmitted draft', stages[entry.stage], entry.purpose].join(' · ');
     const details = [['Amount',entry.amount + ' ' + entry.currency],['Beneficiary',entry.beneficiary],
-      ['Cost Center',entry.cost_center],['Due Date',entry.due_date],['Paying Bank or Cash Box',entry.current_funding_account],
+      ['Department',entry.department],['Project',entry.project ?? entry.project_name],['Due Date',entry.due_date],['Paying Bank or Cash Box',entry.current_funding_account],
       ['Destination',entry.destination_bank && entry.destination_bank + (entry.destination_last_four ? ' •••• ' + entry.destination_last_four : '')]];
     $('record-details').replaceChildren(...details.filter(([,value]) => value).map(([key,value]) => {
       const line = document.createElement('li');

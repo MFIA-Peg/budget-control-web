@@ -19,12 +19,14 @@ const box = {
   registryRequest:0,pickerRequest:0,paymentRequest:0,overviewRun:0,pickerTimer:0,
   registryDialog:element(),registry:element(),registrySearch:element(),
   beneficiaryForm:element(),beneficiaryDialog:element(),draftDialog:element(),draftForm:element(),
-  operations:element()
+  operations:element(),nativeFiling:{close(){}},nativeOrganization:{reset(){}},filingAdmin:{reset(){}},
+  projectBudgetAlerts:{reset(){}},payrollProcessing:{reset(){}},payrollReview:{reset(){}},payrollReviewRegion:element()
 };
 for(const name of ['sessionGuard','masterData','functionalAccess','documents','sessionAudit','paymentBackup',
   'masterReviewBackup','treasuryLimits','fiscal','fxPolicy','approverLimit','requesterAccess','workflow',
   'projectLinks','notifications','beneficiaryReview','handoff']) box[name]=handlers;
 vm.runInNewContext(reset+'clearWorkspace();',box);
 assert.equal(box.operations.hidden,true);
-assert.match(html,/payments-management\.js\?v=20261214-workspace-startup/);
+assert.equal(box.payrollReviewRegion.hidden,true);
+assert.match(html,/payments-management\.js\?v=native-operating-access-1/);
 console.log('PASS workspace reset with the current template and without the removed Users frame');

@@ -4,7 +4,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
   const createForm = get('pras-cash-create-form');
   const reviewDialog = get('pras-workflow-review-dialog');
   const reviewForm = get('pras-workflow-review-form');
-  const managerForm = get('pras-line-manager-form');
   const lines = get('pras-cash-movements');
   const stages = {
     draft: 'Draft',
@@ -18,9 +17,15 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
   };
   const queues = {
     manager: {action:'manager_payment_queue',page:0,run:0},
-    cash: {action:'cash_batch_workspace',page:0,run:0}
+    cash: {page:0,run:0}
   };
-  let centers = [];
+  const generation = get('pras-cash-generation');
+  const filing = window.createPrasNativeFiling({form:createForm,rpc,fillSelect,
+    feedback:(_target,text,error)=>feedback('#pras-cash-create-status',text,error)});
+  const cashSave = createForm.querySelector('[value=draft]');
+  const cashSend = createForm.querySelector('[value=send]');
+  const formSelection = createForm.elements;
+  let savingCash = false;
   let review;
   let batchId;
   let batchVersion;
@@ -38,12 +43,20 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     return node;
   }
 
-  function fillProjects() {
-    const center = centers.find(item => item.id === createForm.elements.cost_center.value);
-    const project = createForm.elements.project;
-    project.required = !!center && !center.without_project;
-    fillSelect(project,(center?.projects ?? []).map(item => [item.id,item.name]),
-      project.required ? 'Select assigned project' : 'No project');
+  function enableCashSave() {
+    const allowed=filing.updateSave() && !savingCash;
+    cashSave.disabled=cashSend.disabled=!allowed;
+    return allowed;
+  }
+
+  function showCashAdvisory(container,items=[]) {
+    for (const item of (items??[])) {
+      const advisory=window.PrasBudgetAdvisory?.element(item);
+      if (!advisory) continue;
+      const month=document.createElement('p');
+      month.textContent=item.period.slice(0,7);
+      container.append(month,advisory);
+    }
   }
 
   function addMovement(saved,record) {
@@ -55,14 +68,14 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       '<label>Beneficiary <input name="beneficiary" maxlength="180" required></label>',
       '<label>Purpose <textarea name="purpose" maxlength="1000" required></textarea></label>',
       '<label>Amount (SAR) <input name="amount_sar" inputmode="decimal" pattern="[0-9]{1,12}(\\.[0-9]{1,2})?" required></label>',
-      '<label>Supporting Documents <input name="documents" type="file" accept=".pdf,.png,.jpeg,.jpg" multiple required></label>'
+      '<label>Supporting Documents <input name="documents" type="file" accept=".pdf,.png,.jpeg,.jpg" multiple></label>'
     ].join('');
     const beneficiary = movement.querySelector('[name=beneficiary]');
     const matches = document.createElement('datalist');
     matches.id = 'cash-beneficiary-matches-'+ ++nextBeneficiaryList;
     beneficiary.setAttribute('list',matches.id);
     movement.append(matches);
-    const company = () => centers.find(center=>center.id===createForm.elements.cost_center.value)?.company;
+    const company = () => formSelection.company.value;
     let search = 0;
     let timer;
     beneficiary.oninput = () => {
@@ -85,14 +98,13 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     };
     if (!paidCorrection) movement.append(button('+ Add Beneficiary',()=>{
       if (company()) registerCashBeneficiary(company(),beneficiary);
-      else feedback('#pras-cash-create-status','Select a department budget first.',true);
+      else feedback('#pras-cash-create-status','Select a company first.',true);
     }));
     if (paidCorrection) {
       for (const field of movement.querySelectorAll('[name]:not([type=file])')) field.readOnly = true;
     }
     if (saved) {
       for (const field of movement.querySelectorAll('[name]:not([type=file])')) field.value = saved[field.name];
-      movement.querySelector('[type=file]').required = !saved.documents.length;
       if (saved.documents.length) {
         const attachments = document.createElement('p');
         attachments.textContent = 'Attached: ' + saved.documents.map(file=>file.filename).join(', ');
@@ -116,25 +128,24 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     submit.forEach(button=>{button.disabled=true;});
     feedback('#pras-cash-create-status','Loading payment details…');
     try {
-      const workspace = await rpc('cash_batch_workspace',{p_page:0,p_scope:'creator_drafts'});
-      const detail = record ? await rpc('cash_batch_detail',{p_id:record.id}) : null;
+      if (record && !record.native) throw new Error('Previous cash records cannot be changed in the native cash form.');
+      const [origins,detail] = await Promise.all([
+        rpc('native_filing_origins'),record ? rpc('native_cash_detail',{p_id:record.id}) : null
+      ]);
       if (id !== preparing || !createDialog.open || createForm.hidden) return;
-      centers = workspace.centers;
       paidCorrection = !!detail?.paid_out;
       get('pras-cash-add-movement').hidden = paidCorrection;
-      createForm.elements.cost_center.disabled = paidCorrection;
-      createForm.elements.project.disabled = paidCorrection;
-      createForm.elements.title.readOnly = paidCorrection;
-      createForm.querySelector('[value=send]').textContent = paidCorrection ? 'Send Documents to Accounting' : 'Send to Manager';
-      fillSelect(createForm.elements.cost_center,centers.map(c => [c.id,c.label]),'Select department budget',
-        detail?.center_id ?? (centers.length===1 ? centers[0].id : ''));
-      fillProjects();
-      createForm.elements.project.value = detail?.project_id ?? '';
-      createForm.elements.title.value = detail?.title ?? '';
+      formSelection.title.readOnly = paidCorrection;
+      cashSend.textContent = paidCorrection ? 'Send Documents to Accounting' : 'Send to Manager';
+      await filing.open(origins,detail ? {...detail,charged_department_id:detail.department_id} : null);
+      if (id !== preparing || !createDialog.open || createForm.hidden) return;
+      if (paidCorrection) {formSelection.department.disabled=true;formSelection.project.disabled=true;}
+      formSelection.title.value = detail?.title ?? '';
       if (detail) detail.lines.forEach(line=>addMovement(line,record));
       else addMovement();
-      feedback('#pras-cash-create-status',centers.length ? (paidCorrection ? 'Cash was paid. Correct the documents and send them back to Accounting.' : '') : 'No assigned department budget is available.');
-      submit.forEach(button=>{button.disabled=!centers.length;});
+      if (!origins.length) feedback('#pras-cash-create-status','No originating department is assigned for cash filing.',true);
+      else if (paidCorrection) feedback('#pras-cash-create-status','Cash was paid. Correct the documents and send them back to Accounting.');
+      enableCashSave();
       return true;
     } catch (error) {
       if (id === preparing && createDialog.open) feedback('#pras-cash-create-status',error.message,true);
@@ -144,17 +155,22 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
   createForm.onsubmit = async event => {
     event.preventDefault();
     const token = revision;
-    const {cost_center,project,title} = createForm.elements;
+    if (savingCash || !enableCashSave()) return;
+    const {title} = formSelection;
     const submit = event.submitter;
     const buttons = [...createForm.querySelectorAll('[type=submit]')];
+    savingCash=true;
     buttons.forEach(button=>{button.disabled=true;});
     const send = submit.value==='send';
     try {
+      const target=filing.payload();
+      const titleValue=title.value;
+      cashSave.disabled=cashSend.disabled=true;
       const nodes = [...lines.children];
       const inputs = [...lines.children].map(line => Object.fromEntries(
         [...line.querySelectorAll('[name]')].map(field => [field.name,field.type === 'file' ? [...field.files] : field.value])));
       const size = inputs.flatMap(line => line.documents).reduce((sum,file) => sum + file.size,0);
-      if (size > 6000000 || inputs.some((line,index) => line.documents.length > 3 || (!line.documents.length && !savedLines.get(nodes[index])?.saved.documents.length))) {
+      if (size > 6000000 || inputs.some((line,index) => line.documents.length > 3 || (send && !line.documents.length && !savedLines.get(nodes[index])?.saved.documents.length))) {
         throw new Error('Attach 1 to 3 documents per movement, up to 6 MB for the batch.');
       }
       const movements = [];
@@ -164,34 +180,35 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
           const proof = await readProof(file);
           attachments.push({name:proof.p_proof_name,mime:proof.p_proof_mime,base64:proof.p_proof_base64});
         }
-        if (!files.length) {
-          const {saved,record} = savedLines.get(nodes[index]);
+        const previous=savedLines.get(nodes[index]);
+        if (!files.length && previous) {
+          const {saved,record} = previous;
           for (const attachment of saved.documents) {
-            const proof = await rpc('cash_batch_document',{p_id:record.id,p_line:saved.line,p_document:attachment.number});
+            const proof = await rpc('native_cash_document',{p_id:record.id,p_line:saved.line,p_document:attachment.number});
             attachments.push({name:proof.filename,mime:proof.mime,base64:proof.base64});
           }
         }
         movements.push({...movement,documents:attachments});
       }
       if (token !== revision || !createDialog.open) return;
-      await rpc('save_cash_request',{p_id:batchId,p_center:cost_center.value,p_project:project.value || null,
-        p_title:title.value,p_lines:movements,p_version:batchVersion,p_send:send});
+      await rpc('save_native_cash',{p_id:batchId,...target,
+        p_title:titleValue,p_lines:movements,p_version:batchVersion,p_send:send});
       if (token !== revision) return;
       createDialog.close();
+      generation.value='native';
       await loadQueue('cash',0,send ? (paidCorrection ? 'Documents sent to Accounting.' : 'Sent to the assigned manager.') : 'Cash payment saved.');
     } catch (error) {
       if (token === revision && createDialog.open) feedback('#pras-cash-create-status',error.message,true);
     } finally {
-      if (token === revision) {
-        buttons.forEach(button=>{button.disabled=false;});
-      }
+      savingCash=false;
+      if (token === revision && createDialog.open) enableCashSave();
     }
   };
 
   async function downloadDocument(record,line,attachment) {
     const token = revision;
     try {
-      const file = await rpc('cash_batch_document',{p_id:record.id,p_line:line.line,p_document:attachment.number});
+      const file = await rpc(record.native?'native_cash_document':'cash_batch_document',{p_id:record.id,p_line:line.line,p_document:attachment.number});
       if (token !== revision || review?.record !== record) return;
       const bytes = Uint8Array.from(atob(file.base64),char => char.charCodeAt(0));
       const url = URL.createObjectURL(new Blob([bytes],{type:file.mime}));
@@ -225,20 +242,25 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     feedback('#pras-workflow-review-status','');
     reviewDialog.showModal();
     if (kind === 'manager') {
-      detail.append([record.company,record.requester,record.project_name,record.beneficiary,record.currency+' '+record.amount,
+      detail.append([record.company,record.requester,record.department,record.project_name,record.beneficiary,record.currency+' '+record.amount,
         record.due_date,record.purpose].filter(Boolean).join(' · '),' ',documents.button(record.id,record.reference));
+      if (record.native_request && queues.manager.scope==='department') {
+        const advisory=window.PrasBudgetAdvisory?.element(record.budget_advisory);
+        if (advisory) detail.append(advisory);
+      }
       return;
     }
     try {
-      const data = await rpc('cash_batch_detail',{p_id:record.id});
+      const data = await rpc(record.native?'native_cash_detail':'cash_batch_detail',{p_id:record.id});
       if (review !== current || !reviewDialog.open) return;
       const list = document.createElement('ol');
       for (const line of data.lines) {
         const entry = document.createElement('li');
         entry.textContent = [line.movement_on,line.beneficiary,'SAR '+line.amount_sar,line.purpose].join(' · ')+' ';
-        for (const attachment of line.documents) if (record.role) entry.append(button(attachment.filename,() => downloadDocument(record,line,attachment)));
+        for (const attachment of line.documents) if (record.role || record.can_open_documents) entry.append(button(attachment.filename,() => downloadDocument(record,line,attachment)));
         list.append(entry);
       }
+      showCashAdvisory(detail,record.budget_advisory);
       detail.append(list);
       if (queues.cash.scope === 'history') {
         const history = document.createElement('ol');
@@ -269,7 +291,9 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     event.submitter.disabled = true;
     try {
       if (review !== current || !reviewDialog.open) return;
-      await rpc(kind === 'cash' ? 'decide_cash_batch' : 'decide_manager_payment',
+      const action=kind==='cash' ? (record.native?'decide_native_cash':'decide_cash_batch')
+        : record.native_request ? 'decide_native_manager' : 'decide_manager_payment';
+      await rpc(action,
         {p_id:record.id,p_version:record.version,p_approved:approved,p_note:note.value});
       if (review !== current) return;
       reviewDialog.close();
@@ -292,27 +316,28 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     const run = ++queue.run;
     const status = '#pras-'+kind+'-status';
     try {
-      const result = await rpc(queue.action,{p_page:page,p_scope:queue.scope});
+      const legacy = kind==='cash' && generation.value==='legacy';
+      const action=kind==='cash' ? (legacy?'cash_batch_workspace':'native_cash_workspace') : queue.action;
+      const result = await rpc(action,{p_page:page,p_scope:queue.scope || (kind==='cash'?'creator_drafts':null)});
       if (run !== queue.run) return;
-      const rows = kind === 'cash' ? result.batches : result;
+      const rows = legacy ? result.batches : result;
       queue.page = page;
       if (kind === 'cash') {
-        centers = result.centers;
         get('pras-cash-heading').dataset.queue = queue.scope;
       }
       get('pras-'+kind+'-list').replaceChildren(...rows.slice(0,25).map(record => {
         const line = document.createElement('li');
         line.textContent = (kind === 'cash'
-          ? [record.title,record.center,record.project,'SAR '+record.total_sar,stages[record.status],record.note]
+          ? [record.title,record.department,record.project,'SAR '+record.total_sar,stages[record.status],record.note]
           : [record.reference,record.company,record.requester,record.purpose,record.currency+' '+record.amount]
         ).filter(Boolean).join(' · ')+' ';
         line.append(button(kind === 'cash' ? 'Open Payment' : 'Review',() => openReview(kind,record)));
-        if (kind==='cash' && queue.scope!=='history' && record.editable) {
+        if (kind==='cash' && queue.scope!=='history' && record.native && record.editable) {
           line.append(button('Edit',()=>editCash(record)));
           if (record.can_delete) line.append(button('Delete',async () => {
             if (!confirm('Delete this unpaid cash payment request?')) return;
             try {
-              await rpc('delete_cash_request',{p_id:record.id,p_version:record.version});
+              await rpc('delete_native_cash',{p_id:record.id,p_version:record.version});
               await loadQueue(kind,page,'Cash payment request deleted.');
             } catch (error) { feedback(status,error.message,true); }
           }));
@@ -327,25 +352,12 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     }
   }
 
-  managerForm.onsubmit = async event => {
-    event.preventDefault();
-    const token = revision;
-    const {company,requester,manager} = managerForm.elements;
-    event.submitter.disabled = true;
-    try {
-      if (token !== revision) return;
-      await rpc('set_line_manager',{p_company:company.value,p_requester:requester.value,p_manager:manager.value});
-      if (token === revision) feedback('#pras-line-manager-status','Line manager assigned.');
-    } catch (error) {
-      if (token === revision) feedback('#pras-line-manager-status',error.message,true);
-    } finally {
-      if (token === revision) {
-        event.submitter.disabled = false;
-      }
-    }
-  };
-
-  createForm.elements.cost_center.onchange = fillProjects;
+  formSelection.company.onchange=async()=>{await filing.companyChanged();enableCashSave();};
+  formSelection.origin_department.onchange=async()=>{await filing.refresh();enableCashSave();};
+  formSelection.department.onchange=()=>{filing.projectChanged();enableCashSave();};
+  formSelection.project.onchange=enableCashSave;
+  generation.onchange=()=>loadQueue('cash');
+  createDialog.addEventListener('close',()=>{++preparing;filing.close();cashSend.disabled=true;});
   get('pras-cash-add-movement').onclick = () => addMovement();
   get('pras-cash-create-close').onclick = () => createDialog.close();
   get('pras-workflow-review-close').onclick = () => reviewDialog.close();
@@ -367,7 +379,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     async refresh() {
       const token = revision;
       let roles;
-      try { roles = await rpc('operational_tabs'); }
+      try { roles = [...new Set((await Promise.all([rpc('operational_tabs'),rpc('native_cash_tabs')])).flat())]; }
       catch (error) {
         if (token === revision) feedback('#access-status',error.message,true);
         return;
@@ -382,11 +394,6 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
         panel.hidden = false;
       }
     },
-    configure(administrator,companies) {
-      get('pras-line-managers').hidden = !administrator;
-      if (administrator) fillSelect(managerForm.elements.company,companies,'Select company',
-        managerForm.elements.company.value || (companies.length === 1 ? companies[0][0] : ''));
-    },
     reset() {
       revision++;
       review = undefined;
@@ -395,15 +402,16 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
         get('pras-'+kind+'-list').replaceChildren();
         feedback('#pras-'+kind+'-status','');
       }
-      centers = [];
-      for (const id of ['pras-cash-batches','pras-manager-payments','pras-line-managers']) {
+      filing.close();
+      generation.value='native';
+      for (const id of ['pras-cash-batches','pras-manager-payments']) {
         get(id).hidden = true;
         delete get(id).dataset.ready;
         delete get(id).dataset.scope;
       }
       if (createDialog.open) createDialog.close();
       if (reviewDialog.open) reviewDialog.close();
-      for (const form of [createForm,reviewForm,managerForm]) {
+      for (const form of [createForm,reviewForm]) {
         form.reset();
         form.querySelector('[type=submit]').disabled = false;
       }

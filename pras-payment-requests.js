@@ -1,10 +1,8 @@
 window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, documents }) => {
   const $ = selector => document.querySelector(selector);
-  const budget = $('#payment-limit-form');
-  const budgetSave = budget.querySelector('[type=submit]');
+  const nativeBudget = window.createPrasNativeBudgetAdmin?.({rpc,feedback,fillSelect});
   const policy = $('#payment-policy-form');
   const policySave = policy.querySelector('[type=submit]');
-  const budgetPanel = $('#payment-budget');
   const dialog = $('#payment-request-dialog');
   const decision = $('#payment-request-form');
   const dismiss = $('#payment-request-close');
@@ -16,16 +14,13 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
   let workspace;
   let company;
   let goal;
-  let limitVersion = null;
-  let loadedLimit = false;
-  let budgetRequest = 0;
   let queueRequest = 0;
   let dialogRequest = 0;
   let queuePage = 0;
   let decisionBusy = false;
-  let budgetBusy = false;
   let policyBusy = false;
   let policyRequest = 0;
+  let currentPolicy = null;
 
   function button(text, action) {
     const element = document.createElement('button');
@@ -41,119 +36,68 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     return status[code] || status.draft;
   }
 
-  function showBudgetFields(enabled) {
-    for (const field of ['amount','source']) budget.elements[field].disabled = !enabled;
-    budgetSave.disabled = !enabled || budgetBusy;
-  }
-
-  function fillCenters() {
-    const id = budget.elements.company.value;
-    const center = budget.elements.center;
-    const rows = (workspace?.cost_centers || []).filter(item => item.company_id === id && item.available)
-      .map(item => [item.id, item.code + ' · ' + item.name]);
-    fillSelect(center, rows, 'Select cost center', center.value);
-  }
-
   function updateBudgetSelectors(data) {
     workspace = data;
-    const select = budget.elements.company;
-    fillSelect(select, data.companies.map(item => [item.id, item.code + ' · ' + item.name]),
-      'Select company', select.value || (data.companies.length === 1 ? data.companies[0].id : ''));
-    fillCenters();
+    nativeBudget?.setCompanies(data.companies);
     const companies = data.companies.map(item => [item.id, item.code + ' · ' + item.name]);
     const policyCompany = policy.elements.company;
     fillSelect(policyCompany, companies, 'Select company',
       policyCompany.value || (companies.length === 1 ? companies[0][0] : ''));
-    showPolicy();
+    void loadPolicy();
   }
 
   function showPolicy() {
     const current = workspace?.companies.find(item => item.id === policy.elements.company.value);
-    policy.elements.mode.value = current?.executive_approval_enabled ? 'executive' : 'finance';
-    policy.elements.mode.disabled = !current || policyBusy;
-    policySave.disabled = !current || policyBusy;
+    const option = policy.elements.mode.querySelector('[value="external_one"]');
+    option.hidden = option.disabled = current?.code !== 'PEG';
+    policy.elements.mode.disabled = !current || !currentPolicy || policyBusy;
+    policySave.disabled = policy.elements.mode.disabled;
+    policy.elements.mode.value = currentPolicy || '';
   }
 
-  policy.elements.company.onchange = () => {
-    ++policyRequest;
+  async function loadPolicy() {
+    const id = ++policyRequest;
+    const companyId = policy.elements.company.value;
+    currentPolicy = null;
     feedback('#payment-policy-feedback', '');
     showPolicy();
-  };
+    if (!companyId) return;
+    try {
+      const mode = await rpc('payment_approval_mode', {p_company: companyId});
+      if (id === policyRequest) currentPolicy = mode;
+    } catch (error) {
+      if (id === policyRequest) feedback('#payment-policy-feedback', error.message, true);
+    } finally {
+      if (id === policyRequest) showPolicy();
+    }
+  }
+
+  policy.elements.company.onchange = loadPolicy;
 
   policy.onsubmit = async event => {
     event.preventDefault();
     const selected = workspace?.companies.find(item => item.id === policy.elements.company.value);
-    if (!selected || policyBusy) return;
+    if (!selected || !currentPolicy || policyBusy) return;
     const id = policyRequest;
-    const enabled = policy.elements.mode.value === 'executive';
-
+    const mode = policy.elements.mode.value;
+    const expected = currentPolicy;
     policyBusy = true;
     policy.elements.mode.disabled = true;
     policySave.disabled = true;
     feedback('#payment-policy-feedback', '');
     try {
-      if (id !== policyRequest) return;
-      const changed = await rpc('set_payment_approval_policy', {
-        p_company: selected.id, p_enabled: enabled, p_expected: selected.executive_approval_enabled
+      const changed = await rpc('set_payment_approval_mode', {
+        p_company: selected.id, p_mode: mode, p_expected: expected
       });
       if (id !== policyRequest) return;
-      selected.executive_approval_enabled = enabled;
-      const message = changed ? 'Approval workflow saved.' : 'Approval workflow is already set.';
-      feedback('#payment-policy-feedback', message);
+      currentPolicy = mode;
+      feedback('#payment-policy-feedback', changed ? 'Approval workflow saved.' : 'Approval workflow is already set.');
       if (company?.id === selected.id && company.role === 'finance') await openQueue(company);
     } catch (error) {
       if (id === policyRequest) feedback('#payment-policy-feedback', error.message, true);
     } finally {
       policyBusy = false;
       showPolicy();
-    }
-  };
-
-  async function readLimit(message = '') {
-    const id = ++budgetRequest;
-    const { center, period, amount, source } = budget.elements;
-    showBudgetFields(false);
-    loadedLimit = false;
-    amount.value = '';
-    source.value = '';
-    feedback('#payment-limit-feedback', '');
-    if (!center.value || !period.value) return;
-    try {
-      const record = await rpc('payment_limit', { p_cost_center_id: center.value, p_period: period.value + '-01' });
-      if (id !== budgetRequest) return;
-      limitVersion = record?.version ?? null;
-      loadedLimit = true;
-      amount.value = record?.limit_sar ?? '';
-      source.value = record?.source_reference ?? '';
-      showBudgetFields(true);
-      const balance = record ? 'Available SAR ' + record.available_sar + ' · Reserved SAR ' + record.reserved_sar + ' · Spent SAR ' + (record.spent_sar || '0.00') : 'No limit recorded for this month.';
-      feedback('#payment-limit-feedback', message ? message + ' ' + balance : balance);
-    } catch (error) {
-      if (id === budgetRequest) feedback('#payment-limit-feedback', error.message, true);
-    }
-  }
-
-  budget.elements.company.onchange = () => { fillCenters(); void readLimit(); };
-  budget.elements.center.onchange = () => readLimit();
-  budget.elements.period.onchange = () => readLimit();
-  budget.onsubmit = async event => {
-    event.preventDefault();
-    if (budgetBusy || !loadedLimit) return;
-    const { center, period, amount, source } = budget.elements;
-    const id = budgetRequest;
-    const payload = { p_cost_center_id: center.value, p_period: period.value + '-01',
-      p_limit: amount.value, p_source: source.value, p_version: limitVersion };
-    budgetBusy = true;
-    budgetSave.disabled = true;
-    try {
-      if (id !== budgetRequest) return;
-      await rpc('set_payment_limit', payload);
-      if (id === budgetRequest) await readLimit('Budget limit saved.');
-    } catch (error) {
-      if (id === budgetRequest) feedback('#payment-limit-feedback', error.message, true);
-    } finally {
-      budgetBusy = false;
-      budgetSave.disabled = !loadedLimit;
     }
   };
 
@@ -191,7 +135,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
             record.review_note ? 'Previous note: ' + record.review_note : '',
             record.destination_blocked ? 'Payment details require correction' : '']
           : [destination, record.funding_note];
-        line.textContent = [record.reference, record.beneficiary, record.purpose, record.cost_center, record.due_date,
+        line.textContent = [record.reference, record.beneficiary, record.purpose, record.department, record.project ?? record.project_name, record.due_date,
           'SAR ' + record.amount_sar, record.currency !== 'SAR' ? record.currency + ' ' + record.original_amount + ' · Estimated fees SAR ' + record.fx_estimated_fee : '', ...detail,
           !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ';
         if (record.actionable && executive) {
@@ -229,7 +173,8 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     try {
       const bank = record.payment_method==='bank_transfer';
       const [rows,operators] = await Promise.all([
-        rpc('payment_funding_options',{p_company:company.id,p_method:record.payment_method}),
+        record.native_request ? rpc('native_bank_funding_options',{p_company:company.id,p_id:record.id}) :
+          rpc('payment_funding_options',{p_company:company.id,p_method:record.payment_method}),
         bank ? rpc('bank_dispatch_choices',{p_company:company.id,p_id:record.id}) : []
       ]);
       if (id !== dialogRequest || !dialog.open) return;
@@ -252,7 +197,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
 
   async function loadFxQuote(record, id) {
     try {
-      const quote = await rpc('payment_fx_quote',{p_id:record.id});
+      const quote = await rpc(record.native ? 'native_bank_quote' : 'payment_fx_quote',{p_id:record.id});
       if (id !== dialogRequest || !dialog.open) return;
       if (!quote) {
         feedback('#payment-request-feedback','An approved exchange quote is required for this currency.',true);
@@ -288,7 +233,12 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
     $('#payment-decision-fields').hidden = false;
     $('#pras-handoff-form').hidden = true;
     $('#payment-request-documents').replaceChildren();
-    if (review) $('#payment-request-documents').append(documents.button(record.id,record.reference));
+    if (review) {
+      const area = $('#payment-request-documents');
+      const warning = !kind.startsWith('exec_') ? window.PrasBudgetAdvisory?.element(record.budget_advisory) : null;
+      if (warning) area.append(warning);
+      area.append(documents.button(record.id,record.reference));
+    }
     $('#payment-request-title').textContent = title;
     $('#payment-request-description').textContent = [
       record.reference || record.request_reference, record.purpose, record.due_date,
@@ -363,10 +313,11 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
         exec_approve: 'decide_payment_executive', exec_return: 'decide_payment_executive' }[kind];
       if (kind === 'submit' && record.currency !== 'SAR') {
         if (!quote) throw new Error('Load the approved exchange quote first.');
-        action = 'submit_fx_payment';
+        action = record.native ? 'submit_native_bank' : 'submit_fx_payment';
         payload.p_quote = quote.id;
         payload.p_fee = decision.elements.fx_fee.value;
       }
+      if (kind==='submit' && record.native) action='submit_native_bank';
       const result = await rpc(action, payload);
       if (id !== dialogRequest) return;
       dialog.close();
@@ -380,7 +331,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
         const message = kind === 'submit' ? 'Submitted ' + result + ' to the assigned manager.' : 'Request withdrawn. Budget reservation released.';
         try {
           if (await loadWorkspace() === 'ready' && id === dialogRequest) feedback('#draft-feedback', message);
-          if (budgetPanel.open) await readLimit();
+          await nativeBudget?.refresh();
         } catch {
           if (id === dialogRequest) feedback('#draft-feedback', message + ' Reload to see the updated list.');
         }
@@ -400,23 +351,17 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
   $('#payment-finance-next').onclick = () => openQueue(company, queuePage + 1);
 
   function reset() {
-    ++budgetRequest;
     ++policyRequest;
     ++dialogRequest;
     workspace = undefined;
     goal = undefined;
-    loadedLimit = false;
-    budget.reset();
+    nativeBudget?.reset();
     policy.reset();
     policy.elements.company.replaceChildren();
     showPolicy();
     feedback('#payment-policy-feedback', '');
-    budget.elements.company.replaceChildren();
-    budget.elements.center.replaceChildren();
-    showBudgetFields(false);
     decision.reset();
     $('#payment-request-description').textContent = '';
-    feedback('#payment-limit-feedback', '');
     feedback('#payment-finance-feedback', '');
     feedback('#payment-request-feedback', '');
     if (dialog.open) dialog.close();

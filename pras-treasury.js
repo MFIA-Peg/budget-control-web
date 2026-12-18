@@ -66,44 +66,48 @@ window.createPrasTreasury = ({ rpc, feedback, fillSelect, execution, receipts, s
     const id = ++request;
     if (company?.id !== assignment?.id || company?.role !== assignment?.role) statement.reset();
     company = assignment;
-    if (refreshExecution) void execution.open(assignment);
-    receipts.selectCompany(assignment);
-    overdraft.selectCompany(assignment);
-    const treasury = assignment?.role === 'treasury';
-    const canView = treasury || ['finance','accounting'].includes(assignment?.role);
+    const nativeOnly=assignment?.nativeOnly===true;
+    const treasury=assignment?.role==='treasury';
+    const allocation=treasury&&(!nativeOnly||assignment.permissions?.includes('bank/upload'));
+    const proof=treasury&&(!nativeOnly||assignment.permissions?.includes('bank/proof'));
+    const accountsView=!nativeOnly&&(treasury||['finance','accounting'].includes(assignment?.role));
+    if (refreshExecution) void execution.open(proof?assignment:null);
+    receipts.selectCompany(nativeOnly?null:assignment);
+    overdraft.selectCompany(nativeOnly?null:assignment);
     panel.dataset.role = assignment?.role || '';
-    panel.hidden = !canView;
-    $('#treasury-new').hidden = !treasury;
-    $('#treasury-payment-section').hidden = !treasury;
+    panel.hidden=!(accountsView||allocation||proof);
+    $('#treasury-account-area').hidden=!accountsView;
+    $('#treasury-new').hidden=!(accountsView&&treasury);
+    $('#treasury-payment-section').hidden=!allocation;
     for (const group of ['account','payment']) {
       $('#treasury-' + group + '-list').replaceChildren();
       $('#treasury-' + group + '-prev').hidden = true;
       $('#treasury-' + group + '-next').hidden = true;
       feedback('#treasury-' + group + '-feedback', '');
     }
-    if (!canView) return;
-    feedback('#treasury-account-feedback', 'Loading accounts…');
-    if (treasury) feedback('#treasury-payment-feedback', 'Loading allocation queue…');
+    if (!accountsView && !allocation) return;
+    if (accountsView) feedback('#treasury-account-feedback', 'Loading accounts…');
+    if (allocation) feedback('#treasury-payment-feedback', 'Loading allocation queue…');
     const filter = { p_company: assignment.id };
     const [accounts,payments] = await Promise.allSettled([
-      rpc('treasury_accounts', { ...filter, p_page: accountPage }),
-      treasury ? rpc('treasury_payment_queue', { ...filter, p_page: paymentPage }) : Promise.resolve([])
+      accountsView?rpc('treasury_accounts',{...filter,p_page:accountPage}):Promise.resolve([]),
+      allocation?rpc('treasury_payment_queue',{...filter,p_page:paymentPage}):Promise.resolve([])
     ]);
     if (id !== request) return;
-    if (accounts.status === 'fulfilled') {
+    if (accountsView && accounts.status === 'fulfilled') {
       accountsPage = accountPage;
       $('#treasury-account-list').replaceChildren(...accountRows(accounts.value));
       $('#treasury-account-prev').hidden = accountPage === 0;
       $('#treasury-account-next').hidden = accounts.value.length <= 25;
       feedback('#treasury-account-feedback', accounts.value.length ? '' : 'No Treasury accounts for this company.');
-    } else feedback('#treasury-account-feedback', accounts.reason.message, true);
-    if (treasury && payments.status === 'fulfilled') {
+    } else if (accountsView) feedback('#treasury-account-feedback', accounts.reason.message, true);
+    if (allocation && payments.status === 'fulfilled') {
       paymentsPage = paymentPage;
       $('#treasury-payment-list').replaceChildren(...paymentRows(payments.value));
       $('#treasury-payment-prev').hidden = paymentPage === 0;
       $('#treasury-payment-next').hidden = payments.value.length <= 25;
       feedback('#treasury-payment-feedback', payments.value.length ? '' : 'No payments awaiting allocation.');
-    } else if (treasury) feedback('#treasury-payment-feedback', payments.reason.message, true);
+    } else if (allocation) feedback('#treasury-payment-feedback', payments.reason.message, true);
     if (message) feedback('#treasury-account-feedback', message);
   }
 
