@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-lJ8ww8AGIQr8d0GxwhfG+BluJJRA1Ov1PkmTgxF1PpA='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-/yw2pXDdgqBQhNDhwRz14xfbD1hQ3N3IqHGYb0Ta4dw='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=6"></script>
@@ -1325,6 +1325,49 @@ reportReviewForm.onsubmit=async event=>{
 };
 
 let reportRequest=0;
+async function openScopedReviewCard(row){
+ const request=++reportRequest,host=q('#report-content');
+ try{
+  message('Loading assigned review…');
+  const d=await rpc('pricing_review_detail',{p_comparison_no:row.comparison_no});
+  if(request!==reportRequest)return;
+  if(!d||String(d.id)!==String(row.id))throw Error('That comparison is no longer available for review.');
+  host.replaceChildren();
+  host.dataset.reportId=d.id;host.dataset.returnView='review-queue';
+  const title=document.createElement('h2');title.textContent=d.title+' · '+d.comparison_no;host.append(title);
+  for(const item of d.items||[]){
+   const panel=document.createElement('section'),title=document.createElement('h3');
+   title.textContent=item.description;panel.append(title);
+   for(const quote of item.offers||[]){
+    const line=document.createElement('p');line.textContent=quote.supplier_name+' · '+quote.net_unit_price_sar+' SAR';panel.append(line);
+   }
+   host.append(panel);
+  }
+  q('#practice-demo-report').hidden=true;
+  const section=document.createElement('section');host.append(section);
+  appendPricingPurchasingEditor(section,d.id,{submitted_at:d.submitted_at,scoped:true,can_review:d.can_review,can_return:d.can_return},
+    (d.items||[]).map(i=>({...i,id:i.item_id})));
+  q('#report-panel').hidden=false;
+  showPricingView('report',true,'report-panel');
+  message('Assigned review ready.','ok');
+ }catch(error){if(request===reportRequest)message(error.message,'error');}
+}
+async function openScopedFinanceCard(row){
+ const request=++reportRequest, host=q('#report-content');
+ try{
+  const detail=await rpc('pricing_pending_detail',{p_comparison_no:row.comparison_no});
+  if(request!==reportRequest)return;
+  if(!detail||String(detail.id)!==String(row.id)||!Array.isArray(detail.purchasing_decisions))throw Error('That assigned comparison is no longer awaiting approval.');
+  host.replaceChildren(pricingNode('h2',detail.title+' · '+detail.comparison_no));
+  host.dataset.reportId=detail.id;host.dataset.returnView='final-queue';
+  const editor=pricingNode('section');host.append(editor);
+  q('#practice-demo-report').hidden=true;q('#report-panel').hidden=false;
+  showPricingView('report',true,'report-panel');
+  await appendPricingFinanceEditor(editor,detail.id,{purchasing_decisions:detail.purchasing_decisions,submitted_at:detail.submitted_at},detail);
+  message('Assigned approval ready.','ok');
+ }catch(error){if(request===reportRequest)message(error.message,'error');}
+}
+
 async function openReport(id,returnView='comparisons'){
  const request=++reportRequest,host=q('#report-content');
  try{
@@ -1453,7 +1496,9 @@ async function initializePricing(){
   q('#sent-comparisons-shortcut').textContent='My Sent Comparisons';
  }
  document.querySelectorAll('#tender-request-type,#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
- restorePricingView();
+ if(access.scoped_review&&canReview)showPricingView('review-queue',false,'review-queue-panel');
+ else if(access.scoped_finance&&canApprove)showPricingView('final-queue',false,'final-queue-panel');
+ else restorePricingView();
  if(canReview)await refreshReviewQueue();
  if(canReview||canTrackSent||permissions.can_read){
   window.addEventListener('focus',refreshVisiblePricingQueues);
@@ -1670,7 +1715,7 @@ async function loadReviewQueue(){
   const card=document.createElement('article');card.className='review-card';card.dataset.comparisonId=c.id;
   card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · '+escape(c.created_by_name||'')+(c.notes?'<br>'+escape(c.notes):'')+'</p>';
   appendPricingQueueContext(card.querySelector('h3'),c.id);
-  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id,'review-queue');
+  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>pricingAccess.scoped_review?openScopedReviewCard(c):openReport(c.id,'review-queue');
   card.append(view);host.append(card);
  }
 }
@@ -1682,7 +1727,8 @@ async function loadFinalQueue(){
   card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · Submitted by '+escape(c.created_by_name||'')+'<br>Reviewer recommendation: '+escape(c.review_recommendation||'—')+'</p>';
   appendPricingQueueContext(card.querySelector('h3'),c.id);
   const actions=document.createElement('div');actions.className='actions';
-  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>openReport(c.id);
+  const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>pricingAccess.scoped_finance?openScopedFinanceCard(c):openReport(c.id);
+  if(pricingAccess.scoped_finance){actions.append(view);card.append(actions);host.append(card);continue;}
   const approve=document.createElement('button');approve.textContent='Approve finally';
   approve.onclick=async()=>{try{await rpc('pricing_final_decide',{p_comparison_id:c.id,p_decision:'approved',p_reason:null});await loadFinalQueue();await loadMyComparisons();message('Final approval recorded.','ok')}catch(err){message(err.message,'error')}};
   const reject=document.createElement('button');reject.className='secondary';reject.textContent='Reject';
@@ -1834,6 +1880,16 @@ loadMembers=async function(){
 /* Preserve supplier award selection and optional Budget Control posting in the final stage. */
 loadFinalQueue=async function(){
  const host=q('#final-queue-list'),rows=await rpc('pricing_pending');host.replaceChildren();
+ if(pricingAccess.scoped_finance){
+  if(!rows.length)host.textContent='No comparisons await your final approval.';
+  for(const row of rows){
+   const card=pricingNode('article',null,'review-card');
+   card.append(pricingNode('h3',row.title+' · '+row.comparison_no));
+   const open=pricingNode('button','Open comparison','secondary');open.type='button';
+   open.onclick=()=>openScopedFinanceCard(row);card.append(open);host.append(card);
+  }
+  return;
+ }
  const draft=makeLegacyQueueDraft('final-queue');
  if(!rows.length){host.textContent='No comparisons await final approval.';return}
  for(const c of rows){
@@ -3123,7 +3179,7 @@ function appendPricingPurchasingEditor(section,id,wf,items){
   terms.hidden=!needsTerms;
   const forward=c.accepted>0&&!c.returned&&(!needsTerms||linked.value==='no');
   button.textContent=forward?'Preliminarily Approve Vendor Purchase Order & Send to Finance Manager':'Return Comparison to Creator';
-  button.disabled=!data.complete||(needsTerms&&!linked.value);
+  button.disabled=!data.complete||(needsTerms&&!linked.value)||(wf.scoped&&!(forward?wf.can_review:wf.can_return));
   feedback.textContent=c.accepted+' accepted · '+c.rejected+' rejected · '+c.returned+' returned · '+c.unanswered+' undecided'
    +(data.missing?' · Add '+data.missing+' required comment(s).':'');
  }
