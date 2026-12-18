@@ -165,6 +165,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <section id="shared-history" hidden>
  <div class="shared-register-heading"><h2>Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
  <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
+  <button type="button" id="shared-companies-tab" hidden>Companies</button>
   <button type="button" id="shared-users-tab" aria-pressed="false" hidden>Users</button>
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
@@ -432,6 +433,16 @@ function openSharedAssignments(){
  byId('shared-assignment-frame').src='./payments-management.html?embed=shared-assignments#system/assignments';
 }
 byId('shared-users-tab').onclick=openSharedUsers;
+byId('shared-companies-tab').onclick=async()=>{
+ const request=++sharedRegisterRequest,host=byId('shared-register-results');
+ setSharedView(byId('shared-companies-tab'),'shared-register-results',null,'companies');
+ host.textContent='Loading…';
+ try{
+  const rows=await rpc('shared_companies',{});
+  if(request!==sharedRegisterRequest)return;
+  host.replaceChildren();show('h3','Companies',host);reportTable(host,['Code','Company'],rows);
+ }catch{if(request===sharedRegisterRequest)host.textContent='Company directory unavailable.'}
+};
 window.addEventListener('message',event=>{
  const frame=byId('shared-assignment-frame');
  if(event.origin!==location.origin||event.source!==frame.contentWindow||byId('shared-assignment-view').hidden
@@ -571,6 +582,7 @@ async function openSharedHistory(){
  byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('workspace-home').hidden=false;
  status.textContent='';
  byId('shared-users-tab').hidden=!canManageSharedUsers();
+ byId('shared-companies-tab').hidden=!canManageSharedUsers();
  for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
  byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');

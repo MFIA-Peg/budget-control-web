@@ -21,6 +21,11 @@
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
 <header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><span class="badge">Shared workspace</span></header>
 <main><p class="intro">Save once in the shared workspace. Access is governed by your Budget department permissions. <a href="./">Workspace Home</a></p>
+<button type="button" id="monthly-open">Monthly budget</button>
+<dialog id="monthly-view" style="width:min(64rem,94vw)">
+<form method="dialog"><button style="float:right">Close</button></form>
+<h2>Monthly budget · SAR</h2><div id="monthly-results" aria-live="polite"></div>
+</dialog>
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="workspace"></div>
 <footer>Project Budgeting · shared records in SAR</footer></main>
 <dialog id="budget-behalf-dialog" aria-labelledby="budget-behalf-title" aria-describedby="budget-behalf-context">
@@ -1249,6 +1254,28 @@ async function liveRpc(rpc,body){
   try{return await liveRequest(url,body,await liveToken());}
   catch(e){if(e.status===401)return liveRequest(url,body,await liveToken(true));throw e;}
 }
+document.getElementById('monthly-open').onclick=async()=>{
+ const dialog=document.getElementById('monthly-view'),host=document.getElementById('monthly-results');
+ host.textContent='Loading…';dialog.showModal();
+ dialog.onclose=()=>host.replaceChildren();
+ try{
+  const projects=await liveRpc('budget_dashboard_projects',{});
+  if(!dialog.open)return;
+  const table=document.createElement('table');
+  const head=table.createTHead().insertRow(),body=table.createTBody();
+  for(const title of ['Department','Project','Month','Category','Planned','Actual','Variance']){
+    const th=document.createElement('th');th.textContent=title;head.append(th);
+  }
+  const money=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:2});
+  for(const p of projects)for(const m of p.monthly_report||[]){
+    const row=body.insertRow();
+    for(const value of [p.department,p.project_code+' · '+p.project_name,m.month,m.category,m.planned,m.actual,m.variance])
+      row.insertCell().textContent=typeof value==='number'?money.format(value):value??'—';
+  }
+  host.style.overflow='auto';
+  host.replaceChildren(body.rows.length?table:'No monthly records in your scope.');
+ }catch{host.textContent='Monthly budget unavailable. Check your access.'}
+};
 async function fetchBudgets(){
   const all=[], cursors=new Set();
   let after=null,limit=50;
