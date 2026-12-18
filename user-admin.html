@@ -218,6 +218,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <dialog id="user-details-dialog" aria-labelledby="user-details-title">
  <form id="user-details-form" autocomplete="off">
   <h2 id="user-details-title">User Details | بيانات المستخدم</h2>
+  <label id="admin-username-label" hidden>Username | اسم المستخدم<input name="admin_username" minlength="3" maxlength="60" readonly dir="auto"></label>
   <label>Full name | الاسم<input name="name" required minlength="3" maxlength="60" readonly dir="auto"></label>
   <label>Address | العنوان<textarea name="address" maxlength="500" rows="2" readonly dir="auto"></textarea></label>
   <label>Login email | البريد الإلكتروني<input name="email" type="email" required maxlength="254" readonly dir="ltr"></label>
@@ -233,6 +234,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <dialog id="new-user-profile-dialog" aria-labelledby="new-user-profile-title">
  <form id="new-user-profile-form" autocomplete="off">
   <h2 id="new-user-profile-title">Add User | إضافة مستخدم</h2>
+  <label id="admin-username-label" hidden>Username | اسم المستخدم<input name="admin_username" minlength="3" maxlength="60" readonly dir="auto"></label>
   <label>Full name | الاسم<input name="name" required minlength="3" maxlength="60" autocomplete="off" dir="auto"></label>
   <label>Address | العنوان<textarea name="address" maxlength="500" rows="2" autocomplete="off" dir="auto"></textarea></label>
   <label>Email address | البريد الإلكتروني<input name="email" type="email" required maxlength="254" autocomplete="off" dir="ltr"></label>
@@ -523,8 +525,8 @@ async function loadMemberPage(page){
   editLink.setAttribute('aria-label','Edit User: '+name);
   editLink.onclick=event=>{event.preventDefault();void openUserDetails(u);};
   tr.cells[0].replaceChildren(editLink);
-  if(u.active)actions.append(userRowAction('Assignments','roles','secondary',name,()=>openUserAssignments(u,available?cfg:null)));
-  if(!u.self){
+  if(u.active&&!u.system_admin)actions.append(userRowAction('Assignments','roles','secondary',name,()=>openUserAssignments(u,available?cfg:null)));
+  if(!u.self&&!u.system_admin){
    actions.append(u.active
     ? userRowAction('Remove access','suspend','danger',name,()=>toggle(u))
     : userRowAction('Reactivate access','reactivate','secondary',name,()=>toggle(u)));
@@ -706,16 +708,22 @@ const userDetailsSave=$('#user-details-save'),userDetailsReset=$('#user-details-
 const userDetailsClose=$('#user-details-close');
 let userDetails=null;
 function setUserDetailsEdit(active){
- for(const name of ['name','address','email'])userDetailsForm.elements.namedItem(name).readOnly=!active;
+ const protectedAdmin=userDetails?.member.system_admin===true;
+ for(const name of ['name','address','email','admin_username']){
+  const field=userDetailsForm.elements.namedItem(name);
+  field.readOnly=!active||(name==='admin_username'?!protectedAdmin:(protectedAdmin&&name!=='email'));
+ }
  userDetailsEdit.hidden=active;
  userDetailsSave.hidden=!active;
- userDetailsReset.hidden=active||!userDetails||!canResetPassword(userDetails.member);
+ userDetailsReset.hidden=active||!userDetails||protectedAdmin||!canResetPassword(userDetails.member);
 }
 async function openUserDetails(member){
  if(!isSystemAdministrator())return;
  const state={member,email:member.email||'',profile:null};
  userDetails=state;
  const fields=userDetailsForm.elements;
+ $('#admin-username-label').hidden=member.system_admin!==true;
+ fields.namedItem('admin_username').value=member.username||'';
  fields.namedItem('name').value=member.display_name||member.username||'';
  fields.namedItem('address').value='';
  fields.namedItem('email').value=state.email;
@@ -730,10 +738,10 @@ async function openUserDetails(member){
   fields.namedItem('name').value=state.profile.name||'';
   fields.namedItem('address').value=state.profile.address||'';
   userDetailsFeedback.textContent='';
-  userDetailsEdit.disabled=false;
+  userDetailsEdit.disabled=member.system_admin===true&&!member.self;
  }catch(e){if(userDetails===state&&userDetailsDialog.open)userDetailsFeedback.textContent=e.message;}
 }
-userDetailsEdit.onclick=()=>{if(!userDetails?.profile||!isSystemAdministrator())return;setUserDetailsEdit(true);userDetailsForm.elements.namedItem('name').focus();};
+userDetailsEdit.onclick=()=>{if(!userDetails?.profile||!isSystemAdministrator())return;setUserDetailsEdit(true);userDetailsForm.elements.namedItem(userDetails.member.system_admin?'admin_username':'name').focus();};
 userDetailsReset.onclick=()=>{if(userDetails)void resetPass(userDetails.member,userDetailsReset);};
 userDetailsClose.onclick=()=>{if(!passwordResetInProgress&&!userDetailsSave.disabled)userDetailsDialog.close();};
 userDetailsDialog.addEventListener('cancel',event=>{if(passwordResetInProgress||userDetailsSave.disabled)event.preventDefault();});
@@ -745,13 +753,21 @@ userDetailsForm.onsubmit=async event=>{
  const fields=userDetailsForm.elements;
  const name=fields.namedItem('name').value.trim(),address=fields.namedItem('address').value.trim()||null;
  const email=fields.namedItem('email').value.trim().toLowerCase();
- const changedProfile=name!==state.profile.name||address!==(state.profile.address||null);
+ const protectedAdmin=state.member.system_admin===true;
+ if(protectedAdmin&&!state.member.self)return;
+ const username=fields.namedItem('admin_username').value.trim();
+ const changedUsername=protectedAdmin&&username!==(state.member.username||'');
+ const changedProfile=!protectedAdmin&&(name!==state.profile.name||address!==(state.profile.address||null));
  const changedEmail=email!==state.email.toLowerCase();
  userDetailsFeedback.textContent='';
  if(changedEmail&&!confirm('Change the login email to '+email+'?'))return;
  userDetailsSave.disabled=userDetailsClose.disabled=true;
  let profileSaved=false;
  try{
+  if(changedUsername){
+   state.member.username=await rpc('save_own_admin_username',{p_username:username,p_expected_username:state.member.username||null});
+   fields.namedItem('admin_username').value=state.member.username;
+  }
   if(changedProfile){
    state.profile=await rpc('save_user_contact_profile',{p_user_id:state.member.user_id,p_name:name,p_address:address,
     p_expected_name:state.profile.name,p_expected_address:state.profile.address||null});
@@ -766,8 +782,8 @@ userDetailsForm.onsubmit=async event=>{
    fields.namedItem('email').value=state.email;
   }
   setUserDetailsEdit(false);
-  userDetailsFeedback.textContent=changedProfile||changedEmail?'Account details saved.':'No changes.';
-  if(changedProfile||changedEmail)await load().catch(()=>{});
+  userDetailsFeedback.textContent=changedUsername||changedProfile||changedEmail?'Account details saved.':'No changes.';
+  if(changedUsername||changedProfile||changedEmail)await load().catch(()=>{});
  }catch(e){
   userDetailsFeedback.textContent=(profileSaved?'Name/address saved; login email was not changed. ':'')+e.message;
  }finally{userDetailsSave.disabled=userDetailsClose.disabled=false;}
