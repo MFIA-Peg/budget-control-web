@@ -12,7 +12,9 @@
 <script defer src="./pras-payment-requests.js?v=20261214-role-workspace"></script>
 <script defer src="./pras-treasury.js?v=20261214-workflows"></script>
 <script defer src="./pras-payment-execution.js?v=20261217-portal-review"></script>
-<script defer src="./pras-payment-reports.js?v=20261217-portal-review"></script>
+<script defer src="./vendor/exceljs-4.4.0.min.js"></script>
+<script defer src="./scoped-export.js?v=1"></script>
+<script defer src="./pras-payment-reports.js?v=20261218-export"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
 <script defer src="./pras-treasury-receipts.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-treasury-statement.js?v=4"></script>
@@ -35,8 +37,8 @@
 <script defer src="./pras-cash-batches.js?v=20261214-beneficiary-entry"></script>
 <script defer src="./pras-master-data.js?v=20261214-local-registers"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
-<script defer src="./payments-management.js?v=20261214-workspace-startup"></script>
-<script defer src="./pras-stage-nav.js?v=20261214-shared-users"></script>
+<script defer src="./payments-management.js?v=20261218-export"></script>
+<script defer src="./pras-stage-nav.js?v=20261218-setup"></script>
 <style>
   [hidden]{display:none!important}
   html[data-shared-assignments] body>header,
@@ -107,6 +109,15 @@
 <main id="workspace">
   <p id="access-status" role="status">Checking workspace access…</p>
   <div id="payments-workspace" hidden>
+    <section id="pras-first-entry" class="panel pras-panel" hidden aria-labelledby="first-entry-title">
+      <h2 id="first-entry-title">PRAS first entry · Company setup</h2>
+      <p>Review this company’s existing setup. The final step assigns users in the central permissions tree.</p>
+      <label>Company <select id="first-entry-company"></select></label>
+      <p id="first-entry-stage" role="status"></p>
+      <ol id="first-entry-checklist"></ol>
+      <div class="pras-actions"><button id="first-entry-next" class="primary" type="button" hidden>Continue to central user assignments</button></div>
+      <button id="first-entry-refresh" type="button">Recheck setup</button>
+    </section>
     <div id="pras-stages">
     <span id="pras-role-visibility" hidden></span>
     <div id="pras-stage-bar" class="pras-stage-bar" hidden>
@@ -473,7 +484,7 @@
             <label><span id="payment-report-from-label">Submitted From</span> <input type="date" name="from" min="1900-01-01" max="9999-12-31"></label>
             <label><span id="payment-report-to-label">Submitted To</span> <input type="date" name="to" min="1900-01-01" max="9999-12-31"></label>
           </div>
-          <div class="pras-actions"><button type="submit">Apply Filters</button></div>
+          <div class="pras-actions"><button type="submit">Apply Filters</button><button type="button" class="secondary" id="export-pras">Export all dates for selected report</button></div>
         </form>
         <p id="payment-report-feedback" class="pras-feedback" role="status"></p>
         <div class="table-wrap" tabindex="0" role="region" aria-label="Payment report">

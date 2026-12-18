@@ -67,7 +67,9 @@
   const projectLinks = window.createPrasProjectLinks({rpc,feedback,fillSelect,loadWorkspace});
   const requesterAccess = window.createPrasRequesterAccess({ rpc, feedback, fillSelect });
   const notifications = window.createPrasPaymentNotifications({ rpc, feedback });
-  const reports = window.createPrasPaymentReports({ rpc, feedback, execution });
+  const reports = window.createPrasPaymentReports({ rpc, feedback, execution,
+    exportRecords:async params=>request('/rest/v1/rpc/budget_v2_scoped_export',params,await accessToken())
+  });
   const transfers = window.createPrasTreasuryTransfers({ rpc, feedback, fillSelect,
     refreshTreasury: assignment => treasury.open(assignment) });
   const approverLimit = window.createPrasApproverLimits({rpc,feedback,fillSelect});
@@ -445,6 +447,48 @@
     if (id === generation && result.state === 'ready') beneficiaryReview.open(result,selected);
   }
 
+  function showFirstEntry(companies) {
+    const labels = {departments:'Departments and cost centers', banks:'Approved treasury funding',
+      budgets:'Active budget links', roles:'Functional roles', policy:'Approval policy'};
+    const select = $('#first-entry-company');
+    const requested = new URLSearchParams(location.search).get('first_entry_company');
+    const missing = c => Object.keys(labels).filter(key => !c[key]);
+    const company = companies.find(c=>c.id===requested) ||
+      companies.find(c=>missing(c).length || !c.assigned);
+    if (!company && companies.length) return false;
+    select.replaceChildren(...companies.map(c=>new Option(c.name,c.id)));
+    select.value = company?.id || '';
+    select.onchange = () => {
+      const url = new URL(location.href);
+      url.searchParams.set('first_entry_company',select.value);
+      url.hash = '';
+      location.assign(url);
+    };
+    $('#first-entry-refresh').onclick = () => location.reload();
+    const gaps = company ? missing(company) : ['companies'];
+    const pending = gaps.length>0 || !company.assigned;
+    const panel = $('#pras-first-entry');
+    panel.hidden = !pending;
+    $('#first-entry-stage').textContent = gaps.length ? 'Complete the missing definitions and recheck setup.'
+      : 'Assign users in the central permissions tree.';
+    $('#first-entry-checklist').replaceChildren(...gaps.map(key=>{
+      const li=document.createElement('li');
+      li.textContent=labels[key] || 'Company';
+      return li;
+    }));
+    const next=$('#first-entry-next');
+    next.hidden = !pending || gaps.length>0;
+    next.onclick = () => {
+      sessionStorage.setItem('pras-first-entry-company',company.id);
+      location.assign('./?view=shared-data&register=users');
+    };
+    if (pending) {
+      $('#pras-stages').dataset.setup = gaps.join(' ');
+      $('#pras-stages').hidden = !gaps.length;
+    }
+    return pending;
+  }
+
   async function loadWorkspace(targetPage = 0) {
     const id = generation;
     const requestId = ++workspaceRequest;
@@ -455,9 +499,17 @@
       await initialize();
       return false;
     }
+    let setup = false;
+    if (result.administrator) {
+      const companies = await rpc('first_entry');
+      if (id !== generation || requestId !== workspaceRequest) return false;
+      setup = showFirstEntry(companies);
+      const ready = new Set(companies.filter(c=>c.departments && c.banks && c.budgets && c.roles && c.policy && c.assigned).map(c=>c.id));
+      if (!setup) result.cost_centers = result.cost_centers.filter(cc=>ready.has(cc.company_id));
+    }
     data = result;
     page = targetPage;
-    renderDrafts();
+    if (!setup) renderDrafts();
     for (const id of ['#pras-master-data','#pras-user-setup','#payment-budget','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
     requesterAccess.configure(data);
     workflow.configure(data.administrator,companyOptions());
@@ -472,7 +524,8 @@
       paymentRequests.updateBudgetSelectors(data);
     }
     operations.hidden = false;
-    $('#pras-requester-panel').hidden = false;
+    $('#pras-requester-panel').hidden = setup;
+    if (setup) return 'setup_required';
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
     notifications.start();
@@ -480,6 +533,9 @@
   }
 
   function clearWorkspace() {
+    $('#pras-first-entry').hidden = true;
+    delete $('#pras-stages').dataset.setup;
+    $('#pras-stages').hidden = false;
     sessionGuard.reset();
     masterData.reset();
     functionalAccess.configure(false);
@@ -564,6 +620,11 @@
       if (id !== generation) return;
       if (state === 'denied') {
         status.textContent = 'Your account does not have access to Payments Management.';
+        return;
+      }
+      if (state==='setup_required') {
+        workspace.hidden=false;
+        status.hidden=true;
         return;
       }
       if (!['ready', 'landing', 'mfa_required'].includes(state)) throw new Error('Unknown workspace status');

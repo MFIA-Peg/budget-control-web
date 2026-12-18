@@ -153,8 +153,9 @@
   }
 
   function render(interactive = false) {
-    const financeOverview = visibility.dataset.financeOverview==='yes';
-    const hasWork = (item,section) => section.ids.some(id=>available(get(id),item));
+    const setup = root.dataset.setup?.split(' ');
+    const financeOverview = !setup && visibility.dataset.financeOverview==='yes';
+    const hasWork = (item,section) => (!setup || (item.key==='system' && setup.includes(section.key))) && section.ids.some(id=>available(get(id),item));
     const visible = stages.filter(item=>(!embeddedAssignments || item.key==='system') && (financeOverview || item.sections.some(section=>hasWork(item,section))));
     const preferred = financeOverview ? ['initial','requests','system'] : ['requests','system','initial','final','handoff','accounting'];
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
@@ -296,6 +297,6 @@
     if (records.some(record => sources.includes(record.target)
       || record.target.nodeType===1 && record.target.closest('#master-review-backup-mount'))) render();
   });
-  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['hidden','data-review-stage','data-role','data-ready','data-roles','data-finance-overview']});
+  observer.observe(root,{subtree:true,childList:true,attributes:true,attributeFilter:['data-setup','hidden','data-review-stage','data-role','data-ready','data-roles','data-finance-overview']});
   render();
 })();
