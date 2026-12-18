@@ -13,7 +13,7 @@
   entry:'مسؤول المشتريات',reviewer:'مدير القسم',approver:'المدير المالي'};
  const permissionsAr={add:'إضافة',edit:'تعديل',delete:'حذف',review:'مراجعة',review_second:'المراجعة الثانية',
   approve:'الاعتماد النهائي',return:'إرجاع',post:'ترحيل قيد',upload:'رفع مستند',proof:'إرفاق إثبات',
-  issue:'إصدار أمر شراء للمورّد',export:'تصدير التقارير',read:'عرض التقارير'};
+  issue:'إصدار أمر شراء للمورّد',submit:'إرسال للمراجعة',export:'تصدير التقارير',read:'عرض التقارير'};
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
  const roleLabel=(p,k,label)=>p==='pras'?label:language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
  const permissionLabel=(p,k,label)=>p==='pras'?label:k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
@@ -63,7 +63,7 @@
    cash:'Cash Custodian',accounting:'Accounting',report:'Reports',reviewer:'Reviewer',
    issuer:'Vendor PO Issuer',entry:'Data Entry',approver:'Final Approver'};
  const permissionsEn={add:'Add',edit:'Edit',delete:'Delete',review:'Review',approve:'Approve',post:'Post accounting entry',
-   upload:'Upload bank transfer',proof:'Attach proof',issue:'Issue vendor purchase order',return:'Return',export:'Export',read:'Read'};
+   upload:'Upload bank transfer',proof:'Attach proof',issue:'Issue vendor purchase order',submit:'Send for Review',return:'Return',export:'Export',read:'Read'};
  const nameOf=u=>u.display_name||u.username||'User';
  const roleOf=u=>u.system_admin?'System Administrator':u.finance_admin?'Finance Manager':'Scoped portal roles only';
  function savedRows(data,keys){
