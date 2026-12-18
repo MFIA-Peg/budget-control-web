@@ -180,7 +180,8 @@
  if(Array.isArray(x.portals)&&!x.portals.includes(portal))continue
  const pk=dp+'/'+portal,sub=branch(dept,pk,meta.title,false)
  for(const [role,[label,...actions]] of Object.entries(meta.roles)){
- const key=pk+'/'+role,items=branch(sub,key,label,false)
+ const displayLabel=portal==='pras'&&role==='finance'?'Finance Manager (Finance Approver)':label
+ const key=pk+'/'+role,items=branch(sub,key,displayLabel,false)
  for(const a of actions){const lab=el('label',items);check(lab,key+'/'+a,data.labels[a]);lab.append(data.labels[a])}
  }
  }}
