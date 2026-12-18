@@ -47,9 +47,22 @@ const input={token,refresh:'synthetic',expires:0};
      case 'pras_native_operating_access':case 'pras_beneficiary_review_access':data={state:'landing',companies:[]};break;
      case 'project_budget_catalog':data={access:{can_view:false}};break;
      case 'member_department_access':data=[{department_id:10,department_name:'Operations'},{department_id:20,department_name:'Finance'}];break;
-     case 'user-admin':data={user_id:'fixture-created',temporary_password:'Synthetic-Temp-9!'};break;
+     case 'user_contact_profile':data={name:'Staff',address:'Fixture old address'};break;
+     case 'save_user_contact_profile':data={name:request.postDataJSON().p_name,address:request.postDataJSON().p_address};break;
+     case 'user-admin':{
+      const requestBody=request.postDataJSON();
+      data=requestBody.action==='reset_with_temporary_password' ? {user_id:'fixture-finance',temporary_password:'Qm8#7Lp@'} :
+       requestBody.action==='change_email' ? {user_id:'fixture-finance',email:requestBody.email} :
+       {user_id:'fixture-created',temporary_password:'Synthetic-Temp-9!'};
+      break;
+     }
      case 'members':data=[{user_id:'fixture-admin',username:'Admin',email:'admin@example.invalid',active:true,system_admin:true,finance_admin:true,self:true},{user_id:'fixture-finance',username:'Staff',email:'staff@example.invalid',active:true,system_admin:false,finance_admin:false}];break;
      case 'user_portal_department_permissions_batch':data=[{},{}];break;
+     case 'tree_read':{
+      const parts=[company.id,'10','pras','finance','approve'];
+      data={keys:parts.map((_,i)=>parts.slice(0,i+1).join('/')),centers:[{company_id:company.id,company:company.name,department_id:'10',department:'Operations',portals:['pras']}],catalog:{pras:{title:'المدفوعات',roles:{finance:['المدير المالي','approve']}}},labels:{approve:'اعتماد'},version:1,name:'Staff'};
+      break;
+     }
      case 'set_workspace_role':data=null;break;
      case 'user':data={email:'demo@example.invalid',user_metadata:{}};break;
     }
@@ -103,10 +116,54 @@ const input={token,refresh:'synthetic',expires:0};
   assert.equal(await users.locator('#budget-dept-permissions [data-cap="can_add"]:checked').count(),0);
   assert(!calls.slice(beforeBulk).some(([k])=>/^set_|^save_/.test(k)));
   await users.locator('#cancel').click();
-  await users.getByRole('button',{name:'Workspace Role for Staff'}).click();
-  await users.locator('#workspace-role').selectOption('finance_manager');
-  await users.getByRole('button',{name:'Save Role',exact:true}).click();
-  await users.locator('#workspace-role-dialog').waitFor({state:'hidden'});
+  assert.equal(await users.getByRole('button',{name:'Assignments for Staff'}).count(),1);
+  assert.equal(await users.getByRole('button',{name:/Reset password for Staff/i}).count(),0);
+  const staffRow=users.getByRole('row').filter({hasText:'staff@example.invalid'});
+  assert.equal(await staffRow.getByRole('button').count(),3);
+  assert.equal(await staffRow.getByRole('button',{name:'Remove access for Staff'}).count(),1);
+  assert.equal(await staffRow.getByRole('button',{name:'Delete user for Staff'}).count(),1);
+  await users.getByRole('link',{name:'Edit User: Staff'}).click();
+  const userDetails=users.locator('#user-details-dialog');
+  await userDetails.getByRole('button',{name:'Edit',exact:true}).click();
+  await userDetails.locator('[name=name]').fill('Staff Updated');
+  await userDetails.locator('[name=address]').fill('Fixture updated address');
+  await userDetails.locator('[name=email]').fill('staff-updated@example.invalid');
+  page.once('dialog',dialog=>dialog.accept());
+  const beforeEdit=calls.length;
+  await userDetails.getByRole('button',{name:'Save Changes',exact:true}).click();
+  await userDetails.getByText('Account details saved.',{exact:true}).waitFor();
+  assert.deepEqual(calls.slice(beforeEdit).filter(([n])=>n==='save_user_contact_profile'),[['save_user_contact_profile',{p_user_id:'fixture-finance',p_name:'Staff Updated',p_address:'Fixture updated address',p_expected_name:'Staff',p_expected_address:'Fixture old address'}]]);
+  assert.deepEqual(calls.slice(beforeEdit).filter(([n,body])=>n==='user-admin'&&body?.action==='change_email'),[['user-admin',{action:'change_email',user_id:'fixture-finance',current_email:'staff@example.invalid',email:'staff-updated@example.invalid'}]]);
+  assert(!calls.slice(beforeEdit).some(([name])=>name==='set_workspace_role'||name==='tree_save'));
+  page.once('dialog',dialog=>dialog.dismiss());
+  const beforeCancel=calls.length;
+  await userDetails.getByRole('button',{name:'Reset Password',exact:true}).click();
+  assert(!calls.slice(beforeCancel).some(([name,body])=>name==='user-admin'&&body?.action==='reset_with_temporary_password'));
+  page.once('dialog',dialog=>dialog.accept());
+  await userDetails.getByRole('button',{name:'Reset Password',exact:true}).click();
+  await users.locator('#temporary-password-dialog').waitFor();
+  assert.equal(await users.locator('#temporary-password-value').inputValue(),'Qm8#7Lp@');
+  assert.equal(await userDetails.isVisible(),false);
+  await users.locator('#close-temporary-password').click();
+  assert.equal(await users.locator('#temporary-password-value').inputValue(),'');
+  await users.getByRole('button',{name:'Assignments for Staff'}).click();
+  await users.locator('#pras-central').waitFor();
+  await users.getByRole('button',{name:'Open Permissions PDF',exact:true}).waitFor();
+  await users.locator('body').evaluate(()=>{
+   window.openPrasPermissionsPdf=options=>window.fixturePdfPayload=options;
+   const unchecked=document.querySelector('#pras-central-tree input[data-key$="/approve"]');
+   unchecked.checked=false;
+   unchecked.dispatchEvent(new Event('change'));
+  });
+  await users.getByRole('button',{name:'Open Permissions PDF',exact:true}).click();
+  const pdf=await users.locator('body').evaluate(()=>window.fixturePdfPayload);
+  assert.equal(pdf.name,'Staff');
+  assert.deepEqual(pdf.rows.map(r=>r.label),['Power Energy','Operations','Payments Management (PRAS)','Finance Approver','Approve']);
+  assert(!JSON.stringify(pdf).includes('staff@example.invalid'));
+  await users.locator('#workspace-role-finance').check();
+  await users.getByRole('button',{name:'Save Account Role',exact:true}).click();
+  await users.getByText('Workspace role saved. Department assignments unchanged.',{exact:true}).waitFor();
+  await users.locator('#pras-central-close').click();
   assert(calls.some(([n,body])=>n==='set_workspace_role'&&body.p_user==='fixture-finance'&&body.p_role==='finance_manager'));
   await page.getByRole('button',{name:'Companies',exact:true}).click();
   const frame=page.frameLocator('#shared-pras-setup-frame');

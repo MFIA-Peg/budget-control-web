@@ -34,7 +34,15 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 .email-field{display:grid;gap:6px;align-content:start}.email-field input{width:100%;direction:ltr;text-align:left}.email-field button{justify-self:start}.email-field p{margin:0}
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 #training-sim-dialog{width:min(1340px,calc(100vw - 24px))}
-#new-user-profile-dialog{width:min(540px,calc(100vw - 24px))}
+#new-user-profile-dialog,#user-details-dialog{width:min(540px,calc(100vw - 24px))}
+#user-details-form>label{margin-block:8px}
+.assignment-workspace-role{padding:10px 20px;border-bottom:1px solid #dce6ec}
+.assignment-workspace-role h3,.assignment-workspace-role p{margin:0 0 5px}
+.assignment-workspace-role p:empty{display:none}
+.workspace-role-controls{display:flex;gap:8px;flex-wrap:wrap;margin-top:7px}
+.user-name-link{font-weight:650;color:#17517c;text-underline-offset:3px}
+.user-name-link:focus-visible{outline:2px solid #1769aa;outline-offset:3px}
+#user-details-form textarea{font:inherit;resize:vertical;border:1px solid #aebed0;border-radius:7px;padding:8px 11px}
 #new-user-profile-form>label{margin-block:10px}
 #new-user-profile-form textarea{font:inherit;resize:vertical;border:1px solid #aebed0;border-radius:7px;padding:9px 11px}
 .sim-heading{justify-content:space-between}.sim-tag{display:inline-block;color:#21547e;background:#edf3fa;border:1px solid #bfd0e5;border-radius:999px;padding:3px 10px;font-size:.75rem;font-weight:750;letter-spacing:.04em}
@@ -173,30 +181,50 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <dialog id="pras-central" aria-labelledby="pras-central-title">
  <h2 id="pras-central-title">Assignments</h2>
  <p id="pras-central-instruction" role="status"></p>
+ <form id="workspace-role-form" class="assignment-workspace-role">
+  <h3 id="workspace-role-heading">Workspace Role | دور الحساب</h3>
+  <p id="workspace-role-member"></p>
+  <div class="workspace-role-controls" aria-labelledby="workspace-role-heading">
+   <label class="inline"><input type="checkbox" id="workspace-role-finance"> Finance Manager | المدير المالي</label>
+   <label class="inline"><input type="checkbox" id="workspace-role-admin"> System Administrator | مدير النظام</label>
+  </div>
+  <p class="muted">Leave both unchecked for scoped roles only. Set portal permissions in the tree below.</p>
+  <p class="muted">Finance Manager operates the work portals without system administration. Department assignments and approval safeguards are unchanged.</p>
+  <p id="workspace-role-feedback" role="status"></p>
+  <div class="workspace-role-controls"><button type="submit" id="workspace-role-save">Save Account Role</button></div>
+ </form>
  <div id="pras-central-tree" class="assignment-tree"></div>
+ <details id="staged-portal-compat" class="assignment-workspace-role">
+  <summary>Budgeting and Pricing access | إعداد البوابات الأخرى</summary>
+  <p class="muted">For Budgeting and Supplier Pricing only. Use the tree above for PRAS.</p>
+  <a href="#existing-portal-access" id="tree-other-portal-link">Open existing Budgeting / Pricing setup</a>
+ </details>
  <div class="actions">
   <button id="pras-central-close" type="button" class="secondary">Close</button>
  </div>
 </dialog>
-<script defer src="./pras-central-tree.js?v=native-departments-1"></script>
+<script defer src="./pras-permissions-pdf.js?v=1"></script>
+<script defer src="./pras-central-tree.js?v=workspace-role-pdf-1"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
  <div id="portal-role-choices" class="actions"></div>
  <div class="actions"><button type="button" id="portal-roles-close">Close</button></div>
 </dialog>
-<dialog id="workspace-role-dialog" aria-labelledby="workspace-role-heading">
- <form id="workspace-role-form">
-  <h2 id="workspace-role-heading">Workspace Role | دور المستخدم</h2>
-  <p id="workspace-role-member"></p>
-  <label>Workspace Role <select id="workspace-role">
-   <option value="portal_roles_only">Portal roles only</option>
-   <option value="finance_manager">Finance Manager | المدير المالي</option>
-   <option value="system_admin">System Administrator | مدير النظام</option>
-  </select></label>
-  <p class="muted">Finance Manager operates the work portals without system administration. Department assignments and approval safeguards are unchanged.</p>
-  <p id="workspace-role-feedback" role="status"></p>
-  <div class="actions"><button type="button" id="workspace-role-cancel" class="secondary">Cancel</button><button type="submit" id="workspace-role-save">Save Role</button></div>
+
+<dialog id="user-details-dialog" aria-labelledby="user-details-title">
+ <form id="user-details-form" autocomplete="off">
+  <h2 id="user-details-title">User Details | بيانات المستخدم</h2>
+  <label>Full name | الاسم<input name="name" required minlength="3" maxlength="60" readonly dir="auto"></label>
+  <label>Address | العنوان<textarea name="address" maxlength="500" rows="2" readonly dir="auto"></textarea></label>
+  <label>Login email | البريد الإلكتروني<input name="email" type="email" required maxlength="254" readonly dir="ltr"></label>
+  <p id="user-details-feedback" class="muted" role="status"></p>
+  <div class="actions">
+   <button type="button" id="user-details-edit" class="secondary">Edit</button>
+   <button type="submit" id="user-details-save" hidden>Save Changes</button>
+   <button type="button" id="user-details-reset" class="secondary" hidden>Reset Password</button>
+   <button type="button" id="user-details-close" class="secondary">Close</button>
+  </div>
  </form>
 </dialog>
 <dialog id="new-user-profile-dialog" aria-labelledby="new-user-profile-title">
@@ -218,8 +246,6 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <label>Username<input name="username" required autocomplete="username"></label>
 <div class="email-field">
  <label>Email address<input name="email" type="email" required maxlength="254" autocomplete="email"></label>
- <button id="edit-login-email" type="button" class="secondary" hidden>Change Email</button>
- <p id="edit-email-note" class="muted" role="status" hidden></p>
 </div>
 </div></section>
 <section id="user-editor-portal-access" class="form-step"><h3>2. Portal access</h3><p class="muted">Select the portals this user may open. Permissions are configured separately for each selected portal.</p>
@@ -272,7 +298,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 </section>
 <div id="system-admin-notice" class="hint" hidden>System Administrator can configure workspaces and permissions, but cannot enter or operate payment, pricing, or budget workflows.</div>
 <p id="user-form-error" class="status error" role="alert" hidden></p>
-<div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Close</button><button type="button" id="reset-password" class="secondary" hidden>Reset password</button></div>
+<div class="actions" style="margin-top:18px"><button id="save-user-form" type="submit">Save &amp; Close</button><button type="button" id="cancel" class="secondary">Close</button></div>
 </form></dialog>
 <dialog id="temporary-password-dialog" aria-labelledby="temporary-password-title">
  <h2 id="temporary-password-title">Temporary password</h2>
@@ -282,15 +308,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <p id="temporary-password-copy-status" role="status"></p>
  <div class="actions"><button id="copy-temporary-password" type="button">Copy password</button><button id="close-temporary-password" class="secondary" type="button">Done</button></div>
 </dialog>
-<dialog id="email-editor">
- <form id="email-form">
-  <h3>Change login email</h3>
-  <p id="email-current" class="muted"></p>
-  <label>New email address<input name="new_email" type="email" required maxlength="254" autocomplete="off"></label>
-  <p id="email-error" class="status error" role="alert" hidden></p>
-  <div class="actions"><button id="cancel-email" type="button" class="secondary">Cancel</button><button type="submit">Save email</button></div>
- </form>
-</dialog>
+
 <script>
 'use strict';
 const API='https://intacxurcibujhozrxoq.supabase.co',KEY='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',STORE='budget-v2-session';
@@ -489,27 +507,26 @@ async function loadMemberPage(page){
   !u.system_admin&&(u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
   !u.system_admin&&u.pras_portal?'Payments Management':''
  ].filter(Boolean);
- const name=u.username||u.display_name||u.email;
+ const name=u.display_name||u.username||u.email;
  tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc(roles||'No role')+
   '</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
- if(isSystemAdministrator() && u.active){
-  actions.append(userRowAction('Workspace Role','roles','secondary',name,()=>openWorkspaceRole(u)));
- }
- if(isSystemAdministrator() && u.active && !u.system_admin){
-  actions.append(userRowAction('Assignments','roles','secondary',name,()=>window.openCentralTree(u,rpc)));
- }
- if(!u.system_admin&&(available||isSystemAdministrator())){
-  actions.append(userRowAction('Portal settings','roles','secondary',name,()=>openAssignmentGuide(u,available?cfg:null)));
- }
- if(canResetPassword(u))actions.append(userRowAction('Reset password','password','secondary',name,button=>resetPass(u,button)));
- if(isSystemAdministrator())actions.append(userRowAction('Change email','email','secondary',name,()=>openEmailEditor(u)));
- actions.append(u.active
-  ? userRowAction('Remove access','suspend','danger',name,()=>toggle(u))
-  : userRowAction('Reactivate access','reactivate','secondary',name,()=>toggle(u)));
- if(isSystemAdministrator()&&!u.self){
-  actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
+ if(isSystemAdministrator()){
+  const editLink=document.createElement('a');
+  editLink.href='#user-details-dialog';
+  editLink.className='user-name-link';
+  editLink.textContent=name;
+  editLink.setAttribute('aria-label','Edit User: '+name);
+  editLink.onclick=event=>{event.preventDefault();void openUserDetails(u);};
+  tr.cells[0].replaceChildren(editLink);
+  if(u.active)actions.append(userRowAction('Assignments','roles','secondary',name,()=>openUserAssignments(u,available?cfg:null)));
+  if(!u.self){
+   actions.append(u.active
+    ? userRowAction('Remove access','suspend','danger',name,()=>toggle(u))
+    : userRowAction('Reactivate access','reactivate','secondary',name,()=>toggle(u)));
+   actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
+  }
  }
  const portalAccess=document.createElement('small');
  portalAccess.className='muted user-portal-access';
@@ -518,27 +535,54 @@ async function loadMemberPage(page){
  body.append(tr);
  }
 }
-let workspaceRoleTarget;
-function openWorkspaceRole(member){
+let workspaceRoleTarget,workspaceOtherPortalConfig;
+const roleFinance=$('#workspace-role-finance'),roleAdmin=$('#workspace-role-admin');
+function configureWorkspaceRole(member){
  workspaceRoleTarget=member;
- const role=$('#workspace-role');
- role.value=member.system_admin?'system_admin':member.finance_admin?'finance_manager':'portal_roles_only';
- for(const option of role.options)option.disabled=member.system_admin&&option.value!=='system_admin';
- $('#workspace-role-member').textContent=member.username||member.display_name||member.email;
+ roleAdmin.checked=member.system_admin===true;
+ roleFinance.checked=!roleAdmin.checked&&member.finance_admin===true;
+ roleFinance.disabled=roleAdmin.disabled=member.system_admin===true;
+ $('#workspace-role-member').textContent=member.display_name||member.username||member.email;
  $('#workspace-role-feedback').textContent=member.system_admin&&member.finance_admin
-  ? 'This account still carries the Finance role. Assign another Finance Manager before you save System Administrator only.' : '';
- $('#workspace-role-dialog').showModal();
+  ? 'This account still carries the Finance role. Assign another Finance Manager before saving this account as System Administrator only.' : '';
 }
-$('#workspace-role-cancel').onclick=()=>$('#workspace-role-dialog').close();
+roleFinance.onchange=()=>{if(roleFinance.checked)roleAdmin.checked=false;};
+roleAdmin.onchange=()=>{if(roleAdmin.checked)roleFinance.checked=false;};
+function openUserAssignments(member,configuration=null){
+ if(!isSystemAdministrator()||!member.active)return;
+ workspaceOtherPortalConfig=configuration;
+ configureWorkspaceRole(member);
+ const compat=$('#staged-portal-compat');
+ compat.hidden=member.system_admin===true;
+ compat.open=false;
+ window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
+ void window.openCentralTree(member,rpc,{workspaceOnly:member.system_admin===true});
+}
+$('#tree-other-portal-link').onclick=event=>{
+ event.preventDefault();
+ if(!workspaceRoleTarget||workspaceRoleTarget.system_admin)return;
+ if(!$('#tree-save').disabled&&!confirm('Leave unsaved tree selections?'))return;
+ $('#pras-central').close();
+ openAssignmentGuide(workspaceRoleTarget,workspaceOtherPortalConfig,1,true);
+};
 $('#workspace-role-form').onsubmit=async event=>{
  event.preventDefault();
  if(!workspaceRoleTarget?.active)return;
  const save=$('#workspace-role-save'),feedback=$('#workspace-role-feedback');
  save.disabled=true;feedback.textContent='';
+ const target=workspaceRoleTarget,role=roleAdmin.checked?'system_admin':roleFinance.checked?'finance_manager':'portal_roles_only';
+ if(role==='system_admin'&&!target.system_admin&&!confirm('Set this account to System Administrator only? It will no longer operate in the work portals.')){save.disabled=false;return;}
  try{
-  await rpc('set_workspace_role',{p_user:workspaceRoleTarget.user_id,p_role:$('#workspace-role').value});
-  $('#workspace-role-dialog').close();await load();
- }catch(error){feedback.textContent=error.message;}
+  await rpc('set_workspace_role',{p_user:target.user_id,p_role:role});
+  const becameAdmin=role==='system_admin'&&!target.system_admin;
+  target.system_admin=role==='system_admin';
+  target.finance_admin=role==='finance_manager';
+  if(workspaceRoleTarget===target&&$('#pras-central').open){
+   if(becameAdmin)openUserAssignments(target);
+   feedback.textContent='Workspace role saved. Department assignments unchanged.';
+  }
+  await load().catch(()=>{});
+ }catch(error){if(workspaceRoleTarget===target)feedback.textContent=error.message;}
  finally{save.disabled=false;}
 };
 $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
@@ -576,7 +620,7 @@ function openEdit(u,cfg,portal=''){
   !u.system_admin&&role==='approver'?'financial_manager':'custom';
  syncWorkflowRole(false);
  originalWorkspaceFields=workspaceFields();
- $('#reset-password').hidden=true;window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});$('#editor').showModal();
+ window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});$('#editor').showModal();
 }
 $('#editor').addEventListener('close',()=>{});
 const newUserProfileDialog=$('#new-user-profile-dialog'),newUserProfileForm=$('#new-user-profile-form');
@@ -612,7 +656,6 @@ newUserProfileForm.onsubmit=async event=>{
  finally{newUserProfileSave.disabled=newUserProfileCancel.disabled=false;}
 };
 $('#add').onclick=openNewUserProfile;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
-$('#reset-password').onclick=event=>editing&&resetPass(editing,event.currentTarget);
 const temporaryDialog=$('#temporary-password-dialog'),temporaryValue=$('#temporary-password-value');
 const temporaryCopyStatus=$('#temporary-password-copy-status');
 function displayTemporaryPassword(email,password){
@@ -644,12 +687,87 @@ async function resetPass(u,button){
   const result=await edge({action:'reset_with_temporary_password',user_id:u.user_id});
   if(typeof result.temporary_password!=='string'||result.temporary_password.length!==8)
    throw Error('The new password was not returned. Refresh User Administration and try again.');
-  if($('#editor').open&&editing?.user_id===u.user_id)$('#editor').close();
+  if(userDetailsDialog.open&&userDetails?.member.user_id===u.user_id)userDetailsDialog.close();
   displayTemporaryPassword(u.email,result.temporary_password);
- }catch(e){msg(e.message,'error');}
+ }catch(e){
+  if(userDetailsDialog.open){userDetailsFeedback.textContent=e.message;}
+  else msg(e.message,'error');
+ }
  finally{button.disabled=false;passwordResetInProgress=false;}
 }
-let emailTarget=null;
+
+const userDetailsDialog=$('#user-details-dialog'),userDetailsForm=$('#user-details-form');
+const userDetailsFeedback=$('#user-details-feedback'),userDetailsEdit=$('#user-details-edit');
+const userDetailsSave=$('#user-details-save'),userDetailsReset=$('#user-details-reset');
+const userDetailsClose=$('#user-details-close');
+let userDetails=null;
+function setUserDetailsEdit(active){
+ for(const name of ['name','address','email'])userDetailsForm.elements.namedItem(name).readOnly=!active;
+ userDetailsEdit.hidden=active;
+ userDetailsSave.hidden=!active;
+ userDetailsReset.hidden=active||!userDetails||!canResetPassword(userDetails.member);
+}
+async function openUserDetails(member){
+ if(!isSystemAdministrator())return;
+ const state={member,email:member.email||'',profile:null};
+ userDetails=state;
+ const fields=userDetailsForm.elements;
+ fields.namedItem('name').value=member.display_name||member.username||'';
+ fields.namedItem('address').value='';
+ fields.namedItem('email').value=state.email;
+ userDetailsEdit.disabled=true;
+ setUserDetailsEdit(false);
+ userDetailsFeedback.textContent='Loading account details…';
+ window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
+ userDetailsDialog.showModal();
+ try{
+  state.profile=await rpc('user_contact_profile',{p_user_id:member.user_id});
+  if(userDetails!==state||!userDetailsDialog.open)return;
+  fields.namedItem('name').value=state.profile.name||'';
+  fields.namedItem('address').value=state.profile.address||'';
+  userDetailsFeedback.textContent='';
+  userDetailsEdit.disabled=false;
+ }catch(e){if(userDetails===state&&userDetailsDialog.open)userDetailsFeedback.textContent=e.message;}
+}
+userDetailsEdit.onclick=()=>{if(!userDetails?.profile||!isSystemAdministrator())return;setUserDetailsEdit(true);userDetailsForm.elements.namedItem('name').focus();};
+userDetailsReset.onclick=()=>{if(userDetails)void resetPass(userDetails.member,userDetailsReset);};
+userDetailsClose.onclick=()=>{if(!passwordResetInProgress&&!userDetailsSave.disabled)userDetailsDialog.close();};
+userDetailsDialog.addEventListener('cancel',event=>{if(passwordResetInProgress||userDetailsSave.disabled)event.preventDefault();});
+userDetailsDialog.addEventListener('close',()=>{userDetails=null;userDetailsForm.reset();userDetailsFeedback.textContent='';});
+userDetailsForm.onsubmit=async event=>{
+ event.preventDefault();
+ const state=userDetails;
+ if(!state?.profile||!isSystemAdministrator()||userDetailsSave.disabled||userDetailsSave.hidden)return;
+ const fields=userDetailsForm.elements;
+ const name=fields.namedItem('name').value.trim(),address=fields.namedItem('address').value.trim()||null;
+ const email=fields.namedItem('email').value.trim().toLowerCase();
+ const changedProfile=name!==state.profile.name||address!==(state.profile.address||null);
+ const changedEmail=email!==state.email.toLowerCase();
+ userDetailsFeedback.textContent='';
+ if(changedEmail&&!confirm('Change the login email to '+email+'?'))return;
+ userDetailsSave.disabled=userDetailsClose.disabled=true;
+ let profileSaved=false;
+ try{
+  if(changedProfile){
+   state.profile=await rpc('save_user_contact_profile',{p_user_id:state.member.user_id,p_name:name,p_address:address,
+    p_expected_name:state.profile.name,p_expected_address:state.profile.address||null});
+   state.member.display_name=state.profile.name;
+   fields.namedItem('name').value=state.profile.name;
+   fields.namedItem('address').value=state.profile.address||'';
+   profileSaved=true;
+  }
+  if(changedEmail){
+   const result=await edge({action:'change_email',user_id:state.member.user_id,current_email:state.email,email});
+   state.email=state.member.email=result.email;
+   fields.namedItem('email').value=state.email;
+  }
+  setUserDetailsEdit(false);
+  userDetailsFeedback.textContent=changedProfile||changedEmail?'Account details saved.':'No changes.';
+  if(changedProfile||changedEmail)await load().catch(()=>{});
+ }catch(e){
+  userDetailsFeedback.textContent=(profileSaved?'Name/address saved; login email was not changed. ':'')+e.message;
+ }finally{userDetailsSave.disabled=userDetailsClose.disabled=false;}
+};
 let editingPermissions={};
 function isSystemAdministrator(){
  return users.some(member=>member.self&&member.active&&member.system_admin);
@@ -659,7 +777,7 @@ function isSystemAdministrator(){
 
 const assignmentGuide=$('#assignments-guide');
 const guideReturnKey='shared-assignment-guide-return';
-let guideTarget,guideConfig,guideStep=0,guideEditorStep=null;
+let guideTarget,guideConfig,guideStep=0,guideEditorStep=null,guideLegacyPortalsOnly=false;
 const guideSteps=[
  ['Department','Open the department assignments for this user.', 'Assign Department'],
  ['Portals','Choose which portals this user may access.', 'Choose Portals'],
@@ -756,7 +874,7 @@ function renderAssignmentGuide(drafts={}){
   ['Project Budgeting','budget',user.budget_portal,user.finance_admin],
   ['Supplier Pricing','pricing',user.pricing_portal||user.project_manager,user.project_manager],
   ['Payments Management','pras',user.pras_portal,false]
- ];
+ ].filter(([,key])=>!guideLegacyPortalsOnly||key!=='pras');
  const portalControls=[];
  const savePortals=document.createElement('button');
  savePortals.type='button';
@@ -799,7 +917,7 @@ function renderAssignmentGuide(drafts={}){
   inputs.forEach(control=>{control.disabled=true;});
   status.textContent='جارٍ حفظ البوابات…';
   try{
-   await rpc('set_user_portal_choices',{p_user_id:user.user_id,...changes});
+   await rpc('set_user_portal_choices',{p_user_id:user.user_id,p_pras:null,...changes});
    const updated={...user};
    for(const {key} of portalControls){
     if(changes['p_'+key]!==null)updated[key+'_portal']=changes['p_'+key];
@@ -924,7 +1042,7 @@ function renderAssignmentGuide(drafts={}){
    });
   }
  }
- if(user.active&&user.pras_portal&&!user.system_admin&&isSystemAdministrator()){
+ if(!guideLegacyPortalsOnly&&user.active&&user.pras_portal&&!user.system_admin&&isSystemAdministrator()){
   const functional=branch(departmentBranch,'أقسام ومشاريع الدفعات',false);
   const functionalPanel=functional.parentElement;
   functionalPanel.addEventListener('toggle',()=>{
@@ -1123,8 +1241,8 @@ function renderAssignmentGuide(drafts={}){
  }
  update();
 }
-function openAssignmentGuide(user,cfg,step=0){
- guideTarget=user;guideConfig=cfg;guideStep=step;
+function openAssignmentGuide(user,cfg,step=0,legacyPortalsOnly=false){
+ guideTarget=user;guideConfig=cfg;guideStep=step;guideLegacyPortalsOnly=legacyPortalsOnly;
  renderAssignmentGuide();
  if(!assignmentGuide.open)assignmentGuide.showModal();
 }
@@ -1334,71 +1452,10 @@ function openUserAssignmentScope(user,scope='') {
 }
 
 function configureEmailField(){
- const input=$('#form [name=email]'),action=$('#edit-login-email'),note=$('#edit-email-note');
- input.readOnly=!!editing;
- action.hidden=!editing||!isSystemAdministrator();
- note.hidden=!editing||!action.hidden;
- note.textContent=note.hidden?'':'A System Administrator can change this login email.';
+ const input=$('#form [name=email]');
+ input.readOnly=true;
  if(editing)input.value=editing.email||'';
 }
-$('#edit-login-email').onclick=()=>{if(editing)openEmailEditor(editing);};
-function openEmailEditor(user){
- if(!isSystemAdministrator())return;
- emailTarget=user;
- const form=$('#email-form');
- form.reset();
- const input=form.elements.new_email;
- input.value=user.email||'';
- $('#email-error').hidden=true;
- $('#email-current').textContent='Current email for '+(user.username||user.display_name)+': '+(user.email||'—');
- $('#email-editor').showModal();
- input.select();
-}
-$('#cancel-email').onclick=()=>$('#email-editor').close();
-$('#email-form').onsubmit=async event=>{
- event.preventDefault();
- const target=emailTarget,button=event.submitter;
- if(!target||button.disabled)return;
- const form=event.currentTarget,input=form.elements.new_email;
- const email=input.value.trim().toLowerCase(),errorBox=$('#email-error');
- errorBox.hidden=true;
- if(email===(target.email||'').toLowerCase()){
-  $('#email-editor').close();
-  return;
- }
- if(!confirm('Change the login email for '+(target.username||target.display_name)+' to '+email+'?'))return;
- button.disabled=true;
- input.readOnly=true;
- $('#cancel-email').disabled=true;
- try{
-  const result=await edge({action:'change_email',user_id:target.user_id,current_email:target.email,email});
-  target.email=result.email;
-  if(editing?.user_id===target.user_id){
-   editing.email=result.email;
-   $('#form [name=email]').value=result.email;
-   const note=$('#edit-email-note');
-   note.textContent='Login email updated.';
-   note.hidden=false;
-  }
-  $('#email-editor').close();
-  try{
-   await load();
-   msg('Login email updated.','ok');
-  }catch{
-   msg('Login email updated. Refresh this page to reload the user list.','ok');
-  }
- }catch(error){
-  errorBox.textContent=error.message;
-  errorBox.hidden=false;
- }finally{
-  button.disabled=false;
-  input.readOnly=false;
-  $('#cancel-email').disabled=false;
- }
-};
-$('#email-editor').addEventListener('cancel',event=>{
- if($('#cancel-email').disabled)event.preventDefault();
-});
 async function deleteMember(user,button){
  const who=user.username||user.display_name||user.email;
  const warning='Remove '+who+' from the user list? Accounts without linked records are permanently deleted. If records exist, access is disabled and the name is kept in the history.';
