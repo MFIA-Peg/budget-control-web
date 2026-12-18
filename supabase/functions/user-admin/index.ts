@@ -189,6 +189,7 @@ Deno.serve(async (req: Request) => {
       }
       const target = members.find(member => member.user_id === userId);
       if (!target) return reply(404, { error: "This user is no longer in the user list" });
+      if (target.system_admin && caller.id !== userId) return reply(403, { error: "Only the System Administrator can change their own login email." });
       const savedEmail = target.email?.toLowerCase();
       if (email === savedEmail) return reply(200, { success: true, user_id: userId, email });
       if (currentEmail !== savedEmail) {
@@ -280,7 +281,7 @@ Deno.serve(async (req: Request) => {
       if (!members.some(member => member.user_id === caller.id && member.active && member.system_admin))
         return reply(403, { error: "System Administrator permission required" });
       if (caller.id === userId) return reply(409, { error: "Use the account recovery process for your own password." });
-      if (!members.some(member => member.user_id === userId && member.active))
+      if (!members.some(member => member.user_id === userId && member.active && !member.system_admin))
         return reply(404, { error: "Select an active account from User Administration." });
 
       const password = temporaryPassword();
