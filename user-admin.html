@@ -215,6 +215,9 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <label>Full name | الاسم<input name="name" required minlength="3" maxlength="60" readonly dir="auto"></label>
   <label>Address | العنوان<textarea name="address" maxlength="500" rows="2" readonly dir="auto"></textarea></label>
   <label>Login email | البريد الإلكتروني<input name="email" type="email" required maxlength="254" readonly dir="ltr"></label>
+  <label>Company | الشركة<select name="edit_employee_company" disabled></select></label>
+  <label>Department | القسم<select name="edit_employee_department" disabled></select></label>
+  <p id="user-details-org-feedback" class="muted" role="status"></p>
   <p id="user-details-feedback" class="muted" role="status"></p>
   <div class="actions">
    <button type="button" id="user-details-edit" class="secondary">Edit</button>
@@ -714,19 +717,33 @@ const userDetailsFeedback=$('#user-details-feedback'),userDetailsEdit=$('#user-d
 const userDetailsSave=$('#user-details-save'),userDetailsReset=$('#user-details-reset');
 const userDetailsClose=$('#user-details-close');
 let userDetails=null;
+const editCompany=userDetailsForm.elements.namedItem('edit_employee_company');
+const editDepartment=userDetailsForm.elements.namedItem('edit_employee_department');
+const editOrgFeedback=$('#user-details-org-feedback');
+function renderEditDepartment(selected=''){
+ const options=userDetails?.organization?.choices?.find(row=>row.id===editCompany.value)?.departments||[];
+ fillOrg(editDepartment,options,'Select a department');
+ editDepartment.value=selected;
+}
+editCompany.onchange=()=>{
+ renderEditDepartment();
+ editDepartment.disabled=!editCompany.value||editCompany.disabled;
+};
 function setUserDetailsEdit(active){
  const protectedAdmin=userDetails?.member.system_admin===true;
  for(const name of ['name','address','email','admin_username']){
   const field=userDetailsForm.elements.namedItem(name);
   field.readOnly=!active||(name==='admin_username'?!protectedAdmin:(protectedAdmin&&name!=='email'));
  }
+ editCompany.disabled=!active||protectedAdmin||!userDetails?.organization;
+ editDepartment.disabled=editCompany.disabled||!editCompany.value;
  userDetailsEdit.hidden=active;
  userDetailsSave.hidden=!active;
  userDetailsReset.hidden=active||!userDetails||protectedAdmin||!canResetPassword(userDetails.member);
 }
 async function openUserDetails(member){
  if(!isSystemAdministrator())return;
- const state={member,email:member.email||'',profile:null};
+ const state={member,email:member.email||'',profile:null,organization:null};
  userDetails=state;
  const fields=userDetailsForm.elements;
  $('#admin-username-label').hidden=member.system_admin!==true;
@@ -734,16 +751,27 @@ async function openUserDetails(member){
  fields.namedItem('name').value=member.display_name||member.username||'';
  fields.namedItem('address').value='';
  fields.namedItem('email').value=state.email;
+ fillOrg(editCompany,[],'No company assigned');fillOrg(editDepartment,[],'No department assigned');
+ editOrgFeedback.textContent='';
  userDetailsEdit.disabled=true;
  setUserDetailsEdit(false);
  userDetailsFeedback.textContent='Loading account details…';
  window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
  userDetailsDialog.showModal();
  try{
-  state.profile=await rpc('user_contact_profile',{p_user_id:member.user_id});
+  const [profile,organization]=await Promise.all([
+   rpc('user_contact_profile',{p_user_id:member.user_id}),
+   rpc('employee_home_read',{p_user:member.user_id}).catch(()=>null)
+  ]);
+  state.profile=profile;state.organization=organization;
   if(userDetails!==state||!userDetailsDialog.open)return;
   fields.namedItem('name').value=state.profile.name||'';
   fields.namedItem('address').value=state.profile.address||'';
+  const home=organization?.home;
+  fillOrg(editCompany,organization?.choices||[],'No company assigned');
+  editCompany.value=home?.company_id||'';
+  renderEditDepartment(home?.department_id||'');
+  if(!organization)editOrgFeedback.textContent='Company and department could not be loaded.';
   userDetailsFeedback.textContent='';
   userDetailsEdit.disabled=member.system_admin===true&&!member.self;
  }catch(e){if(userDetails===state&&userDetailsDialog.open)userDetailsFeedback.textContent=e.message;}
@@ -766,6 +794,14 @@ userDetailsForm.onsubmit=async event=>{
  const changedUsername=protectedAdmin&&username!==(state.member.username||'');
  const changedProfile=!protectedAdmin&&(name!==state.profile.name||address!==(state.profile.address||null));
  const changedEmail=email!==state.email.toLowerCase();
+ const priorHome=state.organization?.home;
+ const changedOrganization=!protectedAdmin&&!!state.organization&&(
+  editCompany.value!==(priorHome?.company_id||'')||editDepartment.value!==(priorHome?.department_id||''));
+ editOrgFeedback.textContent='';
+ if(changedOrganization&&(!editCompany.value||!editDepartment.value)){
+  editOrgFeedback.textContent='Select a company and one of its departments.';
+  return;
+ }
  userDetailsFeedback.textContent='';
  if(changedEmail&&!confirm('Change the login email to '+email+'?'))return;
  userDetailsSave.disabled=userDetailsClose.disabled=true;
@@ -783,16 +819,22 @@ userDetailsForm.onsubmit=async event=>{
    fields.namedItem('address').value=state.profile.address||'';
    profileSaved=true;
   }
+  if(changedOrganization){
+   state.organization.home=await rpc('employee_home_save',{p_user:state.member.user_id,
+    p_company:editCompany.value,p_department:editDepartment.value,
+    p_expected_company:priorHome?.company_id||null,p_expected_department:priorHome?.department_id||null});
+   editOrgFeedback.textContent='Company and department saved. Workflow permissions did not change.';
+  }
   if(changedEmail){
    const result=await edge({action:'change_email',user_id:state.member.user_id,current_email:state.email,email});
    state.email=state.member.email=result.email;
    fields.namedItem('email').value=state.email;
   }
   setUserDetailsEdit(false);
-  userDetailsFeedback.textContent=changedUsername||changedProfile||changedEmail?'Account details saved.':'No changes.';
-  if(changedUsername||changedProfile||changedEmail)await load().catch(()=>{});
+  userDetailsFeedback.textContent=changedUsername||changedProfile||changedEmail||changedOrganization?'Account details saved.':'No changes.';
+  if(changedUsername||changedProfile||changedEmail||changedOrganization)await load().catch(()=>{});
  }catch(e){
-  userDetailsFeedback.textContent=(profileSaved?'Name/address saved; login email was not changed. ':'')+e.message;
+  userDetailsFeedback.textContent=(profileSaved?'Name/address saved. ': '')+e.message;
  }finally{userDetailsSave.disabled=userDetailsClose.disabled=false;}
 };
 let editingPermissions={};
