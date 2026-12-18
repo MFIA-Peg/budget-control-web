@@ -200,7 +200,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
 </dialog>
 <script defer src="./pras-permissions-pdf.js?v=1"></script>
-<script defer src="./pras-central-tree.js?v=pricing-only-20261218"></script>
+<script defer src="./pras-central-tree.js?v=independent-read-20261218"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -480,6 +480,50 @@ async function pagePermissions(members){
   return results.map(result=>result.status==='fulfilled'?result.value:null);
  }
 }
+function departmentAccessRows(u,cfg,paths,org,available){
+ if(u.system_admin)return [['—','System Administration']];
+ if(!u.active)return [['—','No access']];
+ const rows=new Map();
+ const companies=Array.isArray(org?.choices)?org.choices:[];
+ function get(companyId,departmentId,fallback){
+  const company=companies.find(c=>c.id===companyId),dept=company?.departments?.find(d=>String(d.id)===String(departmentId));
+  const key=String(companyId||'')+'/'+String(departmentId||'');
+  if(!rows.has(key))rows.set(key,{label:dept?.name?(companies.length>1?company.name+' / '+dept.name:dept.name):fallback||'—',access:new Map()});
+  return rows.get(key);
+ }
+ function add(row,portal,permissions){
+  if(!row.access.has(portal))row.access.set(portal,new Set());
+  for(const permission of permissions)row.access.get(portal).add(permission);
+ }
+ if(org?.home)get(org.home.company_id,org.home.department_id,'Assigned department');
+ const labels={submit:'Send for review',add:'Create comparison',issue:'Issue vendor PO',approve:'Approve',review:'Review',technical_review:'Technical review'};
+ for(const path of paths||[]){
+  const [company,department,portal,,permission]=String(path).split('/');
+  if(portal==='pricing'&&company&&department&&permission)add(get(company,department,'Assigned department'),'Supplier Pricing',[labels[permission]||permission.replaceAll('_',' ')]);
+ }
+ function legacy(portal,entries,issuer=false){
+  const actions={can_view:'View',can_add:'Create',can_edit:'Edit',can_delete:'Delete',can_review:'Review',can_final_approve:'Final approve',can_export:'Export'};
+  for(const entry of entries||[]){
+   const permissions=issuer?['Issue vendor PO']:Object.entries(actions).filter(([key])=>entry[key]===true).map(([,label])=>label);
+   if(!permissions.length)continue;
+   const matches=companies.filter(c=>c.departments?.some(d=>String(d.id)===String(entry.department_id)));
+   add(get(matches.length===1?matches[0].id:null,entry.department_id,entry.department_name),portal,permissions);
+  }
+ }
+ legacy('Project Budgeting',cfg.budget);
+ legacy('Supplier Pricing',cfg.supplier_pricing);
+ legacy('Supplier Pricing',cfg.po_issuer_departments,true);
+ const unscoped=[];
+ if(u.pras_portal)unscoped.push('Payments Management');
+ if((u.budget_portal||u.finance_admin)&&![...rows.values()].some(row=>row.access.has('Project Budgeting')))unscoped.push('Project Budgeting');
+ if((u.pricing_portal||u.finance_admin||u.project_manager)&&![...rows.values()].some(row=>row.access.has('Supplier Pricing')))unscoped.push('Supplier Pricing');
+ const proven=available&&paths!==null;
+ const output=[...rows.values()].map(row=>[row.label,
+  [...row.access].map(([portal,actions])=>portal+(actions.size?': '+[...actions].join(', '):'')).join(' · ')||
+  (proven?'No access':'Permissions unavailable')]);
+ if(unscoped.length)output.push(['Department not listed',unscoped.join(' · ')]);
+ return output.length?output:[['—',proven?'No access':'Permissions unavailable']];
+}
 async function loadMemberPage(page){
  const request=++memberPageRequest;
  const last=Math.max(0,Math.ceil(users.length/membersPerPage)-1);
@@ -491,8 +535,12 @@ async function loadMemberPage(page){
  retry.hidden=true;
  body.replaceChildren();
  status.textContent='Loading user permissions…';
- const [details,pricingSummaries]=await Promise.all([
+ const [details,organizations,pricingSummaries]=await Promise.all([
   pagePermissions(members).catch(()=>members.map(()=>null)),
+  Promise.all(members.map(async u=>{
+   if(!u.active||u.system_admin)return null;
+   try{return await rpc('employee_home_read',{p_user:u.user_id});}catch{return null;}
+  })),
   Promise.all(members.map(async u=>{
    if(!u.active||u.system_admin)return [];
    try{
@@ -514,19 +562,8 @@ async function loadMemberPage(page){
   const pricingScopeIds=new Set((pricingSummaries[n]||[]).map(path=>String(path).split('/')[1]));
   const scopedPricingNames=departments.filter(d=>pricingScopeIds.has(String(d.department_id))).map(d=>d.department_name);
   const budgetNames=(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=[...new Set([...(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),...scopedPricingNames])],issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
- const portals=[
-  u.system_admin?'System Administration':'',
-  !u.system_admin&&(budgetNames.length||u.budget_portal||u.finance_admin)?'Project Budgeting':'',
-  !u.system_admin&&(pricingNames.length||pricingAssigned||u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
-  !u.system_admin&&u.pras_portal?'Payments Management':''
- ].filter(Boolean);
- const deptNames=[...new Set([...budgetNames,...pricingNames,...issuerNames].filter(Boolean))];
- const deptSummary=u.system_admin||!u.active?'—':deptNames.join(', ')||(!available||!pricingKnown?'Unavailable':'—');
- const pricingPermissions=[...new Set((pricingSummaries[n]||[]).map(path=>path.split('/')[4]).filter(Boolean))]
-  .map(code=>({submit:'Send for review',add:'Create comparison',issue:'Issue vendor PO',approve:'Approve',review:'Review',technical_review:'Technical review'})[code]||code.replaceAll('_',' '));
- const permissionsSummary=u.system_admin?'System Administration':!u.active?'No access':!available||!pricingKnown?'Permissions unavailable':
-  ([...portals.map(portal=>portal==='Supplier Pricing'&&pricingPermissions.length?portal+': '+pricingPermissions.join(', '):portal),
-     ...(issuerNames.length&&!pricingPermissions.includes('Issue vendor PO')?['Vendor PO Issuance']:[])].join(' · ')||'No access');
+ const scopedRows=departmentAccessRows(u,cfg,pricingSummaries[n],organizations[n],available);
+ const [[deptSummary,permissionsSummary]]=scopedRows;
  const name=u.display_name||u.username||u.email;
  tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc((u.system_admin?'System Administrator':roles)||'No role')+
   '</td><td>'+esc(deptSummary)+'</td><td>'+esc(permissionsSummary)+'</td><td>'+(u.active?'Active':'Suspended')+
@@ -551,7 +588,13 @@ async function loadMemberPage(page){
    actions.append(userRowAction('Delete user','delete','danger',name,button=>deleteMember(u,button)));
   }
  }
+ if(scopedRows.length>1)for(const i of [0,1,2,5,6])tr.cells[i].rowSpan=scopedRows.length;
  body.append(tr);
+ for(const [department,permission] of scopedRows.slice(1)){
+  const extra=document.createElement('tr');
+  extra.innerHTML='<td>'+esc(department)+'</td><td>'+esc(permission)+'</td>';
+  body.append(extra);
+ }
  }
 }
 let scopedAssignmentTarget,workspaceOtherPortalConfig;
