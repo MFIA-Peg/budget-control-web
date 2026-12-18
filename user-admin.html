@@ -491,11 +491,18 @@ async function loadMemberPage(page){
  retry.hidden=true;
  body.replaceChildren();
  status.textContent='Loading user permissions…';
- let details;
- try{details=await pagePermissions(members);}
- catch{details=members.map(()=>null);}
+ const [details,pricingSummaries]=await Promise.all([
+  pagePermissions(members).catch(()=>members.map(()=>null)),
+  Promise.all(members.map(async u=>{
+   if(!u.active||u.system_admin)return [];
+   try{
+    const result=await rpc('pricing_assignment_read',{p_user:u.user_id});
+    return Array.isArray(result?.active_paths)?result.active_paths:null;
+   }catch{return null;}
+  }))
+ ]);
  if(request!==memberPageRequest)return;
- const missing=details.filter(detail=>!detail).length;
+ const missing=members.filter((u,i)=>u.active&&!u.system_admin&&(!details[i]||pricingSummaries[i]===null)).length;
  retry.hidden=missing===0;
  status.textContent=(members.length?(start+1)+'–'+(start+members.length)+' of '+users.length:'No users')+
   (missing?' · Permissions unavailable for '+missing:'');
@@ -503,16 +510,19 @@ async function loadMemberPage(page){
  $('#user-next').disabled=memberPage===last;
  for(let n=0;n<members.length;n++){
   const u=members[n],available=!!details[n],cfg=details[n]||{};
-  const budgetNames=u.system_admin?departments.map(x=>x.department_name):(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=u.system_admin?departments.map(x=>x.department_name):(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=['Budget: '+(budgetNames.join(', ')||'—'),'Supplier Pricing: '+(pricingNames.join(', ')||'—'),...(issuerNames.length?['Vendor PO Issuance: '+issuerNames.join(', ')]:[])].join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
+  const pricingKnown=pricingSummaries[n]!==null,pricingAssigned=!!pricingSummaries[n]?.length;
+  const pricingScopeIds=new Set((pricingSummaries[n]||[]).map(path=>String(path).split('/')[1]));
+  const scopedPricingNames=departments.filter(d=>pricingScopeIds.has(String(d.department_id))).map(d=>d.department_name);
+  const budgetNames=(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=[...new Set([...(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),...scopedPricingNames])],issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),caps=u.system_admin?'System Administration':[budgetNames.length?'Budget: '+budgetNames.join(', '):'',pricingNames.length?'Supplier Pricing: '+pricingNames.join(', '):pricingAssigned?'Supplier Pricing':'',issuerNames.length?'Vendor PO Issuance: '+issuerNames.join(', '):''].filter(Boolean).join(' · '),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
  const portals=[
   u.system_admin?'System Administration':'',
   !u.system_admin&&(u.budget_portal||u.finance_admin)?'Project Budgeting':'',
-  !u.system_admin&&(u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
+  !u.system_admin&&(pricingAssigned||u.pricing_portal||u.finance_admin||u.project_manager)?'Supplier Pricing':'',
   !u.system_admin&&u.pras_portal?'Payments Management':''
  ].filter(Boolean);
  const name=u.display_name||u.username||u.email;
- tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc(roles||'No role')+
-  '</td><td>'+esc(available?caps:'Permissions unavailable')+'</td><td>'+(u.active?'Active':'Suspended')+
+ tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc((u.system_admin?'System Administrator':roles)||'No role')+
+  '</td><td>'+esc(u.system_admin?'System Administration':!u.active?'No access':!available||!pricingKnown?'Permissions unavailable':caps||(portals.length?'No departments listed':'No access'))+'</td><td>'+(u.active?'Active':'Suspended')+
   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
  if(isSystemAdministrator()){
@@ -536,7 +546,7 @@ async function loadMemberPage(page){
  }
  const portalAccess=document.createElement('small');
  portalAccess.className='muted user-portal-access';
- portalAccess.textContent=!u.active?'Access suspended':portals.join(' · ')||'No portal access';
+ portalAccess.textContent=!u.active?'Access suspended':portals.join(' · ')||(available&&pricingKnown?'No portal access':'Access unavailable');
  actions.append(portalAccess);
  body.append(tr);
  }
