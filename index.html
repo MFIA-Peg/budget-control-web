@@ -778,6 +778,12 @@ function showWorkspaceHub(){
  status.textContent='Choose a workspace.';
 }
 byId('pricing-module').onclick=()=>{
+ if(currentPricingAccess?.scoped_assignment&&!currentPricingAccess?.permissions?.can_enter){
+  const stage=currentPricingAccess.scoped_review?'purchasing':
+    currentPricingAccess.scoped_finance||currentPricingAccess.scoped_finance_return?'finance':
+    currentPricingAccess.scoped_technical?'project':currentPricingAccess.scoped_issue?'issue':null;
+  if(stage){location.href='./supplier-workflow.html?stage='+stage;return;}
+ }
  if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261218-scoped-assignments';
  else if(currentPricingAccess?.scoped_issue)location.href='./supplier-workflow.html?stage=issue';
  else openAssignedWorkspace('pricing');
