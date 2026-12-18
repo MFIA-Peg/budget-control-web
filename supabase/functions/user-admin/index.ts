@@ -163,7 +163,7 @@ Deno.serve(async (req: Request) => {
       body: "{}",
     });
     if (!managerResponse.ok || await managerResponse.json() !== true) {
-      return reply(403, { error: "Finance manager or system administrator permission required" });
+      return reply(403, { error: "System Administrator permission required" });
     }
 
     if (action === "change_email") {
@@ -205,11 +205,17 @@ Deno.serve(async (req: Request) => {
     }
 
     if (action === "create") return reply(409, { error: "Reload User Administration before adding an account." });
-    if (action === "create_with_temporary_password") {
+    if (action === "create_with_temporary_password" || action === "create_profile_only") {
+      const profileOnly = action === "create_profile_only";
+      if (profileOnly && Object.keys(payload).some(key => !["action", "username", "email", "address"].includes(key)))
+        return reply(400, { error: "Enter only a name, email, and optional address." });
+      const address = typeof payload.address === "string" ? payload.address.trim() : "";
+      if (profileOnly && ((payload.address != null && typeof payload.address !== "string") || address.length > 500 || address.includes("\0")))
+        return reply(400, { error: "Enter an address of at most 500 characters." });
       const password = temporaryPassword();
       const username = typeof payload?.username === "string" ? payload.username.trim() : "";
       const email = typeof payload?.email === "string" ? payload.email.trim().toLowerCase() : "";
-      if (!/^[\p{L}\p{N}._-]{3,60}$/u.test(username)) return reply(400, { error: "Username must be 3–60 letters, numbers, dots, underscores, or hyphens" });
+      if (profileOnly ? (username.length < 3 || username.length > 60 || /[\p{Cc}]/u.test(username)) : !/^[\p{L}\p{N}._-]{3,60}$/u.test(username)) return reply(400, { error: profileOnly ? "Enter a name of 3–60 characters." : "Username must be 3–60 letters, numbers, dots, underscores, or hyphens" });
       if (email.length > 254 || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) return reply(400, { error: "Enter a valid email address" });
 
       const created = await requestUpstream(url + "/auth/v1/admin/users", {
@@ -229,9 +235,9 @@ Deno.serve(async (req: Request) => {
 
       let provisioned: Response;
       try {
-        provisioned = await requestUpstream(url + "/rest/v1/rpc/budget_v2_provision_auth_member", {
+        provisioned = await requestUpstream(url + "/rest/v1/rpc/" + (profileOnly ? "budget_v2_provision_auth_profile" : "budget_v2_provision_auth_member"), {
           method: "POST", headers: adminHeaders,
-          body: JSON.stringify({ p_user_id: account.id, p_username: username }),
+          body: JSON.stringify({ p_user_id: account.id, p_username: username, ...(profileOnly ? { p_address: address || null } : {}) }),
         });
       } catch {
         return reconciliationRequired("provision");
