@@ -208,11 +208,16 @@ Deno.serve(async (req: Request) => {
     if (action === "create") return reply(409, { error: "Reload User Administration before adding an account." });
     if (action === "create_with_temporary_password" || action === "create_profile_only") {
       const profileOnly = action === "create_profile_only";
-      if (profileOnly && Object.keys(payload).some(key => !["action", "username", "email", "address"].includes(key)))
-        return reply(400, { error: "Enter only a name, email, and optional address." });
+      if (profileOnly && Object.keys(payload).some(key => !["action", "username", "email", "address", "company_id", "shared_department_id"].includes(key)))
+        return reply(400, { error: "Enter employee profile details only." });
       const address = typeof payload.address === "string" ? payload.address.trim() : "";
       if (profileOnly && ((payload.address != null && typeof payload.address !== "string") || address.length > 500 || address.includes("\0")))
         return reply(400, { error: "Enter an address of at most 500 characters." });
+      const companyId = typeof payload.company_id === "string" ? payload.company_id.trim() : "";
+      const departmentId = typeof payload.shared_department_id === "string" ? payload.shared_department_id.trim() : "";
+      const withOrganization = profileOnly && ("company_id" in payload || "shared_department_id" in payload);
+      if (withOrganization && (!validUserId(companyId) || !/^[1-9][0-9]{0,17}$/.test(departmentId)))
+        return reply(400, { error: "Select a company and department." });
       const password = temporaryPassword();
       const username = typeof payload?.username === "string" ? payload.username.trim() : "";
       const email = typeof payload?.email === "string" ? payload.email.trim().toLowerCase() : "";
@@ -236,9 +241,9 @@ Deno.serve(async (req: Request) => {
 
       let provisioned: Response;
       try {
-        provisioned = await requestUpstream(url + "/rest/v1/rpc/" + (profileOnly ? "budget_v2_provision_auth_profile" : "budget_v2_provision_auth_member"), {
+        provisioned = await requestUpstream(url + "/rest/v1/rpc/" + (withOrganization ? "budget_v2_provision_auth_profile_with_org" : profileOnly ? "budget_v2_provision_auth_profile" : "budget_v2_provision_auth_member"), {
           method: "POST", headers: adminHeaders,
-          body: JSON.stringify({ p_user_id: account.id, p_username: username, ...(profileOnly ? { p_address: address || null } : {}) }),
+          body: JSON.stringify({ p_user_id: account.id, p_username: username, ...(profileOnly ? { p_address: address || null } : {}), ...(withOrganization ? { p_company_id: companyId, p_shared_department_id: departmentId } : {}) }),
         });
       } catch {
         return reconciliationRequired("provision");
