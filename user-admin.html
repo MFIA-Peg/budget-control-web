@@ -35,7 +35,14 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 #training-sim-dialog{width:min(1340px,calc(100vw - 24px))}
 #new-user-profile-dialog,#user-details-dialog{width:min(540px,calc(100vw - 24px))}
-#pras-central{width:min(960px,calc(100vw - 20px));max-width:none;max-height:calc(100dvh - 20px)}
+#pras-central.matrix[open]{width:min(1240px,calc(100vw - 26px));height:min(880px,calc(100dvh - 26px));max-width:none;max-height:none}
+#pras-central.matrix #pras-central-tree{min-height:0;overscroll-behavior:contain}
+#pras-central.matrix .actions{flex-shrink:0}
+@media(max-width:620px){
+ #pras-central.matrix[open]{width:calc(100vw - 12px);height:calc(100dvh - 12px)}
+ #pras-central.matrix .actions{padding:8px;gap:6px}
+ #pras-central.matrix .actions button{min-width:0;padding:6px 9px;font-size:13px}
+}
 #user-details-form>label{margin-block:8px}
 .assignment-workspace-role{padding:10px 20px;border-bottom:1px solid #dce6ec}
 .assignment-workspace-role h3,.assignment-workspace-role p{margin:0 0 5px}
@@ -549,6 +556,29 @@ function configureWorkspaceRole(member){
  $('#workspace-role-member').textContent=member.display_name||member.username||member.email;
  $('#workspace-role-feedback').textContent='';
 }
+// A modal cannot escape its iframe. Expand only the known Users frame while
+// Assignments is open, restoring the original layout on Close, Escape or navigation.
+function initAssignmentViewport(){
+ const dialog=$('#pras-central');
+ const frame=window.frameElement;
+ if(frame?.id!=='shared-users-frame')return;
+ const sharedStyle=frame.ownerDocument.createElement('style');
+ sharedStyle.textContent=`
+ #shared-users-frame[data-assignments-expanded]{
+  position:fixed;inset:0;z-index:1200;width:100vw!important;height:100dvh!important;
+  min-height:0!important;margin:0!important;background:#f3f6fb;
+ }
+ body:has(#shared-users-frame[data-assignments-expanded]){overflow:hidden}
+ `;
+ frame.ownerDocument.head.append(sharedStyle);
+ const sync=()=>frame.toggleAttribute('data-assignments-expanded',dialog.open);
+ new MutationObserver(sync).observe(dialog,{attributes:true,attributeFilter:['open']});
+ window.addEventListener('pagehide',()=>{
+  frame.removeAttribute('data-assignments-expanded');
+  sharedStyle.remove();
+ },{once:true});
+}
+initAssignmentViewport();
 function openUserAssignments(member,configuration=null){
  if(!isSystemAdministrator()||!member.active||member.system_admin)return;
  workspaceOtherPortalConfig=configuration;
