@@ -16,12 +16,12 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 .portal-card{border:1px solid #cbd8e7;background:#f9fbfe;padding:14px;border-radius:12px}.portal-card h3{color:#163e62}
 .permission-group{border:1px solid #d3deea;border-radius:9px;margin:10px 0;background:#fff}.permission-group>summary{cursor:pointer;padding:11px 13px;font-weight:700;list-style:none}.permission-group>summary::-webkit-details-marker{display:none}.permission-group>summary::before{content:"+";display:inline-grid;place-items:center;width:22px;height:22px;margin-inline-end:8px;border:1px solid #9fb1c5;border-radius:5px;color:#21547e}.permission-group[open]>summary::before{content:"−"}.detail-content{padding:0 13px 13px}.dept-choices{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:7px}.dept-choice{display:flex;align-items:center;gap:8px;border:1px solid #dbe4ee;padding:8px;border-radius:7px;background:#fff}.dept-choice input{width:auto;margin:0}.dept-permissions{display:grid;gap:9px}.dept-permission{border:1px solid #dbe4ee;border-radius:8px;padding:10px}.dept-permission h4{margin:0 0 8px}.role-field{max-width:320px;margin-bottom:12px}.form-step{margin:12px 0;padding:14px;border:1px solid #d9e3ef;border-radius:11px}.portal-checks{display:flex;gap:22px;flex-wrap:wrap}.new-only[hidden]{display:none!important}
 .issuer-scope{margin:8px 0 4px;padding:10px 12px;border:1px solid #cbd8e7;border-radius:10px;background:#f9fbfe}.issuer-scope legend{padding:0 5px;font-weight:700;color:#163e62}.issuer-scope button{margin:0 0 8px}.issuer-scope .dept-choices{max-height:220px;overflow:auto;padding:2px}
-#editor[data-editor-scope="roles"] .department-picker,
-#editor[data-editor-scope="roles"] .dept-permissions,
+#editor[data-editor-scope="roles"] .portal-card:not(#budget-panel) .department-picker,
+#editor[data-editor-scope="roles"] .portal-card:not(#budget-panel) .dept-permissions,
 #editor[data-editor-scope="roles"] #new-workflow-assignment,
 #editor[data-editor-scope="roles"] #technical-pricing,
-#editor[data-editor-scope="permissions"] .department-picker,
-#editor[data-editor-scope="permissions"] .role-field,
+#editor[data-editor-scope="permissions"] .portal-card:not(#budget-panel) .department-picker,
+#editor[data-editor-scope="permissions"] .portal-card:not(#budget-panel) .role-field,
 #editor[data-editor-scope="permissions"] #new-workflow-assignment,
 #editor[data-editor-scope="permissions"] #new-workflow-note,
 #editor[data-editor-scope="permissions"] #technical-pricing{display:none!important}
@@ -34,6 +34,9 @@ if (['pras','shared'].includes(userAdministrationEmbed) && parent !== window) {
 .email-field{display:grid;gap:6px;align-content:start}.email-field input{width:100%;direction:ltr;text-align:left}.email-field button{justify-self:start}.email-field p{margin:0}
 @media(max-width:780px){.portal-panels.two{grid-template-columns:1fr}}
 #training-sim-dialog{width:min(1340px,calc(100vw - 24px))}
+#new-user-profile-dialog{width:min(540px,calc(100vw - 24px))}
+#new-user-profile-form>label{margin-block:10px}
+#new-user-profile-form textarea{font:inherit;resize:vertical;border:1px solid #aebed0;border-radius:7px;padding:9px 11px}
 .sim-heading{justify-content:space-between}.sim-tag{display:inline-block;color:#21547e;background:#edf3fa;border:1px solid #bfd0e5;border-radius:999px;padding:3px 10px;font-size:.75rem;font-weight:750;letter-spacing:.04em}
 .sim-heading h2{margin:5px 0 0}.sim-steps{display:flex;gap:8px;flex-wrap:wrap;list-style:none;padding:0}.sim-steps li{border:1px solid #d9e3ef;border-radius:6px;padding:4px 8px}.sim-steps li[aria-current]{background:#15517b;color:#fff;border-color:#15517b}.sim-footer{margin:12px 0}.sim-line-actions select,.sim-line-actions textarea{width:100%;min-width:180px;margin-bottom:5px}.sim-line-actions label{display:inline-grid;margin:0 6px 4px 0;font-size:.8rem}.sim-line-actions input{width:100px}.sim-line-actions~td small,#training-sim-rows td small{display:block;color:#61758b}
 #training-sim-issue{display:flex;flex-wrap:wrap;gap:10px;margin-top:10px}#training-sim-rows ul{margin:0;padding-inline-start:16px}#training-sim-events{max-height:230px;overflow:auto;margin:0;padding-inline-start:30px}#training-sim-events li{margin-bottom:4px}
@@ -196,6 +199,18 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <div class="actions"><button type="button" id="workspace-role-cancel" class="secondary">Cancel</button><button type="submit" id="workspace-role-save">Save Role</button></div>
  </form>
 </dialog>
+<dialog id="new-user-profile-dialog" aria-labelledby="new-user-profile-title">
+ <form id="new-user-profile-form" autocomplete="off">
+  <h2 id="new-user-profile-title">Add User | إضافة مستخدم</h2>
+  <label>Full name | الاسم<input name="name" required minlength="3" maxlength="60" autocomplete="off" dir="auto"></label>
+  <label>Address | العنوان<textarea name="address" maxlength="500" rows="2" autocomplete="off" dir="auto"></textarea></label>
+  <label>Email address | البريد الإلكتروني<input name="email" type="email" required maxlength="254" autocomplete="off" dir="ltr"></label>
+  <label>Temporary password | كلمة المرور المؤقتة<input type="text" value="Generated by the system" readonly tabindex="-1"></label>
+  <p class="muted">This does not assign any roles or portal access. Use Assignments after creating the account.</p>
+  <p class="muted" id="new-user-profile-feedback" role="status"></p>
+  <div class="actions"><button type="button" id="new-user-profile-cancel" class="secondary">Cancel</button><button type="submit" id="new-user-profile-save">Create Account</button></div>
+ </form>
+</dialog>
 <dialog id="editor"><form id="form">
 <h2 id="form-title">Add user</h2>
 <p class="hint new-only">A temporary password is generated automatically. The user must replace it at first sign-in.</p>
@@ -235,8 +250,8 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <div id="portal-panels" class="portal-panels two">
 <section class="portal-card" id="budget-panel"><h3>Project Budgeting</h3>
 <p id="budget-off" class="muted" hidden>Enable Project Budgeting under Portal access to edit these permissions.</p>
-<details class="permission-group department-picker" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments this user may access in Project Budgeting.</p><div id="budget-dept-choices" class="dept-choices"></div></div></details>
-<details class="permission-group" open><summary>Project Budgeting Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="budget_role"><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Final approver</option><option value="report_viewer">View and reports</option></select></label><div id="budget-dept-permissions" class="dept-permissions"></div></div></details>
+<details class="permission-group department-picker" open><summary>Departments</summary><div class="detail-content"><p class="muted">Choose the departments this user may access in Project Budgeting.</p><label class="dept-choice"><input type="checkbox" id="budget-departments-all"> Select all available departments</label><div id="budget-dept-choices" class="dept-choices"></div></div></details>
+<details class="permission-group" open><summary>Project Budgeting Permissions</summary><div class="detail-content"><label class="role-field">Workflow role<select name="budget_role"><option value="restricted">No access</option><option value="data_entry">Data entry</option><option value="reviewer">Reviewer</option><option value="approver">Final approver</option><option value="report_viewer">View and reports</option></select></label><label class="dept-choice"><input type="checkbox" id="budget-permissions-all"> Select all permissions for this role</label><div id="budget-dept-permissions" class="dept-permissions"></div></div></details>
 </section>
 <section class="portal-card" id="pricing-panel"><h3>Supplier Pricing</h3>
 <p id="pricing-off" class="muted" hidden>Enable Supplier Pricing under Portal access to edit these permissions.</p>
@@ -339,11 +354,48 @@ function portalPanelSync(){
   for(const field of panel.querySelectorAll('input,select'))field.disabled=admin||!enabled||
    (code==='pricing'&&combined&&(field===pricingRole||['can_review','can_final_approve'].includes(field.dataset.cap)));
  }
+ syncBudgetMasterChecks();
 }
+function budgetAvailableDepartments(){
+ return [...portalRows('budget')].filter(box=>!box.disabled&&!box.closest('[hidden]'));
+}
+function budgetAvailableCaps(){
+ return [...$('#budget-dept-permissions').querySelectorAll('[data-cap]')].filter(box=>!box.disabled&&!box.closest('[hidden]'));
+}
+function syncBudgetMasterChecks(){
+ const dept=budgetAvailableDepartments(),allCaps=budgetAvailableCaps();
+ const allowed=permissionPresetCaps($('#form [name=budget_role]').value);
+ const compatible=allCaps.filter(box=>allowed.includes(box.dataset.cap));
+ const mismatched=allCaps.some(box=>box.checked&&!allowed.includes(box.dataset.cap));
+ for(const [master,available,checked,hasOther] of [
+  [$('#budget-departments-all'),dept.length,dept.filter(x=>x.checked).length,false],
+  [$('#budget-permissions-all'),compatible.length,compatible.filter(x=>x.checked).length,mismatched]
+ ]){
+  master.disabled=available===0;
+  master.checked=available>0&&checked===available&&!hasOther;
+  master.indeterminate=available>0&&!master.checked&&(checked>0||hasOther);
+ }
+}
+$('#budget-panel').addEventListener('change',event=>{
+ const box=event.target,checked=box.checked;
+ if(box.id==='budget-departments-all'&&!box.disabled){
+  for(const item of budgetAvailableDepartments()){
+   if(item.checked===checked)continue;
+   item.checked=checked;
+   item.dispatchEvent(new Event('change'));
+  }
+ }
+ if(box.id==='budget-permissions-all'&&!box.disabled){
+  const allowed=permissionPresetCaps($('#form [name=budget_role]').value);
+  for(const item of budgetAvailableCaps())item.checked=checked&&allowed.includes(item.dataset.cap);
+ }
+ syncBudgetMasterChecks();
+});
 function renderPortal(code,rows=[]){const byId=new Map((rows||[]).map(x=>[Number(x.department_id),x]));const choice=$('#'+code+'-dept-choices'),perms=$('#'+code+'-dept-permissions');choice.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id));return '<label class="dept-choice"><input type="checkbox" data-select-dept="'+Number(d.department_id)+'" '+(x?.can_view?'checked':'')+'> '+esc(d.department_name)+'</label>'}).join('');
 perms.innerHTML=departments.map(d=>{const x=byId.get(Number(d.department_id))||{};return '<details class="dept-permission" open data-perm-dept="'+Number(d.department_id)+'" '+(x.can_view?'':'hidden')+'><summary>'+esc(d.department_name)+'</summary><div class="caps">'+[['can_add','Add'],['can_edit','Edit'],['can_delete','Delete'],['can_review',code==='pricing'?'Purchasing review':'Review'],['can_final_approve','Final approve'],['can_export','Export']].map(([k,t])=>'<label><input type="checkbox" data-cap="'+k+'" '+(x[k]?'checked':'')+'> '+t+'</label>').join('')+'</div></details>'}).join('');
 choice.querySelectorAll('[data-select-dept]').forEach(cb=>cb.addEventListener('change',()=>{const row=perms.querySelector('[data-perm-dept="'+cb.dataset.selectDept+'"]');row.hidden=!cb.checked;if(cb.checked)applyPermissionPreset($('#form [name='+code+'_role]').value,row);if(cb.checked)$('#'+code+'-panel details')?.setAttribute('open','')}))}
-function applyPermissionPreset(role,row){if(!row||role==='custom')return;const grants={data_entry:['can_add','can_edit','can_delete'],reviewer:['can_review'],approver:['can_final_approve'],report_viewer:['can_export']}[role]||[];row.querySelectorAll('[data-cap]').forEach(c=>c.checked=grants.includes(c.dataset.cap))}
+function permissionPresetCaps(role){return {data_entry:['can_add','can_edit','can_delete'],reviewer:['can_review'],approver:['can_final_approve'],report_viewer:['can_export']}[role]||[]}
+function applyPermissionPreset(role,row){if(!row||role==='custom')return;const grants=permissionPresetCaps(role);row.querySelectorAll('[data-cap]').forEach(c=>c.checked=grants.includes(c.dataset.cap))}
 function savedPricingRole(rows){
  const selected=rows.filter(row=>row.can_view);
  if(!selected.length||selected.some(row=>row.can_add||row.can_edit||row.can_delete))return 'custom';
@@ -492,7 +544,6 @@ $('#workspace-role-form').onsubmit=async event=>{
 $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
 $('#user-next').onclick=()=>loadMemberPage(memberPage+1);
 $('#user-page-retry').onclick=()=>loadMemberPage(memberPage);
-function openNew(){delete $('#editor').dataset.editorScope;rolePortal='';$('#budget-panel').hidden=$('#pricing-panel').hidden=false;$('#new-workflow-role').closest('label').hidden=false;permissionEdit=false;$('#user-editor-details').hidden=$('#user-editor-portal-access').hidden=false;editing=null;editingPermissions={};pendingNewUser=null;$('#form').reset();resetNewWorkflowRole();$('#form-title').textContent='Add user';document.querySelectorAll('.new-only').forEach(x=>x.hidden=false);configureEmailField();$('#reset-password').hidden=true;$('#system-admin-notice').hidden=true;renderPortal('budget');renderPortal('pricing');setPortalFieldsDisabled(false);portalPanelSync();$('#editor').showModal()}
 function openEdit(u,cfg,portal=''){
  $('#editor').dataset.editorScope=portal?'roles':'permissions';
  rolePortal=portal;
@@ -501,7 +552,7 @@ function openEdit(u,cfg,portal=''){
  $('#new-workflow-role').closest('label').hidden=portal==='budget';
  permissionEdit=true;
  $('#user-editor-details').hidden=$('#user-editor-portal-access').hidden=true;
- editing=u;editingPermissions=cfg;pendingNewUser=null;
+ editing=u;editingPermissions=cfg;
  const form=$('#form');
  form.reset();resetNewWorkflowRole();
  $('#form-title').textContent=(portal?'Assign Roles':'Manage Permissions')+' — '+(u.username||u.display_name||u.email);
@@ -525,10 +576,42 @@ function openEdit(u,cfg,portal=''){
   !u.system_admin&&role==='approver'?'financial_manager':'custom';
  syncWorkflowRole(false);
  originalWorkspaceFields=workspaceFields();
- $('#reset-password').hidden=true;$('#editor').showModal();
+ $('#reset-password').hidden=true;window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});$('#editor').showModal();
 }
-$('#editor').addEventListener('close',()=>{pendingNewUser=null;});
-$('#add').onclick=openNew;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
+$('#editor').addEventListener('close',()=>{});
+const newUserProfileDialog=$('#new-user-profile-dialog'),newUserProfileForm=$('#new-user-profile-form');
+const newUserProfileSave=$('#new-user-profile-save'),newUserProfileCancel=$('#new-user-profile-cancel');
+const newUserProfileFeedback=$('#new-user-profile-feedback');
+function openNewUserProfile(){
+ if(!isSystemAdministrator())return;
+ newUserProfileForm.reset();
+ newUserProfileFeedback.textContent='';
+ window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
+ newUserProfileDialog.showModal();
+}
+newUserProfileDialog.addEventListener('cancel',event=>{if(newUserProfileSave.disabled)event.preventDefault();});
+newUserProfileDialog.addEventListener('close',()=>{newUserProfileForm.reset();newUserProfileFeedback.textContent='';});
+newUserProfileCancel.onclick=()=>newUserProfileDialog.close();
+newUserProfileForm.onsubmit=async event=>{
+ event.preventDefault();
+ if(newUserProfileSave.disabled||!isSystemAdministrator())return;
+ const fields=newUserProfileForm.elements;
+ const username=fields.namedItem('name').value.trim(),address=fields.namedItem('address').value.trim();
+ const email=fields.namedItem('email').value.trim().toLowerCase();
+ if(!username){newUserProfileFeedback.textContent='Enter the employee name.';return;}
+ newUserProfileSave.disabled=newUserProfileCancel.disabled=true;
+ newUserProfileFeedback.textContent='Creating the account…';
+ try{
+  const result=await edge({action:'create_profile_only',username,email,address});
+  newUserProfileDialog.close();
+  if(result?.temporary_password)displayTemporaryPassword(email,result.temporary_password);
+  else msg('Account saved. If needed, use Reset password to issue a new temporary password.','ok');
+  try{await load();if(result?.temporary_password)msg('Account created without roles. Use Assignments to grant access.','ok');}
+  catch{msg('Account created without roles. Refresh the list to see it.','ok');}
+ }catch(error){newUserProfileFeedback.textContent=error.message;}
+ finally{newUserProfileSave.disabled=newUserProfileCancel.disabled=false;}
+};
+$('#add').onclick=openNewUserProfile;$('#cancel').onclick=()=>$('#editor').close();$('#back').onclick=()=>location.href='./';$('#logout').onclick=()=>{sessionStorage.removeItem(STORE);location.href='./'};
 $('#reset-password').onclick=event=>editing&&resetPass(editing,event.currentTarget);
 const temporaryDialog=$('#temporary-password-dialog'),temporaryValue=$('#temporary-password-value');
 const temporaryCopyStatus=$('#temporary-password-copy-status');
@@ -1354,7 +1437,7 @@ const pricingWorkflowRoles=new Map([
  ['purchasing_manager',{preset:'reviewer',role:'reviewer',note:'Select the Supplier Pricing departments this user can review.'}],
  ['financial_manager',{preset:'approver',role:'final_approver',note:'Select the Supplier Pricing departments where this user can give final approval.'}]
 ]);
-let scopeListRequest=0,pendingNewUser=null,savingUser=false,issuerScopeReady=false,issuerOriginal=new Set();
+let scopeListRequest=0,savingUser=false,issuerScopeReady=false,issuerOriginal=new Set();
 function selectedIssuerDepartments(){return new Set([...issuerChoices.querySelectorAll('input:checked')].map(input=>Number(input.value)));}
 function updateIssuerScopeStatus(){
  const count=selectedIssuerDepartments().size;
@@ -1479,9 +1562,9 @@ function workspaceFields(){
 
 $('#form').onsubmit=async event=>{
  event.preventDefault();
- if(savingUser)return;
+ if(savingUser||!editing)return;
  const f=event.currentTarget.elements;
- const creating=!editing,workflow=newRole.value;
+ const workflow=newRole.value;
  const technical=workflow==='project_manager';
  const scope=scopedWorkflowRoles.get(workflow);
  const pricingWorkflow=pricingWorkflowRoles.get(workflow);
@@ -1497,7 +1580,7 @@ $('#form').onsubmit=async event=>{
  formError.hidden=true;
  try{
   const issuerEdited=issuerScopeReady&&(issuerChanges.add.length||issuerChanges.remove.length);
-  const saveWorkspace=creating||!prasChanged||workspaceFields()!==originalWorkspaceFields||issuerEdited;
+  const saveWorkspace=!prasChanged||workspaceFields()!==originalWorkspaceFields||issuerEdited;
   let budgetAssignments=[],pricingAssignments=[];
   if(saveWorkspace){
    if((scope||issuerChanges.remove.length)&&!account.system&&!isSystemAdministrator())throw Error('System Administrator access is required to change Vendor PO Issuer permissions.');
@@ -1507,7 +1590,7 @@ $('#form').onsubmit=async event=>{
    if(technical&&!editing?.project_manager&&(!account.active||account.system||account.finance))throw Error('Select an active account without administrator access.');
    if(scope&&!issuerScopeReady)throw Error('Wait for the Vendor PO Issuer department list to load.');
    if(scope&&!selected.size&&!issuerOriginal.size)throw Error('Select at least one Vendor PO Issuer department.');
-   const existingWithoutPortals=!creating&&!editing.budget_portal&&!editing.pricing_portal;
+   const existingWithoutPortals=!editing.budget_portal&&!editing.pricing_portal;
    if(!budget&&!pricing&&!pras&&!scope&&!technical&&!account.system&&!existingWithoutPortals&&!editing?.project_manager)throw Error('Select at least one portal.');
    if(budget&&role==='restricted'&&!account.system)throw Error('Select a Project Budgeting workflow role.');
    budgetAssignments=budget||permissionEdit?collectPortal('budget'):[];
@@ -1522,35 +1605,20 @@ $('#form').onsubmit=async event=>{
   newScope.disabled=true;
   save.disabled=true;
   cancel.disabled=true;
-  if(creating&&!pendingNewUser){
-   const result=await edge({action:'create_with_temporary_password',username:name,email});
-   pendingNewUser={id:result.user_id,password:result.temporary_password};
-   f.email.readOnly=true;
-   f.username.readOnly=true;
-   newRole.disabled=true;
-  }
-  const userId=editing?.user_id||pendingNewUser?.id;
+  const userId=editing.user_id;
   if(saveWorkspace){
-   // Provisioning already creates a restricted member. Avoid using Pricing seats
-   // or touching department assignments when those portals were never selected.
-   const skipEmptyBudget=creating&&pras&&!budget&&!pendingNewUser.budgetSaveStarted;
-   const skipEmptyPricing=creating&&pras&&!pricing&&!pendingNewUser.pricingSaveStarted;
-   if(creating){
-    pendingNewUser.budgetSaveStarted ||= !skipEmptyBudget;
-    pendingNewUser.pricingSaveStarted ||= !skipEmptyPricing;
-   }
    if(permissionEdit&&!account.system){
     if(!budget&&rolePortal!=='pricing')await rpc('save_portal_department_permissions',{p_email:email,p_portal:'budget',p_assignments:budgetAssignments});
     if(!pricing&&!technical&&!scope&&rolePortal!=='budget')await rpc('save_portal_department_permissions',{p_email:email,p_portal:'supplier_pricing',p_assignments:pricingAssignments});
    }
-   await saveUserPermissions({...account,userId,skipEmptyBudget:skipEmptyBudget||rolePortal==='pricing'||permissionEdit&&!budget,
-    skipEmptyPricing:skipEmptyPricing||rolePortal==='budget'||permissionEdit&&!pricing},budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical);
+   await saveUserPermissions({...account,userId,skipEmptyBudget:rolePortal==='pricing'||permissionEdit&&!budget,
+    skipEmptyPricing:rolePortal==='budget'||permissionEdit&&!pricing},budgetAssignments,pricingAssignments,pricing,scope,issuerChanges,technical);
   }
   if(prasChanged){
    await rpc('set_pras_portal_access',{p_user_id:userId,p_enabled:pras});
   }
  }catch(error){
-  formError.textContent=pendingNewUser?'Account created. Select Save & Close again to finish saving permissions. '+error.message:error.message;
+  formError.textContent=error.message;
   formError.hidden=false;
   return;
  }finally{
@@ -1562,11 +1630,8 @@ $('#form').onsubmit=async event=>{
  }
  const editedId=editing?.user_id;
  const next=finishGuideEditor(rolePortal?2:3,editedId);
- const generatedPassword=pendingNewUser?.password;
- pendingNewUser=null;
  $('#editor').close();
- if(generatedPassword)displayTemporaryPassword(email,generatedPassword);
- try{await load();msg(creating?'User account and permissions created.':'Permissions saved.','ok');await advanceGuide(editedId,next);}
+ try{await load();msg('Permissions saved.','ok');await advanceGuide(editedId,next);}
  catch(error){msg('User saved. Reload the user list to see the update. '+error.message,'ok');}
 };
 let trainingDemo=null,trainingDemoBusy=false;
