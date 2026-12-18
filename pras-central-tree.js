@@ -141,8 +141,18 @@
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
+ const requestedPortal=portal||'pricing';
+ const loadSelected=async()=>{
+  if(!primaryOnly)return readAssignmentWorkspaces(rpc,user.user_id);
+  try{
+   const result=requestedPortal==='pricing'
+    ?await rpc('pricing_assignment_read',{p_user:user.user_id})
+    :await rpc('primary_portal_assignment_read',{p_user:user.user_id,p_portal:requestedPortal});
+   return {legacy:requestedPortal==='pricing'?null:result,pricing:requestedPortal==='pricing'?result:null,catalog:result?.catalog||{}};
+  }catch{return {legacy:null,pricing:null,catalog:{}};}
+ };
  const [{legacy,pricing:pricingData,catalog},org]=await Promise.all([
-  readAssignmentWorkspaces(rpc,user.user_id),
+  loadSelected(),
   primaryOnly?rpc('employee_home_read',{p_user:user.user_id}).catch(()=>null):Promise.resolve(null)
  ]);
  if(seq!==run)return;
@@ -151,7 +161,7 @@
  const portalKeys=allPortals.map(([key])=>key);
  if(portal&&!portalKeys.includes(portal))throw Error('Unavailable workspace');
  const pending=sessionStorage.getItem('pras-first-entry-company');
- portal=portal||(pending&&portalKeys.includes('pras')?'pras':portalKeys[0]);
+ portal=portal||(primaryOnly?requestedPortal:pending&&portalKeys.includes('pras')?'pras':portalKeys[0]);
  if(!portal)throw Error('No configured workspaces');
  const tabs=el('div',root,'','workspace-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label',tr('تعيينات البوابات','Workspace assignments'));
  for(const [key,meta] of allPortals){
@@ -183,12 +193,13 @@
  data.catalog={[portal]:catalog[portal]};
  const home=primaryOnly?org.home:data.home_organization;
  if(primaryOnly){
-  data.centers=data.centers.filter(x=>x.company_id===home.company_id&&String(x.department_id)===String(home.department_id));
+  data.centers=data.centers.filter(x=>x.company_id===home.company_id&&String(x.shared_department_id??x.department_id)===String(home.department_id));
   if(!data.centers.length){
    status.textContent=tr('هذه البوابة لا تتوفر للقسم الأساسي.','This workspace is not available for the primary department.');return;
   }
  }else if(home)data.centers.sort((a,b)=>Number(b.company_id===home.company_id&&b.department_id===home.department_id)-Number(a.company_id===home.company_id&&a.department_id===home.department_id));
  const allowed=Array.isArray(data.available_paths)?new Set(data.available_paths):null;
+ const canSave=!primaryOnly||data.editable!==false;
  const values=new Set(data.keys),opened=new Set(),nodes=new Map()
  let old=new Set(values)
  print.disabled=false;print.onclick=()=>printable(user,data,old)
@@ -219,10 +230,10 @@
  mark.textContent=count?tr(count+' محددة',count+' selected'):box.checked&&!on?tr('بانتظار تفعيل الفرع','Parent not selected'):depth===4?tr('دون صلاحيات','No permissions'):tr(['','','شركة','قسم','بوابة'][depth]||'',['','','Company','Department','Portal'][depth]||'')
  }}
  summary.textContent=tr(roles+' أدوار محددة • '+permissions+' صلاحيات محددة',roles+' selected roles • '+permissions+' selected permissions')
- save.disabled=!diff().length
+ save.disabled=!canSave||!diff().length
  }
  function check(parent,path,name){
- const box=el('input',parent);box.type='checkbox';box.dataset.key=path;box.setAttribute('aria-label',name)
+ const box=el('input',parent);box.type='checkbox';box.disabled=!canSave;box.dataset.key=path;box.setAttribute('aria-label',name)
  nodes.set(path,{box})
  box.onchange=()=>{
   if(box.checked)values.add(path);
@@ -290,9 +301,9 @@
  for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
  }
  }}
- status.textContent=help;sync()
+ status.textContent=canSave?help:tr('عرض فقط. لحفظ صلاحيات براس، تحقّق من جلسة مدير النظام في براس.','Read only. Verify the PRAS administrator session before saving PRAS assignments.');sync()
  save.onclick=async()=>{
- const edits=diff();if(!edits.length)return
+ const edits=diff();if(!canSave||!edits.length)return
  const portals=[...new Set(edits.map(e=>e.path.split('/')[2]).filter(Boolean))]
  if(portals.length && !confirm(tr('حفظ التعيينات لهذه البوابة؟','Save assignments for this workspace?')+'\n'+portals.map(k=>portalLabel(k,data.catalog[k])).join(', ')))return
  save.disabled=true;root.inert=true
@@ -305,6 +316,7 @@
  ])]
  const fresh=portal==='pricing'
   ?await rpc('pricing_assignment_save',{p_user:user.user_id,p_version:data.version,p_paths:selectedPricing()})
+  :primaryOnly?await rpc('primary_portal_assignment_save',{p_user:user.user_id,p_portal:portal,p_version:data.version,p_edits:edits.filter(edit=>edit.path.split('/').length>=3)})
   :await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
  if(seq!==run)return
  data.version=fresh.version;if(portal==='pricing')data.active_paths=fresh.active_paths;old=new Set(portal==='pricing'?withPricingAncestors(fresh.active_paths):fresh.keys);values.clear();for(const k of old)values.add(k)
