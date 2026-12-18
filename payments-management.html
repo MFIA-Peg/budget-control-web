@@ -9,10 +9,10 @@
 <script defer src="./pras-currency-picker.js?v=20261213-search"></script>
 <script defer src="./pras-bank-accounts.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-beneficiary-review.js?v=native-operating-access-1"></script>
-<script defer src="./pras-native-budget-admin.js?v=1"></script>
+<script defer src="./pras-native-budget-admin.js?v=finance-budget-1"></script>
 <script defer src="./pras-budget-advisory.js?v=1"></script>
 <script defer src="./pras-project-budget-alerts.js?v=1"></script>
-<script defer src="./pras-payment-requests.js?v=pras-native-budget-admin"></script>
+<script defer src="./pras-payment-requests.js?v=finance-budget-1"></script>
 <script defer src="./pras-treasury.js?v=native-operating-access-1"></script>
 <script defer src="./pras-payment-execution.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-reports.js?v=pras-department-project-views"></script>
@@ -42,8 +42,8 @@
 <script defer src="./pras-native-payroll-processing.js?v=native-operating-access-1"></script>
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
-<script defer src="./payments-management.js?v=central-admin-1"></script>
-<script defer src="./pras-stage-nav.js?v=central-admin-1"></script>
+<script defer src="./payments-management.js?v=finance-budget-1"></script>
+<script defer src="./pras-stage-nav.js?v=finance-budget-1"></script>
 <style>
   [hidden]{display:none!important}
   html[data-central-admin] body>header,
@@ -378,7 +378,9 @@
         </form>
         <p id="fx-policy-feedback" class="pras-feedback" role="status"></p>
       </details>
-      <details id="payment-budget" class="panel pras-panel">
+
+    </div>
+    <details id="payment-budget" class="panel pras-panel" hidden>
         <summary data-budget-copy="title">Monthly Payment Budget</summary>
         <p class="muted" data-budget-copy="help">Set an approved SAR limit for a department or project. Payroll uses the department only.</p>
         <form id="payment-limit-form" class="pras-form">
@@ -399,7 +401,6 @@
         </form>
         <p id="payment-limit-feedback" class="pras-feedback" role="status"></p>
       </details>
-    </div>
     <section id="payment-backup-panel" class="panel pras-panel" aria-labelledby="payment-backup-heading" hidden>
       <div class="pras-toolbar"><h2 id="payment-backup-heading">Act on Behalf</h2><button id="payment-backup-refresh" type="button">Refresh</button></div>
       <p class="muted">Complete an eligible payment step for another user. Independent approvals, limits and payment proof are still required.</p>

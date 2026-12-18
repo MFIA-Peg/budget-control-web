@@ -39,7 +39,8 @@
       pane('review','Pending Review','بانتظار المراجعة','pras-manager-payments','pras-cash-batches')),
     stage('initial','Finance Manager','المدير المالي',
       pane('queue','Spending Approval','الموافقة على الصرف','payment-finance-queue','pras-cash-batches'),
-      pane('authorization','Bank Authorization','اعتماد الصرف في البنك','bank-authorization-panel')),
+      pane('authorization','Bank Authorization','اعتماد الصرف في البنك','bank-authorization-panel'),
+      pane('monthly-budget','Monthly Payment Budget','موازنة الصرف الشهرية','payment-budget')),
     stage('handoff','Bank Officer','مسؤول البنوك',
       pane('incoming','For Bank Upload','الحركات للرفع على البنك','treasury-payment-section','treasury-handoff-panel'),
       pane('sent','Sent for Bank Authorization','المرسلة للاعتماد البنكي','bank-sent-panel','execution-panel')),
@@ -70,7 +71,7 @@
       pane('treasury_limits','Treasury Account Limits','حدود حسابات الخزينة','pras-treasury-settings'),
       pane('access','Access and Roles','الوصول والأدوار','pras-native-filing-admin','review-settings'),
       pane('audit','Session Audit','تدقيق الجلسات','pras-session-audit'),
-      pane('budgets','Budgets and Periods','الميزانيات والفترات','payment-budget','fiscal-periods'),
+      pane('budgets','Fiscal Periods','الفترات المالية','fiscal-periods'),
       pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
       pane('register','Bank and Cash Accounts','حسابات البنوك والصناديق','treasury-account-area'),
@@ -169,7 +170,7 @@
       : [roleStage,'requests','system','initial','final','handoff','accounting'].filter(Boolean);
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
-    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (financeOverview || hasWork(item,section))) ?? [];
+    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (section.key==='monthly-budget' ? hasWork(item,section) : financeOverview || hasWork(item,section))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;
