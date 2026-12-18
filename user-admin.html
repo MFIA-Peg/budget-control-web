@@ -193,20 +193,6 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <details id="staged-portal-compat" class="assignment-workspace-role">
   <summary>Budgeting and Pricing access | إعداد البوابات الأخرى</summary>
   <p class="muted">Use the tree above for department and workspace roles. These separate settings are retained for existing compatibility.</p>
- <details id="workspace-role-options">
-  <summary>Legacy Finance access (optional)</summary>
- <form id="workspace-role-form" class="assignment-workspace-role">
-  <h3 id="workspace-role-heading">Account-wide Finance access</h3>
-  <p id="workspace-role-member"></p>
-  <div class="workspace-role-controls" aria-labelledby="workspace-role-heading">
-   <label class="inline"><input type="checkbox" id="workspace-role-finance"> Finance Manager | المدير المالي</label>
-  </div>
-  <p class="muted">Leave unchecked for scoped roles only. Set company and portal permissions in the tree above.</p>
-  <p class="muted">Finance Manager operates the work portals without system administration. Department assignments and approval safeguards are unchanged.</p>
-  <p id="workspace-role-feedback" role="status"></p>
-  <div class="workspace-role-controls"><button type="submit" id="workspace-role-save">Save Account Role</button></div>
- </form>
- </details>
   <a href="#existing-portal-access" id="tree-other-portal-link">Open existing Budgeting / Pricing setup</a>
  </details>
  <div class="actions">
@@ -214,7 +200,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
 </dialog>
 <script defer src="./pras-permissions-pdf.js?v=1"></script>
-<script defer src="./pras-central-tree.js?v=company-directory-120"></script>
+<script defer src="./pras-central-tree.js?v=scoped-finance-121"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -547,15 +533,7 @@ async function loadMemberPage(page){
  body.append(tr);
  }
 }
-let workspaceRoleTarget,workspaceOtherPortalConfig;
-const roleFinance=$('#workspace-role-finance');
-function configureWorkspaceRole(member){
- workspaceRoleTarget=member;
- roleFinance.checked=member.finance_admin===true;
- $('#workspace-role-options').open=false;
- $('#workspace-role-member').textContent=member.display_name||member.username||member.email;
- $('#workspace-role-feedback').textContent='';
-}
+let scopedAssignmentTarget,workspaceOtherPortalConfig;
 // A modal cannot escape its iframe. Expand only the known Users frame while
 // Assignments is open, restoring the original layout on Close, Escape or navigation.
 function initAssignmentViewport(){
@@ -582,7 +560,7 @@ initAssignmentViewport();
 function openUserAssignments(member,configuration=null){
  if(!isSystemAdministrator()||!member.active||member.system_admin)return;
  workspaceOtherPortalConfig=configuration;
- configureWorkspaceRole(member);
+ scopedAssignmentTarget=member;
  const compat=$('#staged-portal-compat');
  compat.hidden=member.system_admin===true;
  compat.open=false;
@@ -591,26 +569,10 @@ function openUserAssignments(member,configuration=null){
 }
 $('#tree-other-portal-link').onclick=event=>{
  event.preventDefault();
- if(!workspaceRoleTarget||workspaceRoleTarget.system_admin)return;
+ if(!scopedAssignmentTarget||scopedAssignmentTarget.system_admin)return;
  if(!$('#tree-save').disabled&&!confirm('Leave unsaved tree selections?'))return;
  $('#pras-central').close();
- openAssignmentGuide(workspaceRoleTarget,workspaceOtherPortalConfig,1,true);
-};
-$('#workspace-role-form').onsubmit=async event=>{
- event.preventDefault();
- if(!workspaceRoleTarget?.active||workspaceRoleTarget.system_admin)return;
- const save=$('#workspace-role-save'),feedback=$('#workspace-role-feedback');
- save.disabled=true;feedback.textContent='';
- const target=workspaceRoleTarget,role=roleFinance.checked?'finance_manager':'portal_roles_only';
- try{
-  await rpc('set_workspace_role',{p_user:target.user_id,p_role:role});
-  target.finance_admin=role==='finance_manager';
-  if(workspaceRoleTarget===target&&$('#pras-central').open){
-   feedback.textContent='Workspace role saved. Department assignments unchanged.';
-  }
-  await load().catch(()=>{});
- }catch(error){if(workspaceRoleTarget===target)feedback.textContent=error.message;}
- finally{save.disabled=false;}
+ openAssignmentGuide(scopedAssignmentTarget,workspaceOtherPortalConfig,1,true);
 };
 $('#user-previous').onclick=()=>loadMemberPage(memberPage-1);
 $('#user-next').onclick=()=>loadMemberPage(memberPage+1);
