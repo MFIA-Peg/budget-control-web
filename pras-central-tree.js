@@ -13,7 +13,7 @@
   entry:'مسؤول المشتريات',reviewer:'مدير القسم',approver:'المدير المالي'};
  const permissionsAr={add:'إضافة',edit:'تعديل',delete:'حذف',review:'مراجعة',review_second:'المراجعة الثانية',
   approve:'الاعتماد النهائي',return:'إرجاع',post:'ترحيل قيد',upload:'رفع مستند',proof:'إرفاق إثبات',
-  issue:'إصدار أمر شراء للمورّد',submit:'إرسال للمراجعة',export:'تصدير التقارير',read:'عرض التقارير'};
+  issue:'إصدار أمر شراء للمورّد',submit:'إرسال للمراجعة',technical_review:'مراجعة فنية',export:'تصدير التقارير',read:'عرض التقارير'};
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
  const roleLabel=(p,k,label)=>p==='pras'?label:language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
  const permissionLabel=(p,k,label)=>p==='pras'?label:k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
@@ -103,6 +103,7 @@
   error.treeSession=true;
   throw error;
  }
+ const withPricingAncestors=paths=>[...new Set((paths||[]).flatMap(path=>path.split('/').map((_,i,parts)=>parts.slice(0,i+1).join('/'))))];
  let run=0
  window.openCentralTree=async(user,rpc,{workspaceOnly=false,portal=null}={})=>{
  const seq=++run
@@ -128,8 +129,12 @@
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
- const data=await rpc('tree_read',{p_user:user.user_id})
+ let data=await rpc('tree_read',{p_user:user.user_id})
  if(seq!==run)return
+ const pricingData=await rpc('pricing_assignment_read',{p_user:user.user_id})
+ if(seq!==run)return
+ data.catalog={...data.catalog,...pricingData.catalog}
+
  data.centers=[...(data.centers||[]),...(data.directory_only||[])].sort((a,b)=>
   a.company.localeCompare(b.company)||a.company_id.localeCompare(b.company_id)||a.department.localeCompare(b.department));
  const allPortals=Object.entries(data.catalog||{});
@@ -138,6 +143,9 @@
  const pending=sessionStorage.getItem('pras-first-entry-company');
  portal=portal||(pending&&portalKeys.includes('pras')?'pras':portalKeys[0]);
  if(!portal)throw Error('No configured workspaces');
+ if(portal==='pricing'){
+  data={...pricingData,keys:withPricingAncestors(pricingData.active_paths)};
+ }
  data.catalog=Object.fromEntries(allPortals.filter(([key])=>key===portal));
  const tabs=el('div',root,'','workspace-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label',tr('تعيينات البوابات','Workspace assignments'));
  for(const [key,meta] of allPortals){
@@ -255,9 +263,12 @@
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
- const fresh=await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
+ const selectedPricing=()=>[...values].filter(path=>path.split('/').length===5&&path.split('/')[2]==='pricing'&&allowed?.has(path)&&effective(path))
+ const fresh=portal==='pricing'
+  ?await rpc('pricing_assignment_save',{p_user:user.user_id,p_version:data.version,p_paths:selectedPricing()})
+  :await rpc('tree_save',{p_user:user.user_id,p_version:data.version,p_edits:edits})
  if(seq!==run)return
- data.version=fresh.version;old=new Set(fresh.keys);values.clear();for(const k of old)values.add(k)
+ data.version=fresh.version;old=new Set(portal==='pricing'?withPricingAncestors(fresh.active_paths):fresh.keys);values.clear();for(const k of old)values.add(k)
  status.textContent=tr('تم حفظ التعيينات','Assignments saved')
 
  }catch(error){if(seq===run)status.textContent=error.treeSession?error.message:tr('تعذّر الحفظ. أعد فتح الشاشة للتحقق من أحدث التعيينات.','Could not save. Reopen the screen to check the latest assignments.')}
