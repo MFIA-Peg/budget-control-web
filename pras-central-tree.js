@@ -135,7 +135,8 @@
  const allPortals=Object.entries(data.catalog||{});
  const portalKeys=allPortals.map(([key])=>key);
  if(portal&&!portalKeys.includes(portal))throw Error('Unknown workspace');
- portal=portal||portalKeys[0];
+ const pending=sessionStorage.getItem('pras-first-entry-company');
+ portal=portal||(pending&&portalKeys.includes('pras')?'pras':portalKeys[0]);
  if(!portal)throw Error('No configured workspaces');
  data.catalog=Object.fromEntries(allPortals.filter(([key])=>key===portal));
  const tabs=el('div',root,'','workspace-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label',tr('تعيينات البوابات','Workspace assignments'));
@@ -213,9 +214,8 @@
  filter.setAttribute('aria-pressed',String(filtered))
  filter.textContent=filtered?tr('عرض كل الأدوار','Show all roles'):tr('عرض الأدوار المعيّنة فقط','Show assigned roles only')
  }
- const pending=portal?null:sessionStorage.getItem('pras-first-entry-company')
  if(pending && data.centers.some(x=>x.company_id===pending)){
-   const back=el('button',identity,'العودة إلى براس')
+   const back=el('button',identity,tr('العودة إلى براس','Return to PRAS'))
    back.type='button'
    back.onclick=()=>{
      sessionStorage.removeItem('pras-first-entry-company')
