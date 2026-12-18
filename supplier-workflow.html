@@ -129,7 +129,7 @@ function roleModeUrl(stage,comparison){
  return url;
 }
 const previousQueues={purchasing:'review-queue',finance:'final-queue',issue:'po-issuance'};
-let preliminaryInbox=[],preliminaryInboxError=false,takeoverQueue=[],activeTakeovers=[],takeoverQueueError=false;
+let preliminaryInbox=[],preliminaryInboxError=false,nonexecutionInbox=[],takeoverQueue=[],activeTakeovers=[],takeoverQueueError=false;
 let session,inboxLines=[],allowedStages=[],pricingPermissions={},activeStage=null;
 try{session=JSON.parse(sessionStorage.getItem(sessionKey));}catch{}
 async function rpc(operation,args={}){
@@ -935,7 +935,7 @@ function renderLine(line,grouped=false){
  const controls=node('div');controls.className='decision-actions';
  for(const [value,label] of Object.entries(decisionLabels[line.stage])){
   if(grouped&&value==='issue')continue;
-  const button=node('button',label);
+  const button=node('button',line.stage==='issue'&&value==='return'&&pricingPermissions.scoped_assignment?'Not Executed · Return to Purchasing':label);
   button.type='submit';button.value=value;controls.append(button);
  }
  const status=node('p');status.setAttribute('role','status');
@@ -965,7 +965,7 @@ function renderLine(line,grouped=false){
    const next=roleReason?await rpc('finance_act_as_role',{...args,...roleModeArgs(line,roleReason.value),p_destination:needsRecipient?nextStage:null})
     :await rpc('line_advance_to',args);
    for(const detach of unbind)detach?.();
-   form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
+   form.remove();status.textContent=next==='completed'?'Vendor Purchase Order recorded.':next==='not_executed'?'Returned to Purchasing without issuing an order.':'Sent to '+(recipientName?recipientName+' · ':'')+stages[next]+'.';
    try{await refresh();}catch(error){feedback.textContent='Decision saved. '+error.message;}
   }catch(error){status.textContent=error.message;}
   finally{busy=false;--decisionWrites;for(const button of controls.children)button.disabled=false;}
@@ -1111,6 +1111,15 @@ function selectInboxStage(requested,updateUrl){
   }
   section.append(early);
  }
+ if(activeStage==='purchasing'&&nonexecutionInbox.length){
+  const hold=node('article');hold.append(node('h3','Orders Not Executed'));
+  for(const row of nonexecutionInbox){
+   const item=node('div');item.className='stage-heading';
+   item.append(node('strong',row.comparison),node('span',row.reason||'No reason recorded.'));
+   hold.append(item);
+  }
+  section.append(hold);
+ }
  const comparisons=new Map();
  for(const line of inboxLines){
   if(line.stage!==activeStage)continue;
@@ -1204,7 +1213,10 @@ async function refresh(){
    if(error.code!=='PGRST202')takeoverQueueError=true;
    return [];
   });
-  const [access,lines,early,takeovers,claimed,revisionCovers,prelimCovers]=await Promise.all([rpc('access'),inboxWithTechnicalAlternatives(),rpc('preliminary_report').catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue')]);
+  const access=await rpc('access');
+  const scoped=access.scoped_assignment===true;
+  const [lines,early,takeovers,claimed,revisionCovers,prelimCovers,notExecuted]=await Promise.all([inboxWithTechnicalAlternatives(),(scoped?rpc('preliminary_review',{p_action:'queue'}):rpc('preliminary_report')).catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue'),scoped?rpc('po_nonexecution_queue').catch(()=>[]):[]]);
+  nonexecutionInbox=Array.isArray(notExecuted)?notExecuted:[];
   takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken)];
   activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id),...prelimCovers.filter(x=>x.taken)];
   preliminaryInbox=early;
