@@ -181,6 +181,9 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 <dialog id="pras-central" aria-labelledby="pras-central-title">
  <h2 id="pras-central-title">Assignments</h2>
  <p id="pras-central-instruction" role="status"></p>
+ <div id="pras-central-tree" class="assignment-tree"></div>
+ <details id="workspace-role-options">
+  <summary>Account-wide role (optional) | دور الحساب العام</summary>
  <form id="workspace-role-form" class="assignment-workspace-role">
   <h3 id="workspace-role-heading">Workspace Role | دور الحساب</h3>
   <p id="workspace-role-member"></p>
@@ -188,12 +191,12 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
    <label class="inline"><input type="checkbox" id="workspace-role-finance"> Finance Manager | المدير المالي</label>
    <label class="inline"><input type="checkbox" id="workspace-role-admin"> System Administrator | مدير النظام</label>
   </div>
-  <p class="muted">Leave both unchecked for scoped roles only. Set portal permissions in the tree below.</p>
+  <p class="muted">Leave both unchecked for scoped roles only. Set company and portal permissions in the tree above.</p>
   <p class="muted">Finance Manager operates the work portals without system administration. Department assignments and approval safeguards are unchanged.</p>
   <p id="workspace-role-feedback" role="status"></p>
   <div class="workspace-role-controls"><button type="submit" id="workspace-role-save">Save Account Role</button></div>
  </form>
- <div id="pras-central-tree" class="assignment-tree"></div>
+ </details>
  <details id="staged-portal-compat" class="assignment-workspace-role">
   <summary>Budgeting and Pricing access | إعداد البوابات الأخرى</summary>
   <p class="muted">For Budgeting and Supplier Pricing only. Use the tree above for PRAS.</p>
@@ -204,7 +207,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  </div>
 </dialog>
 <script defer src="./pras-permissions-pdf.js?v=1"></script>
-<script defer src="./pras-central-tree.js?v=workspace-role-pdf-1"></script>
+<script defer src="./pras-central-tree.js?v=verified-tree-session-1"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -542,6 +545,7 @@ function configureWorkspaceRole(member){
  roleAdmin.checked=member.system_admin===true;
  roleFinance.checked=!roleAdmin.checked&&member.finance_admin===true;
  roleFinance.disabled=roleAdmin.disabled=member.system_admin===true;
+ $('#workspace-role-options').open=member.system_admin===true;
  $('#workspace-role-member').textContent=member.display_name||member.username||member.email;
  $('#workspace-role-feedback').textContent=member.system_admin&&member.finance_admin
   ? 'This account still carries the Finance role. Assign another Finance Manager before saving this account as System Administrator only.' : '';
