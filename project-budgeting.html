@@ -4,6 +4,8 @@
 <title>Project Budgeting</title>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=2"></script>
+<script src="./vendor/exceljs-4.4.0.min.js"></script>
+<script src="./monthly-entry.js"></script>
 <script src="./project-budgeting-rental.js?v=1"></script>
 <script src="./project-budgeting-rental-ui.js?v=2"></script>
 <style>
@@ -21,6 +23,27 @@
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
 <header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><span class="badge">Shared workspace</span></header>
 <main><p class="intro">Save once in the shared workspace. Access is governed by your Budget department permissions. <a href="./">Workspace Home</a></p>
+<button type="button" id="monthly-open">Monthly budget</button>
+<dialog id="monthly-view" style="width:min(64rem,94vw)">
+<form method="dialog"><button style="float:right">Close</button></form>
+<h2>Monthly budget · SAR</h2><section dir="rtl" id="monthly-tools" hidden>
+<form id="mp-form" class="panel">
+<div class="actions"><label>المشاريع <select id="mp-list"></select></label><button type="button" id="mp-new">مشروع جديد</button></div>
+<fieldset id="mp-fields" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(12rem,1fr));gap:.7rem;border:0">
+<label class="field">الشركة · القسم المشترك · مركز التكلفة<select id="mp-center" required></select></label>
+<label class="field">اسم العميل المسجّل<input id="mp-customer" required></label>
+<label class="field">كود المشروع<input id="mp-code" required></label>
+<label class="field">اسم المشروع<input id="mp-name" required></label>
+<label class="field">النوع<select id="mp-type"><option value="service">خدمي</option><option value="industrial">صناعي</option></select></label>
+<label class="field">البداية<input type="date" id="mp-start"></label>
+<label class="field">النهاية<input type="date" id="mp-end"></label>
+<button class="primary" id="mp-save">حفظ المشروع</button>
+</fieldset></form>
+<div class="actions"><label>رفع ملف Excel <input type="file" accept=".xlsx" id="mp-file"></label>
+<button type="button" id="mp-confirm" disabled>تأكيد الاستيراد</button></div>
+<p role="status" id="mp-status"></p></section>
+<div id="monthly-results" aria-live="polite"></div>
+</dialog>
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="workspace"></div>
 <footer>Project Budgeting · shared records in SAR</footer></main>
 <dialog id="budget-behalf-dialog" aria-labelledby="budget-behalf-title" aria-describedby="budget-behalf-context">
@@ -1249,6 +1272,32 @@ async function liveRpc(rpc,body){
   try{return await liveRequest(url,body,await liveToken());}
   catch(e){if(e.status===401)return liveRequest(url,body,await liveToken(true));throw e;}
 }
+document.getElementById('monthly-open').onclick=async()=>{
+ const dialog=document.getElementById('monthly-view'),host=document.getElementById('monthly-results');
+ host.textContent='Loading…';dialog.showModal();
+ window.monthlyEntry(liveRpc,refreshMonthly);
+ async function refreshMonthly(){
+ dialog.onclose=()=>host.replaceChildren();
+ try{
+  const projects=await liveRpc('budget_dashboard_projects',{});
+  if(!dialog.open)return;
+  const table=document.createElement('table');
+  const head=table.createTHead().insertRow(),body=table.createTBody();
+  for(const title of ['Department','Project','Month','Category','Planned','Actual','Variance']){
+    const th=document.createElement('th');th.textContent=title;head.append(th);
+  }
+  const money=new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:2});
+  for(const p of projects)for(const m of p.monthly_report||[]){
+    const row=body.insertRow();
+    for(const value of [p.department,p.project_code+' · '+p.project_name,m.month,m.category,m.planned,m.actual,m.variance])
+      row.insertCell().textContent=typeof value==='number'?money.format(value):value??'—';
+  }
+  host.style.overflow='auto';
+  host.replaceChildren(body.rows.length?table:'No monthly records in your scope.');
+ }catch{host.textContent='Monthly budget unavailable. Check your access.'}
+ }
+ await refreshMonthly();
+};
 async function fetchBudgets(){
   const all=[], cursors=new Set();
   let after=null,limit=50;
