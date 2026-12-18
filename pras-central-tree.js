@@ -104,6 +104,18 @@
   throw error;
  }
  const withPricingAncestors=paths=>[...new Set((paths||[]).flatMap(path=>path.split('/').map((_,i,parts)=>parts.slice(0,i+1).join('/'))))];
+ async function readAssignmentWorkspaces(rpc,userId){
+  const [oldResult,pricingResult]=await Promise.allSettled([
+   rpc('tree_read',{p_user:userId}),rpc('pricing_assignment_read',{p_user:userId})
+  ]);
+  const legacy=oldResult.status==='fulfilled'?oldResult.value:null;
+  const pricing=pricingResult.status==='fulfilled'?pricingResult.value:null;
+  const catalog={...legacy?.catalog};
+  // Never use the retired Pricing catalog as a fallback.
+  delete catalog.pricing;
+  if(pricing?.catalog?.pricing)catalog.pricing=pricing.catalog.pricing;
+  return {legacy,pricing,catalog};
+ }
  let run=0
  window.openCentralTree=async(user,rpc,{workspaceOnly=false,portal=null}={})=>{
  const seq=++run
@@ -129,23 +141,18 @@
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
- let data=await rpc('tree_read',{p_user:user.user_id})
- if(seq!==run)return
- const pricingData=await rpc('pricing_assignment_read',{p_user:user.user_id})
- if(seq!==run)return
- data.catalog={...data.catalog,...pricingData.catalog}
-
- data.centers=[...(data.centers||[]),...(data.directory_only||[])].sort((a,b)=>
-  a.company.localeCompare(b.company)||a.company_id.localeCompare(b.company_id)||a.department.localeCompare(b.department));
- const allPortals=Object.entries(data.catalog||{});
+ const {legacy,pricing:pricingData,catalog}=await readAssignmentWorkspaces(rpc,user.user_id);
+ if(seq!==run)return;
+ const allPortals=Object.entries(catalog);
  const portalKeys=allPortals.map(([key])=>key);
- if(portal&&!portalKeys.includes(portal))throw Error('Unknown workspace');
+ if(portal&&!portalKeys.includes(portal))throw Error('Unavailable workspace');
  const pending=sessionStorage.getItem('pras-first-entry-company');
  portal=portal||(pending&&portalKeys.includes('pras')?'pras':portalKeys[0]);
  if(!portal)throw Error('No configured workspaces');
- if(portal==='pricing'){
-  data={...pricingData,keys:withPricingAncestors(pricingData.active_paths)};
- }
+ let data=portal==='pricing'
+  ?{...pricingData,keys:withPricingAncestors(pricingData.active_paths)}
+  :{...legacy,centers:[...(legacy.centers||[]),...(legacy.directory_only||[])].sort((a,b)=>
+    a.company.localeCompare(b.company)||a.company_id.localeCompare(b.company_id)||a.department.localeCompare(b.department))};
  data.catalog=Object.fromEntries(allPortals.filter(([key])=>key===portal));
  const tabs=el('div',root,'','workspace-tabs');tabs.setAttribute('role','group');tabs.setAttribute('aria-label',tr('تعيينات البوابات','Workspace assignments'));
  for(const [key,meta] of allPortals){
