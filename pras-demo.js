@@ -3,7 +3,7 @@
   const copy = {
   "ar": {
     "title": "ديمو مسار عمل الدفعات",
-    "note": "عرض المسار المطلوب باستخدام بيانات تجريبية",
+    "note": "مثال وهمي فقط. هذه الجولة لا تحفظ طلبًا ولا تحوّل مبلغًا ولا تسجّل قيدًا محاسبيًا.",
     "close": "إغلاق",
     "previous": "السابق",
     "next": "التالي",
@@ -73,11 +73,11 @@
         "المستفيدون والبنوك والخزينة",
         "الإعداد",
         "تجهيز بيانات المستفيد وحساب الصرف",
-        "يسجّل المنشئ أو مسؤول البنوك المستفيد مع وثيقة إثبات الحساب الرسمية، ويصبح قابلًا للاختيار بعد الحفظ.",
+        "اختر مستفيدًا معتمدًا من المستفيدين المشتركين. إذا لم يكن موجودًا، استخدم إجراء التسجيل المصرّح به. سجل المورد في التسعير وحده لا يتحقق من حسابه البنكي ولا يسمح بالدفع في براس.",
         [
           [
-            "المستفيد",
-            "الاسم، اسم البنك، رقم الحساب، الآيبان، السويفت عند انطباقه، وإثبات الحساب"
+            "مستفيد مشترك",
+            "مورّد أو مستفيد آخر؛ الدفع البنكي يحتاج إثبات حساب متحققًا منه."
           ],
           [
             "التمويل البنكي",
@@ -96,7 +96,7 @@
         "المنشئ",
         "طلب جديد",
         "رفع طلب دفع بنكي",
-        "يُنشئ الطلب ويختار المستفيد وحسابه، ويرفق المستندات، ثم يرسله للمدير المعيّن.",
+        "اختر الشركة والقسم والمشروع عند الحاجة. اختر المستفيد المشترك المعتمد، أرفق المستندات، وأرسل للمدير المعيّن.",
         [
           [
             "بيانات الطلب",
@@ -105,6 +105,10 @@
           [
             "المرفقات",
             "فاتورة أو سند طلب ومبرر الدفع"
+          ],
+          [
+            "مثال وهمي",
+            "DEMO-BANK-001 · 1,250 ريال · مورد الورشة الشمالية"
           ]
         ]
       ],
@@ -147,7 +151,7 @@
         "مسؤول البنوك",
         "تجهيز بنكي",
         "تجهيز العملية في البنك",
-        "يطابق حساب المستفيد ويجهّز العملية البنكية ويرسلها للمدير المالي لاعتمادها.",
+        "يجهّز مسؤول البنوك العملية على منصة البنك الخارجية ويسجّل مرجعها ليتحقق المدير المالي منها.",
         [
           [
             "يحتاج",
@@ -164,7 +168,7 @@
         "المدير المالي",
         "اعتماد بنكي",
         "اعتماد العملية المجهّزة",
-        "يطابق المدير المالي بيانات العملية التي جهزها مسؤول البنوك مع طلب الدفعة ومستنداته، ثم يسجّل قرار الاعتماد.",
+        "يطابق المدير المالي تفاصيل منصة البنك مع طلب براس المعتمد. هذه المطابقة لا تستبدل الاعتماد البنكي النهائي الخارجي عند وجوبه.",
         [
           [
             "يحتاج",
@@ -181,7 +185,7 @@
         "مسؤول البنوك + المعمّد النهائي في البنك",
         "تنفيذ بنكي",
         "التعميد النهائي وإرفاق الإثبات",
-        "يعمّد المعمّد النهائي العملية في البنك، ويتابع مسؤول البنوك التنفيذ ويرفق إثبات الصرف بعد نجاحها.",
+        "يعتمد المعتمد النهائي على منصة البنك الخارجية، وليس في براس. يرفق مسؤول البنوك إثبات التنفيذ ويحيله للمحاسبة.",
         [
           [
             "يحتاج",
@@ -217,7 +221,7 @@
         "المنشئ",
         "طلب عهدة",
         "رفع طلب عهدة نقدية",
-        "ينشئ طلب العهدة أو مجموعة الحركات ويرفق المستندات لكل حركة.",
+        "أنشئ الطلب النقدي للشركة والقسم المخوّلين، وأرفق ما يبرره. المشروع اختياري عند انطباقه.",
         [
           [
             "يحتاج",
@@ -226,6 +230,10 @@
           [
             "لكل حركة",
             "التاريخ، الوصف، المبلغ، العملة أو قيمة الريال، والمرفقات"
+          ],
+          [
+            "مثال وهمي",
+            "DEMO-CASH-001 · 280 ريال · مستلزمات الورشة"
           ]
         ]
       ],
@@ -251,7 +259,7 @@
         "الخزينة",
         "مراجعة العهدة",
         "فحص الصندوق والعهدة",
-        "تطابق الخزينة الحركات مع العهدة أو الصندوق، وتراجع الرصيد والمستندات ثم تمرّر للمحاسبة.",
+        "تتحقق الخزينة من الصندوق أو أمين العهدة. تُرفق السندات والإيصالات بتسوية العهدة ليدققها المحاسب.",
         [
           [
             "يحتاج",
@@ -302,7 +310,7 @@
         "المحاسبة",
         "تسجيل نهائي",
         "تسجيل العهدة وإقفالها",
-        "تسجل المحاسبة الحركات المعتمدة وتثبت مرجع القيد والتاريخ، أو تعيد الطلب للتصحيح عند وجود نقص.",
+        "تسجّل المحاسبة التسوية المعتمدة في النظام المحاسبي الخارجي وتوثّق مرجع القيد.",
         [
           [
             "يحتاج",
@@ -318,7 +326,7 @@
   },
   "en": {
     "title": "Payments Workflow Demo",
-    "note": "Requested workflow illustration · sample data",
+    "note": "Fictional example only. This demo never saves a request, transfers funds, or records an accounting entry.",
     "close": "Close",
     "previous": "Previous",
     "next": "Next",
@@ -388,11 +396,11 @@
         "Beneficiaries, Banks and Treasury",
         "Setup",
         "Set up beneficiaries and funding",
-        "The creator or Bank Officer saves the beneficiary with official proof of account ownership.",
+        "Choose an existing approved recipient from Shared Beneficiaries. If missing, use the authorized registration process. A Supplier Pricing record alone does not verify a bank account or authorize PRAS payment.",
         [
           [
-            "Beneficiary",
-            "Bank, account, IBAN, SWIFT where applicable, and proof"
+            "Shared Beneficiary",
+            "Supplier or other recipient; bank payments need verified account evidence."
           ],
           [
             "Bank funding",
@@ -411,7 +419,7 @@
         "Creator",
         "New request",
         "Create a bank payment",
-        "Create and submit the supported request to the assigned manager.",
+        "Select the company and department (and a project if relevant). Choose the approved Shared Beneficiary, attach supporting documents, and send to the assigned manager.",
         [
           [
             "Details",
@@ -420,6 +428,10 @@
           [
             "Attachments",
             "Invoice or other payment evidence"
+          ],
+          [
+            "Fictional example",
+            "DEMO-BANK-001 · 1,250 SAR · North Workshop Supplies"
           ]
         ]
       ],
@@ -462,7 +474,7 @@
         "Bank Officer",
         "Bank preparation",
         "Prepare the bank transaction",
-        "Match the beneficiary account and prepare the bank operation for Finance authorization.",
+        "The Bank Officer prepares the transaction on the external bank platform and records the bank reference for Finance verification.",
         [
           [
             "Review",
@@ -479,7 +491,7 @@
         "Finance Manager",
         "Bank approval",
         "Authorize the prepared bank transaction",
-        "Match the prepared operation with the request and record Finance authorization.",
+        "Finance matches the bank-platform details with the approved PRAS request. This does not replace external final bank approval when required.",
         [
           [
             "Review",
@@ -496,7 +508,7 @@
         "Bank Officer + final bank approver",
         "Execution",
         "Finalize the bank approval and attach proof",
-        "The final approver authorizes the operation at the bank. The Bank Officer tracks execution and attaches proof.",
+        "The final approver acts in the external bank, not in PRAS. The Bank Officer retrieves execution proof and routes it to Accounting.",
         [
           [
             "Review",
@@ -532,7 +544,7 @@
         "Creator",
         "New advance",
         "Create a cash advance request",
-        "Enter the advance or cash batch and attach evidence for each movement.",
+        "Create the cash request for the authorized company/department and attach the required basis. Use a project only when applicable.",
         [
           [
             "Details",
@@ -541,6 +553,10 @@
           [
             "Per movement",
             "Date, purpose, amount and documents"
+          ],
+          [
+            "Fictional example",
+            "DEMO-CASH-001 · 280 SAR · workshop supplies"
           ]
         ]
       ],
@@ -566,7 +582,7 @@
         "Treasury",
         "Treasury review",
         "Check the cash box and advance",
-        "Match the movements against the advance or cash box and verify the available amount.",
+        "Treasury checks the cash box or custodian. The settlement is supported by the vouchers and receipts for Accounting review.",
         [
           [
             "Review",
@@ -617,7 +633,7 @@
         "Accounting",
         "Final posting",
         "Record and close the advance",
-        "Post the approved movements and record the reference and date.",
+        "Accounting records the approved settlement in the external accounting system and records the posting reference.",
         [
           [
             "Review",
