@@ -608,7 +608,7 @@ async function openSharedRegister(key){
  setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
  const isAdmin=currentAccess?.system_admin===true;
- const canManage=isAdmin&&!['suppliers','projects','orders'].includes(key);
+ const canManage=isAdmin&&!['suppliers','projects','orders','customers'].includes(key);
  show('h3',selected.label,host);
  const unified=currentScopedSharedData&&key==='beneficiaries';
  if(unified)show('p','One register for suppliers and other beneficiaries. Historical supplier names are for reference only, not approved for payments.',host);
