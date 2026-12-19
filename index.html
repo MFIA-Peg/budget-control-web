@@ -509,7 +509,7 @@ function openSharedUsers(){
  ++sharedRegisterRequest;
  setSharedView(byId('shared-users-tab'),'shared-users-view',null,'users');
  const frame=byId('shared-users-frame');
- if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=budget-role-scoped-stage-two';
+ if(!frame.hasAttribute('src'))frame.src='./user-admin.html?embed=shared&v=pras-scoped-from-setup';
 }
 function openSharedAssignments(){
  if(currentAccess?.system_admin!==true){openSharedUsers();return;}
