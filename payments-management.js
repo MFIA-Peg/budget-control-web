@@ -687,6 +687,11 @@
       return;
     }
     try {
+      if(!adminFrame){
+        const access=await request('/rest/v1/rpc/budget_v2_access',{},await accessToken());
+        if(id!==generation)return;
+        if(access?.system_admin===true){location.replace(adminUrl);return;}
+      }
       const sessionState = await sessionGuard.start();
       if (id !== generation) return;
       if (sessionState === 'expired') { expireSession(); return; }
