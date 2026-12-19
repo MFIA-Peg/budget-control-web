@@ -63,7 +63,8 @@ function build({root,rpc}){
   finally{if(id===generation)refresh.disabled=false;}
  }
  refresh.onclick=load;
- return {open(){root.hidden=false;rows=[];loaded=false;offset=0;metrics.replaceChildren();tableHost.replaceChildren();count.textContent='';return load();},close(){++generation;root.hidden=true;rows=[];loaded=false;metrics.replaceChildren();tableHost.replaceChildren();info.textContent='';count.textContent='';refresh.disabled=false;}};
+ function resetFilters(){for(const select of [portal,company,stage,owner])select.replaceChildren(new Option('All',''));search.value='';only.checked=false;threshold=48;hours.value='48';}
+ return {open(){resetFilters();rows=[];loaded=false;offset=0;metrics.replaceChildren();tableHost.replaceChildren();count.textContent='';root.hidden=false;return load();},close(){++generation;root.hidden=true;rows=[];loaded=false;resetFilters();metrics.replaceChildren();tableHost.replaceChildren();info.textContent='';count.textContent='';refresh.disabled=false;}};
 }
 function badges({hub,rpc}){
  const targets={pras:'pras-module',pricing:'pricing-module',budget:'project-budgeting-live-module'};
