@@ -73,6 +73,14 @@
   });
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
+  const cashFunding=window.createPrasCashFunding?.({rpc,mode:adminFrame?'setup':'operational'});
+  const interbank=window.createPrasInterbank?.({rpc,root:$('#pras-interbank')});
+  const bankCollections=window.createPrasBankCollections?.({rpc,root:$('#pras-incoming-bank-collections')});
+  window.addEventListener('pras-open-cash-funding-batch',e=>{
+    void cashFunding?.open().then(()=>{
+      if(cashFunding.focusBatch(String(e.detail?.id||''))) location.hash='accounts/cash-funding';
+    });
+  });
   const centralOpening = window.createPrasCentralOpening?.({rpc});
   const finalBank = window.createPrasFinalBank?.({rpc,feedback});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
@@ -604,6 +612,13 @@
     }
     operations.hidden = false;
     $('#pras-requester-panel').hidden = adminFrame;
+    void cashFunding?.open().then(companies=>{
+      if(adminFrame||!Array.isArray(companies))return;
+      const banks=companies.filter(c=>c.can_bank||c.can_finance||c.can_treasury||c.can_accounting||c.can_final);
+      if(banks.length)void interbank?.open({companies:banks});
+      else interbank?.reset();
+      bankCollections?.open(companies);
+    });
     if (adminFrame) return 'ready';
     void centralOpening?.open();
     void finalBank?.refresh();
@@ -614,6 +629,9 @@
   }
 
   function clearWorkspace() {
+    cashFunding?.reset();
+    interbank?.reset();
+    bankCollections?.reset();
     centralOpening?.reset();
     finalBank?.reset();
     $('#pras-first-entry').hidden = true;
