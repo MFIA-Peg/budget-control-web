@@ -35,7 +35,7 @@
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
 <script defer src="./pras-payment-provenance.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-handoff.js?v=native-operating-access-1"></script>
-<script defer src="./pras-cash-batches.js?v=native-cash-2"></script>
+<script defer src="./pras-cash-batches.js?v=funding-five-routes"></script>
 <script defer src="./pras-master-data.js?v=central-admin-1"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
 <script defer src="./pras-payroll-allocation.js?v=1"></script>
@@ -44,8 +44,9 @@
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
 <script defer src="./pras-central-opening.js?v=central-opening-balances"></script>
-<script defer src="./payments-management.js?v=central-opening-balances"></script>
-<script defer src="./pras-stage-nav.js?v=central-opening-balances"></script>
+<script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
+<script defer src="./payments-management.js?v=funding-five-routes"></script>
+<script defer src="./pras-stage-nav.js?v=funding-five-routes"></script>
 <style>
   [hidden]{display:none!important}
   html[data-central-admin] body>header,
@@ -196,6 +197,56 @@
     <div class="pras-actions"><button type="button" id="pras-cash-prev" hidden>Previous</button><button type="button" id="pras-cash-next" hidden>Next</button></div>
   </section>
     <div id="pras-operations" hidden>
+<section id="pras-cash-funding" class="panel pras-panel" hidden>
+ <div class="pras-toolbar"><h2>Cash Funding</h2><button type="button" data-funding-refresh>Reload</button></div>
+ <label>Company <select data-funding-company></select></label>
+ <p data-funding-status role="status"></p>
+ <form class="pras-form" data-funding-start hidden>
+  <div class="pras-form-row">
+   <label>Funding route <select name="route" required></select></label>
+   <label data-funding-source>Source account <select name="source" required></select></label>
+   <label>Receiving cash box <select name="destination" required></select></label>
+   <label>Department <select name="department" required></select></label>
+   <label>Project (optional) <select name="project"></select></label>
+   <label data-funding-payer>Payer / source <input name="payer" maxlength="150"></label>
+   <label data-funding-start-proof>Original signed receipt (PDF, PNG or JPEG, up to 2 MiB) <input name="proof" type="file" accept="application/pdf,image/png,image/jpeg"></label>
+   <label>Amount (SAR) <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
+   <label>Source reference <input name="reference" maxlength="150"></label>
+   <label data-funding-batch hidden>Saved Batch Closer <select name="batch"></select></label>
+  </div>
+  <div class="pras-actions"><button type="submit">Start funding record</button></div>
+ </form>
+ <ul data-funding-records></ul>
+</section>
+<section id="pras-cash-funding-setup" class="panel pras-panel" hidden>
+ <div class="pras-toolbar"><h2>Cash Box Holder Assignments</h2><button type="button" data-funding-refresh>Reload</button></div>
+ <p data-funding-status role="status"></p>
+ <form class="pras-form" data-funding-setup>
+  <div class="pras-form-row"><label>Company <select name="company" required></select></label>
+   <label>Cash box <select name="account" required></select></label>
+   <label>Holder <select name="holder" required></select></label></div>
+  <div class="pras-actions"><button type="submit">Assign holder</button></div>
+ </form>
+</section>
+<section id="pras-interbank" class="panel pras-panel" hidden>
+  <h2>Internal Bank Transfers</h2>
+  <p>Both bank accounts must belong to the same company. Verify execution on the bank platform before recording it here.</p>
+  <label>Company <select data-company></select></label>
+  <p data-info role="status" aria-live="polite"></p>
+  <form class="pras-form" data-create hidden>
+    <label>From account <select name="source" required></select></label>
+    <label>To account <select name="destination" required></select></label>
+    <label>Transfer amount (SAR) <input name="amount" type="number" min="0.01" max="999999999999.99" step="0.01" required></label>
+    <label>Purpose <input name="purpose" required maxlength="250"></label>
+    <button type="submit">Submit transfer</button>
+  </form>
+  <div data-queue></div>
+</section>
+
+<section id="pras-incoming-bank-collections" class="panel pras-panel" hidden>
+ <div class="pras-toolbar"><h2>Incoming Bank Collections</h2><button type="button" data-collection-refresh>Refresh</button></div>
+ <div class="pras-form-row"><label>Company <select data-collection-company></select></label><label>Role <select data-collection-role></select></label></div><div data-collection-host></div>
+</section>
       <section id="pras-central-opening" class="panel pras-panel" hidden>
         <div class="pras-toolbar"><h2>Treasury Opening Balances</h2><button type="button" data-opening-refresh>Refresh</button></div>
         <label>Company <select data-opening-company></select></label>
@@ -681,6 +732,7 @@
       <label>Payment Title <input name="title" required maxlength="180"></label>
       <div id="pras-cash-movements"></div>
       <button type="button" id="pras-cash-add-movement">Add Movement</button>
+      <div id="pras-cash-linked-custody" class="pras-actions"></div>
       <p class="pras-feedback" id="pras-cash-create-status" role="status"></p>
       <div class="pras-actions"><button type="button" id="pras-cash-create-close">Close</button><button type="submit" value="draft">Save Draft</button><button type="submit" value="send">Send to Manager</button></div>
     </form>
