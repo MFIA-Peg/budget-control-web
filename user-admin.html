@@ -199,8 +199,8 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <button id="pras-central-close" type="button" class="secondary">Close</button>
  </div>
 </dialog>
-<script defer src="./pras-permissions-pdf.js?v=all-workspaces"></script>
-<script defer src="./pras-central-tree.js?v=budget-report-options-per-role"></script>
+<script defer src="./pras-permissions-pdf.js?v=assignment-walkthrough-batch"></script>
+<script defer src="./pras-central-tree.js?v=assignment-walkthrough-batch"></script>
 <dialog id="portal-roles-dialog" aria-labelledby="portal-roles-heading">
  <h2 id="portal-roles-heading">Assign Roles</h2>
  <p id="portal-roles-user"></p>
@@ -2168,4 +2168,3 @@ for(const modal of [portalOnlyDialog,portalRolesDialog,assignmentDialog,$('#edit
  modal.addEventListener('close',returnToGuideIfCancelled);
 init().then(async result => { if(result===false)return; await restoreAssignmentGuide(); });
 </script></html>
-
