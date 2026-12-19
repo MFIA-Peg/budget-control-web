@@ -797,6 +797,11 @@ byId('workspace-home').onclick=showWorkspaceHub;
 const firstLogin=byId('first-login-form'),firstLoginPanel=byId('first-login-panel');
 const firstLoginError=byId('first-login-error');
 let firstLoginAttempt=null;
+function revealFirstLoginPassword(){
+ clearWorkspaceMfa();
+ login.hidden=true;firstLoginPanel.hidden=false;
+ firstLogin.elements.new_password.focus();
+}
 function closeFirstLogin(message=''){
  firstLoginAttempt=null;firstLogin.reset();firstLoginError.textContent='';firstLoginPanel.hidden=true;
  showSignIn(message);
@@ -838,14 +843,19 @@ login.addEventListener('submit',event=>{
     // A temporary sign-in never becomes a workspace session or enters web storage.
     session=null;sessionStorage.removeItem(sessionKey);
     firstLoginAttempt={token:result.access_token,current:password};
-    login.hidden=true;firstLoginPanel.hidden=false;
-    firstLogin.elements.new_password.focus();
+    const active={...authConfig,token:firstLoginAttempt.token};
+    const account=await request(active,'/auth/v1/user',undefined,'GET');
+    const factors=(account.factors||[]).filter(item=>item.status==='verified');
+    if(factors.length){
+     session=active;
+     await openWorkspaceLogin();
+    }else revealFirstLoginPassword();
     return;
    }
    saveSession(result);
    await openSession();
   }catch(error){
-   if(!login.hidden){session=null;sessionStorage.removeItem(sessionKey);window.dispatchEvent(new Event('workspace-session-change'));}
+   if(!login.hidden){firstLoginAttempt=null;session=null;sessionStorage.removeItem(sessionKey);window.dispatchEvent(new Event('workspace-session-change'));}
    throw error;
   }finally{login.elements.password.value='';}
  });
@@ -990,6 +1000,12 @@ workspaceMfaForm.onsubmit=event=>{
    const tokens=await request(active,path+'/verify',{challenge_id:challenge.id,code:code.value});
    if(session!==active)return;
    if(!hasWorkspaceTotp(tokens.access_token))throw new Error('Authenticator verification did not complete. Try again.');
+   if(firstLoginAttempt){
+    firstLoginAttempt.token=tokens.access_token;
+    session=null;
+    revealFirstLoginPassword();
+    return;
+   }
    saveSession(tokens);
    await openSession();
   }catch(error){
@@ -999,7 +1015,7 @@ workspaceMfaForm.onsubmit=event=>{
   }
  });
 };
-byId('workspace-mfa-cancel').onclick=()=>{if(!busy)showSignIn();};
+byId('workspace-mfa-cancel').onclick=()=>{if(!busy){if(firstLoginAttempt)closeFirstLogin();else showSignIn();}};
 
 const retrySessionButton=byId('retry-session');
 retrySessionButton.onclick=()=>run(retrySessionButton,restoreSession);
