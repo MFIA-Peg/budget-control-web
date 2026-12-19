@@ -79,6 +79,7 @@
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
       pane('balances','Current Balances','الأرصدة الحالية','pras-current-balances'),
       pane('opening','Opening Balances','الأرصدة الافتتاحية','pras-central-opening'),
+      pane('adjustment','Balance Adjustment','تسوية الرصيد','pras-balance-adjustments'),
       pane('cash-funding','Cash Funding','تمويل العهد','pras-cash-funding'),
       pane('interbank','Internal Bank Transfers','تحويلات بين البنوك','pras-interbank'),
       pane('incoming-collections','Incoming Bank Collections','تحصيلات البنك','pras-incoming-bank-collections'),

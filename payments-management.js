@@ -82,6 +82,7 @@
     });
   });
   const centralOpening = window.createPrasCentralOpening?.({rpc});
+const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalances:()=>centralOpening?.open()});
   const finalBank = window.createPrasFinalBank?.({rpc,feedback});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
@@ -621,6 +622,7 @@
     });
     if (adminFrame) return 'ready';
     void centralOpening?.open();
+    void balanceAdjustments?.open();
     void finalBank?.refresh();
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
@@ -633,6 +635,7 @@
     interbank?.reset();
     bankCollections?.reset();
     centralOpening?.reset();
+    balanceAdjustments?.reset();
     finalBank?.reset();
     $('#pras-first-entry').hidden = true;
     delete $('#pras-stages').dataset.setup;
