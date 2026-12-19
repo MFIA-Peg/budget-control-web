@@ -46,7 +46,7 @@
     const r=el('tr',''),actions=el('td','');
     const amt=v=>v==null?'—':money(v);
     for(const v of [a.label,a.type==='cash'?'Cash Box':(a.bank_name||'Not entered'),a.type==='cash'?'—':(a.account_number||'Not entered'),a.opening_on||'Not entered',amt(a.opening_sar),amt(a.minimum_sar),[a.evidence||'',a.return_reason||'',a.status].filter(Boolean).join(' · ')])r.append(el('td',v));
-    if(a.can_submit===true)actions.append(button(a.status==='rejected'?'Submit New Opening Balance':'Submit Opening Balance',()=>dialog(c,a,'submit')));
+    if(a.can_submit===true){if(a.type==='bank'&&(!a.bank_name||!a.account_number))actions.append(el('span','Complete bank definition in Treasury first.'));else actions.append(button(a.status==='rejected'?'Submit New Opening Balance':'Submit Opening Balance',()=>dialog(c,a,'submit')));}
     if(a.status==='pending_finance'&&a.can_decide){
      if(a.opening_on&&(a.type==='cash'||a.bank_name&&a.account_number))actions.append(button('Approve Opening Balance',()=>dialog(c,a,'approve')));
      actions.append(button('Return Opening Balance',()=>dialog(c,a,'return')),button('Reject Opening Balance',()=>dialog(c,a,'reject')));
@@ -72,10 +72,12 @@
    selected={c,a,action};form.reset();error.textContent='';
    form.querySelector('h2').textContent={submit:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance',reject:'Reject Opening Balance'}[action];
    form.querySelector('[data-opening-label]').textContent=a.label+(action==='submit'?'':' · '+money(a.opening_sar)+' · Opening date: '+(a.opening_on||'Missing')+' · Evidence: '+a.evidence);
+   if(action==='submit'){for(const [key,value] of Object.entries({bank_name:a.bank_name,account_number:a.account_number,opening_on:a.opening_on,opening:a.opening_sar,minimum:a.minimum_sar,evidence:a.evidence})){if(form.elements[key])form.elements[key].value=value??'';}}
    for(const field of ['bank_name','account_number','opening_on','opening','minimum','evidence','note']){
     const control=form.elements[field],show=field==='note'?action!=='submit':action==='submit'&&(!['bank_name','account_number'].includes(field)||a.type==='bank');
     if(!control){status.textContent='Refresh the workspace to load the updated opening balance form.';return;}
     control.closest('label').hidden=!show;control.disabled=!show;
+    if(['bank_name','account_number'].includes(field))control.readOnly=true;
     control.required=show&&(field!=='note'||action==='return'||action==='reject');
    }
    modal.showModal();

@@ -1,4 +1,4 @@
-window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
+window.createPrasMasterData = ({rpc,feedback,refreshWorkspace,refreshTreasury}) => {
   const $ = selector => document.querySelector(selector);
   const panel = $('#pras-master-data');
   const title = $('#pras-master-title');
@@ -19,8 +19,8 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     companies:{title:'Companies',one:'Company',columns:[['code','Code'],['name','Company Name']]},
     departments:{title:'Departments',one:'Department',columns:[['code','Code'],['name','Department Name']]},
     projects:{title:'Projects',one:'Project',columns:[['name','Project Name'],['customer','Customer'],['department','Department'],['status','Status']]},
-    banks:{title:'Bank Accounts',one:'Bank Account',treasuryKind:'bank',columns:[['name','Bank Account Name'],['company','Company'],['status','Status']]},
-    cash_boxes:{title:'Cash Boxes',one:'Cash Box',treasuryKind:'cash',columns:[['name','Cash Box Name'],['company','Company'],['status','Status']]}
+    banks:{title:'Bank Accounts',one:'Bank Account',treasuryKind:'bank',columns:[['name','Bank Account Name'],['bank_name','Bank Name'],['account_number','Bank Account Number'],['company','Company'],['holder_name','Bank Officer'],['status','Status']]},
+    cash_boxes:{title:'Cash Boxes',one:'Cash Box',treasuryKind:'cash',columns:[['name','Cash Box Name'],['company','Company'],['holder_name','Petty Cash Holder'],['status','Status']]}
   };
   const projectStatuses = [
     {id:'planned',name:'Planned'},{id:'active',name:'Active'},{id:'on_hold',name:'On Hold'},
@@ -34,6 +34,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
   let request = 0;
   let task;
   let busy = false;
+  let accessRequest=0;
 
   function control(label,action,style) {
     const item = document.createElement('button');
@@ -80,7 +81,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
         remove.disabled = true;
         remove.title = 'Only definitions that have not entered Finance approval can be deleted.';
       }
-      actions.append(edit,remove);
+      if(settings.treasuryKind){edit.disabled=!record.can_edit;actions.append(edit);}else actions.append(edit,remove);
       rows.append(line);
     }
     table.hidden = !matching.length;
@@ -105,7 +106,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
         : await rpc('admin_records',{p_register:key});
       if (id!==request) return;
       directory = list;
-      add.disabled = false;
+      add.disabled = treasuryKind ? !directory.companies.some(c=>c.can_add) : false;
       search.disabled = false;
       renderRows();
       feedback('#pras-master-feedback',message);
@@ -171,8 +172,21 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
       if (register!=='projects' && !settings.treasuryKind) appendInput('code',settings.one+' Code',data.code,
         usesLongCode ? {max:50} : {max:16,pattern:'[A-Za-z0-9](?:[A-Za-z0-9]|-){1,15}',required:true});
       if (settings.treasuryKind) {
-        const company = appendInput('company_id','Company',data.company_id,{choices:directory.companies,required:true});
+        const company = appendInput('company_id','Company',data.company_id,{choices:record?directory.companies:directory.companies.filter(c=>c.can_add),required:true});
         company.disabled = !!record;
+        if(settings.treasuryKind==='bank'){
+          const bankName=appendInput('bank_name','Bank Name',data.bank_name,{required:true,max:120});
+          const accountNumber=appendInput('account_number','Bank Account Number',data.account_number,{required:true,max:100});
+          if(['pending_finance','active'].includes(data.status)){bankName.readOnly=!!data.bank_name||data.status==='pending_finance';accountNumber.readOnly=!!data.account_number||data.status==='pending_finance';}
+        }
+        const officer=appendInput('holder_id',settings.treasuryKind==='bank'?'Bank Officer':'Petty Cash Holder',null,{choices:[]});
+        function populateHolder(){
+          const chosen=directory.companies.find(c=>c.id===company.value);
+          officer.replaceChildren(new Option('Unassigned',''),...(chosen?.holders||[]).map(person=>new Option(person.name,person.id)));
+          if(record&&record.holder_id&&!Array.from(officer.options).some(o=>o.value===record.holder_id))officer.append(new Option((record.holder_name||'Current assignment')+' (no longer eligible)',record.holder_id));
+          if(record)officer.value=record.holder_id||'';
+        }
+        company.onchange=populateHolder;populateHolder();
       }
       if (register==='projects') {
         if (!record) {
@@ -206,7 +220,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
         if (action==='delete') await rpc('delete_treasury_definition',{p_kind:treasuryKind,p_id:params.p_id});
         else await rpc('save_treasury_definition',{p_kind:treasuryKind,p_id:params.p_id,
           p_company:record?.company_id ?? form.elements.company_id.value,p_name:form.elements.namedItem('name').value,
-          p_expected_name:record?.name ?? null});
+          p_expected_name:record?.name ?? null,p_bank_name:form.elements.bank_name?.value||null,p_account_number:form.elements.account_number?.value||null,p_holder:form.elements.holder_id.value||null,p_expected_bank_name:record?.bank_name??null,p_expected_account_number:record?.account_number??null,p_expected_holder:record?.holder_id??null});
       } else if (action==='delete') await rpc('delete_admin_record',params);
       else {
         const data = Object.fromEntries(new FormData(form));
@@ -217,7 +231,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
       const message = action==='delete' ? 'Record deleted.' : 'Record saved.';
       await load(message);
       try {
-        if (!treasuryKind) await refreshWorkspace();
+        if (!treasuryKind) await refreshWorkspace();else void refreshTreasury?.();
       } catch (error) {
         if (register===key) feedback('#pras-master-feedback',message+' Refresh the workspace to update other lists.',true);
       }
@@ -239,7 +253,12 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
   $('#pras-master-cancel').onclick = () => dialog.close();
   panel.addEventListener('pras-register',event => {if (!panel.hidden) void select(event.detail);});
 
+  async function configureTreasury(){
+    const token=++accessRequest;
+    try{const result=await rpc('treasury_definition_access',{});if(token!==accessRequest)return false;const allowed=result===true;panel.dataset.treasuryReady=allowed?'yes':'no';panel.hidden=!allowed;return true;}catch(e){if(token===accessRequest){panel.dataset.treasuryReady='no';panel.hidden=true;}return false;}
+  }
   function reset() {
+    ++accessRequest;delete panel.dataset.treasuryReady;
     ++request;
     register = undefined;
     directory = undefined;
@@ -248,5 +267,5 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace}) => {
     table.hidden = true;
     if (dialog.open) dialog.close();
   }
-  return {reset};
+  return {reset,configureTreasury};
 };

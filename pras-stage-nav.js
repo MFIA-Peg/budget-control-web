@@ -41,12 +41,15 @@
       pane('queue','Spending Approval','الموافقة على الصرف','payment-finance-queue','pras-cash-batches'),
       pane('authorization','Bank Authorization','اعتماد الصرف في البنك','bank-authorization-panel'),
       pane('final-returns','Returned by Final Approver','المعادة من المعمّد النهائي','pras-final-bank-finance'),
-      pane('monthly-budget','Monthly Payment Budget','موازنة الصرف الشهرية','payment-budget')),
+      pane('monthly-budget','Monthly Payment Budget','موازنة الصرف الشهرية','payment-budget'),
+      pane('budgets','Fiscal Periods','الفترات المالية','fiscal-periods')),
     stage('handoff','Bank Officer','مسؤول البنوك',
       pane('incoming','For Bank Upload','الحركات للرفع على البنك','treasury-payment-section','treasury-handoff-panel'),
       pane('sent','Sent for Bank Authorization','المرسلة للاعتماد البنكي','bank-sent-panel','execution-panel'),
       pane('bank-results','Bank Results','نتيجة البنك','pras-final-bank-officer')),
-    stage('cash','Treasury','الخزينة',pane('cash','For Cash Payout','بانتظار الصرف النقدي','pras-cash-batches')),
+    stage('cash','Treasury','الخزينة',pane('cash','For Cash Payout','بانتظار الصرف النقدي','pras-cash-batches'),
+      pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
+      pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data')),
     stage('final','Final Approver','المعمّد النهائي',pane('bank','Final Bank Approval','الاعتماد النهائي للبنك','pras-final-bank-executive'),pane('queue','Final Approval Queue','طلبات الاعتماد النهائي','payment-finance-queue')),
     stage('accounting','Accounting','المحاسبة',
       pane('audit','Cash Review','المراجعة النقدية','pras-cash-batches'),
@@ -63,18 +66,13 @@
     ...workflow,
     stage('system','System Administration','إدارة النظام',
       pane('companies','Companies','الشركات','pras-master-data'),
-      pane('departments','Departments','الأقسام','pras-master-data','pras-native-organization'),
-      pane('projects','Projects','المشاريع','pras-master-data','pras-native-organization'),
+      pane('departments','Company Departments & Projects','أقسام ومشاريع الشركة','pras-native-organization'),
       pane('users','Users','المستخدمون','pras-user-setup'),
       pane('assignments','User Assignments','تعيينات المستخدمين','pras-functional-configuration'),
       pane('roles','Functional Roles','الأدوار الوظيفية','pras-functional-configuration'),
-      pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
-      pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data'),
-      pane('cash-holders','Cash Box Holder Assignments','تعيين أمناء العهد','pras-cash-funding-setup'),
       pane('treasury_limits','Treasury Account Limits','حدود حسابات الخزينة','pras-treasury-settings'),
       pane('access','Access and Roles','الوصول والأدوار','pras-native-filing-admin','review-settings'),
       pane('audit','Session Audit','تدقيق الجلسات','pras-session-audit'),
-      pane('budgets','Fiscal Periods','الفترات المالية','fiscal-periods'),
       pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
       pane('balances','Current Balances','الأرصدة الحالية','pras-current-balances'),
@@ -96,7 +94,7 @@
     'requests/register':['requests','drafts'], 'handoff/payees':['handoff','incoming'],
     'beneficiaries/register':['requests','drafts'], 'beneficiaries/banks':['requests','drafts'], 'beneficiaries/holds':['requests','drafts'], 
     'requests/manager':['department','review'], 'bank/queue':['initial','authorization'],
-    'system/units':['system','departments'], 'system/centers':['system','departments'],
+    'system/units':['system','departments'], 'system/centers':['system','departments'], 'system/projects':['system','departments'], 'system/budgets':['initial','budgets'],
     'proof/records':['handoff','sent'], 'proof/notifications':['reports','notifications'],
     'handoff/allocation':['handoff','incoming'], 'handoff/confirmation':['handoff','incoming'], 'handoff/records':['handoff','sent'],
     'project/manager':['project','review'], 'department/manager':['department','review'], 'accounting/cash':['accounting','posting'],
@@ -113,6 +111,7 @@
   function available(panel,item) {
     if (panel.hidden || (operations.hidden && operations.contains(panel))
       || (review.hidden && review.contains(panel)) || (treasury.hidden && treasury.contains(panel))) return false;
+    if (panel===master && item.key==='cash') return panel.dataset.treasuryReady==='yes';
     if (panel.id==='pras-cash-batches' || panel.id==='pras-manager-payments') {
       return panel.dataset.ready==='yes' && (panel.dataset.roles || '').split(' ').includes(item.key);
     }
@@ -147,7 +146,9 @@
 
   window.addEventListener('hashchange', () => {
     const [stage,section] = location.hash.slice(1).split('/');
-    if (stages.some(item=>item.key===stage && item.sections.some(pane=>pane.key===section))) navigate(stage,section);
+    const redirected = redirects[stage+'/'+section];
+    if (redirected) navigate(...redirected);
+    else if (stages.some(item=>item.key===stage && item.sections.some(pane=>pane.key===section))) navigate(stage,section);
   });
 
   backButton.onclick = () => {
@@ -179,7 +180,7 @@
       : [roleStage,'requests','system','initial','final','handoff','accounting'].filter(Boolean);
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
-    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (section.key==='monthly-budget' ? hasWork(item,section) : financeOverview || hasWork(item,section))) ?? [];
+    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (['monthly-budget','banks','cash_boxes','budgets'].includes(section.key) ? hasWork(item,section) : financeOverview || hasWork(item,section))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;
