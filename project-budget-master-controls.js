@@ -39,7 +39,7 @@
      try{await request('submit',{p_id:form.dataset.request,p_kind:'customer',p_data});await render();}catch(e){status.textContent=e.message;send.disabled=false;}
     };
 
-    if(!model.customers.length)draft.textContent='No customer is approved for this department yet. Submit a customer request above.';
+    if(!model.customers.length){const empty=document.createElement('p');empty.textContent='No customer is approved for this department yet. Submit a customer request above.';draft.append(empty);}
     else for(const kind of ['project','cpr']){
      const form=document.createElement('form'),heading=document.createElement('h3');heading.textContent=kind==='project'?'Request a project':'Request a Client Purchase Request';form.append(heading);draft.append(form);
      if(kind==='project'){
