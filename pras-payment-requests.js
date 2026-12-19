@@ -54,8 +54,7 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
 
   function showPolicy() {
     const current = workspace?.companies.find(item => item.id === policy.elements.company.value);
-    const option = policy.elements.mode.querySelector('[value="external_one"]');
-    option.hidden = option.disabled = current?.code !== 'PEG';
+    for(const option of policy.elements.mode.querySelectorAll('[value^="external_one"]')) option.hidden = option.disabled = current?.code !== 'PEG';
     policy.elements.mode.disabled = !current || !currentPolicy || policyBusy;
     policySave.disabled = policy.elements.mode.disabled;
     policy.elements.mode.value = currentPolicy || '';
