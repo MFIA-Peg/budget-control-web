@@ -17,7 +17,7 @@
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
  const budgetRoles={entry:['المنشئ','Initiator'],reviewer:['مدير القسم','Department Manager'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
  const budgetDirect={report:{read:['عرض التقارير','View Reports'],export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
- const budgetActions={add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit for Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
+ const budgetActions={add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit to Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
  const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'?(language()==='en'?(k==='finance'?'Finance Manager':rolesEn[k]||label):label):language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
  const permissionLabel=(p,k,label)=>p==='budget'&&budgetActions[k]?tr(...budgetActions[k]):p==='pras'?(language()==='en'?(k==='approve'?'Final Approval':permissionsEn[k]||label):label):k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
 
@@ -258,7 +258,7 @@
  }else if(home)data.centers.sort((a,b)=>Number(b.company_id===home.company_id&&b.department_id===home.department_id)-Number(a.company_id===home.company_id&&a.department_id===home.department_id));
  const allowed=Array.isArray(data.available_paths)?new Set(data.available_paths):null;
  const canSave=!primaryOnly||data.editable!==false;
- const values=new Set(data.keys),opened=new Set(),nodes=new Map()
+ const values=new Set(data.keys),opened=new Set(),nodes=new Map(),reportMirrors=new Map()
  let old=new Set(values)
 
  const effective=k=>k.split('/').every((x,i,t)=>portal&&i<3||values.has(t.slice(0,i+1).join('/')))
@@ -288,6 +288,7 @@
  mark.textContent=count?tr(count+' محددة',count+' selected'):box.checked&&!on?tr('بانتظار تفعيل الفرع','Parent not selected'):depth===4?tr('دون صلاحيات','No permissions'):tr(['','','شركة','قسم','بوابة'][depth]||'',['','','Company','Department','Portal'][depth]||'')
  }}
  summary.textContent=tr(roles+' أدوار محددة • '+permissions+' صلاحيات محددة',roles+' selected roles • '+permissions+' selected permissions')
+ for(const [path,list] of reportMirrors)for(const box of list)box.checked=values.has(path);
  save.disabled=!canSave||!diff().length
  }
  function check(parent,path,name){
@@ -297,6 +298,28 @@
   if(box.checked)values.add(path);
   else for(const key of [...values])if(key===path||key.startsWith(path+'/'))values.delete(key);
   status.textContent=help;sync()
+ }
+ }
+ function appendBudgetReportChoices(parent,storageParent,pk,meta){
+ const reportRole=pk+'/report';
+ const actions=(meta.roles?.report||[]).slice(1).filter(action=>budgetDirect.report[action]&&(!allowed||allowed.has(reportRole+'/'+action)));
+ if(!actions.length)return;
+ if(!nodes.has(reportRole)){
+  const storage=el('div',storageParent);storage.hidden=true;check(storage,reportRole,'');
+  for(const action of actions)check(storage,reportRole+'/'+action,'');
+ }
+ for(const action of actions){
+  const path=reportRole+'/'+action,text=tr(...budgetDirect.report[action]),row=el('label',parent);
+  const box=el('input',row);box.type='checkbox';box.disabled=!canSave;box.dataset.reportPermission=path;
+  box.setAttribute('aria-label',text);row.append(text);
+  if(!reportMirrors.has(path))reportMirrors.set(path,[]);
+  reportMirrors.get(path).push(box);
+  box.onchange=()=>{
+   if(!canSave)return;
+   if(box.checked)values.add(path);else values.delete(path);
+   if(actions.some(x=>values.has(reportRole+'/'+x)))values.add(reportRole);else values.delete(reportRole);
+   status.textContent=help;sync();
+  };
  }
  }
  function branch(parent,path,name,open=false){
@@ -345,7 +368,14 @@
  for(const [portalKey,meta] of Object.entries(data.catalog)){
  if(Array.isArray(x.portals)&&!x.portals.includes(portalKey))continue
  const pk=dp+'/'+portalKey,sub=portal?dept:branch(dept,pk,meta.title,false)
- for(const [role,[label,...actions]] of Object.entries(meta.roles)){
+ const roleEntries=Object.entries(meta.roles);
+ if(portalKey==='budget'){
+  const order=['entry','reviewer','procurement_manager','approver','actuals','report'];
+  const orderOf=key=>order.includes(key)?order.indexOf(key):order.length;
+  roleEntries.sort(([l],[r])=>orderOf(l)-orderOf(r));
+ }
+ for(const [role,[label,...actions]] of roleEntries){
+ if(portalKey==='budget'&&role==='report')continue;
  const key=pk+'/'+role, visible=allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions;
  const direct=portalKey==='budget'?budgetDirect[role]:null;
  if(direct){
@@ -371,6 +401,7 @@
  }
  const items=branch(sub,key,roleLabel(portalKey,role,label),false);
  for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
+ if(portalKey==='budget'&&['entry','reviewer','procurement_manager','approver'].includes(role))appendBudgetReportChoices(items,sub,pk,meta);
  }
  }}
  status.textContent=canSave?help:tr('عرض فقط. جلسة التحقق غير نشطة. سجّل الدخول من الرئيسية من جديد.','Read only. Your verified session is not active. Sign in again from Workspace Home.');sync()
