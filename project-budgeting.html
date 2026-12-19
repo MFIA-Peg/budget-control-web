@@ -1180,7 +1180,7 @@ function budgetGuideView(){
     const actions=[...(liveCatalog.access.can_input?['add']:[]),...E('workspace').querySelectorAll('[data-live-id]')].map(x=>typeof x==='string'?x:x.dataset.action);
     return 'budgetRegister:'+Array.from(new Set(actions)).join(',');
   }
-  const locked=readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
+  const locked=budgetEditorLocked();
   const suffix=locked?'-locked':'', lane=page==='plan'?'Plan':'Actual';
   if(section==='header'||section.startsWith('rental-'))return 'budget'+lane+suffix;
   if(section==='billing')return 'budget'+lane+'Billing'+suffix;
@@ -1240,7 +1240,7 @@ function renderWorkspace(){
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
   }
-  if(readOnly||(work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work))){
+  if(budgetEditorLocked()){
     w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
   }
@@ -1326,14 +1326,26 @@ async function bootLive(){
     saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());render();
   }catch(e){E('nav').hidden=true;E('workspace').innerHTML='<section class="panel"><h2>Project Budgeting sign-in</h2><p>'+esc(e.message)+'</p><a href="./">Open Workspace Home</a></section>';}
 }
-function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:'Reviewed · awaiting approval',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
+function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:typeof o.mayReviewSecond==='boolean'?'Department review complete':'Reviewed · awaiting approval',procurement_reviewed:'Procurement review complete · awaiting finance',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
 function staged(o){return o.version&&o.workflow!=='draft';}
+function budgetEditorLocked(){
+  if(readOnly)return true;
+  if(page==='actual'&&typeof work.mayEnterActualCosts==='boolean')return ['billing','rental-actual','overhead'].includes(section)?!work.mayEditOtherActuals:!work.mayEnterActualCosts||!costKeys.includes(section);
+  return (work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
+}
 async function liveSave(){
   if(liveBusy)return;
   const status=E('save-status'), b=E('save-record');liveBusy=true;b.disabled=true;
   try{
     const verified=record(work,false);
-    const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:'save',p_payload:verified});
+    const actualOnly=page==='actual'&&typeof work.mayEnterActualCosts==='boolean';
+    const extra=actualOnly&&({billing:'save_billing_actuals','rental-actual':'save_rental_actuals',overhead:'save_overhead_actuals'})[section];
+    if(actualOnly&&(extra?!work.mayEditOtherActuals:!work.mayEnterActualCosts||!costKeys.includes(section)))throw Error('Actual entry is not assigned for this section.');
+    const payload=!actualOnly?verified:extra==='save_billing_actuals'?verified.data.actual.billing||[]:
+      extra==='save_rental_actuals'?verified.rentalActual||{}:
+      extra==='save_overhead_actuals'?verified.rates?.actual||{}:
+      Object.fromEntries(costKeys.map(key=>[key,verified.data.actual[key]||[]]));
+    const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:extra||(actualOnly?'save_actual_costs':'save'),p_payload:payload});
     work=fresh;upsertLive(fresh);saveNotice='Saved to the shared Supabase workspace.';render();
   }catch(e){status.textContent=e.message;saveNotice=e.message;}
   finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
@@ -1341,10 +1353,11 @@ async function liveSave(){
 function upsertLive(o){saved= o.workflow==='archived'?saved.filter(x=>x.id!==o.id):[o,...saved.filter(x=>x.id!==o.id)];}
 function registryActions(o){
   const acts=[];
-  if(o.workflow==='draft'&&o.mayEdit)acts.push(['submit','Submit for review']);
-  if(o.workflow==='submitted'&&o.mayReview)acts.push(['review','Complete review']);
-  if(o.workflow==='reviewed'&&o.mayApprove)acts.push(['approve','Approve &amp; lock']);
-  if(['submitted','reviewed'].includes(o.workflow)&&(o.mayReview||o.mayApprove))acts.push(['return','Return to draft']);
+  if(o.workflow==='draft'&&(o.maySubmit??o.mayEdit))acts.push(['submit','Submit for review']);
+  if(o.workflow==='submitted'&&o.mayReview)acts.push(['review','Complete department review']);
+  if(o.workflow==='reviewed'&&o.mayReviewSecond)acts.push(['review_second','Complete procurement review']);
+  if((o.workflow==='procurement_reviewed'||(o.workflow==='reviewed'&&typeof o.mayReviewSecond!=='boolean'))&&o.mayApprove)acts.push(['approve','Approve &amp; lock']);
+  if(typeof o.mayReturn==='boolean'?o.mayReturn:typeof o.mayReviewSecond!=='boolean'&&['submitted','reviewed'].includes(o.workflow)&&(o.mayReview||o.mayApprove))acts.push(['return',typeof o.mayReturn==='boolean'?'Return to previous stage':'Return to draft']);
   if(o.workflow==='approved'&&o.mayReopen)acts.push(['reopen','Open budget revision']);
   if(o.workflow==='draft'&&o.mayArchive)acts.push(['archive','Archive']);
   return acts;
@@ -1409,7 +1422,7 @@ async function openBudgetBehalfHistory(o){
 }
 function liveRegister(){
   const rows=saved.map(o=>'<tr><th>'+esc(requestTitle(o))+'</th><td>'+esc(o.poDate||'—')+'</td><td>'+esc(o.customer)+'</td><td>'+esc(o.project)+'</td><td>'+esc(o.department)+'</td><td>'+esc(documentStatus(o))+'</td><td><span class="status '+(isApproved(o)?'approved':'pending')+'">'+liveStatus(o)+'</span></td><td><div class="actions row-actions"><button data-open-budget="'+esc(o.id)+'">Open</button>'+
-  (o.mayEdit&&o.workflow==='draft'?'<button data-edit-budget="'+esc(o.id)+'">Edit budget</button>':'')+(o.mayEdit?'<button data-actual-budget="'+esc(o.id)+'">Enter actuals</button>':'')+registryButtons(o)+(budgetBehalfActions(o).length?'<button type="button" data-budget-behalf="'+esc(o.id)+'">Act on Behalf</button>':'')+(canActForBudget()?'<button type="button" data-budget-behalf-history="'+esc(o.id)+'">Act on Behalf History</button>':'')+'</div></td></tr>').join('');
+  (o.mayEdit&&o.workflow==='draft'?'<button data-edit-budget="'+esc(o.id)+'">Edit budget</button>':'')+(((o.mayEnterActualCosts||o.mayEditOtherActuals)??o.mayEdit)?'<button data-actual-budget="'+esc(o.id)+'">Enter actuals</button>':'')+registryButtons(o)+(budgetBehalfActions(o).length?'<button type="button" data-budget-behalf="'+esc(o.id)+'">Act on Behalf</button>':'')+(canActForBudget()?'<button type="button" data-budget-behalf-history="'+esc(o.id)+'">Act on Behalf History</button>':'')+'</div></td></tr>').join('');
   return '<section class="panel"><h2>Budget Register</h2><p class="muted">Saved budgets are shared with authorized users. Submit and review the budget before final approval. An approved plan is locked; actuals can still be updated.</p><div class="cost-scroll" tabindex="0" aria-label="Budget register"><table class="register"><thead><tr><th>Client PO / estimate</th><th>Order date</th><th>Customer</th><th>Project</th><th>Department</th><th>Purchase order status</th><th>Budget status</th><th>Actions</th></tr></thead><tbody>'+(rows||'<tr><td colspan="8">No budgets have been saved to this workspace.</td></tr>')+'</tbody></table></div><p id="register-status" role="status" class="muted">'+esc(saveNotice)+'</p></section>';
 }
 function bindLiveRegister(){
@@ -1420,7 +1433,7 @@ function bindLiveRegister(){
   };
   document.querySelectorAll('[data-open-budget]').forEach(b=>b.onclick=()=>openSaved(b.dataset.openBudget,false));
   document.querySelectorAll('[data-edit-budget]').forEach(b=>b.onclick=()=>openSaved(b.dataset.editBudget,true));
-  document.querySelectorAll('[data-actual-budget]').forEach(b=>b.onclick=()=>{openSaved(b.dataset.actualBudget,true);if(work.id===b.dataset.actualBudget)go('actual');});
+  document.querySelectorAll('[data-actual-budget]').forEach(b=>b.onclick=()=>{openSaved(b.dataset.actualBudget,true);if(work.id===b.dataset.actualBudget){go('actual');if(typeof work.mayEnterActualCosts==='boolean'){section=work.mayEnterActualCosts?costKeys[0]:'billing';render();}}});
   document.querySelectorAll('[data-budget-behalf-history]').forEach(b=>b.onclick=()=>{
     const o=saved.find(x=>x.id===b.dataset.budgetBehalfHistory);if(o)openBudgetBehalfHistory(o);
   });
