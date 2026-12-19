@@ -77,6 +77,7 @@
       pane('budgets','Fiscal Periods','الفترات المالية','fiscal-periods'),
       pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
+      pane('balances','Current Balances','الأرصدة الحالية','pras-current-balances'),
       pane('opening','Opening Balances','الأرصدة الافتتاحية','pras-central-opening'),
       pane('cash-funding','Cash Funding','تمويل العهد','pras-cash-funding'),
       pane('interbank','Internal Bank Transfers','تحويلات بين البنوك','pras-interbank'),
