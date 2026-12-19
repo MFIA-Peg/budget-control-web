@@ -3,6 +3,82 @@ alter table workspace_org_private.vendor_registration_requests add column commer
 alter table workspace_org_private.vendor_company_enrollment add column commercial_registration text, add column tax_registration text, add column legal_registration_country text, add column tax_registration_status text;
 alter table workspace_org_private.vendor_contact_return_history add column prior_commercial_registration text, add column prior_tax_registration text, add column prior_legal_registration_country text, add column prior_tax_registration_status text;
 alter table workspace_org_private.vendor_returned_bank_revisions add column prior_commercial_registration text, add column prior_tax_registration text, add column prior_legal_registration_country text, add column prior_tax_registration_status text;
+alter table workspace_org_private.vendor_company_enrollment add column documents_verified boolean not null default false;
+create table workspace_org_private.vendor_request_documents(
+ request_id uuid not null references workspace_org_private.vendor_registration_requests(id),
+ revision integer not null check(revision>0), kind text not null check(kind in('commercial','zakat','address','vat')),
+ filename text, mime text, proof bytea, reason text,
+ primary key(request_id,revision,kind),
+ check((proof is not null and filename is not null and mime is not null and reason is null) or
+       (proof is null and filename is null and mime is null and reason is not null))
+);
+alter table workspace_org_private.vendor_request_documents enable row level security;
+revoke all on workspace_org_private.vendor_request_documents from public,anon,authenticated;
+create function workspace_org_private.vendor_evidence_complete(p_request uuid,p_revision integer,p_country text,p_tax_status text)
+returns boolean language sql stable set search_path='' as $$
+ select (select count(*) from workspace_org_private.vendor_request_documents d where d.request_id=p_request
+ and d.revision=p_revision and case
+  when d.kind='commercial' then d.proof is not null
+  when d.kind in('zakat','address') then d.proof is not null or (p_country<>'SA' and d.reason is not null)
+  when d.kind='vat' then p_tax_status='registered' and d.proof is not null
+  else false end)= case when p_tax_status='registered' then 4 else 3 end
+$$;
+revoke all on function workspace_org_private.vendor_evidence_complete(uuid,integer,text,text) from public,anon,authenticated;
+create function workspace_org_private.vendor_stage_documents(p_id uuid,p_revision integer,p_country text,p_tax_status text,p_docs jsonb)
+returns void language plpgsql set search_path='' as $$
+declare k text; o jsonb; f text; m text; b bytea; reason_text text; old_doc workspace_org_private.vendor_request_documents;
+begin
+ if jsonb_typeof(p_docs) is distinct from 'object' or exists(select from jsonb_object_keys(p_docs) x where x not in ('commercial','zakat','address','vat'))
+ then raise exception 'Attach the required supplier documents' using errcode='22023';end if;
+ foreach k in array array['commercial','zakat','address','vat'] loop
+  o:=p_docs->k;f:=null;m:=null;b:=null;reason_text:=null;
+  if k='vat' and p_tax_status<>'registered' then
+   if o is not null then raise exception 'VAT certificate only applies to registered suppliers' using errcode='22023';end if;
+   continue;
+  end if;
+  if jsonb_typeof(o) is distinct from 'object' or exists(select from jsonb_object_keys(o) x where x not in ('filename','mime','content_base64','reason'))
+  then raise exception 'Missing or invalid supplier document: %',k using errcode='22023';end if;
+  reason_text:=nullif(btrim(o->>'reason'),'');
+  if reason_text is not null then
+   if p_country='SA' or k not in('zakat','address') or length(reason_text) not between 5 and 500 or (o- 'reason')<>'{}'::jsonb then
+    raise exception 'Only foreign Zakat and National Address allow a not-applicable reason' using errcode='22023';end if;
+  else
+   f:=btrim(o->>'filename');m:=o->>'mime';
+   if f is null or length(f) not between 1 and 120 or f !~ '^[^/\\[:cntrl:]]+$'
+      or m is null or m not in ('application/pdf','image/jpeg','image/png')
+      or coalesce(length(o->>'content_base64'),0) not between 8 and 2796204
+   then raise exception 'Supplier documents must be a PDF, JPEG or PNG of at most 2 MiB: %',k using errcode='22023';end if;
+   b:=pras_private.payment_execution_proof(o->>'content_base64',m);
+   if b is null or octet_length(b) not between 1 and 2097152 then
+    raise exception 'Supplier document exceeds 2 MiB or is invalid: %',k using errcode='22023'; end if;
+  end if;
+  select * into old_doc from workspace_org_private.vendor_request_documents d where d.request_id=p_id and d.revision=p_revision and d.kind=k;
+  if found then
+   if (old_doc.filename,old_doc.mime,old_doc.proof,old_doc.reason) is distinct from (f,m,b,reason_text)
+   then raise exception 'These documents already exist; open the current request' using errcode='23505';end if;
+  else
+   insert into workspace_org_private.vendor_request_documents(request_id,revision,kind,filename,mime,proof,reason)
+   values(p_id,p_revision,k,f,m,b,reason_text);
+  end if;
+ end loop;
+end $$;
+revoke all on function workspace_org_private.vendor_stage_documents(uuid,integer,text,text,jsonb) from public,anon,authenticated;
+create function public.budget_v2_vendor_open_registration_evidence(p_company uuid,p_id uuid,p_kind text)
+returns jsonb language plpgsql stable security definer set search_path='' as $$
+declare r workspace_org_private.vendor_registration_requests; d workspace_org_private.vendor_request_documents;
+begin
+ perform budget_v2.require_operations_identity();
+ select * into r from workspace_org_private.vendor_registration_requests x where x.id=p_id and x.company_id=p_company;
+ if not found or not ((r.created_by=auth.uid() and workspace_org_private.vendor_actor(p_company,r.department_id,'entry','add'))
+  or workspace_org_private.vendor_actor(p_company,r.department_id,'reviewer','review')
+  or (r.state in('finance','returned','approved') and workspace_org_private.vendor_actor(p_company,null,'approver','approve')))
+ then raise exception 'Vendor document access denied' using errcode='42501';end if;
+ select * into d from workspace_org_private.vendor_request_documents x where x.request_id=p_id and x.revision=r.request_revision and x.kind=p_kind;
+ if not found then raise exception 'No document recorded';end if;
+ return jsonb_build_object('filename',d.filename,'mime',d.mime,'content_base64',encode(d.proof,'base64'),'reason',d.reason);
+end $$;
+revoke all on function public.budget_v2_vendor_open_registration_evidence(uuid,uuid,text) from public,anon,authenticated;
+grant execute on function public.budget_v2_vendor_open_registration_evidence(uuid,uuid,text) to authenticated;
 create function workspace_org_private.vendor_registration_identifier(p_value text)
 returns text language plpgsql immutable set search_path='' as $$
 declare v text:=nullif(btrim(p_value),'');
@@ -33,7 +109,9 @@ returns jsonb language plpgsql stable security definer set search_path='' as $$
 declare t text:=btrim(p_name);
 begin
  perform budget_v2.require_operations_identity();
- if p_department is null or not workspace_org_private.vendor_actor(p_company,p_department,'entry','add') then
+ if p_department is null or not workspace_org_private.vendor_actor(p_company,p_department,'entry','add') or not exists(
+   select from workspace_org_private.company_departments c join budget_v2.departments d on d.id=c.shared_department_id
+   where c.company_id=p_company and c.shared_department_id=p_department and lower(btrim(d.name))='procurement') then
  raise exception 'Scoped Procurement Officer access required' using errcode='42501'; end if;
  if t is null or length(t)<2 or length(t)>150 then return '[]'::jsonb;end if;
  return (select coalesce(jsonb_agg(jsonb_build_object('id',q.id::text,'name',q.name) order by q.name,q.id),'[]'::jsonb)
@@ -51,9 +129,9 @@ CREATE OR REPLACE FUNCTION public.budget_v2_vendor_company_catalog(p_company uui
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
- select coalesce(jsonb_agg(jsonb_build_object('id',s.id::text,'name',s.name,'currency',e.currency,'phone',e.phone,'email',e.email,'version',e.version,'commercial_registration',e.commercial_registration,'tax_registration',e.tax_registration,'legal_registration_country',e.legal_registration_country,'tax_registration_status',e.tax_registration_status,'pricing_eligible',workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration)) order by s.name),'[]'::jsonb)
+ select coalesce(jsonb_agg(jsonb_build_object('id',s.id::text,'name',s.name,'currency',e.currency,'phone',e.phone,'email',e.email,'version',e.version,'commercial_registration',e.commercial_registration,'tax_registration',e.tax_registration,'legal_registration_country',e.legal_registration_country,'tax_registration_status',e.tax_registration_status,'pricing_eligible',workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and e.documents_verified) order by s.name),'[]'::jsonb)
  from workspace_org_private.vendor_company_enrollment e join budget_v2.pricing_suppliers s on s.id=e.supplier_id and s.is_active
- where e.company_id=p_company and workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and (workspace_org_private.vendor_actor(p_company,null,'entry','add')
+ where e.company_id=p_company and workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and e.documents_verified and (workspace_org_private.vendor_actor(p_company,null,'entry','add')
  or workspace_org_private.vendor_actor(p_company,null,'entry','edit') or workspace_org_private.vendor_actor(p_company,null,'approver','approve'))
 $function$;
 
@@ -63,16 +141,16 @@ CREATE OR REPLACE FUNCTION public.budget_v2_vendor_company_catalog(p_company uui
  STABLE SECURITY DEFINER
  SET search_path TO ''
 AS $function$
- select coalesce(jsonb_agg(jsonb_build_object('id',s.id::text,'name',s.name,'currency',e.currency,'phone',e.phone,'email',e.email,'version',e.version,'commercial_registration',e.commercial_registration,'tax_registration',e.tax_registration,'legal_registration_country',e.legal_registration_country,'tax_registration_status',e.tax_registration_status,'pricing_eligible',workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration)) order by s.name),'[]'::jsonb)
+ select coalesce(jsonb_agg(jsonb_build_object('id',s.id::text,'name',s.name,'currency',e.currency,'phone',e.phone,'email',e.email,'version',e.version,'commercial_registration',e.commercial_registration,'tax_registration',e.tax_registration,'legal_registration_country',e.legal_registration_country,'tax_registration_status',e.tax_registration_status,'pricing_eligible',workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and e.documents_verified) order by s.name),'[]'::jsonb)
  from workspace_org_private.vendor_company_enrollment e join budget_v2.pricing_suppliers s on s.id=e.supplier_id and s.is_active
- where e.company_id=p_company and (p_include_incomplete is true or workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration)) and (workspace_org_private.vendor_actor(p_company,null,'entry','add')
+ where e.company_id=p_company and (p_include_incomplete is true or workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and e.documents_verified) and (workspace_org_private.vendor_actor(p_company,null,'entry','add')
  or workspace_org_private.vendor_actor(p_company,null,'entry','edit') or workspace_org_private.vendor_actor(p_company,null,'approver','approve'))
 $function$;
 
 revoke all on function public.budget_v2_vendor_company_catalog(uuid,boolean) from public,anon,authenticated;
 grant execute on function public.budget_v2_vendor_company_catalog(uuid,boolean) to authenticated;
 ;
-CREATE OR REPLACE FUNCTION public.budget_v2_vendor_contact_resubmit(p_company uuid, p_id uuid, p_revision integer, p_phone text, p_email text, p_currency text, p_commercial_registration text, p_tax_registration text, p_legal_registration_country text, p_tax_registration_status text)
+CREATE OR REPLACE FUNCTION public.budget_v2_vendor_contact_resubmit(p_company uuid, p_id uuid, p_revision integer, p_phone text, p_email text, p_currency text, p_commercial_registration text, p_tax_registration text, p_legal_registration_country text, p_tax_registration_status text, p_documents jsonb)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -96,12 +174,13 @@ begin
   raise exception 'Invalid contact or currency' using errcode='22023';end if;
  insert into workspace_org_private.vendor_contact_return_history(request_id,request_revision,reviewer_by,finance_by,prior_note,prior_decided_at,prior_commercial_registration,prior_tax_registration,prior_legal_registration_country,prior_tax_registration_status)
  values(r.id,r.request_revision,r.reviewer_by,r.finance_by,r.note,r.decided_at,r.commercial_registration,r.tax_registration,r.legal_registration_country,r.tax_registration_status);
+ perform workspace_org_private.vendor_stage_documents(p_id,r.request_revision+1,lc,ts,p_documents);
  update workspace_org_private.vendor_registration_requests set commercial_registration=cr,tax_registration=tx,legal_registration_country=lc,tax_registration_status=ts,phone=ph,email=em,currency=cur,state='review',request_revision=r.request_revision+1,reviewer_by=null,finance_by=null,note=null,reviewed_at=null,decided_at=null where id=r.id;
 end $function$
 ;
 revoke all on function public.budget_v2_vendor_contact_resubmit(uuid,uuid,integer,text,text,text) from public,anon,authenticated;
-revoke all on function public.budget_v2_vendor_contact_resubmit(uuid,uuid,integer,text,text,text,text,text,text,text) from public,anon,authenticated;
-grant execute on function public.budget_v2_vendor_contact_resubmit(uuid,uuid,integer,text,text,text,text,text,text,text) to authenticated;
+revoke all on function public.budget_v2_vendor_contact_resubmit(uuid,uuid,integer,text,text,text,text,text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.budget_v2_vendor_contact_resubmit(uuid,uuid,integer,text,text,text,text,text,text,text,jsonb) to authenticated;
 CREATE OR REPLACE FUNCTION public.budget_v2_vendor_request_decide(p_company uuid, p_id uuid, p_action text, p_note text DEFAULT NULL::text)
  RETURNS bigint
  LANGUAGE plpgsql
@@ -127,6 +206,7 @@ begin
   update workspace_org_private.vendor_registration_requests set state='returned',finance_by=actor,decided_at=clock_timestamp(),note=note_value where id=r.id;return null;
  end if;
  if not workspace_org_private.vendor_details_complete(r.phone,r.email,r.legal_registration_country,r.commercial_registration,r.tax_registration_status,r.tax_registration) then raise exception 'Return this request for complete supplier details before approval' using errcode='22023';end if;
+ if not workspace_org_private.vendor_evidence_complete(r.id,r.request_revision,r.legal_registration_country,r.tax_registration_status) then raise exception 'Return this request for the required supplier documents before approval' using errcode='22023';end if;
  sid:=r.supplier_id;
  if sid is null then
   insert into budget_v2.pricing_suppliers(name,phone,email,created_by) values(r.vendor_name,r.phone,r.email,r.created_by) returning id into sid;
@@ -137,17 +217,17 @@ begin
  select version into v from workspace_org_private.vendor_company_enrollment e where e.company_id=p_company and e.supplier_id=sid for update;
  if coalesce(v,0)<>r.expected_version then raise exception 'Vendor details changed; submit again' using errcode='40001';end if;
  if v is null then
-  insert into workspace_org_private.vendor_company_enrollment(company_id,supplier_id,phone,email,currency,approved_by,commercial_registration,tax_registration,legal_registration_country,tax_registration_status)
-  values(p_company,sid,r.phone,r.email,r.currency,actor,r.commercial_registration,r.tax_registration,r.legal_registration_country,r.tax_registration_status);
+  insert into workspace_org_private.vendor_company_enrollment(company_id,supplier_id,phone,email,currency,approved_by,commercial_registration,tax_registration,legal_registration_country,tax_registration_status,documents_verified)
+  values(p_company,sid,r.phone,r.email,r.currency,actor,r.commercial_registration,r.tax_registration,r.legal_registration_country,r.tax_registration_status,true);
  else
-  update workspace_org_private.vendor_company_enrollment set phone=r.phone,email=r.email,currency=r.currency,commercial_registration=r.commercial_registration,tax_registration=r.tax_registration,legal_registration_country=r.legal_registration_country,tax_registration_status=r.tax_registration_status,version=v+1,
+  update workspace_org_private.vendor_company_enrollment set phone=r.phone,email=r.email,currency=r.currency,commercial_registration=r.commercial_registration,tax_registration=r.tax_registration,legal_registration_country=r.legal_registration_country,tax_registration_status=r.tax_registration_status,documents_verified=true,version=v+1,
    approved_by=actor,approved_at=clock_timestamp() where company_id=p_company and supplier_id=sid;
  end if;
  update workspace_org_private.vendor_registration_requests set supplier_id=sid,state='approved',finance_by=actor,decided_at=clock_timestamp(),note=note_value where id=r.id;
  return sid;
 end $function$
 ;
-CREATE OR REPLACE FUNCTION public.budget_v2_vendor_request_resubmit_with_bank(p_company uuid, p_id uuid, p_revision integer, p_phone text, p_email text, p_currency text, p_bank jsonb, p_commercial_registration text, p_tax_registration text, p_legal_registration_country text, p_tax_registration_status text)
+CREATE OR REPLACE FUNCTION public.budget_v2_vendor_request_resubmit_with_bank(p_company uuid, p_id uuid, p_revision integer, p_phone text, p_email text, p_currency text, p_bank jsonb, p_commercial_registration text, p_tax_registration text, p_legal_registration_country text, p_tax_registration_status text, p_documents jsonb)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -191,15 +271,16 @@ begin
    last_four=right(regexp_replace(upper(p_bank->>'number'),'[[:space:]-]','','g'),4),
    proof_bytes=proof,proof_name=p_bank->>'proof_name',proof_mime=p_bank->>'proof_mime',sealed_at=clock_timestamp()
  where request_id=p_id;
+ perform workspace_org_private.vendor_stage_documents(p_id,r.request_revision+1,lc,ts,p_documents);
  update workspace_org_private.vendor_registration_requests set commercial_registration=cr,tax_registration=tx,legal_registration_country=lc,tax_registration_status=ts,phone=v_phone,email=v_email,currency=curr,request_revision=r.request_revision+1,
    state='review',reviewer_by=null,finance_by=null,note=null,reviewed_at=null,decided_at=null where id=p_id;
  delete from vault.secrets where id=old_bank.secret_id;
 end $function$
 ;
 revoke all on function public.budget_v2_vendor_request_resubmit_with_bank(uuid,uuid,integer,text,text,text,jsonb) from public,anon,authenticated;
-revoke all on function public.budget_v2_vendor_request_resubmit_with_bank(uuid,uuid,integer,text,text,text,jsonb,text,text,text,text) from public,anon,authenticated;
-grant execute on function public.budget_v2_vendor_request_resubmit_with_bank(uuid,uuid,integer,text,text,text,jsonb,text,text,text,text) to authenticated;
-CREATE OR REPLACE FUNCTION public.budget_v2_vendor_request_submit_with_bank(p_company uuid, p_department bigint, p_id uuid, p_name text, p_phone text, p_email text, p_currency text, p_supplier bigint, p_expected_version integer, p_bank jsonb, p_commercial_registration text, p_tax_registration text, p_legal_registration_country text, p_tax_registration_status text)
+revoke all on function public.budget_v2_vendor_request_resubmit_with_bank(uuid,uuid,integer,text,text,text,jsonb,text,text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.budget_v2_vendor_request_resubmit_with_bank(uuid,uuid,integer,text,text,text,jsonb,text,text,text,text,jsonb) to authenticated;
+CREATE OR REPLACE FUNCTION public.budget_v2_vendor_request_submit_with_bank(p_company uuid, p_department bigint, p_id uuid, p_name text, p_phone text, p_email text, p_currency text, p_supplier bigint, p_expected_version integer, p_bank jsonb, p_commercial_registration text, p_tax_registration text, p_legal_registration_country text, p_tax_registration_status text, p_documents jsonb)
  RETURNS void
  LANGUAGE plpgsql
  SECURITY DEFINER
@@ -243,6 +324,7 @@ begin
     is distinct from (p_company,p_department,p_supplier,p_expected_version,btrim(p_name),nullif(btrim(p_phone),''),nullif(btrim(p_email),''),upper(btrim(p_currency)),cr,tx,lc,ts) then
       raise exception 'Vendor request ID is already used; open the existing request' using errcode='23505';
    end if;
+   perform workspace_org_private.vendor_stage_documents(p_id,old_req.request_revision,lc,ts,p_documents);
    if p_expected_version>0 then return; end if;
    select * into prior from workspace_org_private.vendor_sealed_bank t where t.request_id=p_id;
    select v.decrypted_secret::jsonb into old_payload from vault.decrypted_secrets v where v.id=prior.secret_id;
@@ -257,6 +339,7 @@ begin
  if p_expected_version=0 and p_supplier is not null and exists(select from workspace_org_private.vendor_registration_requests r where r.company_id=p_company and r.supplier_id=p_supplier and r.state in('review','finance','returned')) then
    raise exception 'There is already an open request for this historical vendor' using errcode='23505';end if;
  perform public.budget_v2_vendor_request_submit(p_company,p_department,p_id,p_name,p_phone,p_email,p_currency,p_supplier,p_expected_version);
+ perform workspace_org_private.vendor_stage_documents(p_id,1,lc,ts,p_documents);
  update workspace_org_private.vendor_registration_requests set commercial_registration=cr,tax_registration=tx,legal_registration_country=lc,tax_registration_status=ts where id=p_id;
  if p_expected_version>0 then return;end if;
  sealed:=vault.create_secret(bank_payload::text,null,'Sealed vendor bank intake',null);
@@ -265,8 +348,8 @@ begin
 end $function$
 ;
 revoke all on function public.budget_v2_vendor_request_submit_with_bank(uuid,bigint,uuid,text,text,text,text,bigint,integer,jsonb) from public,anon,authenticated;
-revoke all on function public.budget_v2_vendor_request_submit_with_bank(uuid,bigint,uuid,text,text,text,text,bigint,integer,jsonb,text,text,text,text) from public,anon,authenticated;
-grant execute on function public.budget_v2_vendor_request_submit_with_bank(uuid,bigint,uuid,text,text,text,text,bigint,integer,jsonb,text,text,text,text) to authenticated;
+revoke all on function public.budget_v2_vendor_request_submit_with_bank(uuid,bigint,uuid,text,text,text,text,bigint,integer,jsonb,text,text,text,text,jsonb) from public,anon,authenticated;
+grant execute on function public.budget_v2_vendor_request_submit_with_bank(uuid,bigint,uuid,text,text,text,text,bigint,integer,jsonb,text,text,text,text,jsonb) to authenticated;
 CREATE OR REPLACE FUNCTION budget_v2.pricing_write_comparison(p_payload jsonb, p_submit boolean)
  RETURNS jsonb
  LANGUAGE plpgsql
@@ -363,7 +446,7 @@ begin
   then raise exception 'Choose an approved canonical vendor ID' using errcode='22023';end if;
   v_sid:=(v_supplier->>'supplier_id')::bigint;
   if not exists(select from budget_v2.pricing_suppliers x join workspace_org_private.vendor_company_enrollment e on e.supplier_id=x.id
-   where x.id=v_sid and x.is_active and e.company_id=v_company and workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration)
+   where x.id=v_sid and x.is_active and e.company_id=v_company and workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and e.documents_verified
    and (x.name=btrim(v_supplier->>'name') or (v_previous->>(v_sid::text))=btrim(v_supplier->>'name')))
   then raise exception 'Vendor is not approved for this comparison company' using errcode='42501';end if;
   if v_supplier->>'quote_discount_sar' is not null and
@@ -463,8 +546,9 @@ begin
  if company is null or not exists(select from budget_v2.pricing_comparison_suppliers cs where cs.comparison_id=p_comparison) or exists(
  select 1 from budget_v2.pricing_comparison_suppliers cs where cs.comparison_id=p_comparison and not exists(
   select 1 from workspace_org_private.vendor_company_enrollment e join budget_v2.pricing_suppliers s on s.id=e.supplier_id and s.is_active
-  where e.company_id=company and e.supplier_id=cs.supplier_id and workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration)))
+  where e.company_id=company and e.supplier_id=cs.supplier_id and workspace_org_private.vendor_details_complete(e.phone,e.email,e.legal_registration_country,e.commercial_registration,e.tax_registration_status,e.tax_registration) and e.documents_verified))
  then raise exception 'All comparison vendors must be approved for the comparison company before workflow or issuance' using errcode='42501';end if;
 end $function$
 ;
+revoke all on function public.budget_v2_vendor_request_submit(uuid,bigint,uuid,text,text,text,text,bigint,integer) from public,anon,authenticated;
 commit;
