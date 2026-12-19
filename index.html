@@ -153,11 +153,11 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </section>
 <section id="first-login-panel" hidden aria-labelledby="first-login-title">
 <h2 id="first-login-title">Set your password</h2>
-<p>Replace your temporary password before opening a workspace. Use at least 12 characters.</p>
+<p>Choose a new password (at least 12 characters), then verify your sign-in to save it.</p>
 <form id="first-login-form">
 <label>New password<input name="new_password" type="password" required minlength="12" autocomplete="new-password"></label>
 <label>Confirm new password<input name="confirm_password" type="password" required minlength="12" autocomplete="new-password"></label>
-<button type="submit">Set password</button><button id="first-login-cancel" type="button">Back to sign in</button>
+<button type="submit">Continue to verification</button><button id="first-login-cancel" type="button">Back to sign in</button>
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
@@ -821,16 +821,11 @@ firstLogin.addEventListener('submit',event=>{
   if(next===attempt.current||new TextEncoder().encode(next).length>72){
    firstLoginError.textContent='Choose a different password using no more than 72 UTF-8 bytes.';return;
   }
-  try{
-   await request({...authConfig,token:attempt.token},'/functions/v1/user-admin',{
-    action:'complete_first_login',current_password:attempt.current,new_password:next
-   });
-   closeFirstLogin('Password changed. Sign in with your new password.');
-   login.elements.password.focus();
-  }catch(error){
-   if(error.passwordChanged||error.status===401){closeFirstLogin(error.message);return;}
-   firstLoginError.textContent=error.message;
-  }finally{firstLogin.reset();}
+  attempt.next=next;
+  firstLogin.reset();
+  firstLoginPanel.hidden=true;
+  session={...authConfig,token:attempt.token};
+  await openWorkspaceLogin();
  });
 });
 login.addEventListener('submit',event=>{
@@ -843,13 +838,7 @@ login.addEventListener('submit',event=>{
     // A temporary sign-in never becomes a workspace session or enters web storage.
     session=null;sessionStorage.removeItem(sessionKey);
     firstLoginAttempt={token:result.access_token,current:password};
-    const active={...authConfig,token:firstLoginAttempt.token};
-    const account=await request(active,'/auth/v1/user',undefined,'GET');
-    const factors=(account.factors||[]).filter(item=>item.status==='verified');
-    if(factors.length){
-     session=active;
-     await openWorkspaceLogin();
-    }else revealFirstLoginPassword();
+    revealFirstLoginPassword();
     return;
    }
    saveSession(result);
@@ -1001,9 +990,33 @@ workspaceMfaForm.onsubmit=event=>{
    if(session!==active)return;
    if(!hasWorkspaceTotp(tokens.access_token))throw new Error('Authenticator verification did not complete. Try again.');
    if(firstLoginAttempt){
-    firstLoginAttempt.token=tokens.access_token;
-    session=null;
-    revealFirstLoginPassword();
+    const attempt=firstLoginAttempt;
+    let result;
+    try{
+     result=await request({...authConfig,token:tokens.access_token},'/functions/v1/user-admin',{
+      action:'complete_first_login',current_password:attempt.current,new_password:attempt.next,continue_session:true
+     });
+    }catch(error){
+     closeFirstLogin(error.message);
+     return;
+    }
+    if(!result?.session_preserved){
+     closeFirstLogin('Password changed. Sign in with your new password.');
+     return;
+    }
+    let fresh;
+    try{
+     fresh=await request(authConfig,'/auth/v1/token?grant_type=refresh_token',{refresh_token:tokens.refresh_token});
+     if(!hasWorkspaceTotp(fresh?.access_token)||!fresh?.user?.app_metadata||fresh.user.app_metadata.workspace_first_login_pending===true)
+      throw new Error('Verified sign-in is not ready.');
+    }catch{
+     closeFirstLogin('Password changed. Sign in with your new password to continue.');
+     return;
+    }
+    firstLoginAttempt=null;
+    firstLogin.reset();firstLoginPanel.hidden=true;
+    saveSession(fresh);
+    await openSession();
     return;
    }
    saveSession(tokens);
