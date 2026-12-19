@@ -30,7 +30,28 @@ window.SupplierVendorRegistry={
     const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
     const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
     name.required=currency.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
-    const imported=field('Existing canonical vendor ID (leave blank for a new company)');imported.pattern='[1-9][0-9]{0,18}';
+    const commercial=field('Commercial Registration number'),tax=field('Tax Registration / VAT number');
+    commercial.maxLength=tax.maxLength=40;
+    n('p','Leave a registration number blank if it does not apply. Do not enter a placeholder.',form);
+    const history=n('fieldset','',form);n('legend','Find an existing historical supplier',history);
+    const query=n('input','',n('label','Supplier name search ',history));query.setAttribute('aria-label','Historical supplier name');query.maxLength=150;
+    const find=n('button','Search historical suppliers',history);find.type='button';
+    const result=n('select','',n('label','Historical supplier ',history));result.setAttribute('aria-label','Historical supplier');
+    n('option','Select a matching supplier',result).value='';
+    const hits=new Map();
+    find.onclick=async()=>{
+      if(query.value.trim().length<2){status.textContent='Enter at least two letters from the supplier name.';return;}
+      find.disabled=true;
+      try{
+       const matches=await rpc('vendor_search_historical',{p_company:c,p_department:dept.department_id,p_name:query.value.trim()});
+       if(generation!==seq||!dialog.open)return;
+       hits.clear();result.replaceChildren();n('option','Select a matching supplier',result).value='';
+       for(const match of matches){hits.set(identity(match.id),match);n('option',match.name,result).value=identity(match.id);}
+       name.readOnly=false;name.value='';
+       status.textContent=matches.length?matches.length+' matching historical suppliers. Select the matching record.':'No matching historical supplier is available for this company.';
+      }catch(e){status.textContent=e.message;}finally{find.disabled=false;}
+    };
+    result.onchange=()=>{const match=hits.get(result.value);name.value=match?.name||'';name.readOnly=!!match;};
     const catalog=await rpc('vendor_company_catalog',{p_company:c});
     if(generation!==seq||!dialog.open)return;
     const current=new Map(catalog.map(x=>[identity(x.id),x]));
@@ -44,9 +65,9 @@ window.SupplierVendorRegistry={
     const proof=secureField('Bank proof','file');proof.accept='application/pdf,image/jpeg,image/png';
     function resetSensitive(){number.value='';secondary.value='';proof.value='';}
     dialog.addEventListener('close',resetSensitive,{once:true});
-    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;imported.disabled=!!x;imported.value='';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;resetSensitive();};
+    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;resetSensitive();};
     if(correction){
-      mode.disabled=imported.disabled=true;name.readOnly=true;
+      mode.disabled=history.disabled=history.hidden=true;name.readOnly=true;commercial.value=correction.commercial_registration||'';tax.value=correction.tax_registration||'';
       name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
       bank.hidden=bank.disabled=correction.expected_version>0;
       n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);
@@ -61,20 +82,20 @@ window.SupplierVendorRegistry={
           sealedPayload={bank:bankName.value,holder:holder.value,country:country.value.toUpperCase(),currency:currency.value.toUpperCase(),bic:bic.value||null,intermediary:intermediary.value||null,intermediary_bic:intermediaryBic.value||null,kind:kind.value,number:number.value,account_number:secondary.value||null,proof_name:f.name,proof_mime:f.type,proof_base64:proofData};
         }
         if(correction){
-          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value};
+          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null};
           if(initial)await rpc('vendor_request_resubmit_with_bank',{...args,p_bank:sealedPayload});
           else await rpc('vendor_contact_resubmit',args);
           return;
         }
         await rpc('vendor_request_submit_with_bank',{
-           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||imported.value||null,p_expected_version:x?.version||0,p_bank:sealedPayload
+           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||hits.get(result.value)?.id||null,p_expected_version:x?.version||0,p_bank:sealedPayload,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null
         });
       }finally{sealedPayload=null;resetSensitive();}
     },submit);};
    }
    for(const x of rows){
     const row=n('article','',root);n('h3',x.vendor_name,row);
-    n('p',[x.phone,x.email,x.currency,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
+    n('p',[x.phone,x.email,x.currency,x.commercial_registration?'Commercial Registration: '+x.commercial_registration:null,x.tax_registration?'Tax Registration / VAT: '+x.tax_registration:null,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
     if(dept&&x.state==='returned'&&x.request_revision!=null){
       const correctionButton=n('button','Correct and resubmit',row);correctionButton.type='button';
       correctionButton.onclick=()=>void paint(c,x).catch(e=>{status.textContent=e.message;});
@@ -115,3 +136,4 @@ window.SupplierVendorRegistry={
  }
 };
 })();
+
