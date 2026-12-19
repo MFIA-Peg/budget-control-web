@@ -370,7 +370,7 @@ function renderSharedHistory(data){
  makeTable('Approved item history · prices hidden',['Item code','Item','Comparison','Date','Supplier'],items.map(x=>[x.item_code,x.description,x.comparison_no,x.comparison_date,x.supplier_name]));
  makeTable('Supplier history · no commercial values',['Supplier','Approved Comparisons Participated In','Wins','Win rate'],suppliers.map(x=>[x.name,x.quote_count,x.win_count,x.quote_count?(100*x.win_count/x.quote_count).toFixed(1)+'%':'0%']));
 }
-const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Client Purchase Requests","headers":["Client Purchase Request","Code","Project","Customer","Project Manager"]},"customers":{"label":"Customers","headers":["Customer"]}};
+const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Client Purchase Requests","headers":["Client Purchase Order Number","ERP Code","Project","Customer","Project Manager"]},"customers":{"label":"Customers","headers":["Customer"]}};
 sharedRegisters['item-costs']={label:'Historical Item Costs',headers:['Item code','Item','Date','Unit','Unit cost','Currency']};
 sharedRegisters['beneficiaries']={label:'Beneficiaries',headers:['Beneficiary','Type','Company','Reference','Registration status','Bank status']};
 const scopedSharedRegisters=new Set(['customers','beneficiaries','projects','orders','item-costs']);
@@ -496,7 +496,7 @@ function showSharedEditor(key,directory,record){
 let sharedRegisterRequest=0;
 function setSharedView(active,section,register,route){
  const add=byId('shared-register-add');
- add.hidden=!register||currentAccess?.system_admin!==true||['suppliers','projects','orders'].includes(register);
+ add.hidden=!register||currentAccess?.system_admin!==true||['suppliers','projects','orders','customers'].includes(register);
  add.disabled=true;
  add.onclick=null;
  if(register)add.textContent='Add New '+sharedAddLabels[register];
@@ -608,12 +608,12 @@ async function openSharedRegister(key){
  setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
  const isAdmin=currentAccess?.system_admin===true;
- const canManage=isAdmin&&!['suppliers','projects','orders'].includes(key);
+ const canManage=isAdmin&&!['suppliers','projects','orders','customers'].includes(key);
  show('h3',selected.label,host);
  const unified=currentScopedSharedData&&key==='beneficiaries';
  if(unified)show('p','One register for suppliers and other beneficiaries. Historical supplier names are for reference only, not approved for payments.',host);
  const visibleHeaders=selected.headers;
- if(isAdmin&&!canManage)show('p',key==='suppliers'?'Vendor additions and revisions require the Procurement and Finance approval workflow.':'Project and client purchase request changes require the Budget approval workflow.',host);
+ if(isAdmin&&!canManage)show('p',key==='suppliers'?'Vendor additions and revisions require the Procurement and Finance approval workflow.':'Customer, project and client purchase request changes require the Budget approval workflow.',host);
  const add=canManage?byId('shared-register-add'):null;
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
  const body=show('div','Loading…',host);
