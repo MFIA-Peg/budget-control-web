@@ -176,6 +176,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
   <button type="button" id="shared-pras-setup-tab" aria-pressed="false" hidden>PRAS Settings</button>
   <button type="button" id="shared-users-tab" aria-pressed="false" hidden>Users</button>
   <button type="button" data-shared-register="suppliers" aria-pressed="false">Suppliers</button>
+  <button type="button" data-shared-register="beneficiaries" aria-pressed="false" hidden>Beneficiaries</button>
   <button type="button" data-shared-register="items" aria-pressed="false">Items</button>
   <button type="button" data-shared-register="departments" aria-pressed="false">Departments</button>
   <button type="button" data-shared-register="projects" aria-pressed="false">Projects</button>
@@ -371,7 +372,8 @@ function renderSharedHistory(data){
 }
 const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Client Purchase Requests","headers":["Client Purchase Request","Code","Project","Customer","Project Manager"]},"customers":{"label":"Customers","headers":["Customer"]}};
 sharedRegisters['item-costs']={label:'Historical Item Costs',headers:['Item code','Item','Date','Unit','Unit cost','Currency']};
-const scopedSharedRegisters=new Set(['customers','suppliers','projects','orders','item-costs']);
+sharedRegisters['beneficiaries']={label:'Beneficiaries',headers:['Beneficiary','Type','Company','Reference','Registration status','Bank status']};
+const scopedSharedRegisters=new Set(['customers','beneficiaries','projects','orders','item-costs']);
 const sharedAddLabels={suppliers:'Supplier',items:'Item',departments:'Department',projects:'Project',orders:'Client Purchase Request',customers:'Customer'};
 const sharedRecordFields={
  suppliers:[['name','Supplier','text',true],['phone','Phone','tel'],['email','Email','email']],
@@ -557,7 +559,7 @@ async function openCentralAdministration(){
  byId('shared-companies-tab').hidden=false;
  byId('shared-pras-setup-tab').hidden=false;
  byId('shared-purchase-history').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||button.dataset.sharedRegister==='item-costs';
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||['item-costs','beneficiaries'].includes(button.dataset.sharedRegister);
  if(register==='companies'){openCentralPrasSettings(true);return;}
  if(register==='pras-settings'){openCentralPrasSettings(false);return;}
  if(register==='user-assignments'){openSharedAssignments();return;}
@@ -600,16 +602,17 @@ function formatSharedDepartmentRow(values){
 }
 async function openSharedRegister(key){
  if(!currentSharedHistory)return;
- if(!Object.hasOwn(sharedRegisters,key)||(currentScopedSharedData?!scopedSharedRegisters.has(key):key==='item-costs'))return;
+ if(currentScopedSharedData&&key==='suppliers')key='beneficiaries';
+ if(!Object.hasOwn(sharedRegisters,key)||(currentScopedSharedData?!scopedSharedRegisters.has(key):['item-costs','beneficiaries'].includes(key)))return;
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
  setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
  const isAdmin=currentAccess?.system_admin===true;
  const canManage=isAdmin&&!['suppliers','projects','orders'].includes(key);
  show('h3',selected.label,host);
- const scopedVendors=currentScopedSharedData&&key==='suppliers';
- if(scopedVendors)show('p','Historical suppliers are shown for reference only. They are not approved for payments.',host);
- const visibleHeaders=scopedVendors?[...selected.headers,'Registration status']:selected.headers;
+ const unified=currentScopedSharedData&&key==='beneficiaries';
+ if(unified)show('p','One register for suppliers and other beneficiaries. Historical supplier names are for reference only, not approved for payments.',host);
+ const visibleHeaders=selected.headers;
  if(isAdmin&&!canManage)show('p',key==='suppliers'?'Vendor additions and revisions require the Procurement and Finance approval workflow.':'Project and client purchase request changes require the Budget approval workflow.',host);
  const add=canManage?byId('shared-register-add'):null;
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
@@ -633,13 +636,21 @@ async function openSharedRegister(key){
   if(!rows.length){show('p','No records available.',body);return;}
   const search=document.createElement('input');search.type='search';search.placeholder='Search '+selected.label.toLowerCase();search.setAttribute('aria-label',search.placeholder);
   body.append(search);
+  let typeFilter=null;
+  if(unified){
+   typeFilter=document.createElement('select');typeFilter.setAttribute('aria-label','Beneficiary type');
+   for(const [value,label] of [['','All beneficiaries'],['Supplier','Suppliers'],['Other','Other beneficiaries']]){
+    const option=document.createElement('option');option.value=value;option.textContent=label;typeFilter.append(option);
+   }
+   body.append(typeFilter);
+  }
   const tableHost=show('div','',body),pager=show('div','',body);pager.className='actions';
   const previous=show('button','Previous',pager),next=show('button','Next',pager),count=show('span','',pager);
   previous.type=next.type='button';
   let page=0;
   function renderPage(){
    const query=search.value.trim().toLowerCase();
-   const matches=rows.filter(row=>row.values.some(value=>String(value??'').toLowerCase().includes(query)));
+   const matches=rows.filter(row=>(!typeFilter?.value||row.values[1]===typeFilter.value)&&row.values.some(value=>String(value??'').toLowerCase().includes(query)));
    const offset=page*50;
    tableHost.replaceChildren();
    if(matches.length)reportTable(tableHost,canManage?[...visibleHeaders,'Actions']:visibleHeaders,matches.slice(offset,offset+50).map(row=>{
@@ -675,6 +686,7 @@ async function openSharedRegister(key){
    count.textContent=matches.length?(offset+1)+'–'+Math.min(offset+50,matches.length)+' of '+matches.length:'0 records';
   }
   search.oninput=()=>{page=0;renderPage();};
+  if(typeFilter)typeFilter.onchange=()=>{page=0;renderPage();};
   previous.onclick=()=>{page--;renderPage();};
   next.onclick=()=>{page++;renderPage();};
   renderPage();
@@ -714,14 +726,15 @@ async function openSharedHistory(){
  byId('shared-users-tab').hidden=true;
  byId('shared-companies-tab').hidden=true;
  byId('shared-pras-setup-tab').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||button.dataset.sharedRegister==='item-costs';
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||['item-costs','beneficiaries'].includes(button.dataset.sharedRegister);
  byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');
  if(currentScopedSharedData){
   for(const button of byId('shared-register-nav').querySelectorAll('button'))button.hidden=!scopedSharedRegisters.has(button.dataset.sharedRegister);
-  await openSharedRegister(scopedSharedRegisters.has(register)?register:'customers');return;
+  await openSharedRegister(register==='suppliers'?'beneficiaries':scopedSharedRegisters.has(register)?register:'beneficiaries');return;
  }
  byId('shared-register-nav').querySelector('[data-shared-register="item-costs"]').hidden=true;
+ byId('shared-register-nav').querySelector('[data-shared-register="beneficiaries"]').hidden=true;
  if(register==='approved-history')await openSharedApprovedHistory();
  else if(register==='history'&&currentPricingAccess?.can_enter)openSharedPurchaseHistory();
  else await openSharedRegister(Object.hasOwn(sharedRegisters,register)?register:'departments');
