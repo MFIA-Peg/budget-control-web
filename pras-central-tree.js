@@ -18,8 +18,8 @@
  const budgetRoles={entry:['المنشئ','Initiator'],reviewer:['مدير القسم','Department Manager'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
  const budgetDirect={report:{read:['عرض التقارير','View Reports'],export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
  const budgetActions={add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit for Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
- const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'?label:language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
- const permissionLabel=(p,k,label)=>p==='budget'&&budgetActions[k]?tr(...budgetActions[k]):p==='pras'?label:k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
+ const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'?(language()==='en'?(k==='finance'?'Finance Manager':rolesEn[k]||label):label):language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
+ const permissionLabel=(p,k,label)=>p==='budget'&&budgetActions[k]?tr(...budgetActions[k]):p==='pras'?(language()==='en'?(k==='approve'?'Final Approval':permissionsEn[k]||label):label):k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
 
  const css=document.createElement('style')
  css.textContent=`
@@ -144,10 +144,11 @@
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
- const requestedPortal=portal||'pricing';
+ const requestedPortal=portal||(primaryOnly&&sessionStorage.getItem('pras-first-entry-company')?'pras':'pricing');
  const loadSelected=async()=>{
   if(!primaryOnly)return readAssignmentWorkspaces(rpc,user.user_id);
   try{
+   if(requestedPortal==='pras')await rpc('pras_touch_session');
    const result=requestedPortal==='pricing'
     ?await rpc('pricing_assignment_read',{p_user:user.user_id})
     :await rpc('primary_portal_assignment_read',{p_user:user.user_id,p_portal:requestedPortal});
@@ -179,6 +180,14 @@
  if(primaryOnly){
   const header=el('div',root,'','rail');
   el('strong',header,user.display_name||user.username||user.email);
+  if(pending){
+   const back=el('button',header,tr('العودة إلى براس','Return to PRAS'));back.type='button';
+   back.onclick=()=>{
+    if(root.inert||(!save.disabled&&!confirm(tr('تجاهل الاختيارات غير المحفوظة؟','Discard unsaved selections?'))))return;
+    sessionStorage.removeItem('pras-first-entry-company');
+    window.top.location.href='./payments-management.html?first_entry_company='+encodeURIComponent(pending);
+   };
+  }
   if(!org){status.textContent=tr('تعذّر قراءة الشركة والقسم الأساسيين.','Could not load the primary company and department.');return;}
   if(!org.home){status.textContent=tr('حدّد الشركة والقسم الأساسيين في تعديل المستخدم أولاً.','Set the primary company and department in Edit User first.');return;}
   const company=org.choices?.find(c=>c.id===org.home.company_id);
@@ -318,7 +327,7 @@
  for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
  }
  }}
- status.textContent=canSave?help:tr('عرض فقط. لحفظ صلاحيات براس، تحقّق من جلسة مدير النظام في براس.','Read only. Verify the PRAS administrator session before saving PRAS assignments.');sync()
+ status.textContent=canSave?help:tr('عرض فقط. جلسة التحقق غير نشطة. سجّل الدخول من الرئيسية من جديد.','Read only. Your verified session is not active. Sign in again from Workspace Home.');sync()
  save.onclick=async()=>{
  const edits=diff();if(!canSave||!edits.length)return
  const portals=[...new Set(edits.map(e=>e.path.split('/')[2]).filter(Boolean))]
