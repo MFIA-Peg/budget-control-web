@@ -122,6 +122,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       expires: Date.now() + tokens.expires_in * 1000
     };
     sessionStorage.setItem(sessionKey, JSON.stringify(session));
+    window.dispatchEvent(new Event('workspace-session-change'));
     return session.token;
   }
 
@@ -1334,6 +1335,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     clearWorkspace();
     workspace.hidden = true;
     sessionStorage.removeItem(sessionKey);
+    window.dispatchEvent(new Event('workspace-session-change'));
     signOut.hidden = true;
     status.hidden = false;
     status.textContent = 'Your PRAS session has expired. Sign in again from Workspace Home.';
@@ -1346,6 +1348,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     clearWorkspace();
     workspace.hidden = true;
     sessionStorage.removeItem(sessionKey);
+    window.dispatchEvent(new Event('workspace-session-change'));
     location.replace('./');
   };
   window.addEventListener('pagehide', () => {

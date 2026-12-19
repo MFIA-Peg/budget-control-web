@@ -73,6 +73,7 @@
    form.querySelector('[data-opening-label]').textContent=a.label+(action==='submit'?'':' · '+money(a.opening_sar)+' · Opening date: '+(a.opening_on||'Missing')+' · Evidence: '+a.evidence);
    for(const field of ['bank_name','account_number','opening_on','opening','minimum','evidence','note']){
     const control=form.elements[field],show=field==='note'?action!=='submit':action==='submit'&&(!['bank_name','account_number'].includes(field)||a.type==='bank');
+    if(!control){status.textContent='Refresh the workspace to load the updated opening balance form.';return;}
     control.closest('label').hidden=!show;control.disabled=!show;
     control.required=show&&(field!=='note'||action==='return'||action==='reject');
    }
