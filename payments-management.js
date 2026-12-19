@@ -31,7 +31,9 @@
   const cashForm = $('#pras-cash-create-form');
   const registryDialog = $('#payment-beneficiary-register');
   const overview = $('#pras-role-overview');
-  const frameMode = new URLSearchParams(location.search).get('embed');
+  const pageParams = new URLSearchParams(location.search);
+  const sharedRegistryMode=pageParams.get('view')==='shared-beneficiary-register';
+  const frameMode = pageParams.get('embed');
   const adminFrame = window.parent!==window && ['system-administration','shared-assignments'].includes(frameMode);
   const adminUrl = './?view=system-administration&register=pras-settings';
 
@@ -767,6 +769,21 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         return;
       }
       if (sessionState === 'mfa_required') { location.replace('./'); return; }
+      if(sharedRegistryMode){
+        $('#pras-heading').textContent='Shared Beneficiary Register';
+        document.title='Shared Beneficiary Register';
+        $('#pras-demo-open').hidden=true;
+        $('#pras-back').hidden=true;
+        await initializeRegistry(id);
+        if(id!==generation)return;
+        if(registry.hidden){status.textContent='Your account does not have beneficiary registration access.';return;}
+        const selected=pageParams.get('company');
+        if(registryCompanies.some(company=>company.id===selected))registrySearch.elements.company.value=selected;
+        status.hidden=true;
+        registryDialog.showModal();
+        void loadRegistry();
+        return;
+      }
       const state = await loadWorkspace();
       if (id !== generation) return;
       if (state === 'denied') {
@@ -1090,13 +1107,20 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
 
   $('#browse-payment-beneficiaries').onclick = () => {
     if (registry.hidden) return;
-    const selected = registration?.company;
-    beneficiaryDialog.close();
-    if (registryCompanies.some(company=>company.id===selected)) registrySearch.elements.company.value = selected;
-    registryDialog.showModal();
-    void loadRegistry();
+    if(sharedRegistryMode){beneficiaryDialog.close();return;}
+    const url=new URL('./payments-management.html',location.href);
+    url.searchParams.set('view','shared-beneficiary-register');
+    const selected=registration?.company;
+    if(registryCompanies.some(company=>company.id===selected))url.searchParams.set('company',selected);
+    window.open(url.href,'_blank','noopener');
   };
-  $('#close-beneficiary-register').onclick = () => registryDialog.close();
+  $('#close-beneficiary-register').onclick = () => {
+    if(sharedRegistryMode){location.assign('./');return;}
+    registryDialog.close();
+  };
+  registryDialog.addEventListener('cancel',event=>{
+    if(sharedRegistryMode){event.preventDefault();location.assign('./');}
+  });
   registrySearch.onsubmit = event => { event.preventDefault(); void loadRegistry(); };
   registrySearch.elements.company.onchange = () => {
     registrySearch.elements.query.value = '';
