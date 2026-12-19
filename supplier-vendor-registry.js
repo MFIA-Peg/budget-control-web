@@ -24,6 +24,36 @@ window.SupplierVendorRegistry={
     try{await operation();try{await onCatalogChanged?.();}catch{}if(dialog.open)await paint(c);}
     catch(e){status.textContent=e.message;button.disabled=false;}
    };
+   if(exists(grants,c,'approver','approve')&&!correction){
+    const panel=n('section','',root);
+    n('h3','Historical vendors · pricing only',panel);
+    n('p','This enables comparisons and supplier purchase orders only. It does not verify a bank account or permit PRAS payment.',panel);
+    const load=n('button','Review historical vendor list',panel);load.type='button';
+    const review=n('div','',panel);
+    load.onclick=async()=>{
+     load.disabled=true;review.replaceChildren();
+     try{
+      const candidates=await rpc('legacy_pricing_candidates',{p_company:c});
+      if(generation!==seq||!dialog.open)return;
+      n('p',candidates.length+' eligible historical vendors',review);
+      if(!candidates.length)return;
+      const list=n('ol','',review);
+      for(const x of candidates)n('li',x.name+' · '+x.id,list);
+      const note=n('input','',n('label','Approval reason ',review));note.maxLength=1000;
+      const approve=n('button','Approve listed vendors for pricing only',review);approve.type='button';
+      approve.onclick=async()=>{
+       if(!note.value.trim()){status.textContent='Enter an approval reason.';return;}
+       approve.disabled=true;
+       try{
+        const result=await rpc('approve_legacy_pricing_vendors',{p_company:c,p_supplier_ids:candidates.map(x=>x.id),p_reason:note.value.trim()});
+        if(generation!==seq||!dialog.open)return;
+        status.textContent=result.approved+' newly approved for pricing only. No payment access changed.';
+        review.replaceChildren();try{await onCatalogChanged?.();}catch{}
+       }catch(e){status.textContent=e.message;approve.disabled=false;}
+      };
+     }catch(e){status.textContent=e.message;}finally{load.disabled=false;}
+    };
+   }
    if(dept){
     const form=n('form','',root),mode=n('select','',n('label','Existing vendor (optional) ',form));
     mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
@@ -31,7 +61,7 @@ window.SupplierVendorRegistry={
     const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
     name.required=currency.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
     const imported=field('Existing canonical vendor ID (leave blank for a new company)');imported.pattern='[1-9][0-9]{0,18}';
-    const catalog=await rpc('vendor_company_catalog',{p_company:c});
+    const catalog=(await rpc('vendor_company_catalog',{p_company:c})).filter(row=>!row.pricing_only);
     if(generation!==seq||!dialog.open)return;
     const current=new Map(catalog.map(x=>[identity(x.id),x]));
     for(const x of catalog)n('option',x.name,mode).value=identity(x.id);
@@ -115,3 +145,4 @@ window.SupplierVendorRegistry={
  }
 };
 })();
+
