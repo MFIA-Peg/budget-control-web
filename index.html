@@ -557,7 +557,7 @@ async function openCentralAdministration(){
  byId('shared-companies-tab').hidden=false;
  byId('shared-pras-setup-tab').hidden=false;
  byId('shared-purchase-history').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||button.dataset.sharedRegister==='item-costs';
  if(register==='companies'){openCentralPrasSettings(true);return;}
  if(register==='pras-settings'){openCentralPrasSettings(false);return;}
  if(register==='user-assignments'){openSharedAssignments();return;}
@@ -710,7 +710,7 @@ async function openSharedHistory(){
  byId('shared-users-tab').hidden=true;
  byId('shared-companies-tab').hidden=true;
  byId('shared-pras-setup-tab').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||button.dataset.sharedRegister==='item-costs';
  byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');
  if(currentScopedSharedData){
