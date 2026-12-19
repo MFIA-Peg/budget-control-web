@@ -12,7 +12,7 @@
 <script defer src="./pras-native-budget-admin.js?v=finance-budget-1"></script>
 <script defer src="./pras-budget-advisory.js?v=1"></script>
 <script defer src="./pras-project-budget-alerts.js?v=1"></script>
-<script defer src="./pras-payment-requests.js?v=finance-budget-1"></script>
+<script defer src="./pras-payment-requests.js?v=native-final-bank-modes"></script>
 <script defer src="./pras-treasury.js?v=native-operating-access-1"></script>
 <script defer src="./pras-payment-execution.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-reports.js?v=pras-department-project-views"></script>
@@ -42,8 +42,9 @@
 <script defer src="./pras-native-payroll-processing.js?v=native-operating-access-1"></script>
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
-<script defer src="./payments-management.js?v=shared-admin-separation"></script>
-<script defer src="./pras-stage-nav.js?v=finance-budget-1"></script>
+<script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
+<script defer src="./payments-management.js?v=native-final-bank-modes"></script>
+<script defer src="./pras-stage-nav.js?v=native-final-bank-modes"></script>
 <style>
   [hidden]{display:none!important}
   html[data-central-admin] body>header,
@@ -194,6 +195,7 @@
     <div class="pras-actions"><button type="button" id="pras-cash-prev" hidden>Previous</button><button type="button" id="pras-cash-next" hidden>Next</button></div>
   </section>
     <div id="pras-operations" hidden>
+<section class="panel pras-panel" hidden id="pras-final-bank-executive"><div class="pras-toolbar"><h2>Final Bank Approval</h2><button type="button" data-final-refresh>Refresh</button></div><p class="pras-feedback" role="status"></p><ul></ul></section><section class="panel pras-panel" hidden id="pras-final-bank-finance"><div class="pras-toolbar"><h2>Returned by Final Approver</h2><button type="button" data-final-refresh>Refresh</button></div><p class="pras-feedback" role="status"></p><ul></ul></section><section class="panel pras-panel" hidden id="pras-final-bank-officer"><div class="pras-toolbar"><h2>Bank Results</h2><button type="button" data-final-refresh>Refresh</button></div><p class="pras-feedback" role="status"></p><ul></ul></section>
       <section id="pras-functional-configuration" class="panel pras-panel" aria-labelledby="pras-functional-title" hidden>
         <div class="pras-toolbar">
           <h3 id="pras-functional-title"></h3>
@@ -306,7 +308,8 @@
             <label>Approvals <select name="mode" required disabled>
               <option value="finance">Finance Approval Only</option>
               <option value="executive">Finance + Two Executive Approvals</option>
-              <option value="external_one" hidden disabled>Finance + One Executive Approval in Bank</option>
+              <option value="external_one" hidden disabled>Finance + Executive View Only in PRAS, Approval in Bank</option>
+              <option value="external_one_pras" hidden disabled>Finance + Executive Approval in PRAS and Bank</option>
             </select></label>
           </div>
           <div class="pras-actions"><button type="submit" disabled>Save Workflow</button></div>

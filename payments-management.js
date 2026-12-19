@@ -73,6 +73,7 @@
   });
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
+  const finalBank = window.createPrasFinalBank?.({rpc,feedback});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
   const treasuryLimits = window.createPrasTreasuryLimits({ rpc, feedback, fillSelect });
@@ -599,6 +600,7 @@
     operations.hidden = false;
     $('#pras-requester-panel').hidden = adminFrame;
     if (adminFrame) return 'ready';
+    void finalBank?.refresh();
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
     notifications.start();
@@ -606,6 +608,7 @@
   }
 
   function clearWorkspace() {
+    finalBank?.reset();
     $('#pras-first-entry').hidden = true;
     delete $('#pras-stages').dataset.setup;
     $('#pras-stages').hidden = false;
