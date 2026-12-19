@@ -43,10 +43,10 @@
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
-<script defer src="./pras-central-opening.js?v=opening-date-2"></script>
+<script defer src="./pras-central-opening.js?v=bank-load-1"></script>
 <script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
-<script defer src="./pras-balance-adjustments.js?v=2"></script>
-<script defer src="./payments-management.js?v=user-badge-1"></script>
+<script defer src="./pras-balance-adjustments.js?v=bank-load-1"></script>
+<script defer src="./payments-management.js?v=bank-load-1"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script defer src="./pras-stage-nav.js?v=balance-adjustment-1"></script>
 <style>
@@ -124,6 +124,7 @@
 </header>
 <main id="workspace">
   <p id="access-status" role="status">Checking workspace access…</p>
+  <button id="pras-retry-bank-workspace" type="button" hidden>Retry Banks &amp; Cash Boxes</button>
   <div id="payments-workspace" hidden>
     <section id="pras-first-entry" class="panel pras-panel" hidden aria-labelledby="first-entry-title">
       <h2 id="first-entry-title">PRAS first entry · Company setup</h2>
