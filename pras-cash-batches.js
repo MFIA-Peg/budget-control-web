@@ -124,6 +124,8 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
     batchId = record?.id ?? crypto.randomUUID();
     batchVersion = record?.version ?? null;
     lines.replaceChildren();
+    const custody=get('pras-cash-linked-custody');
+    custody?.replaceChildren();
     const submit = [...createForm.querySelectorAll('[type=submit]')];
     submit.forEach(button=>{button.disabled=true;});
     feedback('#pras-cash-create-status','Loading payment details…');
@@ -141,6 +143,15 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       if (id !== preparing || !createDialog.open || createForm.hidden) return;
       if (paidCorrection) {formSelection.department.disabled=true;formSelection.project.disabled=true;}
       formSelection.title.value = detail?.title ?? '';
+      if(custody && detail){
+        if(['draft','returned'].includes(detail.status))custody.append(button('Attach Petty Cash Transfer',()=>{
+          createDialog.close();
+          window.dispatchEvent(new CustomEvent('pras-open-cash-funding-batch',{detail:{id:record.id}}));
+        }));
+        for(const movement of detail.custody_transfers??[]){
+          const chip=document.createElement('span');chip.textContent=[movement.reference,movement.source,movement.destination,'SAR '+movement.amount_sar,movement.status].join(' · ');custody.append(chip);
+        }
+      }
       if (detail) detail.lines.forEach(line=>addMovement(line,record));
       else addMovement();
       if (!origins.length) feedback('#pras-cash-create-status','No originating department is assigned for cash filing.',true);
@@ -262,6 +273,26 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
       }
       showCashAdvisory(detail,record.budget_advisory);
       detail.append(list);
+      if(data.custody_transfers?.length){
+        const h=document.createElement('h3');h.textContent='Custody Transfers (not expenses)';detail.append(h);
+        const linked=document.createElement('ol');
+        for(const t of data.custody_transfers){
+          const line=document.createElement('li');line.textContent=[t.reference,t.source,t.destination,'SAR '+t.amount_sar,t.status].join(' · ')+' ';
+          if(t.has_proof)line.append(button('Open Signed Receipt',async()=>{
+            const viewer=window.open('about:blank','_blank');
+            if(!viewer){feedback('#pras-workflow-review-status','Allow popups to open the receipt.',true);return;}
+            try{
+              viewer.opener=null;
+              const f=await rpc('native_cash_funding_proof',{p_id:t.id});
+              if(!['application/pdf','image/png','image/jpeg'].includes(f.mime))throw Error('Unsupported receipt');
+              const bytes=Uint8Array.from(atob(f.content),v=>v.charCodeAt(0));
+              const url=URL.createObjectURL(new Blob([bytes],{type:f.mime}));
+              viewer.location.replace(url);setTimeout(()=>URL.revokeObjectURL(url),60000);
+            }catch(e){viewer.close();feedback('#pras-workflow-review-status',e.message,true);}
+          }));
+          linked.append(line);
+        }detail.append(linked);
+      }
       if (queues.cash.scope === 'history') {
         const history = document.createElement('ol');
         for (const event of data.events) {

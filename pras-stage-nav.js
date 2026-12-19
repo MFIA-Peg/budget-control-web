@@ -70,6 +70,7 @@
       pane('roles','Functional Roles','الأدوار الوظيفية','pras-functional-configuration'),
       pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
       pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data'),
+      pane('cash-holders','Cash Box Holder Assignments','تعيين أمناء العهد','pras-cash-funding-setup'),
       pane('treasury_limits','Treasury Account Limits','حدود حسابات الخزينة','pras-treasury-settings'),
       pane('access','Access and Roles','الوصول والأدوار','pras-native-filing-admin','review-settings'),
       pane('audit','Session Audit','تدقيق الجلسات','pras-session-audit'),
@@ -77,6 +78,9 @@
       pane('policy','Approval Settings','إعدادات الاعتماد','payment-approval-policy','approver-limits','fx-payment-policy')),
     stage('accounts','Banks & Cash Boxes','البنوك والصناديق النقدية',
       pane('opening','Opening Balances','الأرصدة الافتتاحية','pras-central-opening'),
+      pane('cash-funding','Cash Funding','تمويل العهد','pras-cash-funding'),
+      pane('interbank','Internal Bank Transfers','تحويلات بين البنوك','pras-interbank'),
+      pane('incoming-collections','Incoming Bank Collections','تحصيلات البنك','pras-incoming-bank-collections'),
       pane('register','Bank and Cash Accounts','حسابات البنوك والصناديق','treasury-account-area'),
       pane('transfers','Treasury Transfers','تحويلات الخزينة','internal-transfers'),
       pane('rates','Exchange Rates','أسعار الصرف','fx-rate-panel'))
