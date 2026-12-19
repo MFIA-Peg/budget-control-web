@@ -161,7 +161,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=scoped-budget-flow" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=shared-catalog-1" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a></div></section>
 <section id="assigned-workspace-entry" hidden aria-labelledby="assigned-workspace-title">
  <h2 id="assigned-workspace-title" tabindex="-1">Workspace</h2>
  <p>Your saved assignment opens this workspace. Workflow actions that are not yet available remain locked.</p>
@@ -440,6 +440,12 @@ function showSharedEditor(key,directory,record){
   control.value=value;
   if(record&&key==='orders'&&name==='project_id')control.disabled=true;
  }
+ if(key==='customers'){
+  const wrap=show('fieldset','',fields);show('legend','Authorized company departments',wrap);
+  const choices=directory.customer_departments||[];
+  if(!choices.length)show('small','No company-linked departments are available.',wrap);
+  for(const item of choices){const label=show('label','',wrap),check=show('input','',label);check.type='checkbox';check.name='customer_department_ids';check.value=String(item.id);check.checked=(record?.department_ids||[]).some(id=>String(id)===String(item.id));label.append(document.createTextNode(' '+item.company+' · '+item.name));}
+ }
  if(key==='orders'){
   const project=form.elements.project_id,manager=form.elements.project_manager_id;
   manager.dataset.alwaysSearch='true';
@@ -471,6 +477,7 @@ function showSharedEditor(key,directory,record){
   save.disabled=cancel.disabled=true;feedback.textContent='Saving…';
   try{
    const data=Object.fromEntries(new FormData(form));
+   if(key==='customers'){delete data.customer_department_ids;data.department_ids=[...form.querySelectorAll('[name=customer_department_ids]:checked')].map(c=>c.value);}
    if(key==='orders'&&record)data.project_id=record.project_id;
    await rpc('shared_save_record',{p_register:key,p_id:record?.id??null,p_data:data});
    dialog.close();
@@ -484,7 +491,7 @@ function showSharedEditor(key,directory,record){
 let sharedRegisterRequest=0;
 function setSharedView(active,section,register,route){
  const add=byId('shared-register-add');
- add.hidden=!register||currentAccess?.system_admin!==true;
+ add.hidden=!register||currentAccess?.system_admin!==true||['suppliers','projects','orders'].includes(register);
  add.disabled=true;
  add.onclick=null;
  if(register)add.textContent='Add New '+sharedAddLabels[register];
@@ -593,21 +600,23 @@ async function openSharedRegister(key){
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
  setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
- const canManage=currentAccess?.system_admin===true;
+ const isAdmin=currentAccess?.system_admin===true;
+ const canManage=isAdmin&&!['suppliers','projects','orders'].includes(key);
  show('h3',selected.label,host);
+ if(isAdmin&&!canManage)show('p',key==='suppliers'?'Vendor additions and revisions require the Procurement and Finance approval workflow.':'Project and client purchase request changes require the Budget approval workflow.',host);
  const add=canManage?byId('shared-register-add'):null;
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
  const body=show('div','Loading…',host);
  try{
-  const result=!canManage&&key==='orders'
+  const result=!isAdmin&&key==='orders'
    ?await rpc('shared_orders_with_manager',{})
-   :await rpc(canManage?'shared_admin_records':'shared_register',{p_register:key});
+   :await rpc(isAdmin?'shared_admin_records':'shared_register',{p_register:key});
   if(request!==sharedRegisterRequest)return;
   body.replaceChildren();
-  const records=canManage?result.records:result;
+  const records=isAdmin?result.records:result;
   const fields=sharedTableFields[key];
   const rows=records.map(record=>{
-   const values=canManage?fields.map(field=>record[field]):record;
+   const values=isAdmin?fields.map(field=>record[field]):record;
    return {record,values:key==='departments'?formatSharedDepartmentRow(values):values};
   });
   if(add){
