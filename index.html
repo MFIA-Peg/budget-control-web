@@ -507,7 +507,7 @@ function setSharedView(active,section,register,route){
   button.setAttribute('aria-pressed',String(button===active));
  }
  const suppliersActive=active?.dataset.sharedRegister==='suppliers';
- byId('shared-supplier-tabs').hidden=!suppliersActive;
+ byId('shared-supplier-tabs').hidden=!suppliersActive||currentScopedSharedData;
  byId('shared-supplier-list-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-register-results'));
  byId('shared-approved-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-approval-history'));
  for(const id of ['shared-register-results','shared-history-view','shared-approval-history','shared-users-view','shared-assignment-view','shared-pras-setup-view']){
@@ -607,6 +607,9 @@ async function openSharedRegister(key){
  const isAdmin=currentAccess?.system_admin===true;
  const canManage=isAdmin&&!['suppliers','projects','orders'].includes(key);
  show('h3',selected.label,host);
+ const scopedVendors=currentScopedSharedData&&key==='suppliers';
+ if(scopedVendors)show('p','Historical suppliers are shown for reference only. They are not approved for payments.',host);
+ const visibleHeaders=scopedVendors?[...selected.headers,'Registration status']:selected.headers;
  if(isAdmin&&!canManage)show('p',key==='suppliers'?'Vendor additions and revisions require the Procurement and Finance approval workflow.':'Project and client purchase request changes require the Budget approval workflow.',host);
  const add=canManage?byId('shared-register-add'):null;
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
@@ -639,7 +642,7 @@ async function openSharedRegister(key){
    const matches=rows.filter(row=>row.values.some(value=>String(value??'').toLowerCase().includes(query)));
    const offset=page*50;
    tableHost.replaceChildren();
-   if(matches.length)reportTable(tableHost,canManage?[...selected.headers,'Actions']:selected.headers,matches.slice(offset,offset+50).map(row=>{
+   if(matches.length)reportTable(tableHost,canManage?[...visibleHeaders,'Actions']:visibleHeaders,matches.slice(offset,offset+50).map(row=>{
     const values=row.values.map(value=>value??'—');
     if(canManage){
      const actions=document.createElement('div');actions.className='shared-row-actions';
@@ -686,6 +689,7 @@ byId('shared-register-nav').addEventListener('click',event=>{
  if(button)openSharedRegister(button.dataset.sharedRegister);
 });
 async function openSharedApprovedHistory(){
+ if(currentScopedSharedData)return;
  const request=++sharedRegisterRequest,host=byId('shared-history-content');
  const suppliersButton=byId('shared-register-nav').querySelector('[data-shared-register="suppliers"]');
  setSharedView(suppliersButton,'shared-approval-history');
