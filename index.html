@@ -507,7 +507,7 @@ function setSharedView(active,section,register,route){
   button.setAttribute('aria-pressed',String(button===active));
  }
  const suppliersActive=active?.dataset.sharedRegister==='suppliers';
- byId('shared-supplier-tabs').hidden=!suppliersActive;
+ byId('shared-supplier-tabs').hidden=!suppliersActive||currentScopedSharedData;
  byId('shared-supplier-list-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-register-results'));
  byId('shared-approved-tab').setAttribute('aria-pressed',String(suppliersActive&&section==='shared-approval-history'));
  for(const id of ['shared-register-results','shared-history-view','shared-approval-history','shared-users-view','shared-assignment-view','shared-pras-setup-view']){
@@ -689,6 +689,7 @@ byId('shared-register-nav').addEventListener('click',event=>{
  if(button)openSharedRegister(button.dataset.sharedRegister);
 });
 async function openSharedApprovedHistory(){
+ if(currentScopedSharedData)return;
  const request=++sharedRegisterRequest,host=byId('shared-history-content');
  const suppliersButton=byId('shared-register-nav').querySelector('[data-shared-register="suppliers"]');
  setSharedView(suppliersButton,'shared-approval-history');
