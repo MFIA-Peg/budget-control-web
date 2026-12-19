@@ -113,6 +113,20 @@ Deno.serve(async (req: Request) => {
           !validPassword(next) || current === next)
         return reply(400, { error: "Choose a different password with at least 12 characters and at most 72 UTF-8 bytes." });
 
+      // The caller bearer was validated by Auth's /user before reading these claims.
+      const preserveSession = payload?.continue_session === true;
+      if (preserveSession) {
+        let verifiedTotp = false;
+        try {
+          const encoded = authorization.slice(7).split(".")[1].replace(/-/g, "+").replace(/_/g, "/");
+          const claims = JSON.parse(atob(encoded));
+          verifiedTotp = claims.aal === "aal2" && typeof claims.session_id === "string" &&
+            Array.isArray(claims.amr) && claims.amr.some((entry: { method?: string }) =>
+              entry?.method === "totp" || entry?.method === "mfa/totp");
+        } catch { /* No valid assurance claim. */ }
+        if (!verifiedTotp) return reply(403, { error: "Verify your sign-in before setting the new password." });
+      }
+
       // Supabase's current_password field is enforced only for projects that enable
       // its associated Auth setting. Always verify the current password explicitly.
       const signedIn = await requestUpstream(url + "/auth/v1/token?grant_type=password", {
@@ -141,7 +155,11 @@ Deno.serve(async (req: Request) => {
         if (!updated.ok) return reply(updated.status >= 500 ? 502 : 400, { error: await message(updated) });
         changedPassword = true;
         // Revoke sessions obtained with the temporary password before removing the database gate.
-        const logout = await requestUpstream(url + "/auth/v1/logout?scope=global", { method: "POST", headers: authHeaders });
+        // Retain only the current AAL2 session when continuing the verified sign-in.
+        const logout = await requestUpstream(url + "/auth/v1/logout?scope=" + (preserveSession ? "others" : "global"), {
+          method: "POST",
+          headers: preserveSession ? { apikey: anonKey, Authorization: authorization } : authHeaders,
+        });
         if (!logout.ok) return retry();
         revoked = true;
         const completed = await requestUpstream(url + firstLoginRPC, {
@@ -154,7 +172,7 @@ Deno.serve(async (req: Request) => {
       } finally {
         if (!revoked) await requestUpstream(url + "/auth/v1/logout?scope=local", { method: "POST", headers: authHeaders }).catch(() => undefined);
       }
-      return reply(200, { success: true });
+      return reply(200, { success: true, session_preserved: preserveSession });
     }
 
     const managerResponse = await requestUpstream(url + "/rest/v1/rpc/budget_v2_can_manage_users", {
