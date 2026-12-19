@@ -345,12 +345,18 @@
  for(const [portalKey,meta] of Object.entries(data.catalog)){
  if(Array.isArray(x.portals)&&!x.portals.includes(portalKey))continue
  const pk=dp+'/'+portalKey,sub=portal?dept:branch(dept,pk,meta.title,false)
- for(const [role,[label,...actions]] of Object.entries(meta.roles)){
+ const roleEntries=Object.entries(meta.roles);
+ if(portalKey==='budget'){
+  const order=['entry','reviewer','report','procurement_manager','approver','actuals'];
+  const position=role=>order.includes(role)?order.indexOf(role):order.length;
+  roleEntries.sort(([a],[b])=>position(a)-position(b));
+ }
+ for(const [role,[label,...actions]] of roleEntries){
  const key=pk+'/'+role, visible=allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions;
  const direct=portalKey==='budget'?budgetDirect[role]:null;
  if(direct){
   if(!visible.length)continue;
-  const group=el('div',sub,'','limb level4');el('strong',group,tr('صلاحيات مستقلة','Independent permissions'));
+  const group=el('div',sub,'','limb level4');el('strong',group,role==='report'?tr('صلاحيات التقارير','Reporting permissions'):tr('صلاحيات التكاليف الفعلية','Actual cost permissions'));
   const storage=el('div',group);storage.hidden=true;check(storage,key,'');
   const list=el('div',group,'','nest perms');
   for(const a of visible){
