@@ -1,0 +1,14 @@
+.erp-workflow-demo{box-sizing:border-box;width:min(860px,calc(100% - 24px));max-height:calc(100dvh - 24px);padding:clamp(14px,3vw,28px);background:#fff;color:#14314d;border:1px solid #c5d4e4;border-radius:16px}
+.erp-workflow-demo::backdrop{background:rgb(15 36 58/.66)}
+.erp-workflow-demo :is(h2,h3,p){margin:0 0 10px}
+.erp-demo-header,.erp-demo-controls{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+.erp-demo-header{justify-content:space-between}
+.erp-workflow-demo button,.erp-demo-opener{cursor:pointer;padding:7px 10px;background:#f6faff;color:#14314d;border:1px solid #c5d4e4;border-radius:7px}
+.erp-workflow-demo button:disabled{opacity:.5;cursor:default}
+.erp-workflow-demo button:is([aria-pressed=true],[aria-current=step]){background:#e2effb;border-color:#32638d;font-weight:700}
+.erp-demo-notice,.erp-demo-example{background:#eef5fb;padding:10px;border-radius:8px}
+.erp-demo-grid{display:grid;grid-template-columns:minmax(135px, .9fr) minmax(0,2fr);gap:14px;margin-block:14px}
+.erp-demo-grid ol{margin:0;padding-inline-start:23px}
+.erp-demo-grid li+li{margin-block-start:5px}.erp-demo-grid li button{text-align:start;width:100%}
+@media(max-width:570px){.erp-demo-grid{grid-template-columns:1fr}}
+@media print{.erp-demo-opener,.erp-workflow-demo{display:none!important}}
