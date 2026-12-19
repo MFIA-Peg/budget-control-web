@@ -34,10 +34,45 @@ window.SupplierVendorRegistry={
     legal.maxLength=2;legal.pattern='[A-Za-z]{2}';
     commercial.maxLength=tax.maxLength=40;
     phone.required=email.required=legal.required=commercial.required=true;
+    const evidenceTitles={commercial:'Commercial Registration certificate',zakat:'Zakat certificate',address:'National Address',vat:'VAT registration certificate'};
     const taxStatus=n('select','',n('label','Tax registration status ',form));taxStatus.setAttribute('aria-label','Tax registration status');taxStatus.required=true;
     for(const [value,title] of [['','Choose tax status'],['registered','Registered'],['not_registered','Not registered'],['not_applicable','Not applicable']])n('option',title,taxStatus).value=value;
-    function updateTax(){tax.disabled=!(tax.required=taxStatus.value==='registered');if(tax.disabled)tax.value='';}
-    taxStatus.onchange=updateTax;updateTax();
+    const evidence=n('fieldset','',form);n('legend','Supplier registration documents',evidence);
+    n('p','Upload PDF, JPEG or PNG, up to 2 MiB each. Foreign suppliers can attach an equivalent or explain why Zakat or National Address does not apply.',evidence);
+    const docs={};
+    for(const [kind,title] of Object.entries(evidenceTitles)){
+     const row=n('div','',evidence);
+     const upload=n('input','',n('label',title+' ',row));upload.type='file';upload.accept='application/pdf,image/jpeg,image/png';upload.setAttribute('aria-label',title);
+     const reason=(kind==='zakat'||kind==='address')?n('input','',n('label',title+' not applicable reason ',row)):null;
+     if(reason){reason.maxLength=500;reason.setAttribute('aria-label',title+' not applicable reason');reason.oninput=()=>updateTax();}
+     docs[kind]={upload,reason,row};
+    }
+    function updateTax(){
+     const registered=taxStatus.value==='registered';tax.disabled=!(tax.required=registered);if(tax.disabled)tax.value='';
+     docs.vat.row.hidden=docs.vat.upload.disabled=!registered;docs.vat.upload.required=registered;
+     const foreign=legal.value.trim().length===2&&legal.value.trim().toUpperCase()!=='SA';
+     for(const k of ['zakat','address']){
+      const d=docs[k];d.reason.disabled=d.reason.parentElement.hidden=!foreign;
+      d.upload.required=!(foreign&&d.reason.value.trim());
+     }
+     docs.commercial.upload.required=true;
+    }
+    taxStatus.onchange=legal.oninput=updateTax;updateTax();
+    async function registrationDocuments(){
+     const data={};
+     for(const [k,d] of Object.entries(docs)){
+      if(d.upload.disabled)continue;
+      const reason=!d.reason?.disabled?d.reason?.value.trim():null;
+      const file=d.upload.files[0];
+      if(reason&&file)throw Error('Choose a document or give a reason, not both: '+evidenceTitles[k]+'.');
+      if(reason){data[k]={reason};continue;}
+      if(!file||file.size>2097152||!['application/pdf','image/jpeg','image/png'].includes(file.type))
+       throw Error(evidenceTitles[k]+': attach a PDF, JPEG or PNG up to 2 MiB.');
+      const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read document.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});
+      data[k]={filename:file.name,mime:file.type,content_base64:content};
+     }
+     return data;
+    }
     const history=n('fieldset','',form);n('legend','Find an existing historical supplier',history);
     const query=n('input','',n('label','Supplier name search ',history));query.setAttribute('aria-label','Historical supplier name');query.maxLength=150;
     const find=n('button','Search historical suppliers',history);find.type='button';
@@ -81,19 +116,20 @@ window.SupplierVendorRegistry={
     form.onsubmit=e=>{e.preventDefault();const x=current.get(mode.value);const initial=correction?!(correction.expected_version>0):!x;void mutate(submit,async()=>{
       let sealedPayload=null;
       try{
+        const registration=await registrationDocuments();
         if(initial){
           const f=proof.files[0];if(!f||!['application/pdf','image/jpeg','image/png'].includes(f.type)||f.size>4000000)throw Error('Provide a PDF, JPEG or PNG bank proof up to 4 MB.');
           const proofData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read bank proof.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f);});
           sealedPayload={bank:bankName.value,holder:holder.value,country:country.value.toUpperCase(),currency:currency.value.toUpperCase(),bic:bic.value||null,intermediary:intermediary.value||null,intermediary_bic:intermediaryBic.value||null,kind:kind.value,number:number.value,account_number:secondary.value||null,proof_name:f.name,proof_mime:f.type,proof_base64:proofData};
         }
         if(correction){
-          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value};
+          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value,p_documents:registration};
           if(initial)await rpc('vendor_request_resubmit_with_bank',{...args,p_bank:sealedPayload});
           else await rpc('vendor_contact_resubmit',args);
           return;
         }
         await rpc('vendor_request_submit_with_bank',{
-           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||hits.get(result.value)?.id||null,p_expected_version:x?.version||0,p_bank:sealedPayload,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value
+           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||hits.get(result.value)?.id||null,p_expected_version:x?.version||0,p_bank:sealedPayload,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value,p_documents:registration
         });
       }finally{sealedPayload=null;resetSensitive();}
     },submit);};
@@ -106,6 +142,26 @@ window.SupplierVendorRegistry={
       correctionButton.onclick=()=>void paint(c,x).catch(e=>{status.textContent=e.message;});
     }
     let stage=x.state==='review'&&exists(grants,c,'reviewer','review',x.department_id)?'review':x.state==='finance'&&exists(grants,c,'approver','approve')?'approve':null;
+    const mayOpen=stage||(dept&&x.state==='returned');
+    if(mayOpen){
+     const documents={commercial:'Commercial Registration certificate',zakat:'Zakat certificate',address:'National Address',vat:'VAT registration certificate'};
+     for(const [kind,title] of Object.entries(documents)){
+      if(kind==='vat'&&x.tax_registration_status!=='registered')continue;
+      const evidence=n('button','Open '+title,row);evidence.type='button';
+      evidence.onclick=async()=>{
+       evidence.disabled=true;
+       try{
+        const doc=await rpc('vendor_open_registration_evidence',{p_company:c,p_id:x.id,p_kind:kind});
+        if(doc.reason){status.textContent=title+' not applicable: '+doc.reason;return;}
+        if(!['application/pdf','image/jpeg','image/png'].includes(doc?.mime))throw Error('Unsupported evidence format.');
+        const bytes=Uint8Array.from(atob(doc.content_base64),ch=>ch.charCodeAt(0));
+        const href=URL.createObjectURL(new Blob([bytes],{type:doc.mime}));
+        const link=n('a','',row);link.href=href;link.download=String(doc.filename||'supplier-document').replace(/[^A-Za-z0-9._-]/g,'_');link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(href),3000);
+       }catch(e){status.textContent=e.message;}finally{evidence.disabled=false;}
+      };
+     }
+    }
     if(stage){
      if(x.expected_version===0){
       const evidence=n('button','Open masked bank proof',row);evidence.type='button';
