@@ -52,10 +52,30 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, refreshAccounts }) => {
     }
   }
 
+  const canonicalClient=fields.namedItem('canonical_client');
+  const clientSearch=fields.namedItem('canonical_client_search');
+  const payerField=fields.namedItem('payer');
+  let clientSearchToken=0;
+  async function searchClients() {
+    if (task?.kind!=='record') return;
+    const v=dialogVersion, token=++clientSearchToken;
+    const selected=canonicalClient.value, label=canonicalClient.selectedOptions[0]?.textContent;
+    const records=await rpc('canonical_receipt_clients',{p_company:task.assignment.id,p_query:clientSearch.value,p_page:0}).catch(()=>[]);
+    if(v!==dialogVersion||token!==clientSearchToken)return;
+    canonicalClient.replaceChildren(new Option('Enter payer manually',''),...records.map(row=>new Option(row.name,row.id)));
+    if(selected&&!records.some(row=>row.id===selected)) canonicalClient.append(new Option(label,selected));
+    canonicalClient.value=selected;
+  }
+  clientSearch.oninput=()=>void searchClients();
+  canonicalClient.onchange=()=>{
+    payerField.disabled=!!canonicalClient.value;
+    payerField.required=!canonicalClient.value;
+  };
   function dismiss() {
     ++dialogVersion;
     task = undefined;
     form.reset();
+    canonicalClient.replaceChildren(new Option('Enter payer manually',''));
     feedback(formFeedback,'');
     if (dialog.open) dialog.close();
   }
@@ -79,6 +99,7 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, refreshAccounts }) => {
     $('#receipt-submit').textContent = entry ? 'Send to Finance' : title;
     $('#receipt-record').textContent = entry ? item.label : [item.receipt_reference,item.account_label,item.payer,'SAR ' + amount.format(item.amount_sar)].join(' · ');
     dialog.showModal();
+    if(entry)void searchClients();
   }
 
   function selectCompany(assignment) {
@@ -104,8 +125,9 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, refreshAccounts }) => {
     const value = field => fields.namedItem(field).value;
     const params = {p_company:assignment.id,p_id:id};
     const entry = kind === 'record';
+    const client=entry?canonicalClient.value:'';
     if (entry) Object.assign(params,{p_account:item.id,p_on:value('date'),p_amount:value('amount'),
-      p_reference:value('reference'),p_payer:value('payer')});
+      p_reference:value('reference'),...(client?{p_customer:client}:{p_payer:value('payer')})});
     else Object.assign(params,{p_decision:kind,p_note:value('note')});
     saving = true;
     close.disabled = true;
@@ -114,7 +136,7 @@ window.createPrasTreasuryReceipts = ({ rpc, feedback, refreshAccounts }) => {
     feedback(formFeedback,'');
     try {
       if (current !== dialogVersion) return;
-      await rpc(entry ? 'submit_treasury_receipt' : 'decide_treasury_receipt',params);
+      await rpc(entry ? (client?'submit_canonical_client_receipt':'submit_treasury_receipt') : 'decide_treasury_receipt',params);
       if (current !== dialogVersion) return;
       dismiss();
       const message = entry ? 'Receipt sent to Finance.' : kind === 'approve' ? 'Receipt approved and account balance updated.' : 'Receipt returned to Treasury.';

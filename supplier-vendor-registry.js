@@ -1,0 +1,117 @@
+(()=>{'use strict';
+const norm=x=>String(x??'').trim().toLowerCase();
+const identity=x=>String(x??'');
+const exists=(rows,c,r,p,d=null)=>rows.some(x=>identity(x.company_id)===identity(c)&&x.role_code===r&&x.permission_code===p&&(d===null||identity(x.department_id)===identity(d)));
+window.SupplierVendorRegistry={
+ boot({rpc,onCatalogChanged}){
+  const n=(tag,txt='',host)=>{const el=document.createElement(tag);el.textContent=txt;if(host)host.append(el);return el;};
+  let dialog,root,grants=[],companies=[],seq=0;
+  async function paint(c, correction=null){
+   const generation=++seq;
+   root.replaceChildren();
+   n('h2','Vendor Registry',root);const status=n('p','Loading…',root);
+   const select=n('select','',n('label','Company ',root));select.setAttribute('aria-label','Company');
+   for(const entry of companies){const o=n('option',entry.name,select);o.value=entry.id;}
+   select.value=c;select.onchange=()=>void paint(select.value);
+   const close=n('button','Close',root);close.type='button';close.onclick=()=>dialog.close();
+   n('p','Initial bank details and proof are submitted securely with the request. Do not use the vendor for payment until final approval and PRAS verification.',root);
+   const rows=await rpc('vendor_request_queue',{p_company:c});
+   if(generation!==seq||!dialog.open)return;
+   status.textContent='';
+   const dept=grants.find(x=>identity(x.company_id)===identity(c)&&norm(x.department)==='procurement'&&x.role_code==='entry'&&x.permission_code==='add');
+   const mutate=async(button,operation)=>{
+    button.disabled=true;
+    try{await operation();try{await onCatalogChanged?.();}catch{}if(dialog.open)await paint(c);}
+    catch(e){status.textContent=e.message;button.disabled=false;}
+   };
+   if(dept){
+    const form=n('form','',root),mode=n('select','',n('label','Existing vendor (optional) ',form));
+    mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
+    const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
+    const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
+    name.required=currency.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
+    const imported=field('Existing canonical vendor ID (leave blank for a new company)');imported.pattern='[1-9][0-9]{0,18}';
+    const catalog=await rpc('vendor_company_catalog',{p_company:c});
+    if(generation!==seq||!dialog.open)return;
+    const current=new Map(catalog.map(x=>[identity(x.id),x]));
+    for(const x of catalog)n('option',x.name,mode).value=identity(x.id);
+    const bank=n('fieldset','',form);n('legend','Initial bank details and proof',bank);
+    const secureField=(title,type='text',needed=true)=>{const e=n('input','',n('label',title+' ',bank));e.type=type;e.required=needed;e.autocomplete='off';e.setAttribute('aria-label',title);return e};
+    const bankName=secureField('Bank name'),holder=secureField('Account holder'),country=secureField('Bank country code'),bic=secureField('SWIFT / BIC','text',false),number=secureField('IBAN or account number','password'),secondary=secureField('Secondary account number','password',false);
+    country.value='SA';country.pattern='[A-Za-z]{2}';
+    const intermediary=secureField('Intermediary bank name','text',false),intermediaryBic=secureField('Intermediary SWIFT / BIC','text',false);
+    const kind=n('select','',n('label','Account ID format ',bank));kind.setAttribute('aria-label','Account ID format');n('option','IBAN',kind).value='iban';n('option','Account number',kind).value='account';
+    const proof=secureField('Bank proof','file');proof.accept='application/pdf,image/jpeg,image/png';
+    function resetSensitive(){number.value='';secondary.value='';proof.value='';}
+    dialog.addEventListener('close',resetSensitive,{once:true});
+    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;imported.disabled=!!x;imported.value='';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;resetSensitive();};
+    if(correction){
+      mode.disabled=imported.disabled=true;name.readOnly=true;
+      name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
+      bank.hidden=bank.disabled=correction.expected_version>0;
+      n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);
+    }
+    const submit=n('button',correction?'Resubmit to Procurement review':'Send to Procurement review',form);
+    form.onsubmit=e=>{e.preventDefault();const x=current.get(mode.value);const initial=correction?!(correction.expected_version>0):!x;void mutate(submit,async()=>{
+      let sealedPayload=null;
+      try{
+        if(initial){
+          const f=proof.files[0];if(!f||!['application/pdf','image/jpeg','image/png'].includes(f.type)||f.size>4000000)throw Error('Provide a PDF, JPEG or PNG bank proof up to 4 MB.');
+          const proofData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read bank proof.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f);});
+          sealedPayload={bank:bankName.value,holder:holder.value,country:country.value.toUpperCase(),currency:currency.value.toUpperCase(),bic:bic.value||null,intermediary:intermediary.value||null,intermediary_bic:intermediaryBic.value||null,kind:kind.value,number:number.value,account_number:secondary.value||null,proof_name:f.name,proof_mime:f.type,proof_base64:proofData};
+        }
+        if(correction){
+          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value};
+          if(initial)await rpc('vendor_request_resubmit_with_bank',{...args,p_bank:sealedPayload});
+          else await rpc('vendor_contact_resubmit',args);
+          return;
+        }
+        await rpc('vendor_request_submit_with_bank',{
+           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||imported.value||null,p_expected_version:x?.version||0,p_bank:sealedPayload
+        });
+      }finally{sealedPayload=null;resetSensitive();}
+    },submit);};
+   }
+   for(const x of rows){
+    const row=n('article','',root);n('h3',x.vendor_name,row);
+    n('p',[x.phone,x.email,x.currency,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
+    if(dept&&x.state==='returned'&&x.request_revision!=null){
+      const correctionButton=n('button','Correct and resubmit',row);correctionButton.type='button';
+      correctionButton.onclick=()=>void paint(c,x).catch(e=>{status.textContent=e.message;});
+    }
+    let stage=x.state==='review'&&exists(grants,c,'reviewer','review',x.department_id)?'review':x.state==='finance'&&exists(grants,c,'approver','approve')?'approve':null;
+    if(stage){
+     if(x.expected_version===0){
+      const evidence=n('button','Open masked bank proof',row);evidence.type='button';
+      evidence.onclick=async()=>{
+       evidence.disabled=true;
+       try{
+        const xProof=await rpc('vendor_open_bank_evidence',{p_company:c,p_id:x.id});
+        if(!['application/pdf','image/jpeg','image/png'].includes(xProof?.mime))throw Error('Unsupported evidence format.');
+        const bytes=Uint8Array.from(atob(xProof.content_base64),ch=>ch.charCodeAt(0));
+        const objectUrl=URL.createObjectURL(new Blob([bytes],{type:xProof.mime}));
+        const link=n('a','',row);link.href=objectUrl;link.download=String(xProof.filename||'bank-proof').replace(/[^A-Za-z0-9._-]/g,'_');link.click();link.remove();
+        setTimeout(()=>URL.revokeObjectURL(objectUrl),3000);
+        status.textContent=xProof.last_four?'Bank evidence opened for account ending '+xProof.last_four+'.':'Bank evidence opened.';
+       }catch(e){status.textContent=e.message;}finally{evidence.disabled=false;}
+      };
+     }
+     const reason=n('input','',n('label','Decision note ',row));reason.setAttribute('aria-label','Decision note');
+     for(const a of [stage,'return']){const b=n('button',{review:'Complete Procurement review',approve:'Finalize Vendor approval',return:'Return request'}[a],row);b.type='button';b.onclick=()=>void mutate(b,()=>rpc('vendor_request_decide',{p_company:c,p_id:x.id,p_action:a,p_note:reason.value||null}));}
+    }
+   }
+  }
+  return {async open(){
+   if(!dialog){dialog=n('dialog','',document.body);root=n('div','',dialog);}
+   dialog.showModal();root.replaceChildren();const t=n('p','Loading…',root);
+   const bailout=n('button','Close',root);bailout.onclick=()=>dialog.close();
+   try{
+    grants=await rpc('my_pricing_assignments');
+    companies=[...new Map((grants||[]).filter(x=>['entry','reviewer','approver'].includes(x.role_code)).map(x=>[identity(x.company_id),{id:identity(x.company_id),name:x.company||identity(x.company_id)}])).values()];
+    if(!companies.length)throw Error('No verified Supplier Pricing permissions.');
+    if(dialog.open)await paint(companies[0].id);
+   }catch(e){t.textContent=e.message;if(!t.isConnected){root.replaceChildren();n('p',e.message,root);n('button','Close',root).onclick=()=>dialog.close();}}
+  }};
+ }
+};
+})();

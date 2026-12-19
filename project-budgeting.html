@@ -1189,9 +1189,24 @@ function budgetGuideView(){
   if(section==='excel')return 'budgetExcel'+suffix;
   return 'budgetCost:'+section+':'+page+suffix;
 }
+let currentMaterialHistory;
+function renderBudgetMaterialHistory(){
+  currentMaterialHistory?.reset();
+  currentMaterialHistory=null;
+  if(section!=='materials'||!['plan','actual'].includes(page)||!window.createBudgetMaterialHistory)return;
+  const host=document.createElement('section');host.className='panel';
+  E('workspace').append(host);
+  currentMaterialHistory=window.createBudgetMaterialHistory({host,rpc:liveRpc,getScope:()=>{
+    const order=(liveCatalog?.orders||[]).find(r=>String(r.id)===String(work.sharedOrderId));
+    return {order:order?.id,department:order?.department_id};
+  }});
+  E('workspace').querySelectorAll('[data-key="item"]').forEach(input=>input.addEventListener('input',()=>{
+    currentMaterialHistory?.searchDescription(input.value);
+  }));
+}
 function render(){
   if(!liveReady)return;
-  try{renderWorkspace();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
+  try{renderWorkspace();renderBudgetMaterialHistory();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
 function renderWorkspace(){
   nav();const w=E('workspace');
@@ -1468,4 +1483,5 @@ function bindSharedOrder(){
 
 bootLive();
 
-</script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=1"></script></body></html>
+

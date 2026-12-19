@@ -66,7 +66,7 @@
     ...workflow,
     stage('system','System Administration','إدارة النظام',
       pane('companies','Companies','الشركات','pras-master-data'),
-      pane('departments','Company Departments & Projects','أقسام ومشاريع الشركة','pras-native-organization'),
+      pane('departments','Company Departments & Project Links','أقسام وروابط مشاريع الشركة','pras-native-organization'),
       pane('users','Users','المستخدمون','pras-user-setup'),
       pane('assignments','User Assignments','تعيينات المستخدمين','pras-functional-configuration'),
       pane('roles','Functional Roles','الأدوار الوظيفية','pras-functional-configuration'),

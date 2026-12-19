@@ -598,6 +598,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         ? 'The bank draft workspace is unavailable. Refresh or contact your administrator.' : '';
     }
     data = result;
+    if (!adminFrame) window.PrasCanonicalCounterparties?.configure(rpc);
     page = targetPage;
     if (!adminFrame) renderDrafts();
     for (const id of ['#pras-user-setup','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
@@ -664,6 +665,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   bankRetry.onclick=()=>void loadBankSections();
 
   function clearWorkspace() {
+    window.PrasCanonicalCounterparties?.reset();
     ++bankLoadRun;bankRetry.hidden=true;
     cashFunding?.reset();
     interbank?.reset();
@@ -1178,15 +1180,17 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     const canSearch=!!(company.value&&origin.value)&&!nativeFiling.payrollMode();
     beneficiary.disabled=!canSearch;
     beneficiary_query.disabled=!canSearch;
-    $('#draft-add-beneficiary').disabled=!canSearch;
+    $('#draft-add-beneficiary').disabled=!canSearch||draftForm.elements.beneficiary_source.value==='vendor';
     feedback('#draft-beneficiary-feedback',canSearch?'Loading eligible registrations…':'');
     if (!canSearch) return;
     try {
-      const records=await rpc('native_draft_beneficiaries',{
+      const vendorMode=draftForm.elements.beneficiary_source.value==='vendor';
+      const response=await rpc(vendorMode?'canonical_vendor_payees':'native_draft_beneficiaries',{
         p_company:company.value,p_origin:origin.value,p_action:draft?.version?'edit':'add',
         p_query:beneficiary_query.value,p_page:0
       });
       if (id !== pickerRequest || !draftDialog.open) return;
+      const records=vendorMode?response.map(row=>({...row,id:row.beneficiary_id,status:'approved'})):response;
       const current = beneficiary.value;
       const rows = records.slice(0, 25).map(row => [row.id, row.reference + ' · ' + row.name
         + (row.status === 'approved' ? '' : ' · ' + (beneficiaryStatus[row.status] ?? row.status))]);
@@ -1280,6 +1284,10 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   draftForm.elements.currency.onchange = () => refreshPaymentOptions();
   draftForm.elements.payment_method.onchange = () => refreshPaymentOptions();
   draftForm.elements.bank_account.onchange = () => feedback('#draft-payment-feedback', '');
+  draftForm.elements.beneficiary_source.onchange = () => {
+    draftForm.elements.beneficiary_query.value='';
+    void refreshBeneficiaryPicker().then(()=>refreshPaymentOptions());
+  };
   draftForm.elements.beneficiary_query.oninput = () => {
     clearTimeout(pickerTimer);
     ++pickerRequest;

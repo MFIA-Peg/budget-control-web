@@ -9,6 +9,7 @@
 <script defer src="./pras-currency-picker.js?v=20261213-search"></script>
 <script defer src="./pras-bank-accounts.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-beneficiary-review.js?v=native-operating-access-1"></script>
+<script defer src="./pras-canonical-counterparties.js?v=1"></script>
 <script defer src="./pras-native-budget-admin.js?v=finance-budget-1"></script>
 <script defer src="./pras-budget-advisory.js?v=1"></script>
 <script defer src="./pras-project-budget-alerts.js?v=1"></script>
@@ -17,7 +18,7 @@
 <script defer src="./pras-payment-execution.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-reports.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-notifications.js?v=1"></script>
-<script defer src="./pras-treasury-receipts.js?v=20261213-session-mfa"></script>
+<script defer src="./pras-treasury-receipts.js?v=canonical-1"></script>
 <script defer src="./pras-treasury-statement.js?v=balance-adjustment-1"></script>
 <script defer src="./pras-treasury-limits.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-treasury-transfers.js?v=20261213-session-mfa"></script>
@@ -25,7 +26,7 @@
 <script defer src="./pras-approver-limits.js?v=20261213-session-mfa"></script>
 <script defer src="./pras-reviewer-work.js?v=20261213-direct-payees"></script>
 <script defer src="./pras-fx-rates.js?v=20261213-session-mfa"></script>
-<script defer src="./pras-native-organization-admin.js?v=1"></script>
+<script defer src="./pras-native-organization-admin.js?v=shared-project-links-1"></script>
 <script defer src="./pras-native-filing-admin.js?v=1"></script>
 <script defer src="./pras-payment-backup.js?v=pras-department-project-views"></script>
 <script defer src="./pras-master-review-backup.js?v=20261213-session-mfa"></script>
@@ -44,11 +45,11 @@
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
 <script defer src="./pras-central-opening.js?v=treasury-definition-1"></script>
-<script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
+<script defer src="./pras-funding-workspace.js?v=canonical-1"></script>
 <script defer src="./pras-balance-adjustments.js?v=effective-date"></script>
-<script defer src="./payments-management.js?v=treasury-definition-1"></script>
+<script defer src="./payments-management.js?v=canonical-1"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
-<script defer src="./pras-stage-nav.js?v=treasury-definition-1"></script>
+<script defer src="./pras-stage-nav.js?v=shared-project-links-1"></script>
 <style>
   [hidden]{display:none!important}
   html[data-central-admin] body>header,
@@ -417,8 +418,8 @@
         <p id="approver-limit-feedback" class="pras-feedback" role="status"></p>
       </details>
       <details class="panel pras-panel" id="pras-native-organization" hidden>
-        <summary data-pras-org-copy="title">Company Departments and Projects</summary>
-        <p class="muted" data-pras-org-copy="intro">Add an existing PRAS department to the selected company. Add projects only where needed. This does not assign any employees or permissions.</p>
+        <summary data-pras-org-copy="title">Company Departments and Project Links</summary>
+        <p class="muted" data-pras-org-copy="intro">Projects are defined and approved in Project Budgeting. This screen only links existing records to the selected company and department; it never grants employee permissions.</p>
         <div class="pras-form-row">
           <label><span data-pras-org-copy="company">Company</span> <select id="pras-native-organization-company"></select></label>
           <button type="button" id="pras-native-organization-reload" data-pras-org-copy="reload">Reload</button>
@@ -435,10 +436,10 @@
           <div class="pras-form-row">
             <label><span data-pras-org-copy="department">Department</span> <select name="department" required disabled></select></label>
             <label><span data-pras-org-copy="project">Project</span> <select name="project" required disabled></select></label>
-            <button type="submit" data-pras-org-copy="addProject" disabled>Add Project</button>
+            <button type="submit" data-pras-org-copy="addProject" disabled>Link Existing Project</button>
           </div>
         </form>
-        <h4 data-pras-org-copy="projectList">Projects for this company</h4>
+        <h4 data-pras-org-copy="projectList">Approved project links for this company</h4>
         <ul id="pras-native-organization-projects"></ul>
         <p class="pras-feedback" id="pras-native-organization-feedback" role="status"></p>
       </details>
@@ -723,7 +724,8 @@
           <label>Project <select name="project"></select></label>
         </div>
       <div class="pras-form-row">
-        <label>Find Beneficiary <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference" autocomplete="off"></label>
+        <label>Payment recipient <select name="beneficiary_source"><option value="generic">Existing beneficiary</option><option value="vendor">Approved shared vendor</option></select></label>
+        <label>Find Beneficiary or Vendor <input name="beneficiary_query" type="search" maxlength="150" placeholder="Name or reference" autocomplete="off"></label>
         <label>Beneficiary (Optional) <select name="beneficiary"></select></label>
       </div>
       <ul id="draft-beneficiary-matches" aria-label="Beneficiary matches" hidden></ul>
@@ -1048,6 +1050,8 @@
         <label>Amount (SAR) <input type="number" name="amount" min="0.01" max="999999999999.99" step="0.01"></label>
         <label>Payment Reference <input name="reference" maxlength="120"></label>
         <label>Payer <input name="payer" maxlength="150"></label>
+        <label>Shared client (optional) <select name="canonical_client"><option value="">Enter payer manually</option></select></label>
+        <label>Find shared client <input type="search" name="canonical_client_search" maxlength="150" autocomplete="off"></label>
       </div>
       <label id="receipt-note" hidden>Review Note <textarea name="note" maxlength="500"></textarea></label>
       <p id="receipt-form-feedback" class="pras-feedback" role="status"></p>

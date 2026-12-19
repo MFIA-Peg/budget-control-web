@@ -12,9 +12,9 @@ window.createPrasNativeOrganizationAdmin = ({rpc,feedback,fillSelect,refreshWork
   const report='#pras-native-organization-feedback';
   const heading=$('#pras-heading');
   const labels={
-    en:{title:'Company Departments and Projects', intro:'Add an existing PRAS department to the selected company. Add projects only where needed. This does not assign any employees or permissions.',
-      company:'Company',department:'Department',project:'Project',addDepartment:'Add Department',addProject:'Add Project',reload:'Reload',
-      departmentList:'Departments for this company',projectList:'Projects for this company',chooseCompany:'Select company',chooseDepartment:'Select department',
+    en:{title:'Company Departments and Project Links', intro:'Projects are defined and approved in Project Budgeting. This screen only links existing records to the selected company and department; it never grants employee permissions.',
+      company:'Company',department:'Department',project:'Project',addDepartment:'Add Department',addProject:'Link Existing Project',reload:'Reload',
+      departmentList:'Departments for this company',projectList:'Approved project links for this company',chooseCompany:'Select company',chooseDepartment:'Select department',
       chooseProject:'Select project',active:'Active',inactive:'Inactive',planned:'Planned',on_hold:'On Hold',completed:'Completed',cancelled:'Cancelled',
       pick:'Select a company.',loading:'Loading departments and projects…',none:'No departments are configured for this company.',
       savedDepartment:'Department added to the selected company.',savedProject:'Project added to the selected department.',
@@ -22,9 +22,9 @@ window.createPrasNativeOrganizationAdmin = ({rpc,feedback,fillSelect,refreshWork
       invalid:'Choose a valid company, department and eligible project.',denied:'Verified administrator access is required.',
       reloadWorkspace:'Membership saved. Reload the workspace to refresh other lists.',
       failed:'The organization setup could not be loaded or saved.'},
-    ar:{title:'أقسام ومشاريع الشركة',intro:'أضف قسمًا موجودًا في براس للشركة المختارة. أضف المشاريع عند الحاجة فقط. هذا الإعداد لا يعيّن موظفين ولا يمنح صلاحيات.',
-      company:'الشركة',department:'القسم',project:'المشروع',addDepartment:'إضافة قسم',addProject:'إضافة مشروع',reload:'إعادة التحميل',
-      departmentList:'أقسام هذه الشركة',projectList:'مشاريع هذه الشركة',chooseCompany:'اختر الشركة',chooseDepartment:'اختر القسم',
+    ar:{title:'أقسام وروابط مشاريع الشركة',intro:'تُعرّف المشاريع وتعتمد في Project Budgeting. هذه الشاشة تربط السجلات الموجودة بالشركة والقسم فقط ولا تمنح صلاحيات.',
+      company:'الشركة',department:'القسم',project:'المشروع',addDepartment:'إضافة قسم',addProject:'ربط مشروع موجود',reload:'إعادة التحميل',
+      departmentList:'أقسام هذه الشركة',projectList:'المشاريع المعتمدة المرتبطة بالشركة',chooseCompany:'اختر الشركة',chooseDepartment:'اختر القسم',
       chooseProject:'اختر المشروع',active:'فعّال',inactive:'غير فعّال',planned:'مخطط',on_hold:'متوقف',completed:'مكتمل',cancelled:'ملغى',
       pick:'اختر الشركة.',loading:'جارٍ تحميل الأقسام والمشاريع…',none:'لم تُعرّف أقسام لهذه الشركة.',
       savedDepartment:'أُضيف القسم للشركة المختارة.',savedProject:'أُضيف المشروع للقسم المختار.',

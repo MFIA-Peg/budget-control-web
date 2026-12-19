@@ -273,8 +273,25 @@ window.mountBankCollections = async function(host, { rpc, company, accounts, rol
       for(const a of accounts.filter(x=>x.company_id===company&&x.account_type==='bank'&&x.status==='active'))n('option',a.label,account).value=a.id;
       const date=input('Receipt date','date'),amount=input('Amount (SAR)','number'),payer=input('Payer','text'),source=input('Source transaction','text'),ref=input('Statement reference','text');
       amount.min='0.01';amount.step='0.01';
+      const client=n('select','',n('label','Shared client (optional)',form));
+      const search=input('Find shared client','search');search.required=false;search.maxLength=150;
+      const setManual=()=>{payer.required=!client.value;payer.disabled=!!client.value;};
+      client.onchange=setManual;
+      let searchVersion=0;
+      async function findClients(){
+        const previous=client.value,label=client.selectedOptions[0]?.textContent;
+        const version=++searchVersion;
+        const rows=await rpc('budget_v2_pras_native_bank_collection_clients',{p_company:company,p_query:search.value,p_page:0}).catch(()=>[]);
+        if(version!==searchVersion||!form.isConnected)return;
+        client.replaceChildren(new Option('Enter payer manually',''),...rows.map(row=>new Option(row.name,row.id)));
+        if(previous&&!rows.some(row=>row.id===previous))client.append(new Option(label,previous));
+        client.value=previous;
+        setManual();
+      }
+      client.append(new Option('Enter payer manually',''));
+      search.oninput=()=>void findClients();void findClients();
       const submit=n('button','Send to Finance',form); const id=crypto.randomUUID();
-      form.onsubmit=e=>{e.preventDefault();void mutate(()=>rpc('budget_v2_pras_native_bank_collection_submit',{p_company:company,p_id:id,p_account:account.value,p_on:date.value,p_amount:amount.value,p_payer:payer.value,p_source_ref:source.value,p_statement_ref:ref.value}),submit);};
+      form.onsubmit=e=>{e.preventDefault();void mutate(()=>rpc(client.value?'budget_v2_pras_native_bank_collection_submit_client':'budget_v2_pras_native_bank_collection_submit',{p_company:company,p_id:id,p_account:account.value,p_on:date.value,p_amount:amount.value,...(client.value?{p_customer:client.value}:{p_payer:payer.value}),p_source_ref:source.value,p_statement_ref:ref.value}),submit);};
     }
     try{
       for(const x of await rpc('budget_v2_pras_native_bank_collection_queue',{p_company:company})){

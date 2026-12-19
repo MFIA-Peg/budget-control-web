@@ -2,10 +2,12 @@
 <html lang="en" data-erp data-erp-guide="workflow">
 <head>
 <meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-FkUP2fVMIo6PqFXa+JY09sk4hwKIS8DCBot+VobR4Q4='; object-src 'none'; base-uri 'none'; worker-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=7"></script>
+<script src="./supplier-vendor-registry.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=5"></script>
@@ -141,13 +143,18 @@ async function rpc(operation,args={}){
   session={token:token.access_token,refresh:token.refresh_token,expires:Date.now()+token.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+(operation==='workspace_access'?'access':'pricing_'+operation),{
+ const response=await fetch(api+'/rest/v1/rpc/budget_v2_'+(operation==='workspace_access'?'access':operation==='my_pricing_assignments'||operation.startsWith('vendor_')?operation:'pricing_'+operation),{
   method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(args)
  });
  if(!response.ok){const error=await response.json();throw Object.assign(Error(error.message||'Request failed.'),{code:error.code});}
  const body=await response.text();
  return body?JSON.parse(body):null;
 }
+const stageVendorRegistry=SupplierVendorRegistry.boot({rpc});
+const stageVendorRegistryButton=document.createElement('button');
+stageVendorRegistryButton.type='button';stageVendorRegistryButton.textContent='Vendor Registry';
+stageVendorRegistryButton.addEventListener('click',()=>void stageVendorRegistry.open());
+document.querySelector('main').prepend(stageVendorRegistryButton);
 async function inboxWithTechnicalAlternatives(args){
  if(args)try{
   // Use the deployed REST name: PostgreSQL truncated the original migration identifier to 63 bytes.
