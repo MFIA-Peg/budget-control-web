@@ -762,7 +762,7 @@ async function openSession(){
  const [legacyShared,scopedShared]=await Promise.all([
   rpc('shared_history_access',{}).catch(()=>false),rpc('scoped_shared_data',{p_register:'access'}).catch(()=>false)
  ]);
- currentScopedSharedData=scopedShared===true&&legacyShared!==true;
+ currentScopedSharedData=scopedShared===true;
  const sharedHistory=legacyShared===true||currentScopedSharedData;
  // The Budget catalog is already gated by the signed-in account's effective Budget tree leaves.
  // The pricing assignment endpoint only describes Pricing, not Budget.
