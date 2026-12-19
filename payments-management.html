@@ -45,7 +45,7 @@
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
 <script defer src="./pras-central-opening.js?v=opening-date-1"></script>
 <script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
-<script defer src="./pras-balance-adjustments.js?v=1"></script>
+<script defer src="./pras-balance-adjustments.js?v=2"></script>
 <script defer src="./payments-management.js?v=balance-adjustment-1"></script>
 <script defer src="./pras-stage-nav.js?v=balance-adjustment-1"></script>
 <style>
@@ -262,6 +262,7 @@
 <label>Evidence date <input name="evidence_on" type="date" required></label>
 <label>Evidence reference <input name="reference" maxlength="150" required></label>
 <label>Reason <textarea name="reason" maxlength="1000" required></textarea></label>
+<label>Supporting documents (PDF, PNG, JPEG; max 3) <input name="documents" type="file" accept="application/pdf,image/png,image/jpeg" multiple required></label>
 </div><button type="submit">Submit for Finance Approval</button>
 </form>
 <div class="table-wrap"><table><thead><tr><th>Account</th><th>Recorded</th><th>Corrected</th><th>Difference</th><th>Evidence / Reason</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div>
