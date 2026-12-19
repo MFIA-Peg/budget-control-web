@@ -73,6 +73,7 @@
   });
   const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
+  const centralOpening = window.createPrasCentralOpening?.({rpc});
   const finalBank = window.createPrasFinalBank?.({rpc,feedback});
   const receipts = window.createPrasTreasuryReceipts({ rpc, feedback,
     refreshAccounts: assignment => treasury.open(assignment, 0, 0, '', false) });
@@ -486,7 +487,7 @@
   const setupInstructions = Object.freeze({
     companies: 'System Administrator: open System Administration → Companies to set up a company.',
     departments: 'System Administrator: open PRAS Settings → Departments and enable the departments for this company.',
-    banks: 'Sign in as Treasury Reviewer: in PRAS, open Banks & Cash Boxes → Bank and Cash Accounts → Submit Opening Balance. Then sign in as Finance Manager to approve the opening balance on that same screen.',
+    banks: 'Sign in as Treasury Reviewer: in PRAS, open Banks & Cash Boxes → Opening Balances → Submit Opening Balance. Then sign in as Finance Manager to approve the opening balance on that same screen.',
     roles: 'System Administrator: open PRAS Settings → Functional Roles and review which PRAS roles are available.',
     policy: 'System Administrator: open PRAS Settings → Approval Settings and save the payment approval policy.',
     assigned: 'System Administrator: open Users → Assignments → PRAS to assign the required roles and permissions.'
@@ -604,6 +605,7 @@
     operations.hidden = false;
     $('#pras-requester-panel').hidden = adminFrame;
     if (adminFrame) return 'ready';
+    void centralOpening?.open();
     void finalBank?.refresh();
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
@@ -612,6 +614,7 @@
   }
 
   function clearWorkspace() {
+    centralOpening?.reset();
     finalBank?.reset();
     $('#pras-first-entry').hidden = true;
     delete $('#pras-stages').dataset.setup;
