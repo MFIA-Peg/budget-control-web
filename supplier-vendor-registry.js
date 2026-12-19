@@ -30,9 +30,14 @@ window.SupplierVendorRegistry={
     const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
     const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
     name.required=currency.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
-    const commercial=field('Commercial Registration number'),tax=field('Tax Registration / VAT number');
+    const legal=field('Legal registration country code'),commercial=field('Business / Commercial Registration number'),tax=field('Tax Registration / VAT number');
+    legal.maxLength=2;legal.pattern='[A-Za-z]{2}';
     commercial.maxLength=tax.maxLength=40;
-    n('p','Leave a registration number blank if it does not apply. Do not enter a placeholder.',form);
+    phone.required=email.required=legal.required=commercial.required=true;
+    const taxStatus=n('select','',n('label','Tax registration status ',form));taxStatus.setAttribute('aria-label','Tax registration status');taxStatus.required=true;
+    for(const [value,title] of [['','Choose tax status'],['registered','Registered'],['not_registered','Not registered'],['not_applicable','Not applicable']])n('option',title,taxStatus).value=value;
+    function updateTax(){tax.disabled=!(tax.required=taxStatus.value==='registered');if(tax.disabled)tax.value='';}
+    taxStatus.onchange=updateTax;updateTax();
     const history=n('fieldset','',form);n('legend','Find an existing historical supplier',history);
     const query=n('input','',n('label','Supplier name search ',history));query.setAttribute('aria-label','Historical supplier name');query.maxLength=150;
     const find=n('button','Search historical suppliers',history);find.type='button';
@@ -52,7 +57,7 @@ window.SupplierVendorRegistry={
       }catch(e){status.textContent=e.message;}finally{find.disabled=false;}
     };
     result.onchange=()=>{const match=hits.get(result.value);name.value=match?.name||'';name.readOnly=!!match;};
-    const catalog=await rpc('vendor_company_catalog',{p_company:c});
+    const catalog=await rpc('vendor_company_catalog',{p_company:c,p_include_incomplete:true});
     if(generation!==seq||!dialog.open)return;
     const current=new Map(catalog.map(x=>[identity(x.id),x]));
     for(const x of catalog)n('option',x.name,mode).value=identity(x.id);
@@ -65,9 +70,9 @@ window.SupplierVendorRegistry={
     const proof=secureField('Bank proof','file');proof.accept='application/pdf,image/jpeg,image/png';
     function resetSensitive(){number.value='';secondary.value='';proof.value='';}
     dialog.addEventListener('close',resetSensitive,{once:true});
-    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;resetSensitive();};
+    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';legal.value=x?.legal_registration_country||'';taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;resetSensitive();};
     if(correction){
-      mode.disabled=history.disabled=history.hidden=true;name.readOnly=true;commercial.value=correction.commercial_registration||'';tax.value=correction.tax_registration||'';
+      mode.disabled=history.disabled=history.hidden=true;name.readOnly=true;commercial.value=correction.commercial_registration||'';legal.value=correction.legal_registration_country||'';taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
       name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
       bank.hidden=bank.disabled=correction.expected_version>0;
       n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);
@@ -82,20 +87,20 @@ window.SupplierVendorRegistry={
           sealedPayload={bank:bankName.value,holder:holder.value,country:country.value.toUpperCase(),currency:currency.value.toUpperCase(),bic:bic.value||null,intermediary:intermediary.value||null,intermediary_bic:intermediaryBic.value||null,kind:kind.value,number:number.value,account_number:secondary.value||null,proof_name:f.name,proof_mime:f.type,proof_base64:proofData};
         }
         if(correction){
-          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null};
+          const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value};
           if(initial)await rpc('vendor_request_resubmit_with_bank',{...args,p_bank:sealedPayload});
           else await rpc('vendor_contact_resubmit',args);
           return;
         }
         await rpc('vendor_request_submit_with_bank',{
-           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||hits.get(result.value)?.id||null,p_expected_version:x?.version||0,p_bank:sealedPayload,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null
+           p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||hits.get(result.value)?.id||null,p_expected_version:x?.version||0,p_bank:sealedPayload,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value
         });
       }finally{sealedPayload=null;resetSensitive();}
     },submit);};
    }
    for(const x of rows){
     const row=n('article','',root);n('h3',x.vendor_name,row);
-    n('p',[x.phone,x.email,x.currency,x.commercial_registration?'Commercial Registration: '+x.commercial_registration:null,x.tax_registration?'Tax Registration / VAT: '+x.tax_registration:null,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
+    n('p',[x.phone,x.email,x.currency,x.commercial_registration?'Commercial Registration: '+x.commercial_registration:null,x.legal_registration_country?'Legal registration country: '+x.legal_registration_country:null,x.tax_registration_status?'Tax status: '+x.tax_registration_status.replaceAll('_',' '):null,x.tax_registration?'Tax Registration / VAT: '+x.tax_registration:null,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
     if(dept&&x.state==='returned'&&x.request_revision!=null){
       const correctionButton=n('button','Correct and resubmit',row);correctionButton.type='button';
       correctionButton.onclick=()=>void paint(c,x).catch(e=>{status.textContent=e.message;});
@@ -146,4 +151,5 @@ window.SupplierVendorRegistry={
  }
 };
 })();
+
 
