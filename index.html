@@ -181,6 +181,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
   <button type="button" data-shared-register="projects" aria-pressed="false">Projects</button>
   <button type="button" data-shared-register="orders" aria-pressed="false">Client Purchase Requests</button>
   <button type="button" data-shared-register="customers" aria-pressed="false">Customers</button>
+  <button type="button" data-shared-register="item-costs" aria-pressed="false" hidden>Historical Item Costs</button>
   <button type="button" id="shared-purchase-history" aria-pressed="false" hidden>History</button>
  </div>
  <div id="shared-supplier-tabs" class="actions" aria-label="Supplier views" style="margin-top:14px" hidden>
@@ -204,7 +205,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 const byId = id => document.getElementById(id);
 const status = byId('status');
 const login = byId('login');
-let currentAccess=null,currentPricingAccess=null,currentSharedHistory=false,currentWorkspaceEntries=[];
+let currentAccess=null,currentPricingAccess=null,currentSharedHistory=false,currentWorkspaceEntries=[],currentScopedSharedData=false;
 const assignedWorkspaceNames={pras:'Payments Management (PRAS)',pricing:'Supplier Pricing',budget:'Project Budgeting'};
 function hasAssignedWorkspace(portal){return currentWorkspaceEntries.some(x=>x.portal===portal);}
 function assignedWorkspaceUrl(portal){return './?view=workspace-entry&workspace='+encodeURIComponent(portal);}
@@ -369,6 +370,8 @@ function renderSharedHistory(data){
  makeTable('Supplier history · no commercial values',['Supplier','Approved Comparisons Participated In','Wins','Win rate'],suppliers.map(x=>[x.name,x.quote_count,x.win_count,x.quote_count?(100*x.win_count/x.quote_count).toFixed(1)+'%':'0%']));
 }
 const sharedRegisters={"suppliers":{"label":"Suppliers","headers":["Supplier"]},"items":{"label":"Items","headers":["Item code","Description","Unit","Main group","Sub-group"]},"departments":{"label":"Departments","headers":["Department","Code","Purchase Value","Purchase %"]},"projects":{"label":"Projects","headers":["Project","Customer","Status"]},"orders":{"label":"Client Purchase Requests","headers":["Client Purchase Request","Code","Project","Customer","Project Manager"]},"customers":{"label":"Customers","headers":["Customer"]}};
+sharedRegisters['item-costs']={label:'Historical Item Costs',headers:['Item code','Item','Date','Unit','Unit cost','Currency']};
+const scopedSharedRegisters=new Set(['customers','suppliers','projects','orders','item-costs']);
 const sharedAddLabels={suppliers:'Supplier',items:'Item',departments:'Department',projects:'Project',orders:'Client Purchase Request',customers:'Customer'};
 const sharedRecordFields={
  suppliers:[['name','Supplier','text',true],['phone','Phone','tel'],['email','Email','email']],
@@ -554,7 +557,7 @@ async function openCentralAdministration(){
  byId('shared-companies-tab').hidden=false;
  byId('shared-pras-setup-tab').hidden=false;
  byId('shared-purchase-history').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||button.dataset.sharedRegister==='item-costs';
  if(register==='companies'){openCentralPrasSettings(true);return;}
  if(register==='pras-settings'){openCentralPrasSettings(false);return;}
  if(register==='user-assignments'){openSharedAssignments();return;}
@@ -597,6 +600,7 @@ function formatSharedDepartmentRow(values){
 }
 async function openSharedRegister(key){
  if(!currentSharedHistory)return;
+ if(!Object.hasOwn(sharedRegisters,key)||(currentScopedSharedData?!scopedSharedRegisters.has(key):key==='item-costs'))return;
  const selected=sharedRegisters[key],request=++sharedRegisterRequest,host=byId('shared-register-results');
  setSharedView(byId('shared-register-nav').querySelector('[data-shared-register="'+key+'"]'),'shared-register-results',key);
  host.replaceChildren();
@@ -608,7 +612,7 @@ async function openSharedRegister(key){
  const feedback=show('p','',host);feedback.className='shared-record-status';feedback.setAttribute('role','status');
  const body=show('div','Loading…',host);
  try{
-  const result=!isAdmin&&key==='orders'
+  const result=currentScopedSharedData?await rpc('scoped_shared_data',{p_register:key}):!isAdmin&&key==='orders'
    ?await rpc('shared_orders_with_manager',{})
    :await rpc(isAdmin?'shared_admin_records':'shared_register',{p_register:key});
   if(request!==sharedRegisterRequest)return;
@@ -706,9 +710,14 @@ async function openSharedHistory(){
  byId('shared-users-tab').hidden=true;
  byId('shared-companies-tab').hidden=true;
  byId('shared-pras-setup-tab').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory;
+ for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||button.dataset.sharedRegister==='item-costs';
  byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');
+ if(currentScopedSharedData){
+  for(const button of byId('shared-register-nav').querySelectorAll('button'))button.hidden=!scopedSharedRegisters.has(button.dataset.sharedRegister);
+  await openSharedRegister(scopedSharedRegisters.has(register)?register:'customers');return;
+ }
+ byId('shared-register-nav').querySelector('[data-shared-register="item-costs"]').hidden=true;
  if(register==='approved-history')await openSharedApprovedHistory();
  else if(register==='history'&&currentPricingAccess?.can_enter)openSharedPurchaseHistory();
  else await openSharedRegister(Object.hasOwn(sharedRegisters,register)?register:'departments');
@@ -721,6 +730,7 @@ async function openSession(){
  const access=await rpc('access',{});
  if(access.system_admin===true){
   currentAccess=access;
+  currentScopedSharedData=false;
   currentPricingAccess=null;
   currentSharedHistory=await rpc('shared_history_access',{}).catch(()=>false)===true;
   login.hidden=true;byId('sign-in-label').hidden=true;byId('logout').hidden=false;
@@ -732,7 +742,11 @@ async function openSession(){
  const assigned=await rpc('my_pricing_assignments',{}).catch(()=>[]);
  currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
  byId('assigned-workspace-entry').hidden=true;
- const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
+ const [legacyShared,scopedShared]=await Promise.all([
+  rpc('shared_history_access',{}).catch(()=>false),rpc('scoped_shared_data',{p_register:'access'}).catch(()=>false)
+ ]);
+ currentScopedSharedData=scopedShared===true&&legacyShared!==true;
+ const sharedHistory=legacyShared===true||currentScopedSharedData;
  // The Budget catalog is already gated by the signed-in account's effective Budget tree leaves.
  // The pricing assignment endpoint only describes Pricing, not Budget.
  const [projectManager,poIssuer,pras,scopedBudget]=await Promise.all([
