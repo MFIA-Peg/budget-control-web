@@ -1108,11 +1108,11 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   $('#browse-payment-beneficiaries').onclick = () => {
     if (registry.hidden) return;
     if(sharedRegistryMode){beneficiaryDialog.close();return;}
-    const url=new URL('./payments-management.html',location.href);
-    url.searchParams.set('view','shared-beneficiary-register');
     const selected=registration?.company;
-    if(registryCompanies.some(company=>company.id===selected))url.searchParams.set('company',selected);
-    window.open(url.href,'_blank','noopener');
+    beneficiaryDialog.close();
+    if(registryCompanies.some(company=>company.id===selected))registrySearch.elements.company.value=selected;
+    registryDialog.showModal();
+    void loadRegistry();
   };
   $('#close-beneficiary-register').onclick = () => {
     if(sharedRegistryMode){location.assign('./');return;}
