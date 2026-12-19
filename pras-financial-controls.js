@@ -45,10 +45,10 @@ window.createPrasFiscalPeriods = ({rpc,feedback,fillSelect}) => {
   }
 
   function configure(data) {
-    if (!data.administrator) { reset(); return; }
+    if (!data.companies?.length) { reset(); return; }
     const previous = fields.company.value;
     panel.hidden = false;
-    fillSelect(fields.company,data.companies.map(item => [item.id,item.code + ' · ' + item.name]),
+    fillSelect(fields.company,data.companies.map(item => [item.id,item.code ? item.code + ' · ' + item.name : item.name]),
       'Select company',previous || (data.companies.length===1 ? data.companies[0].id : ''));
     if (!fields.year.value) fields.year.value = new Intl.DateTimeFormat('en',{timeZone:'Asia/Riyadh',year:'numeric'}).format(new Date());
     if (previous!==fields.company.value) void load();

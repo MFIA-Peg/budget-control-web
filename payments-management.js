@@ -71,7 +71,7 @@
     payrollReviewRegion.hidden=event.detail!=='department';
     if (payrollReviewRegion.hidden) payrollReview.reset(); else void payrollReview.open();
   });
-  const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace});
+  const masterData = window.createPrasMasterData({rpc,feedback,refreshWorkspace:refreshMasterWorkspace,refreshTreasury:()=>loadBankSections()});
   const functionalAccess = window.createPrasFunctionalAccess({rpc,feedback});
   const cashFunding=window.createPrasCashFunding?.({rpc,mode:adminFrame?'setup':'operational'});
   const interbank=window.createPrasInterbank?.({rpc,root:$('#pras-interbank')});
@@ -496,7 +496,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   });
   const setupInstructions = Object.freeze({
     companies: 'System Administrator: open System Administration → Companies to set up a company.',
-    departments: 'System Administrator: open PRAS Settings → Departments and enable the departments for this company.',
+    departments: 'System Administrator: open PRAS Settings → Company Departments & Projects and enable the departments for this company.',
     banks: 'Sign in as Bank Officer for bank accounts or Treasury Reviewer for cash boxes: open Banks & Cash Boxes → Opening Balances → Submit Opening Balance. Finance Manager approves on the same screen.',
     roles: 'System Administrator: open PRAS Settings → Functional Roles and review which PRAS roles are available.',
     policy: 'System Administrator: open PRAS Settings → Approval Settings and save the payment approval policy.',
@@ -600,11 +600,12 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     data = result;
     page = targetPage;
     if (!adminFrame) renderDrafts();
-    for (const id of ['#pras-master-data','#pras-user-setup','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
+    for (const id of ['#pras-user-setup','#payment-approval-policy','#pras-treasury-settings']) $(id).hidden = !data.administrator;
+    $('#pras-master-data').hidden = !data.administrator && $('#pras-master-data').dataset.treasuryReady!=='yes';
     functionalAccess.configure(data.administrator);
     nativeOrganization.configure(data);
     filingAdmin.configure(data);
-    fiscal.configure(data);
+    if (data.administrator) fiscal.reset();
     sessionAudit.configure(data.administrator);
     fxPolicy.configure(data);
     approverLimit.configure(data);
@@ -614,7 +615,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     }
     operations.hidden = false;
     $('#pras-requester-panel').hidden = adminFrame;
-    if (adminFrame) {void cashFunding?.open();return 'ready';}
+    if (adminFrame) return 'ready';
     void finalBank?.refresh();
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
@@ -641,18 +642,20 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       }
       return false;
     };
+    const definitions=await retry(()=>masterData.configureTreasury());
     const opened=centralOpening?await retry(()=>centralOpening.open()):true;
     const adjusted=balanceAdjustments?await retry(()=>balanceAdjustments.open()):true;
     const funded=cashFunding?await retry(async()=>{
       const companies=await cashFunding.open();
       if(!valid()||!Array.isArray(companies))return false;
+      fiscal.configure({companies:companies.filter(c=>c.can_finance)});
       const banks=companies.filter(c=>c.can_bank||c.can_finance||c.can_treasury||c.can_accounting||c.can_final);
       if(banks.length)void interbank?.open({companies:banks});else interbank?.reset();
       bankCollections?.open(companies);
       return true;
     }):true;
     if(!valid())return;
-    const ok=opened&&adjusted&&funded;
+    const ok=definitions&&opened&&adjusted&&funded;
     bankRetry.hidden=ok;
     if(canShow()){
       status.textContent=ok?'':bankFailedText;status.hidden=ok;
