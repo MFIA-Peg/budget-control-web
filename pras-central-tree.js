@@ -15,8 +15,11 @@
   approve:'الاعتماد النهائي',return:'إرجاع',post:'ترحيل قيد',upload:'رفع مستند',proof:'إرفاق إثبات',
   issue:'إصدار أمر شراء للمورّد',submit:'إرسال للمراجعة',technical_review:'مراجعة فنية',export:'تصدير التقارير',read:'عرض التقارير'};
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
- const roleLabel=(p,k,label)=>p==='pras'?label:language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
- const permissionLabel=(p,k,label)=>p==='pras'?label:k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
+ const budgetRoles={entry:['المنشئ','Initiator'],reviewer:['مدير القسم','Department Manager'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
+ const budgetDirect={report:{read:['عرض التقارير','View Reports'],export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
+ const budgetActions={add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit for Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
+ const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'?label:language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
+ const permissionLabel=(p,k,label)=>p==='budget'&&budgetActions[k]?tr(...budgetActions[k]):p==='pras'?label:k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
 
  const css=document.createElement('style')
  css.textContent=`
@@ -223,7 +226,7 @@
  box.checked=values.has(path)
  const on=effective(path)
  if(on&&depth===5)permissions++
- if(on&&depth===4)roles++
+ if(on&&depth===4&&!(path.split('/')[2]==='budget'&&budgetDirect[path.split('/')[3]]))roles++
  if(mark){
  const count=[...values].filter(k=>k.startsWith(path+'/')&&k.split('/').length===5&&effective(k)).length
  mark.className=count?'mark':''
@@ -289,6 +292,20 @@
  const pk=dp+'/'+portalKey,sub=portal?dept:branch(dept,pk,meta.title,false)
  for(const [role,[label,...actions]] of Object.entries(meta.roles)){
  const key=pk+'/'+role, visible=allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions;
+ const direct=portalKey==='budget'?budgetDirect[role]:null;
+ if(direct){
+  if(!visible.length)continue;
+  const group=el('div',sub,'','limb level4');el('strong',group,tr('صلاحيات مستقلة','Independent permissions'));
+  const storage=el('div',group);storage.hidden=true;check(storage,key,'');
+  const list=el('div',group,'','nest perms');
+  for(const a of visible){
+   const path=key+'/'+a,lab=el('label',list),title=direct[a]?tr(...direct[a]):permissionLabel(portalKey,a,data.labels[a]);
+   check(lab,path,title);lab.append(title);
+   const box=nodes.get(path).box,onChange=box.onchange;
+   box.onchange=()=>{onChange();if(visible.some(action=>values.has(key+'/'+action)))values.add(key);else values.delete(key);sync();};
+  }
+  continue;
+ }
  if(!visible.length){
   if(primaryOnly){
    const row=el('div',sub,'','rail directory-only');
