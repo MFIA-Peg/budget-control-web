@@ -51,8 +51,8 @@
    directory=Array.isArray(result)?result:[];
    panel.hidden=!directory.length;company.replaceChildren(...directory.map(c=>new Option(c.name,c.id)));
    if(directory.some(c=>c.id===old))company.value=old;
-   status.textContent=message;render();
-  }catch(e){if(id===sequence&&!panel.hidden)status.textContent=e.message;}
+   status.textContent=message;render();return true;
+  }catch(e){if(id===sequence&&!panel.hidden)status.textContent=e.message;return false;}
  }
  form.elements.account.onchange=()=>{submissionId=null;form.elements.target.value='';sync();};
  form.elements.target.oninput=()=>{submissionId=null;sync();};

@@ -614,16 +614,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     }
     operations.hidden = false;
     $('#pras-requester-panel').hidden = adminFrame;
-    void cashFunding?.open().then(companies=>{
-      if(adminFrame||!Array.isArray(companies))return;
-      const banks=companies.filter(c=>c.can_bank||c.can_finance||c.can_treasury||c.can_accounting||c.can_final);
-      if(banks.length)void interbank?.open({companies:banks});
-      else interbank?.reset();
-      bankCollections?.open(companies);
-    });
-    if (adminFrame) return 'ready';
-    void centralOpening?.open();
-    void balanceAdjustments?.open();
+    if (adminFrame) {void cashFunding?.open();return 'ready';}
     void finalBank?.refresh();
     if (creatorView === 'returned') void handoff.loadCreator();
     $('#payment-notifications').hidden = false;
@@ -631,7 +622,46 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     return 'ready';
   }
 
+  const bankRetry=$('#pras-retry-bank-workspace');
+  let bankLoadRun=0;
+  const bankLoadingText='Loading Banks & Cash Boxes…';
+  const bankFailedText='Bank and cash sections could not finish loading. Retry Banks & Cash Boxes without signing out.';
+  async function loadBankSections(){
+    if(adminFrame)return;
+    const id=generation,run=++bankLoadRun;
+    const valid=()=>generation===id&&bankLoadRun===run;
+    bankRetry.hidden=true;
+    const canShow=()=>valid()&&(status.hidden||[bankLoadingText,bankFailedText].includes(status.textContent));
+    if(canShow()){status.hidden=false;status.textContent=bankLoadingText;}
+    const retry=async fn=>{
+      for(let attempt=0;attempt<2;attempt++){
+        if(!valid())return false;
+        try{if(await fn())return true;}catch{}
+        if(attempt===0)await new Promise(resolve=>setTimeout(resolve,350));
+      }
+      return false;
+    };
+    const opened=centralOpening?await retry(()=>centralOpening.open()):true;
+    const adjusted=balanceAdjustments?await retry(()=>balanceAdjustments.open()):true;
+    const funded=cashFunding?await retry(async()=>{
+      const companies=await cashFunding.open();
+      if(!valid()||!Array.isArray(companies))return false;
+      const banks=companies.filter(c=>c.can_bank||c.can_finance||c.can_treasury||c.can_accounting||c.can_final);
+      if(banks.length)void interbank?.open({companies:banks});else interbank?.reset();
+      bankCollections?.open(companies);
+      return true;
+    }):true;
+    if(!valid())return;
+    const ok=opened&&adjusted&&funded;
+    bankRetry.hidden=ok;
+    if(canShow()){
+      status.textContent=ok?'':bankFailedText;status.hidden=ok;
+    }
+  }
+  bankRetry.onclick=()=>void loadBankSections();
+
   function clearWorkspace() {
+    ++bankLoadRun;bankRetry.hidden=true;
     cashFunding?.reset();
     interbank?.reset();
     bankCollections?.reset();
@@ -753,6 +783,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       workspace.hidden = false;
       status.hidden = true;
       if (state === 'mfa_required') { location.replace('./'); return; }
+      void loadBankSections();
       void initializeRegistry(id);
       void reloadFinanceBudgetAccess(id);
       void workflow.refresh();

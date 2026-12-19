@@ -31,8 +31,8 @@
     balances.hidden=!balanceData.length;
     balanceCompany.replaceChildren(...balanceData.map(x=>new Option(x.name,x.id)));
     if(balanceData.some(x=>x.id===old))balanceCompany.value=old;
-    renderBalances();
-   }catch(e){if(current===balanceSequence){balanceData=[];balanceBody.replaceChildren();balanceCompany.replaceChildren();balanceStatus.textContent=e.message;}}
+    renderBalances();return true;
+   }catch(e){if(current===balanceSequence){balanceData=[];balanceBody.replaceChildren();balanceCompany.replaceChildren();balanceStatus.textContent=e.message;}return false;}
   }
   balances.querySelector('[data-balance-refresh]').onclick=()=>void openBalances();
   balanceCompany.onchange=renderBalances;
@@ -55,8 +55,9 @@
    }
   }
   async function open(message=''){
-   void openBalances();
    const current=++sequence, oldCompany=company.value;
+   const balancesLoaded=await openBalances();
+   if(current!==sequence)return false;
    try{
     const result=await rpc('central_opening_worklist',{});
     if(current!==sequence)return;
@@ -64,8 +65,8 @@
     panel.hidden=!directory.length;
     company.replaceChildren(...directory.map(x=>new Option(x.name,x.id)));
     if(directory.some(x=>x.id===oldCompany))company.value=oldCompany;
-    render();status.textContent=message;
-   }catch(e){if(current===sequence&&!panel.hidden)status.textContent=e.message;}
+    render();status.textContent=message;return balancesLoaded===true;
+   }catch(e){if(current===sequence&&!panel.hidden)status.textContent=e.message;return false;}
   }
   function dialog(c,a,action){
    selected={c,a,action};form.reset();error.textContent='';
