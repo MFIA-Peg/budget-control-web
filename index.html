@@ -526,7 +526,7 @@ function openCentralPrasSettings(companiesOnly){
  setSharedView(byId(companiesOnly?'shared-companies-tab':'shared-pras-setup-tab'),'shared-pras-setup-view',null,companiesOnly?'companies':'pras-settings');
  const url=new URL('./payments-management.html',location.href);
  url.searchParams.set('embed','system-administration');
- url.searchParams.set('v','setup-guidance-by-role');
+ url.searchParams.set('v','central-opening-balances');
  if(companiesOnly)url.searchParams.set('pane','companies');
  url.hash=companiesOnly?'system/companies':'system/departments';
  const frame=byId('shared-pras-setup-frame');
