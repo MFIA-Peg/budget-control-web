@@ -2,7 +2,7 @@
  window.createPrasCentralOpening=({rpc})=>{
   const panel=document.getElementById('pras-central-opening');
   if(!panel)return {open(){},reset(){}};
-  const list=panel.querySelector('ul'),company=panel.querySelector('[data-opening-company]'),status=panel.querySelector('[role="status"]');
+  const list=panel.querySelector('tbody'),company=panel.querySelector('[data-opening-company]'),status=panel.querySelector('[role="status"]');
   const modal=document.getElementById('pras-opening-dialog'),form=modal.querySelector('form'),error=modal.querySelector('[role="status"]');
   let directory=[],selected=null,busy=false,sequence=0;
   const el=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
@@ -36,22 +36,22 @@
   }
   balances.querySelector('[data-balance-refresh]').onclick=()=>void openBalances();
   balanceCompany.onchange=renderBalances;
-  const messages={submit:'Opening balance sent to Finance.',approve:'Opening balance approved.',return:'Opening balance returned to the submitting role.'};
+  const messages={submit:'Opening balance sent to Finance.',approve:'Opening balance approved.',return:'Opening balance returned to the submitting role.',reject:'Opening balance rejected.'};
   const money=x=>new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'}).format(x);
   function render(){
    list.replaceChildren();
    const c=directory.find(c=>c.id===company.value);
-   if(!c?.accounts?.length){list.append(el('li','No opening balances need action.'));return;}
+   if(!c?.accounts?.length){const r=el('tr',''),td=el('td','No opening balances need action.');td.colSpan=8;r.append(td);list.append(r);return;}
    for(const a of c.accounts){
-    const li=el('li',a.label+' · '+(a.type==='cash'?'Cash Box':'Bank Account'));
-    if(a.return_reason)li.append(el('p','Returned: '+a.return_reason));
-    if(a.can_submit===true)li.append(button('Submit Opening Balance',()=>dialog(c,a,'submit')));
-    if(a.status==='pending_finance'){
-      li.append(el('p','Opening: '+money(a.opening_sar)+' · Minimum: '+money(a.minimum_sar)+' · Evidence: '+a.evidence));
-      if(a.can_decide)li.append(button('Approve Opening Balance',()=>dialog(c,a,'approve')),button('Return Opening Balance',()=>dialog(c,a,'return')));
-      else li.append(el('p','An independent Finance Manager must review this account.'));
+    const r=el('tr',''),actions=el('td','');
+    const amt=v=>v==null?'—':money(v);
+    for(const v of [a.label,a.type==='cash'?'Cash Box':(a.bank_name||'Not entered'),a.type==='cash'?'—':(a.account_number||'Not entered'),a.opening_on||'Not entered',amt(a.opening_sar),amt(a.minimum_sar),[a.evidence||'',a.return_reason||'',a.status].filter(Boolean).join(' · ')])r.append(el('td',v));
+    if(a.can_submit===true)actions.append(button(a.status==='rejected'?'Submit New Opening Balance':'Submit Opening Balance',()=>dialog(c,a,'submit')));
+    if(a.status==='pending_finance'&&a.can_decide){
+     if(a.opening_on&&(a.type==='cash'||a.bank_name&&a.account_number))actions.append(button('Approve Opening Balance',()=>dialog(c,a,'approve')));
+     actions.append(button('Return Opening Balance',()=>dialog(c,a,'return')),button('Reject Opening Balance',()=>dialog(c,a,'reject')));
     }
-    list.append(li);
+    r.append(actions);list.append(r);
    }
   }
   async function open(message=''){
@@ -69,12 +69,12 @@
   }
   function dialog(c,a,action){
    selected={c,a,action};form.reset();error.textContent='';
-   form.querySelector('h2').textContent={submit:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance'}[action];
-   form.querySelector('[data-opening-label]').textContent=a.label+(action==='submit'?'':' · '+money(a.opening_sar)+' · Evidence: '+a.evidence);
-   for(const field of ['opening','minimum','evidence','note']){
-    const control=form.elements[field],show=field==='note'?action!=='submit':action==='submit';
+   form.querySelector('h2').textContent={submit:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance',reject:'Reject Opening Balance'}[action];
+   form.querySelector('[data-opening-label]').textContent=a.label+(action==='submit'?'':' · '+money(a.opening_sar)+' · Opening date: '+(a.opening_on||'Missing')+' · Evidence: '+a.evidence);
+   for(const field of ['bank_name','account_number','opening_on','opening','minimum','evidence','note']){
+    const control=form.elements[field],show=field==='note'?action!=='submit':action==='submit'&&(!['bank_name','account_number'].includes(field)||a.type==='bank');
     control.closest('label').hidden=!show;control.disabled=!show;
-    control.required=show&&(field!=='note'||action==='return');
+    control.required=show&&(field!=='note'||action==='return'||action==='reject');
    }
    modal.showModal();
   }
@@ -84,7 +84,8 @@
    const values=new FormData(form);const args={p_company:c.id,p_id:a.id};busy=true;
    form.querySelector('[type=submit]').disabled=true;error.textContent='';
    try{
-    if(action==='submit')await rpc('central_submit_opening',{...args,p_opening:values.get('opening'),p_minimum:values.get('minimum'),p_evidence:values.get('evidence')});
+    if(action==='submit')await rpc('central_submit_opening',{...args,p_opening:values.get('opening'),p_minimum:values.get('minimum'),p_evidence:values.get('evidence'),p_opening_on:values.get('opening_on'),p_bank_name:values.get('bank_name'),p_account_number:values.get('account_number')});
+    else if(action==='reject')await rpc('central_reject_opening',{...args,p_note:values.get('note')});
     else await rpc('central_decide_opening',{...args,p_approve:action==='approve',p_note:values.get('note')||null});
     modal.close();await open(messages[action]);
    }catch(e){error.textContent=e.message;}
