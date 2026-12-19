@@ -217,6 +217,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <label>Login email | البريد الإلكتروني<input name="email" type="email" required maxlength="254" readonly dir="ltr"></label>
   <label>Company | الشركة<select name="edit_employee_company" disabled></select></label>
   <label>Department | القسم<select name="edit_employee_department" disabled></select></label>
+  <label id="master-user-option" class="inline" hidden><input type="checkbox" name="pras_master_user" disabled> Master User (PRAS) — all operational roles in all companies; no Finance or Final Approval</label>
   <p id="user-details-org-feedback" class="muted" role="status"></p>
   <p id="user-details-feedback" class="muted" role="status"></p>
   <div class="actions">
@@ -792,6 +793,7 @@ function setUserDetailsEdit(active){
   const field=userDetailsForm.elements.namedItem(name);
   field.readOnly=!active||(name==='admin_username'?!protectedAdmin:(protectedAdmin&&name!=='email'));
  }
+ userDetailsForm.elements.namedItem('pras_master_user').disabled=!active||protectedAdmin||userDetails?.master===null;
  editCompany.disabled=!active||protectedAdmin||!userDetails?.organization;
  editDepartment.disabled=editCompany.disabled||!editCompany.value;
  userDetailsEdit.hidden=active;
@@ -800,10 +802,12 @@ function setUserDetailsEdit(active){
 }
 async function openUserDetails(member){
  if(!isSystemAdministrator())return;
- const state={member,email:member.email||'',profile:null,organization:null};
+ const state={member,email:member.email||'',profile:null,organization:null,master:null};
  userDetails=state;
  const fields=userDetailsForm.elements;
  $('#admin-username-label').hidden=member.system_admin!==true;
+ $('#master-user-option').hidden=member.system_admin===true;
+ fields.namedItem('pras_master_user').checked=false;
  fields.namedItem('admin_username').value=member.username||'';
  fields.namedItem('name').value=member.display_name||member.username||'';
  fields.namedItem('address').value='';
@@ -816,12 +820,14 @@ async function openUserDetails(member){
  window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
  userDetailsDialog.showModal();
  try{
-  const [profile,organization]=await Promise.all([
+  const [profile,organization,master]=await Promise.all([
    rpc('user_contact_profile',{p_user_id:member.user_id}),
-   rpc('employee_home_read',{p_user:member.user_id}).catch(()=>null)
+   rpc('employee_home_read',{p_user:member.user_id}).catch(()=>null),
+   member.system_admin?Promise.resolve(null):rpc('pras_master_user_read',{p_user:member.user_id}).catch(()=>null)
   ]);
-  state.profile=profile;state.organization=organization;
+  state.profile=profile;state.organization=organization;state.master=master;
   if(userDetails!==state||!userDetailsDialog.open)return;
+  fields.namedItem('pras_master_user').checked=state.master===true;
   fields.namedItem('name').value=state.profile.name||'';
   fields.namedItem('address').value=state.profile.address||'';
   const home=organization?.home;
@@ -850,6 +856,7 @@ userDetailsForm.onsubmit=async event=>{
  const username=fields.namedItem('admin_username').value.trim();
  const changedUsername=protectedAdmin&&username!==(state.member.username||'');
  const changedProfile=!protectedAdmin&&(name!==state.profile.name||address!==(state.profile.address||null));
+ const changedMaster=!protectedAdmin&&state.master!==null&&fields.namedItem('pras_master_user').checked!==state.master;
  const changedEmail=email!==state.email.toLowerCase();
  const priorHome=state.organization?.home;
  const changedOrganization=!protectedAdmin&&!!state.organization&&(
@@ -887,9 +894,13 @@ userDetailsForm.onsubmit=async event=>{
    state.email=state.member.email=result.email;
    fields.namedItem('email').value=state.email;
   }
+  if(changedMaster){
+   state.master=await rpc('pras_master_user_save',{p_user:state.member.user_id,p_enabled:fields.namedItem('pras_master_user').checked,p_expected:state.master});
+   fields.namedItem('pras_master_user').checked=state.master===true;
+  }
   setUserDetailsEdit(false);
-  userDetailsFeedback.textContent=changedUsername||changedProfile||changedEmail||changedOrganization?'Account details saved.':'No changes.';
-  if(changedUsername||changedProfile||changedEmail||changedOrganization)await load().catch(()=>{});
+  userDetailsFeedback.textContent=changedUsername||changedProfile||changedEmail||changedOrganization||changedMaster?'Account details saved.':'No changes.';
+  if(changedUsername||changedProfile||changedEmail||changedOrganization||changedMaster)await load().catch(()=>{});
  }catch(e){
   userDetailsFeedback.textContent=(profileSaved?'Name/address saved. ': '')+e.message;
  }finally{userDetailsSave.disabled=userDetailsClose.disabled=false;}

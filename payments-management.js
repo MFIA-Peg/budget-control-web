@@ -495,7 +495,7 @@
   const setupInstructions = Object.freeze({
     companies: 'System Administrator: open System Administration → Companies to set up a company.',
     departments: 'System Administrator: open PRAS Settings → Departments and enable the departments for this company.',
-    banks: 'Sign in as Treasury Reviewer: in PRAS, open Banks & Cash Boxes → Opening Balances → Submit Opening Balance. Then sign in as Finance Manager to approve the opening balance on that same screen.',
+    banks: 'Sign in as Bank Officer for bank accounts or Treasury Reviewer for cash boxes: open Banks & Cash Boxes → Opening Balances → Submit Opening Balance. Finance Manager approves on the same screen.',
     roles: 'System Administrator: open PRAS Settings → Functional Roles and review which PRAS roles are available.',
     policy: 'System Administrator: open PRAS Settings → Approval Settings and save the payment approval policy.',
     assigned: 'System Administrator: open Users → Assignments → PRAS to assign the required roles and permissions.'
