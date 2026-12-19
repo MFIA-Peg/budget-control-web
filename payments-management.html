@@ -43,10 +43,10 @@
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
-<script defer src="./pras-central-opening.js?v=central-opening-balances"></script>
+<script defer src="./pras-central-opening.js?v=current-balances-1"></script>
 <script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
-<script defer src="./payments-management.js?v=funding-five-routes"></script>
-<script defer src="./pras-stage-nav.js?v=funding-five-routes"></script>
+<script defer src="./payments-management.js?v=current-balances-1"></script>
+<script defer src="./pras-stage-nav.js?v=current-balances-1"></script>
 <style>
   [hidden]{display:none!important}
   html[data-central-admin] body>header,
@@ -247,6 +247,12 @@
  <div class="pras-toolbar"><h2>Incoming Bank Collections</h2><button type="button" data-collection-refresh>Refresh</button></div>
  <div class="pras-form-row"><label>Company <select data-collection-company></select></label><label>Role <select data-collection-role></select></label></div><div data-collection-host></div>
 </section>
+      <section id="pras-current-balances" class="panel pras-panel" hidden>
+        <div class="pras-toolbar"><h2>Current Bank and Cash Balances</h2><button type="button" data-balance-refresh>Refresh</button></div>
+        <label>Company <select data-balance-company></select></label>
+        <p role="status"></p>
+        <div class="table-wrap"><table><thead><tr><th>Account</th><th>Type</th><th>Status</th><th>Current Balance (SAR)</th><th>Reserved (SAR)</th><th>Available (SAR)</th></tr></thead><tbody></tbody></table></div>
+      </section>
       <section id="pras-central-opening" class="panel pras-panel" hidden>
         <div class="pras-toolbar"><h2>Treasury Opening Balances</h2><button type="button" data-opening-refresh>Refresh</button></div>
         <label>Company <select data-opening-company></select></label>
