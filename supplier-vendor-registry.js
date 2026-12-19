@@ -5,7 +5,7 @@ const exists=(rows,c,r,p,d=null)=>rows.some(x=>identity(x.company_id)===identity
 window.SupplierVendorRegistry={
  boot({rpc,onCatalogChanged}){
   const n=(tag,txt='',host)=>{const el=document.createElement(tag);el.textContent=txt;if(host)host.append(el);return el;};
-  let dialog,root,grants=[],companies=[],seq=0;
+  let dialog,root,grants=[],companies=[],seq=0,preserveComparison=false;
   async function paint(c, correction=null){
    const generation=++seq;
    root.replaceChildren();
@@ -21,7 +21,7 @@ window.SupplierVendorRegistry={
    const dept=grants.find(x=>identity(x.company_id)===identity(c)&&norm(x.department)==='procurement'&&x.role_code==='entry'&&x.permission_code==='add');
    const mutate=async(button,operation)=>{
     button.disabled=true;
-    try{await operation();try{await onCatalogChanged?.();}catch{}if(dialog.open)await paint(c);}
+    try{await operation();try{if(!preserveComparison)await onCatalogChanged?.();}catch{}if(dialog.open)await paint(c);}
     catch(e){status.textContent=e.message;button.disabled=false;}
    };
    if(dept){
@@ -122,7 +122,8 @@ window.SupplierVendorRegistry={
     }
    }
   }
-  return {async open(){
+  const registry={async open(options={}){
+   preserveComparison=options.preserveComparison===true;
    if(!dialog){dialog=n('dialog','',document.body);root=n('div','',dialog);}
    dialog.showModal();root.replaceChildren();const t=n('p','Loading…',root);
    const bailout=n('button','Close',root);bailout.onclick=()=>dialog.close();
@@ -130,9 +131,18 @@ window.SupplierVendorRegistry={
     grants=await rpc('my_pricing_assignments');
     companies=[...new Map((grants||[]).filter(x=>['entry','reviewer','approver'].includes(x.role_code)).map(x=>[identity(x.company_id),{id:identity(x.company_id),name:x.company||identity(x.company_id)}])).values()];
     if(!companies.length)throw Error('No verified Supplier Pricing permissions.');
-    if(dialog.open)await paint(companies[0].id);
+    const inComparison=preserveComparison&&grants.filter(g=>identity(g.department_id)===identity(options.department)&&g.role_code==='entry');
+    const scope=inComparison&&[...new Set(inComparison.map(g=>identity(g.company_id)))];
+    if(dialog.open)await paint(scope?.length===1?scope[0]:companies[0].id);
    }catch(e){t.textContent=e.message;if(!t.isConnected){root.replaceChildren();n('p',e.message,root);n('button','Close',root).onclick=()=>dialog.close();}}
   }};
+  const addSupplier=document.getElementById('add-supplier');
+  if(addSupplier&&onCatalogChanged){
+   const shortcut=n('button','Supplier not listed? Request registration');shortcut.type='button';shortcut.className='secondary';
+   addSupplier.after(shortcut);
+   shortcut.onclick=()=>void registry.open({preserveComparison:true,department:document.getElementById('department-id')?.value});
+  }
+  return registry;
  }
 };
 })();
