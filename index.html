@@ -733,25 +733,29 @@ async function openSession(){
  currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
  byId('assigned-workspace-entry').hidden=true;
  const sharedHistory=await rpc('shared_history_access',{}).catch(()=>false);
- const [projectManager,poIssuer,pras]=await Promise.all([
+ // The Budget catalog is already gated by the signed-in account's effective Budget tree leaves.
+ // The pricing assignment endpoint only describes Pricing, not Budget.
+ const [projectManager,poIssuer,pras,scopedBudget]=await Promise.all([
   rpc('pricing_project_manager_access',{}).catch(()=>false),rpc('pricing_line_inbox_access',{}).catch(()=>false),
-  rpc('pras_access',{}).then(value=>value===true).catch(()=>false)
+  rpc('pras_access',{}).then(value=>value===true).catch(()=>false),
+  access.can_view ? Promise.resolve(false) : request(session,'/rest/v1/rpc/project_budget_catalog',{}).then(value=>value?.access?.can_view===true).catch(()=>false)
  ]);
- if(!access.finance_admin&&!access.system_admin&&!access.can_view&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras&&!currentWorkspaceEntries.length){
+ const budgetAvailable=access.can_view||scopedBudget||hasAssignedWorkspace('budget');
+ if(!access.finance_admin&&!access.system_admin&&!budgetAvailable&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras&&!currentWorkspaceEntries.length){
   const error=new Error('This account has no active workspace permission.');
   error.code='workspace_access_denied';
   throw error;
  }
  currentAccess=access;currentPricingAccess=pricing;currentSharedHistory=sharedHistory===true;
  const budgetCard=byId('project-budgeting-live-module');
- budgetCard.hidden=!access.can_view&&!hasAssignedWorkspace('budget');
+ budgetCard.hidden=!budgetAvailable;
  const budgetAssignedAction=currentWorkspaceEntries.some(e=>e.portal==='budget'&&(
   e.role_code==='entry'&&['add','edit','submit'].includes(e.permission_code) || e.role_code==='reviewer'&&['review','return'].includes(e.permission_code) ||
   e.role_code==='procurement_manager'&&['review_second','return'].includes(e.permission_code) ||
   e.role_code==='approver'&&['approve','return'].includes(e.permission_code) ||
   e.role_code==='actuals'&&e.permission_code==='enter' || e.role_code==='report'&&['read','export'].includes(e.permission_code)
  ));
- budgetCard.href=access.can_view||budgetAssignedAction?'./project-budgeting.html?v=scoped-budget-flow':assignedWorkspaceUrl('budget');
+ budgetCard.href=access.can_view||scopedBudget||budgetAssignedAction?'./project-budgeting.html?v=scoped-budget-flow':assignedWorkspaceUrl('budget');
  byId('pricing-module').hidden=!pricing.can_enter&&!hasAssignedWorkspace('pricing');
  byId('project-manager-module').hidden=!projectManager;
  byId('pricing-issuer-module').hidden=!poIssuer;
