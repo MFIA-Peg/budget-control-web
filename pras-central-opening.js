@@ -1,0 +1,70 @@
+(() => {
+ window.createPrasCentralOpening=({rpc})=>{
+  const panel=document.getElementById('pras-central-opening');
+  if(!panel)return {open(){},reset(){}};
+  const list=panel.querySelector('ul'),company=panel.querySelector('[data-opening-company]'),status=panel.querySelector('[role="status"]');
+  const modal=document.getElementById('pras-opening-dialog'),form=modal.querySelector('form'),error=modal.querySelector('[role="status"]');
+  let directory=[],selected=null,busy=false,sequence=0;
+  const el=(tag,text)=>{const x=document.createElement(tag);x.textContent=text;return x};
+  const button=(label,fn)=>{const b=el('button',label);b.type='button';b.onclick=fn;return b};
+  const messages={submit:'Opening balance sent to Finance.',approve:'Opening balance approved.',return:'Opening balance returned to Treasury.'};
+  const money=x=>new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'}).format(x);
+  function render(){
+   list.replaceChildren();
+   const c=directory.find(c=>c.id===company.value);
+   if(!c?.accounts?.length){list.append(el('li','No opening balances need action.'));return;}
+   for(const a of c.accounts){
+    const li=el('li',a.label+' · '+(a.type==='cash'?'Cash Box':'Bank Account'));
+    if(a.return_reason)li.append(el('p','Returned: '+a.return_reason));
+    if(c.can_submit&&['defined','returned'].includes(a.status))li.append(button('Submit Opening Balance',()=>dialog(c,a,'submit')));
+    if(a.status==='pending_finance'){
+      li.append(el('p','Opening: '+money(a.opening_sar)+' · Minimum: '+money(a.minimum_sar)+' · Evidence: '+a.evidence));
+      if(a.can_decide)li.append(button('Approve Opening Balance',()=>dialog(c,a,'approve')),button('Return Opening Balance',()=>dialog(c,a,'return')));
+      else li.append(el('p','An independent Finance Manager must review this account.'));
+    }
+    list.append(li);
+   }
+  }
+  async function open(message=''){
+   const current=++sequence, oldCompany=company.value;
+   try{
+    const result=await rpc('central_opening_worklist',{});
+    if(current!==sequence)return;
+    directory=Array.isArray(result)?result:[];
+    panel.hidden=!directory.length;
+    company.replaceChildren(...directory.map(x=>new Option(x.name,x.id)));
+    if(directory.some(x=>x.id===oldCompany))company.value=oldCompany;
+    render();status.textContent=message;
+   }catch(e){if(current===sequence&&!panel.hidden)status.textContent=e.message;}
+  }
+  function dialog(c,a,action){
+   selected={c,a,action};form.reset();error.textContent='';
+   form.querySelector('h2').textContent={submit:'Submit Opening Balance',approve:'Approve Opening Balance',return:'Return Opening Balance'}[action];
+   form.querySelector('[data-opening-label]').textContent=a.label+(action==='submit'?'':' · '+money(a.opening_sar)+' · Evidence: '+a.evidence);
+   for(const field of ['opening','minimum','evidence','note']){
+    const control=form.elements[field],show=field==='note'?action!=='submit':action==='submit';
+    control.closest('label').hidden=!show;control.disabled=!show;
+    control.required=show&&(field!=='note'||action==='return');
+   }
+   modal.showModal();
+  }
+  form.onsubmit=async e=>{
+   e.preventDefault();if(!selected||busy)return;
+   const {c,a,action}=selected;
+   const values=new FormData(form);const args={p_company:c.id,p_id:a.id};busy=true;
+   form.querySelector('[type=submit]').disabled=true;error.textContent='';
+   try{
+    if(action==='submit')await rpc('central_submit_opening',{...args,p_opening:values.get('opening'),p_minimum:values.get('minimum'),p_evidence:values.get('evidence')});
+    else await rpc('central_decide_opening',{...args,p_approve:action==='approve',p_note:values.get('note')||null});
+    modal.close();await open(messages[action]);
+   }catch(e){error.textContent=e.message;}
+   finally{busy=false;form.querySelector('[type=submit]').disabled=false;}
+  };
+  panel.querySelector('[data-opening-refresh]').onclick=()=>void open();
+  company.onchange=render;
+  modal.querySelector('[data-opening-close]').onclick=()=>{if(!busy)modal.close();};
+  modal.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+  modal.addEventListener('close',()=>{selected=null;form.reset();error.textContent='';});
+  return {open,reset(){++sequence;directory=[];panel.hidden=true;list.replaceChildren();status.textContent='';if(modal.open)modal.close();}};
+ };
+})();
