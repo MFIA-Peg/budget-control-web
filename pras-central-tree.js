@@ -17,8 +17,9 @@
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
  const budgetRoles={entry:['المنشئ','Initiator'],reviewer:['مدير القسم','Department Manager'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
  const budgetDirect={report:{read:['عرض التقارير','View Reports'],export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
+ const reportChoices={budget:budgetDirect.report,pras:{read:['عرض التقارير','Read Reports'],export:['تصدير التقارير','Export Reports']}};
  const budgetActions={add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit to Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
- const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'?(language()==='en'?(k==='finance'?'Finance Manager':rolesEn[k]||label):label):language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
+ const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'&&k==='creator'?tr('المنشئ','Initiator'):p==='pras'?(language()==='en'?(k==='finance'?'Finance Manager':rolesEn[k]||label):label):language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
  const permissionLabel=(p,k,label)=>p==='budget'&&budgetActions[k]?tr(...budgetActions[k]):p==='pras'?(language()==='en'?(k==='approve'?'Final Approval':permissionsEn[k]||label):label):k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
 
  const css=document.createElement('style')
@@ -61,7 +62,7 @@
  const summary=el('span',footer);summary.id='tree-summary';footer.prepend(summary)
  const print=el('button',footer,'Open Permissions PDF','secondary');print.type='button';print.id='tree-print-permissions';
  const portalsEn={pras:'Payments Management (PRAS)',budget:'Project Budgeting',pricing:'Supplier Pricing'};
- const rolesEn={treasury:'Treasury Reviewer',bank:'Bank Officer',creator:'Requester',manager:'Department Manager',
+ const rolesEn={treasury:'Treasury Reviewer',bank:'Bank Officer',creator:'Initiator',manager:'Department Manager',
    project:'Project Manager',finance:'Finance Approver',final:'Final Approver',procurement:'Purchasing Manager',
    cash:'Cash Custodian',accounting:'Accounting',report:'Reports',reviewer:'Reviewer',
    issuer:'Vendor PO Issuer',entry:'Data Entry',approver:'Final Approver'};
@@ -79,7 +80,11 @@
          for(const permission of permissions){
            const parts=[company,department,portal,role,permission];
            if(!parts.every((_,idx)=>keys.has(parts.slice(0,idx+1).join('/'))))continue;
-           const display=[section.company,section.department,portalsEn[portal]||portal,label||rolesEn[role]||role,data.labels?.[permission]||permissionsEn[permission]||permission];
+           const roleText=roleLabel(portal,role,label||rolesEn[role]||role);
+           const rawPermission=language()==='en'?(permissionsEn[permission]||data.labels?.[permission]):(data.labels?.[permission]||permissionsEn[permission]);
+           const direct=portal==='budget'?budgetDirect[role]?.[permission]:null;
+           const permissionText=role==='report'&&reportChoices[portal]?.[permission]?tr(...reportChoices[portal][permission]):direct?tr(...direct):permissionLabel(portal,permission,rawPermission||permission);
+           const display=[section.company,section.department,portalLabel(portal,meta),roleText,permissionText];
            let node=rootNode;
            parts.forEach((part,level)=>{
              if(!node.children.has(part))node.children.set(part,{children:new Map(),label:String(display[level]??part)});
@@ -96,7 +101,7 @@
  }
  function printable(user,data,saved){
    try{
-    window.openPrasPermissionsPdf({name:data?.name||nameOf(user),workspaceRole:'Workspace role: '+roleOf(user),rows:data?savedRows(data,saved):[]});
+    window.openPrasPermissionsPdf({name:data?.name||nameOf(user),workspaceRole:tr('دور المستخدم: ','Workspace role: ')+roleOf(user),rows:data?savedRows(data,saved):[],language:language()});
    }catch(error){status.textContent=error.message||'The permissions PDF could not be opened.';}
  }
  async function allSavedAssignmentRows(user,rpc){
@@ -121,7 +126,7 @@
      keys.add(company);keys.add(company+'/'+dept);
     }
     const saved=savedRows({...data,catalog:{[portal]:data.catalog[portal]}},keys);
-    return [{level:0,label:title},...(saved.length?saved.map(row=>({...row,level:Math.min(4,row.level+1)})):[{level:1,label:'No saved permissions'}])];
+    return [{level:0,label:portalLabel(portal,data.catalog[portal])},...(saved.length?saved.map(row=>({...row,level:Math.min(4,row.level+1)})):[{level:1,label:tr('لا توجد صلاحيات محفوظة','No saved permissions')}])];
    }catch{
     throw Error('Could not load saved permissions for '+title+'. No partial report was created.');
    }
@@ -134,13 +139,13 @@
    viewer=window.open('about:blank','_blank');
    if(!viewer)throw Error('Allow pop-ups to open the permissions PDF.');
    viewer.opener=null;
-   viewer.document.title='Loading saved permissions';
-   viewer.document.body.textContent='Loading saved permissions from all three workspaces…';
+   viewer.document.title=tr('تحميل الصلاحيات المحفوظة','Loading saved permissions');
+   viewer.document.body.textContent=tr('جارٍ تحميل الصلاحيات من البوابات الثلاث…','Loading saved permissions from all three workspaces…');
    print.disabled=true;
    await requireTreeSession(rpc);
    const rows=await allSavedAssignmentRows(user,rpc);
    if(seq!==run||viewer.closed){if(!viewer.closed)viewer.close();return;}
-   window.openPrasPermissionsPdf({name:nameOf(user),workspaceRole:'Saved permissions · all workspaces',rows,existingViewer:viewer});
+   window.openPrasPermissionsPdf({name:nameOf(user),workspaceRole:tr('الصلاحيات المحفوظة · كل البوابات','Saved permissions · all workspaces'),rows,existingViewer:viewer,language:language()});
   }catch(error){if(viewer&&!viewer.closed)viewer.close();if(seq===run)status.textContent=error.message||'The permissions PDF could not be opened.';}
   finally{if(seq===run)print.disabled=false;}
  }
@@ -177,7 +182,7 @@
  locale.onclick=()=>{
    if(root.inert||(!save.disabled&&!confirm(tr('تجاهل الاختيارات غير المحفوظة؟','Discard unsaved selections?'))))return;
    try{localStorage.setItem(localeKey,tr('en','ar'))}catch{return}
-   document.querySelectorAll('[data-assignment-label]').forEach(button=>{button.textContent=assignmentTitle()});
+   document.querySelectorAll('[data-assignment-label]').forEach(button=>{button.title=assignmentTitle();button.setAttribute('aria-label',button.title)});
    void window.openCentralTree(user,rpc,{workspaceOnly,portal,primaryOnly});
  };
  save.textContent=tr('حفظ التعيينات','Save assignments');print.textContent=tr('فتح ملف الصلاحيات','Open Permissions PDF');
@@ -258,7 +263,7 @@
  }else if(home)data.centers.sort((a,b)=>Number(b.company_id===home.company_id&&b.department_id===home.department_id)-Number(a.company_id===home.company_id&&a.department_id===home.department_id));
  const allowed=Array.isArray(data.available_paths)?new Set(data.available_paths):null;
  const canSave=!primaryOnly||data.editable!==false;
- const values=new Set(data.keys),opened=new Set(),nodes=new Map(),reportMirrors=new Map()
+ const values=new Set(data.keys),opened=new Set(),nodes=new Map(),reportMirrors=new Map(),rolePresets=new Map()
  let old=new Set(values)
 
  const effective=k=>k.split('/').every((x,i,t)=>portal&&i<3||values.has(t.slice(0,i+1).join('/')))
@@ -281,7 +286,7 @@
  box.checked=values.has(path)
  const on=effective(path)
  if(on&&depth===5)permissions++
- if(on&&depth===4&&!(path.split('/')[2]==='budget'&&budgetDirect[path.split('/')[3]]))roles++
+ if(on&&depth===4&&!(path.split('/')[2]==='budget'&&budgetDirect[path.split('/')[3]])&&!(path.split('/')[2]==='pras'&&path.split('/')[3]==='report'))roles++
  if(mark){
  const count=[...values].filter(k=>k.startsWith(path+'/')&&k.split('/').length===5&&effective(k)).length
  mark.className=count?'mark':''
@@ -295,21 +300,22 @@
  const box=el('input',parent);box.type='checkbox';box.disabled=!canSave;box.dataset.key=path;box.setAttribute('aria-label',name)
  nodes.set(path,{box})
  box.onchange=()=>{
-  if(box.checked)values.add(path);
+  if(box.checked){values.add(path);for(const key of rolePresets.get(path)||[]){values.add(key);values.add(key.split('/').slice(0,4).join('/'));}}
   else for(const key of [...values])if(key===path||key.startsWith(path+'/'))values.delete(key);
   status.textContent=help;sync()
  }
  }
- function appendBudgetReportChoices(parent,storageParent,pk,meta){
+ function appendReportChoices(parent,storageParent,pk,meta,portalKey){
+ const labels=reportChoices[portalKey];
  const reportRole=pk+'/report';
- const actions=(meta.roles?.report||[]).slice(1).filter(action=>budgetDirect.report[action]&&(!allowed||allowed.has(reportRole+'/'+action)));
- if(!actions.length)return;
+ const actions=(meta.roles?.report||[]).slice(1).filter(action=>labels[action]&&(!allowed||allowed.has(reportRole+'/'+action)));
+ if(!actions.length)return [];
  if(!nodes.has(reportRole)){
   const storage=el('div',storageParent);storage.hidden=true;check(storage,reportRole,'');
   for(const action of actions)check(storage,reportRole+'/'+action,'');
  }
  for(const action of actions){
-  const path=reportRole+'/'+action,text=tr(...budgetDirect.report[action]),row=el('label',parent);
+  const path=reportRole+'/'+action,text=tr(...labels[action]),row=el('label',parent);
   const box=el('input',row);box.type='checkbox';box.disabled=!canSave;box.dataset.reportPermission=path;
   box.setAttribute('aria-label',text);row.append(text);
   if(!reportMirrors.has(path))reportMirrors.set(path,[]);
@@ -321,6 +327,7 @@
    status.textContent=help;sync();
   };
  }
+ return actions.map(action=>reportRole+'/'+action);
  }
  function branch(parent,path,name,open=false){
  const depth=path.split('/').length
@@ -375,7 +382,7 @@
   roleEntries.sort(([l],[r])=>orderOf(l)-orderOf(r));
  }
  for(const [role,[label,...actions]] of roleEntries){
- if(portalKey==='budget'&&role==='report')continue;
+ if(reportChoices[portalKey]&&role==='report')continue;
  const key=pk+'/'+role, visible=allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions;
  const direct=portalKey==='budget'?budgetDirect[role]:null;
  if(direct){
@@ -401,7 +408,8 @@
  }
  const items=branch(sub,key,roleLabel(portalKey,role,label),false);
  for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
- if(portalKey==='budget'&&['entry','reviewer','procurement_manager','approver'].includes(role))appendBudgetReportChoices(items,sub,pk,meta);
+ const reports=reportChoices[portalKey]?appendReportChoices(items,sub,pk,meta,portalKey):[];
+ rolePresets.set(key,[...visible.map(a=>key+'/'+a),...reports]);
  }
  }}
  status.textContent=canSave?help:tr('عرض فقط. جلسة التحقق غير نشطة. سجّل الدخول من الرئيسية من جديد.','Read only. Your verified session is not active. Sign in again from Workspace Home.');sync()
