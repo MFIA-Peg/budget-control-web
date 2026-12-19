@@ -45,7 +45,7 @@
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
 <script defer src="./pras-central-opening.js?v=bank-load-1"></script>
 <script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
-<script defer src="./pras-balance-adjustments.js?v=bank-load-1"></script>
+<script defer src="./pras-balance-adjustments.js?v=effective-date"></script>
 <script defer src="./payments-management.js?v=bank-load-1"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script defer src="./pras-stage-nav.js?v=balance-adjustment-1"></script>
@@ -256,11 +256,12 @@
 <label>Company <select data-adj-company></select></label>
 <p role="status"></p>
 <form data-adj-form hidden>
-<p>Enter the verified current balance, including all movements already recorded. Finance approval posts the difference as a separate correction; it does not change the opening balance.</p>
+<p>Enter the verified closing balance on the Adjustment Date. Approval posts the difference on that date, recalculating subsequent balances. Closed periods cannot be changed.</p>
 <div class="pras-form-row">
 <label>Account <select name="account" required></select></label>
-<label>Current recorded balance (SAR) <input name="before" readonly></label>
-<label>Verified corrected balance (SAR) <input type="number" name="target" step="0.01" required></label>
+<label>Adjustment Date <input type="date" name="adjustment_on" required></label>
+<label>Recorded balance on Adjustment Date (SAR) <input name="before" readonly></label>
+<label>Verified closing balance on Adjustment Date (SAR) <input type="number" name="target" step="0.01" required></label>
 <label>Adjustment difference (SAR) <input name="delta" readonly></label>
 <label>Evidence date <input name="evidence_on" type="date" required></label>
 <label>Evidence reference <input name="reference" maxlength="150" required></label>
@@ -268,7 +269,7 @@
 <label>Supporting documents (PDF, PNG, JPEG; max 3) <input name="documents" type="file" accept="application/pdf,image/png,image/jpeg" multiple required></label>
 </div><button type="submit">Submit for Finance Approval</button>
 </form>
-<div class="table-wrap"><table><thead><tr><th>Account</th><th>Recorded</th><th>Corrected</th><th>Difference</th><th>Evidence / Reason</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div>
+<div class="table-wrap"><table><thead><tr><th>Account</th><th>Adjustment Date</th><th>Recorded</th><th>Corrected</th><th>Difference</th><th>Evidence / Reason</th><th>Approval Date</th><th>Status</th><th>Action</th></tr></thead><tbody></tbody></table></div>
 <dialog data-adj-dialog><form method="dialog"><h3></h3><p data-adj-detail></p><label data-adj-note-label>Note or reference <input name="note" maxlength="1000"></label><div class="pras-actions"><button type="button" data-adj-cancel>Cancel</button><button type="submit">Confirm</button></div><p role="status"></p></form></dialog>
 </section>
 <section id="pras-current-balances" class="panel pras-panel" hidden>
