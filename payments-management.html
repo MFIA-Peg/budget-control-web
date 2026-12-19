@@ -43,7 +43,7 @@
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
-<script defer src="./pras-central-opening.js?v=opening-date-1"></script>
+<script defer src="./pras-central-opening.js?v=opening-date-2"></script>
 <script defer src="./pras-funding-workspace.js?v=funding-five-routes"></script>
 <script defer src="./pras-balance-adjustments.js?v=2"></script>
 <script defer src="./payments-management.js?v=user-badge-1"></script>
@@ -933,10 +933,7 @@
     <form class="pras-form" id="treasury-form">
       <div id="treasury-create-fields" class="pras-form-row" hidden>
         <label>Defined Account <select name="definition" disabled></select></label>
-        <label>Bank name <input name="bank_name" maxlength="120"></label>
-<label>Account number <input name="account_number" maxlength="100"></label>
-<label>Opening Balance Date <input name="opening_on" type="date"></label>
-<label>Opening Balance (SAR) <input name="opening" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
+        <label>Opening Balance (SAR) <input name="opening" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
         <label>Minimum Balance (SAR) <input name="minimum" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?"></label>
         <label>Opening Balance Evidence Reference <input name="evidence" maxlength="150"></label>
       </div>
@@ -1151,6 +1148,9 @@
   </dialog>
 <dialog id="pras-opening-dialog" aria-labelledby="pras-opening-title">
 <form><h2 id="pras-opening-title">Opening Balance</h2><p data-opening-label></p>
+<label>Bank name <input name="bank_name" maxlength="120"></label>
+<label>Account number <input name="account_number" maxlength="100"></label>
+<label>Opening Balance Date <input name="opening_on" type="date"></label>
 <label>Opening Balance (SAR) <input name="opening" type="number" min="0" max="999999999999.99" step="0.01"></label>
 <label>Minimum Balance (SAR) <input name="minimum" type="number" min="0" max="999999999999.99" step="0.01"></label>
 <label>Evidence Reference <input name="evidence" maxlength="150"></label>
