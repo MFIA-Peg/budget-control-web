@@ -29,7 +29,17 @@
    }
 
    if(model.can_start){
-    if(!model.customers.length)draft.textContent='No customer is authorized for this department. Ask the administrator to link an existing customer.';
+    const form=document.createElement('form'),heading=document.createElement('h3');heading.textContent='Request a customer';form.append(heading);draft.append(form);
+    const hint=document.createElement('p');hint.textContent='Enter the exact customer name to request linking an existing customer. Customer details already on file are not overwritten.';form.append(hint);
+    field(form,'Customer name','name');field(form,'Phone','phone','tel',false);
+    field(form,'Approved email','approved_email','email',false);field(form,'Relationship start date','relationship_started_on','date',false);
+    const send=document.createElement('button');send.textContent='Submit customer for department review';form.append(send);
+    form.onsubmit=async e=>{e.preventDefault();send.disabled=true;const p_data=Object.fromEntries(new FormData(form));const key=JSON.stringify(p_data);
+     if(form.dataset.payload!==key){form.dataset.payload=key;form.dataset.request=crypto.randomUUID();}
+     try{await request('submit',{p_id:form.dataset.request,p_kind:'customer',p_data});await render();}catch(e){status.textContent=e.message;send.disabled=false;}
+    };
+
+    if(!model.customers.length){const empty=document.createElement('p');empty.textContent='No customer is approved for this department yet. Submit a customer request above.';draft.append(empty);}
     else for(const kind of ['project','cpr']){
      const form=document.createElement('form'),heading=document.createElement('h3');heading.textContent=kind==='project'?'Request a project':'Request a Client Purchase Request';form.append(heading);draft.append(form);
      if(kind==='project'){
@@ -37,7 +47,7 @@
      }else{
       if(!model.projects.length){form.append('An approved project is needed first.');continue;}
       const p=field(form,'Project','project_id','select');opt(p,'Choose an approved project','');for(const x of model.projects)opt(p,x.name,x.id);
-      field(form,'CPR number','order_number');field(form,'Code','code');const b=field(form,'Billing type','billing_type','select');opt(b,'Milestones','milestones');opt(b,'Monthly rental','monthly_rental');
+      field(form,'Client Purchase Order Number','order_number');field(form,'ERP Code','code');const b=field(form,'Billing type','billing_type','select');opt(b,'Milestones','milestones');opt(b,'Monthly rental','monthly_rental');
       const v=field(form,'Contract value','contract_value','number',false);v.min=0;v.step='0.01';
      }
      field(form,'Start date','start_date','date',false);field(form,'End date','end_date','date',false);
@@ -72,7 +82,7 @@
      const f=document.createElement('form');row.append(f);
      for(const [key,value] of Object.entries(item.payload)){
       if(key==='customer_id'||key==='project_id')continue;
-      const control=field(f,key.replaceAll('_',' '),key,key.endsWith('_date')?'date':'text',false);control.value=value??'';
+      const control=field(f,key.replaceAll('_',' '),key,(key.endsWith('_date')||key.endsWith('_on'))?'date':'text',false);control.value=value??'';
      }
      const b=document.createElement('button');b.textContent='Correct and resubmit';f.append(b);
      f.onsubmit=async e=>{e.preventDefault();b.disabled=true;const p_data={...item.payload,...Object.fromEntries(new FormData(f))};
