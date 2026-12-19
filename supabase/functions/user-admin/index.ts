@@ -135,7 +135,7 @@ Deno.serve(async (req: Request) => {
             verified.user?.app_metadata?.[generationKey] !== generation)
           return reply(409, { error: "Your account setup changed. Sign in again." });
         const updated = await requestUpstream(url + "/auth/v1/user", {
-          method: "PUT", headers: authHeaders,
+          method: "PUT", headers: { apikey: anonKey, Authorization: authorization, "Content-Type": "application/json" },
           body: JSON.stringify({ password: next, current_password: current }),
         });
         if (!updated.ok) return reply(updated.status >= 500 ? 502 : 400, { error: await message(updated) });
