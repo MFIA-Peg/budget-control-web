@@ -47,7 +47,7 @@
 <script defer src="./pras-central-opening.js?v=treasury-definition-1"></script>
 <script defer src="./pras-funding-workspace.js?v=canonical-1"></script>
 <script defer src="./pras-balance-adjustments.js?v=effective-date"></script>
-<script defer src="./payments-management.js?v=canonical-1"></script>
+<script defer src="./payments-management.js?v=shared-beneficiary-register-1"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script defer src="./pras-stage-nav.js?v=shared-project-links-1"></script>
 <style>
@@ -771,7 +771,7 @@
     </form>
   </dialog>
   <dialog id="payment-beneficiary-register" aria-labelledby="payment-beneficiary-register-heading">
-    <div class="pras-toolbar"><h2 id="payment-beneficiary-register-heading">Beneficiary Register</h2><button id="close-beneficiary-register" type="button">Close</button></div>
+    <div class="pras-toolbar"><h2 id="payment-beneficiary-register-heading">Shared Beneficiary Register</h2><button id="close-beneficiary-register" type="button">Close</button></div>
       <section id="beneficiary-registry" class="panel pras-panel" hidden>
         <p class="muted">Attach proof of account ownership to activate a beneficiary for payment.</p>
         <form id="beneficiary-search" class="pras-form" role="search">
@@ -798,7 +798,7 @@
     <form id="beneficiary-form" class="pras-form" autocomplete="off">
       <h2 id="beneficiary-title">New Beneficiary</h2>
       <p id="beneficiary-company" class="muted"></p>
-      <div class="pras-actions"><button id="browse-payment-beneficiaries" type="button" disabled>Manage Existing Beneficiaries</button></div>
+      <div class="pras-actions"><button id="browse-payment-beneficiaries" type="button" disabled>Open Shared Beneficiary Register</button></div>
       <label>Beneficiary Name <input name="name" maxlength="150" required></label>
       <div class="pras-form-row">
         <label>Type <select name="type" required><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>
