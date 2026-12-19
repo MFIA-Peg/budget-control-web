@@ -109,7 +109,6 @@
    ['Send the commercial decision to Finance for final approval. This step does not issue an order.','أرسل القرار التجاري للمدير المالي للاعتماد النهائي. هذه الخطوة لا تصدر أمر شراء.']),
   finance: guide('Finance Approval','الاعتماد المالي',
    ['New vendors: in Vendor Registry, open the masked bank proof, verify the account ownership against the vendor details, then select Finalize Vendor approval or Return request with a reason.','للمورد الجديد: من «Vendor Registry» افتح إثبات البنك، وطابق ملكية الحساب مع بيانات المورد، ثم اختر «Finalize Vendor approval» أو «Return request» مع السبب.'],
-   ['Historical vendors, when the bulk pricing approval action is available: select Review historical vendor list, enter Approval reason, then Approve listed vendors for pricing only. This permits comparisons and supplier POs, not PRAS bank payments.','للموردين التاريخيين عند إتاحة الاعتماد الجماعي: اختر «Review historical vendor list»، وأدخل «Approval reason»، ثم «Approve listed vendors for pricing only». هذا يتيح المقارنات وأوامر الشراء فقط، ولا يجيز الصرف البنكي في PRAS.'],
    ['Review each item, earlier decisions and the selected supplier. Enter a reason for any item you return.','راجع كل بند والقرارات السابقة والمورد المختار. أدخل سببًا لأي بند ترجعه.'],
    ['Send approved items to an eligible Vendor PO Issuer. Returned items go back to the creator.','أرسل البنود المعتمدة إلى مسؤول إصدار مؤهّل. ترجع البنود المرتجعة إلى المنشئ.']),
   issue: guide('Vendor Purchase Order Issuance','إصدار أوامر شراء الموردين',
