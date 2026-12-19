@@ -483,6 +483,14 @@
     departments: 'Departments', banks: 'Approved treasury funding',
     roles: 'Functional roles', policy: 'Approval policy'
   });
+  const setupInstructions = Object.freeze({
+    companies: 'System Administrator: open System Administration → Companies to set up a company.',
+    departments: 'System Administrator: open PRAS Settings → Departments and enable the departments for this company.',
+    banks: 'Sign in as Treasury Reviewer: in PRAS, open Banks & Cash Boxes → Bank and Cash Accounts → Submit Opening Balance. Then sign in as Finance Manager to approve the opening balance on that same screen.',
+    roles: 'System Administrator: open PRAS Settings → Functional Roles and review which PRAS roles are available.',
+    policy: 'System Administrator: open PRAS Settings → Approval Settings and save the payment approval policy.',
+    assigned: 'System Administrator: open Users → Assignments → PRAS to assign the required roles and permissions.'
+  });
   const missingSetup = company => Object.keys(requiredSetupLabels).filter(key => !company[key]);
   const isSetupReady = company => missingSetup(company).length === 0 && !!company.assigned;
 
@@ -515,23 +523,19 @@
     const needsAssignments = !!company && !company.assigned;
     const panel = $('#pras-first-entry');
     panel.hidden = !pending;
-    $('#first-entry-stage').textContent = gaps.length
-      ? 'Complete the missing definitions and recheck setup. A project or approved budget is not required to assign users.'
-      : 'System Administration → Users → Assignments. Select the company, department, PRAS, role and permissions for each employee, then save and recheck setup.';
-    $('#first-entry-checklist').replaceChildren(...gaps.map(key=>{
+    $('#first-entry-stage').textContent = 'Complete each missing item using the indicated role, then select Recheck setup. A project or approved budget is not required to assign users.';
+    const items = needsAssignments ? [...gaps,'assigned'] : gaps;
+    $('#first-entry-checklist').replaceChildren(...items.map(key=>{
       const li=document.createElement('li');
-      li.textContent=requiredSetupLabels[key] || 'Company';
+      const title=document.createElement('strong');
+      title.textContent=(requiredSetupLabels[key] || (key==='assigned'?'User assignments':'Company'))+': ';
+      li.append(title,setupInstructions[key]);
       return li;
     }));
-    if (needsAssignments) {
-      const item = document.createElement('li');
-      item.textContent = 'Assign PRAS roles and permissions in central User Management.';
-      $('#first-entry-checklist').append(item);
-    }
     const next=$('#first-entry-next');
-    next.hidden = !pending || !company;
+    next.hidden = !pending || !needsAssignments;
     next.onclick = () => {
-      if (!company) return;
+      if (!needsAssignments) return;
       sessionStorage.setItem('pras-first-entry-company',company.id);
       (adminFrame ? window.parent.location : location).assign('./?view=system-administration&register=users');
     };
