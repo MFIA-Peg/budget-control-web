@@ -99,6 +99,51 @@
     window.openPrasPermissionsPdf({name:data?.name||nameOf(user),workspaceRole:'Workspace role: '+roleOf(user),rows:data?savedRows(data,saved):[]});
    }catch(error){status.textContent=error.message||'The permissions PDF could not be opened.';}
  }
+ async function allSavedAssignmentRows(user,rpc){
+  const sections=[
+   ['pricing','Supplier Pricing'],
+   ['budget','Project Budgeting'],
+   ['pras','Payments Management (PRAS)']
+  ];
+  const results=await Promise.all(sections.map(async ([portal,title])=>{
+   try{
+    if(portal==='pras'){
+     if((await rpc('pras_touch_session'))?.state!=='ready')throw Error('PRAS administrator verification is required');
+    }
+    const p_user=user.user_id;
+    const data=portal==='pricing'?await rpc('pricing_assignment_read',{p_user}):await rpc('primary_portal_assignment_read',{p_user,p_portal:portal});
+    if(!data?.catalog?.[portal])throw Error('No assignment summary received');
+    const keys=portal==='pricing'?new Set(withPricingAncestors(data.active_paths)):new Set(data.keys||[]);
+    // Scoped Budget/PRAS snapshots supply the portal path and its saved descendants;
+    // the server-selected company and department are implicit in the response.
+    if(portal!=='pricing'&&data.prefix&&keys.has(data.prefix)){
+     const [company,dept]=data.prefix.split('/');
+     keys.add(company);keys.add(company+'/'+dept);
+    }
+    const saved=savedRows({...data,catalog:{[portal]:data.catalog[portal]}},keys);
+    return [{level:0,label:title},...(saved.length?saved.map(row=>({...row,level:Math.min(4,row.level+1)})):[{level:1,label:'No saved permissions'}])];
+   }catch{
+    throw Error('Could not load saved permissions for '+title+'. No partial report was created.');
+   }
+  }));
+  return results.flat();
+ }
+ async function openAllSavedPdf(user,rpc,seq){
+  let viewer;
+  try{
+   viewer=window.open('about:blank','_blank');
+   if(!viewer)throw Error('Allow pop-ups to open the permissions PDF.');
+   viewer.opener=null;
+   viewer.document.title='Loading saved permissions';
+   viewer.document.body.textContent='Loading saved permissions from all three workspaces…';
+   print.disabled=true;
+   await requireTreeSession(rpc);
+   const rows=await allSavedAssignmentRows(user,rpc);
+   if(seq!==run||viewer.closed){if(!viewer.closed)viewer.close();return;}
+   window.openPrasPermissionsPdf({name:nameOf(user),workspaceRole:'Saved permissions · all workspaces',rows,existingViewer:viewer});
+  }catch(error){if(viewer&&!viewer.closed)viewer.close();if(seq===run)status.textContent=error.message||'The permissions PDF could not be opened.';}
+  finally{if(seq===run)print.disabled=false;}
+ }
  async function requireTreeSession(rpc){
   const verified=await rpc('can_manage_users');
   if(verified===true)return;
@@ -144,6 +189,7 @@
  try{
  await requireTreeSession(rpc)
  if(seq!==run)return
+ print.disabled=false;print.onclick=()=>openAllSavedPdf(user,rpc,seq);
  const requestedPortal=portal||(primaryOnly&&sessionStorage.getItem('pras-first-entry-company')?'pras':'pricing');
  const loadSelected=async()=>{
   if(!primaryOnly)return readAssignmentWorkspaces(rpc,user.user_id);
@@ -214,7 +260,7 @@
  const canSave=!primaryOnly||data.editable!==false;
  const values=new Set(data.keys),opened=new Set(),nodes=new Map()
  let old=new Set(values)
- print.disabled=false;print.onclick=()=>printable(user,data,old)
+
  const effective=k=>k.split('/').every((x,i,t)=>portal&&i<3||values.has(t.slice(0,i+1).join('/')))
  const diff=()=>{
   const edits=new Map([...nodes.keys()].filter(k=>old.has(k)!==values.has(k)).map(path=>[path,{path,checked:values.has(path)}]));

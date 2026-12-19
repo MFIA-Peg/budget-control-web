@@ -77,8 +77,8 @@
     return new Blob([Uint8Array.from(data,c=>c.charCodeAt(0)),
       `trailer\n<< /Size ${objects.length+1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF\n`], {type:'application/pdf'});
   }
-  window.openPrasPermissionsPdf = ({name, workspaceRole, rows} = {}) => {
-    const viewer = window.open('about:blank','_blank');
+  window.openPrasPermissionsPdf = ({name, workspaceRole, rows, existingViewer} = {}) => {
+    const viewer = existingViewer || window.open('about:blank','_blank');
     if (!viewer) throw Error('Allow pop-ups to open the permissions PDF.');
     let url;
     try {
