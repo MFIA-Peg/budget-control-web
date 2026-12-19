@@ -57,6 +57,7 @@ dialog form{display:grid;gap:.55rem}
 <script defer src="./erp-user-guide.js?v=2"></script>
 <link rel="stylesheet" href="./power-energy-brand.css?v=2">
 <script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
+<script defer src="./workspace-user-name.js?v=1"></script>
 </head>
 <body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
@@ -65,7 +66,7 @@ dialog form{display:grid;gap:.55rem}
 <section>
  <div class="report-toolbar">
  <div><span class="report-kicker">Supplier Decision Report</span><h1 id="revision-title">Returned Comparison Revision</h1><p id="revision-status"></p></div>
- <div class="actions">
+ <div class="actions"><span data-workspace-user hidden aria-label="Signed-in user">Signed in as <strong></strong></span>
   <label id="history-label" hidden>Revision History <select id="revision-history"></select></label>
   <button id="edit" type="button" hidden>Edit</button>
   <button id="original" type="button" hidden>View Original Returned Items</button>
