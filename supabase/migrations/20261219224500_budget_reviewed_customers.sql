@@ -31,7 +31,7 @@ begin
  if k='project' then
   cid:=nullif(p->>'customer_id','')::bigint;
   if length(btrim(coalesce(p->>'name',''))) not between 1 and 180 then raise exception 'Enter a project name' using errcode='22023';end if;
-  if not exists(select from budget_v2.department_customers dc join budget_v2.customers c on c.id=dc.customer_id where dc.department_id=dept and dc.customer_id=cid) then raise exception 'An administrator must authorize the customer for this department' using errcode='42501';end if;
+  if not exists(select from budget_v2.department_customers dc join budget_v2.customers c on c.id=dc.customer_id where dc.department_id=dept and dc.customer_id=cid) then raise exception 'Submit a customer request for Department and Finance approval first' using errcode='42501';end if;
   result:=jsonb_build_object('name',btrim(p->>'name'),'customer_id',cid);
  elsif k='cpr' then
   pid:=nullif(p->>'project_id','')::bigint;
