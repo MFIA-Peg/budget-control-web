@@ -14,3 +14,5 @@
 .monitor-table th,.monitor-table td{vertical-align:top;padding:8px 10px;border-bottom:1px solid #e2e8f0;text-align:left}
 .monitor-table th{background:#eaf1f8;white-space:nowrap;font-size:13px}.monitor-row-alert td:nth-last-child(2){color:#a51d22;font-weight:700}
 .monitor-status{min-height:1.5em;color:#263e54}
+
+.workspace-pending-badge.workspace-pending-unknown{background:#9a6700}
