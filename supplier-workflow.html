@@ -7,7 +7,7 @@
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=7"></script>
+<script src="./supplier-pricing-navigation.js?v=8"></script>
 <script src="./supplier-vendor-registry.js?v=3"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
@@ -1180,6 +1180,7 @@ function renderStageTabs(roles,lines){
  allowedStages=stageOrder.filter(stage=>roles.includes(stage)||lines.some(line=>line.stage===stage)||preliminaryInbox.some(row=>row.assigned_to_me&&row.review_stage===stage));
  workflowNav.update({
   canRead:!!pricingPermissions.permissions?.can_read,
+  canCreate:roles.includes('creator')&&!!pricingPermissions.permissions?.can_add,
   canManageStages:!!pricingPermissions.pricing_admin,
   canOverseeWorkflow:!!pricingPermissions.workflow_supervisor,
   allowedStages

@@ -76,9 +76,9 @@
    if (!nav.contains(event.relatedTarget)) reportOpen(false);
   });
   return {
-   update({ canRead, canManageStages, canOverseeWorkflow = false, allowedStages }) {
+   update({ canRead, canCreate = false, canManageStages, canOverseeWorkflow = false, allowedStages }) {
     comparisons.textContent = canOverseeWorkflow ? 'All Comparisons' : 'My Comparisons';
-    comparisons.hidden = !canRead;
+    comparisons.hidden = !(canRead||canCreate);
     const canTrack=canRead||canOverseeWorkflow||allowedStages.length>0;
     reportButton.hidden = !canTrack;
     for(const [view,link] of reportLinks)link.hidden=view==='open-status'?!canTrack:!canRead;
@@ -87,7 +87,7 @@
     for (const [stage, link] of stageLinks) {
      link.hidden = !allowedStages.includes(stage);
     }
-    nav.hidden = !canRead && !canManageStages && !allowedStages.length;
+    nav.hidden = !canRead && !canCreate && !canManageStages && !allowedStages.length;
    },
    setReportAvailable(available) {
     reportLinks.get('report').hidden = !available;

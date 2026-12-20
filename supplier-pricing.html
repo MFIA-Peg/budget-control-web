@@ -5,7 +5,7 @@
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=7"></script>
+<script src="./supplier-pricing-navigation.js?v=8"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=5"></script>
@@ -1508,33 +1508,34 @@ async function initializePricing(){
  const canApprove=!!(permissions.can_approve||access.can_approve);
  q('#admin').hidden=true;
  q('#review-tab').hidden=!canReview;
- const canTrackSent=!!(permissions.can_read&&(permissions.can_submit||canEdit));
+ const canUseCreatorWorkspace=!!(permissions.can_read||permissions.can_add);
+ const canTrackSent=!!(canUseCreatorWorkspace&&(permissions.can_submit||canEdit));
  q('#sent-comparisons-shortcut').hidden=!canTrackSent;
  q('#add-new-comparison').hidden=!permissions.can_add;
- q('#saved-comparisons-shortcut').hidden=!permissions.can_read;
+ q('#saved-comparisons-shortcut').hidden=!canUseCreatorWorkspace;
  q('#comparison-stage-group').hidden=!(permissions.can_read||canEdit);
  q('#purchasing-review-shortcut').disabled=!canReview;
  q('#final-tab').hidden=!canApprove;
  q('#finance-approval-shortcut').hidden=!canApprove;
- q('#po-issuance-shortcut').hidden=!(canReview&&workflowStages.includes('issue'));
+ q('#po-issuance-shortcut').hidden=!workflowStages.includes('issue');
  q('#completed-comparisons-shortcut').hidden=!permissions.can_read;
  q('#po-materials-shortcut').hidden=!permissions.can_read;
- workflowNav.update({canRead:!!permissions.can_read,canManageStages:!!access.pricing_admin,canOverseeWorkflow:!!access.workflow_supervisor,allowedStages:workflowStages});
+ workflowNav.update({canRead:!!permissions.can_read,canCreate:canUseCreatorWorkspace,canManageStages:!!access.pricing_admin,canOverseeWorkflow:!!access.workflow_supervisor,allowedStages:workflowStages});
  if(access.workflow_supervisor){
   q('#comparison-records h2').textContent='All Comparisons';
   q('#sent-comparisons-shortcut').textContent='My Sent Comparisons';
  }
  document.querySelectorAll('#tender-request-type,#title,#date,#project-id,#customer-id,#department-id,#tender-order-search,#order-id,#category-code,#budget-date,#xlsx,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
- if(access.scoped_review&&canReview)showPricingView('review-queue',false,'review-queue-panel');
- else if(access.scoped_finance&&canApprove)showPricingView('final-queue',false,'final-queue-panel');
+ if(access.scoped_review&&canReview&&!canEdit)showPricingView('review-queue',false,'review-queue-panel');
+ else if(access.scoped_finance&&canApprove&&!canEdit)showPricingView('final-queue',false,'final-queue-panel');
  else restorePricingView();
  if(canReview)await refreshReviewQueue();
- if(canReview||canTrackSent||permissions.can_read){
+ if(canReview||canTrackSent||canUseCreatorWorkspace){
   window.addEventListener('focus',refreshVisiblePricingQueues);
   document.addEventListener('visibilitychange',refreshVisiblePricingQueues);
   window.setInterval(refreshVisiblePricingQueues,30000);
  }
- if(permissions.can_read){
+ if(canUseCreatorWorkspace){
   await Promise.all([loadPricingMaster().catch(error=>message(error.message,'error')),loadDemoPracticeIds(access)]);
   if(visiblePricingView==='intake'&&!tenderBaseline)rememberTender();
   await loadMyComparisons().catch(error=>message(error.message,'error'));
@@ -1781,7 +1782,7 @@ function refreshReviewQueue(){
 }
 function refreshVisiblePricingQueues(){
  if(document.hidden)return;
- if(visiblePricingView==='comparisons'&&pricingAccess.permissions?.can_read)void loadMyComparisons().catch(()=>{});
+ if(visiblePricingView==='comparisons'&&(pricingAccess.permissions?.can_read||pricingAccess.permissions?.can_add))void loadMyComparisons().catch(()=>{});
  if(!q('#review-queue-panel').hasAttribute('data-inactive'))refreshReviewQueue();
  if(!q('#sent-comparisons-panel').hasAttribute('data-inactive'))refreshSentComparisons();
 }

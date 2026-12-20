@@ -162,7 +162,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=shared-catalog-1" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="project-manager-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PM</span><strong>Project Manager Review</strong><small>Review anonymized comparisons for assigned projects.</small></button><button id="pricing-issuer-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">PO</span><strong>Vendor Purchase Order Issuance</strong><small>Record Vendor Purchase Orders or return a line for correction.</small></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="workflow-monitor-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">WM</span><strong>Workflow Monitoring</strong><small>Pending work, responsible employees and waiting times across authorized workspaces.</small><span class="module-access">Finance Manager · Read only</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=shared-catalog-1" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="workflow-monitor-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">WM</span><strong>Workflow Monitoring</strong><small>Pending work, responsible employees and waiting times across authorized workspaces.</small><span class="module-access">Finance Manager · Read only</span></button></div></section>
 <section id="workflow-monitoring" hidden aria-label="Workflow Monitoring"></section>
 <section id="assigned-workspace-entry" hidden aria-labelledby="assigned-workspace-title">
  <h2 id="assigned-workspace-title" tabindex="-1">Workspace</h2>
@@ -208,7 +208,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 const byId = id => document.getElementById(id);
 const status = byId('status');
 const login = byId('login');
-let currentAccess=null,currentPricingAccess=null,currentSharedHistory=false,currentWorkspaceEntries=[],currentScopedSharedData=false,currentMonitorAccess=false,monitorInstance=null,pendingBadgeInstance=null;
+let currentAccess=null,currentPricingAccess=null,currentPricingDestination=null,currentSharedHistory=false,currentWorkspaceEntries=[],currentScopedSharedData=false,currentMonitorAccess=false,monitorInstance=null,pendingBadgeInstance=null;
 const assignedWorkspaceNames={pras:'Payments Management (PRAS)',pricing:'Supplier Pricing',budget:'Project Budgeting'};
 function hasAssignedWorkspace(portal){return currentWorkspaceEntries.some(x=>x.portal===portal);}
 function assignedWorkspaceUrl(portal){return './?view=workspace-entry&workspace='+encodeURIComponent(portal);}
@@ -759,6 +759,19 @@ async function openWorkflowMonitor(){
  await monitorInstance.open();
 }
 byId('workflow-monitor-module').onclick=()=>void openWorkflowMonitor();
+function supplierPricingHomeDestination(pricing,assigned,projectManager,poIssuer){
+ const entry=pricing?.permissions?.can_enter||pricing?.permissions?.can_add||pricing?.permissions?.can_edit||pricing?.permissions?.can_submit;
+ if(pricing?.scoped_assignment&&!entry){
+  const stage=pricing.scoped_review?'purchasing':
+    pricing.scoped_finance||pricing.scoped_finance_return?'finance':
+    pricing.scoped_technical?'project':pricing.scoped_issue?'issue':null;
+  if(stage)return './supplier-workflow.html?stage='+stage;
+ }
+ if(pricing?.can_enter||entry)return './supplier-pricing.html?v=unified-pricing-entry-1';
+ if(pricing?.scoped_issue||poIssuer)return './supplier-workflow.html?stage=issue';
+ if(projectManager)return './supplier-workflow.html?stage=project';
+ return assigned?'assigned':null;
+}
 async function openSession(){
  if(!session)throw new Error('Sign in first.');
  if(session.expires<=Date.now()+30000)await refreshSession();
@@ -768,7 +781,7 @@ async function openSession(){
  if(access.system_admin===true){
   currentAccess=access;
   currentScopedSharedData=false;
-  currentPricingAccess=null;
+  currentPricingAccess=null;currentPricingDestination=null;
   currentSharedHistory=await rpc('shared_history_access',{}).catch(()=>false)===true;
   login.hidden=true;byId('sign-in-label').hidden=true;byId('logout').hidden=false;
   status.textContent='';
@@ -809,9 +822,8 @@ async function openSession(){
   e.role_code==='actuals'&&e.permission_code==='enter' || e.role_code==='report'&&['read','export'].includes(e.permission_code)
  ));
  budgetCard.href=access.can_view||scopedBudget||budgetAssignedAction?'./project-budgeting.html?v=scoped-budget-flow':assignedWorkspaceUrl('budget');
- byId('pricing-module').hidden=!pricing.can_enter&&!hasAssignedWorkspace('pricing');
- byId('project-manager-module').hidden=!projectManager;
- byId('pricing-issuer-module').hidden=!poIssuer;
+ currentPricingDestination=supplierPricingHomeDestination(pricing,hasAssignedWorkspace('pricing'),projectManager,poIssuer);
+ byId('pricing-module').hidden=!currentPricingDestination;
  byId('shared-history-module').hidden=!sharedHistory;
  const prasCard=byId('pras-module');
  prasCard.hidden=!pras&&!hasAssignedWorkspace('pras');
@@ -849,19 +861,10 @@ function showWorkspaceHub(){
  status.textContent='Choose a workspace.';if(pendingBadgeInstance)void pendingBadgeInstance.refresh();
 }
 byId('pricing-module').onclick=()=>{
- if(currentPricingAccess?.scoped_assignment&&!currentPricingAccess?.permissions?.can_enter){
-  const stage=currentPricingAccess.scoped_review?'purchasing':
-    currentPricingAccess.scoped_finance||currentPricingAccess.scoped_finance_return?'finance':
-    currentPricingAccess.scoped_technical?'project':currentPricingAccess.scoped_issue?'issue':null;
-  if(stage){location.href='./supplier-workflow.html?stage='+stage;return;}
- }
- if(currentPricingAccess?.can_enter)location.href='./supplier-pricing.html?v=20261218-scoped-assignments';
- else if(currentPricingAccess?.scoped_issue)location.href='./supplier-workflow.html?stage=issue';
- else openAssignedWorkspace('pricing');
+ if(currentPricingDestination==='assigned')openAssignedWorkspace('pricing');
+ else if(currentPricingDestination)location.href=currentPricingDestination;
 };
 byId('assigned-workspace-back').onclick=showWorkspaceHub;
-byId('project-manager-module').onclick=()=>{location.href='./supplier-workflow.html?stage=project'};
-byId('pricing-issuer-module').onclick=()=>{location.href='./supplier-workflow.html?stage=issue'};
 byId('workspace-home').onclick=showWorkspaceHub;
 const firstLogin=byId('first-login-form'),firstLoginPanel=byId('first-login-panel');
 const firstLoginError=byId('first-login-error');
@@ -924,7 +927,7 @@ byId('logout').onclick=()=>{
  if(session?.token&&!byId('pras-module').hidden){
   void request(session,'/rest/v1/rpc/budget_v2_pras_close_session',{}).catch(()=>{});
  }
- session=null;currentAccess=null;currentPricingAccess=null;currentSharedHistory=false;
+ session=null;currentAccess=null;currentPricingAccess=null;currentPricingDestination=null;currentSharedHistory=false;
  for(const id of ['shared-users-frame','shared-assignment-frame','shared-pras-setup-frame'])byId(id).removeAttribute('src');
  ++sharedRegisterRequest;
  for(const id of ['shared-history-frame','shared-users-frame','shared-assignment-frame'])byId(id).removeAttribute('src');
