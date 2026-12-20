@@ -3,13 +3,13 @@ import chromiumBinary from '@sparticuz/chromium';
 import assert from 'node:assert/strict';
 import { readFile } from 'node:fs/promises';
 const html=await readFile(new URL('../project-budgeting.html',import.meta.url),'utf8');
-const browser=await chromium.launch({executablePath:await chromiumBinary.executablePath(),args:chromiumBinary.args,headless:true});
+const browser=await chromium.launch({executablePath:await chromiumBinary.executablePath(),args:chromiumBinary.args.filter(x=>x!=='--single-process'),headless:true});
 const dpt='Operations', id='20000000-0000-0000-0000-000000000001';
 const errors=[];
 try {
  for(const persona of ['finance','admin','ordinary']){
   const page=await browser.newPage({viewport:{width:persona==='admin'?390:1440,height:900}});
-  const regular=persona==='ordinary', requests=[];
+  const regular=persona!=='finance', requests=[];
   let current={id,ref:'EST-ABCDEF1234',customer:'Example client',project:'Fixture',department:dpt,
    type:'Technical Services',orderStatus:'Preliminary — awaiting purchase order',po:'',workflow:'draft',
    version:1,mayEdit:true,mayReview:!regular,mayApprove:!regular,mayReopen:!regular,mayArchive:persona==='admin',
@@ -36,7 +36,6 @@ try {
    return route.fulfill({status:200,headers,json});
   });
   await page.goto('https://budget.example/project-budgeting.html');
-  await page.getByRole('button',{name:'New Budget',exact:true}).click();
   await page.getByRole('heading',{name:'Budget Register',exact:true}).waitFor();
   const override=page.getByRole('button',{name:'Act on Behalf',exact:true});
   const history=page.getByRole('button',{name:'Act on Behalf History',exact:true});

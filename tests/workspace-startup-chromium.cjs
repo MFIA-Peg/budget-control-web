@@ -42,12 +42,17 @@ const origin='https://mock-budget.test';
       const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,department_id:write.p_data.department_id,state:'department'};
       if(row.kind==='customer'){Object.assign(row,{state:'approved',canonical_id:2,registered_directly:true});customers.push({id:2,name:row.payload.name,department_id:Number(row.department_id)});}
       if(row.kind==='project'){Object.assign(row,{state:'approved',canonical_id:20,registered_directly:true});projects.push({id:20,...row.payload,department_id:Number(row.department_id)});}
-      if(row.kind==='cpr'){Object.assign(row,{state:'approved',canonical_id:200,registered_directly:true});orders.push({id:200,po:row.payload.order_number,erp_code:row.payload.code,client_po_date:row.payload.client_po_date,customer:'New Test Customer',customer_id:2,project:'New Test Project',project_id:20,project_category:'Technical Services',billing_type:row.payload.billing_type,department:'Fabrication',department_id:5,delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});}
+      if(row.kind==='cpr'){Object.assign(row,{state:'approved',canonical_id:200,registered_directly:true});orders.push({id:200,po:row.payload.order_number,erp_code:row.payload.code,client_po_date:row.payload.client_po_date,contract_value:row.payload.contract_value,customer:'New Test Customer',customer_id:2,project:'New Test Project',project_id:20,project_category:'Technical Services',billing_type:row.payload.billing_type,department:'Fabrication',department_id:5,delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});}
       masterRequests.push(row);model[name]=row;
      }
      if(name==='project_budget_action'){
-      assert.equal(write.p_action,'save');
-      draft={...write.p_payload,id:write.p_id,version:(draft?.version||0)+1,workflow:'draft',mayEdit:true};
+      if(write.p_action==='save'){
+       draft={...write.p_payload,id:write.p_id,version:(draft?.version||0)+1,workflow:'draft',mayEdit:true,mayEnterActualCosts:false,mayEditOtherActuals:false};
+      }else if(write.p_action==='save_actual_costs'){
+       assert.equal(draft.workflow,'approved');
+       assert.deepEqual(Object.keys(write.p_payload).sort(),['administrative','assets','contract','equipment','labor','materials','services','supplies']);
+       draft={...draft,version:draft.version+1,data:{...draft.data,actual:{...draft.data.actual,...write.p_payload}}};
+      }else throw Error('Unexpected budget write '+write.p_action);
       model[name]=draft;
      }
      return route.fulfill({json:Object.hasOwn(model,name)?model[name]:[],headers:{'access-control-allow-origin':'*'}});
@@ -61,10 +66,13 @@ const origin='https://mock-budget.test';
    if(mode==='budget'){assert(calls.includes('budget_v2_access'));assert(!calls.includes('access'));assert(calls.includes('project_budget_catalog')&&calls.includes('project_budget_list'));}
    if(mode==='budget'){
     assert.equal(await page.getByRole('button',{name:'Project & CPR Requests',exact:true}).count(),0);
+    assert(await page.locator('#register-search').isVisible());
+    assert.equal(await page.locator('[data-open-budget]').count(),0);
+    await page.locator('#budget-demo').click();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).waitFor();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).getByRole('button',{name:'Close'}).click();
     await page.getByRole('button',{name:'New Budget',exact:true}).click();
+    assert(await page.locator('#budget-detail-editor').isVisible());
     assert(await page.getByRole('heading',{name:'New Budget · Request Details'}).isVisible());
     assert.equal(await page.locator('.erp-user-guide').count(),0);
-    await page.locator('#budget-demo').click();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).waitFor();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).getByRole('button',{name:'Close'}).click();
     await page.getByLabel('Search Project results').locator('option',{hasText:'مشروع تجريبي'}).waitFor({state:'attached'});
     await page.getByLabel('Search Project',{exact:true}).fill('مشروع');
     await page.getByLabel('Search Project results').selectOption('23');
@@ -114,9 +122,12 @@ const origin='https://mock-budget.test';
     const ref=await setup.getByLabel('Temporary Estimate Reference').inputValue();
     assert.match(ref,/^EST-[0-9A-F]{10}$/);
     await setup.getByRole('button',{name:'Use in Budget',exact:true}).click();
+    await page.locator('[data-key=projectValueBeforeVat]').fill('10000');
+    await page.locator('[data-key=projectValueAfterVat]').fill('11500');
     assert.equal(await page.locator('[data-key=type]').inputValue(),'Technical Services');assert.equal(await page.locator('[data-key=type]').isEnabled(),false);
-    await page.getByRole('button',{name:'Save to Supabase',exact:true}).click();
+    await page.locator('#save-record').click();
     await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
+    assert.equal(draft.projectValueBeforeVat,10000);assert.equal(draft.projectValueAfterVat,11500);
     assert.equal(draft.ref,ref);assert.equal(draft.po,'');assert.equal(draft.customer,'New Test Customer');
     assert.equal(draft.project,'New Test Project');assert.equal(draft.type,'Technical Services');assert.equal(draft.projectCategory,'Technical Services');assert.equal(draft.projectDelivery,'2027-11-30');assert.equal(draft.projectFinalPayment,'2028-02-01');const draftId=draft.id;
     await page.getByRole('button',{name:'Add New Project',exact:true}).click();
@@ -127,14 +138,44 @@ const origin='https://mock-budget.test';
     assert.equal(await cpr.getByLabel('Client Purchase Order Number').inputValue(),'PO-200');
     await cpr.getByLabel('ERP Code').fill('ERP-200');assert.equal(await cpr.getByLabel('Billing Type').inputValue(),'milestones');await cpr.getByLabel('Billing Type').selectOption('mixed');
     await cpr.getByLabel('Client Purchase Order Date').fill('2026-12-20');
+    await cpr.getByLabel('Contract Value Before VAT').fill('10000');
     await cpr.getByRole('button',{name:'Save Client Purchase Order'}).click();
     await setup.waitFor({state:'hidden'});
     assert.equal(masterRequests[2].state,'approved');
     assert.equal(masterRequests[2].payload.project_id,20);
     assert.equal(await page.locator('[data-key=poDate]').inputValue(),'2026-12-20');
-    await page.getByRole('button',{name:'Save to Supabase',exact:true}).click();
+    await page.locator('#save-record').click();
     await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
     assert.equal(draft.id,draftId);assert.equal(draft.ref,ref);assert.equal(draft.sharedOrderId,200);assert.equal(draft.po,'PO-200');assert.equal(draft.projectFinalPayment,'2028-02-01');
+    await page.locator('#budget-detail-close').click();
+    const budgetRow=page.locator('[data-budget-keywords]');
+    assert(await budgetRow.isVisible());assert((await budgetRow.innerText()).includes('10,000.00'));
+    await page.locator('#register-search').fill('not-a-real-budget');assert.equal(await budgetRow.isVisible(),false);
+    await page.locator('#register-search').fill('New Test Project');assert(await budgetRow.isVisible());
+    await budgetRow.getByRole('button',{name:'Open',exact:true}).click();
+    assert(await page.locator('#budget-detail-editor').isVisible());
+    const tabs=page.locator('#budget-detail-tabs');
+    for(const label of ['Materials Used','Direct Labor','Rented Machinery & Equipment','Logistics & Other Services','Subcontractors','Project Assets','Tools, Safety & Consumables','Administrative & General Costs','Billing & Collections','Excel Import','Budget Dashboard'])assert(await tabs.getByRole('button',{name:label,exact:true}).isVisible(),label);
+    await tabs.getByRole('button',{name:'Budget Dashboard',exact:true}).click();
+    assert(await page.getByRole('heading',{name:'Budget Dashboard',exact:true}).isVisible());
+    await page.locator('#budget-detail-close').click();
+    // Simulate independent approval and a new actual-entry-only assignment on fixture, not production.
+    draft={...draft,workflow:'approved',mayEdit:false,mayEnterActualCosts:true,mayEditOtherActuals:false};
+    await page.locator('#register-reload').click();await budgetRow.getByRole('button',{name:'Add Actual Costs',exact:true}).click();
+    await tabs.getByRole('button',{name:'Administrative & General Costs',exact:true}).click();
+    await page.getByRole('button',{name:'Add Detailed',exact:true}).click();
+    await page.locator('[data-key=class][data-row="0"]').selectOption('Fixed OPEX');
+    await page.locator('[data-key=item][data-row="0"]').fill('Office expenses');
+    await page.locator('[data-key=date][data-row="0"]').fill('2027-01-01');
+    await page.locator('[data-key=amount][data-row="0"]').fill('250');
+    await page.locator('[data-key=source][data-row="0"]').fill('ACT-ADMIN-001');
+    await page.locator('#save-record').click();
+    await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
+    assert.equal(draft.data.actual.administrative[0].amount,'250');assert.equal(draft.data.plan.administrative,undefined);
+    await tabs.getByRole('button',{name:'Excel Import',exact:true}).click();
+    assert(await page.locator('#excel-file').isEnabled());
+    await tabs.getByRole('button',{name:'Billing & Collections',exact:true}).click();
+    assert(await page.locator('#save-record').isDisabled());
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();

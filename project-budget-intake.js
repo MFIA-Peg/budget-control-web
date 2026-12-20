@@ -36,7 +36,7 @@
  function setDepartment(s,value){
   if(same(s.department,value)||(!s.department&&!value))return;
   s.department=value||null;s.customer=s.project=s.order=null;
-  if(!work.version&&!work.sharedOrderId)Object.assign(work,{customer:'',project:'',department:deptFor(s)?.name||'',po:'',poDate:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:''});
+  if(!work.version&&!work.sharedOrderId)Object.assign(work,{customer:'',project:'',department:deptFor(s)?.name||'',po:'',poDate:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:'',projectValueBeforeVat:undefined,projectValueAfterVat:undefined});
   for(const k of ['customer','project','cpr']){delete s[k+'Request'];delete s[k+'Pending'];}
  }
  function showOrganization(host,s,onChange=null){
@@ -105,8 +105,11 @@
   s.mode??=documentStatus(work)===STATUS_PRE?'estimate':'received';
  }
  function applyOrder(o){
+  const previousOrder=work.sharedOrderId;
+  if(previousOrder&&!same(previousOrder,o.id)){delete work.projectValueBeforeVat;delete work.projectValueAfterVat;}
+  if(Number(o.contract_value)>0&&Number.isFinite(Number(o.contract_value)))work.projectValueBeforeVat=Number(o.contract_value);
   Object.assign(work,{sharedOrderId:o.id,po:o.po,customer:o.customer,project:o.project,department:o.department,orderStatus:STATUS_PO,
-   poDate:same(work.sharedOrderId,o.id)?(work.poDate||o.client_po_date||''):(o.client_po_date||''),
+   poDate:same(previousOrder,o.id)?(work.poDate||o.client_po_date||''):(o.client_po_date||''),
    projectStart:work.version&&work.projectStart?work.projectStart:(o.project_definition_start||o.project_start||work.projectStart||''),projectEnd:work.version&&work.projectEnd?work.projectEnd:(o.project_definition_end||o.project_end||work.projectEnd||''),projectDelivery:o.delivery_date||'',projectFinalPayment:o.final_payment_date||'',projectCategory:o.project_category||'',type:work.version&&work.type?work.type:(o.project_category||work.type||'')});
  }
  function hydrateProject(s){
@@ -156,14 +159,14 @@
  function setCustomer(s,c){
   if(same(s.customer,c?.id)||(!s.customer&&!c))return;
   s.customer=c?.id;s.project=s.order=null;
-  if(!work.version&&!work.sharedOrderId)Object.assign(work,{customer:c?.label||'',project:'',department:deptFor(s)?.name||'',po:'',poDate:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:''});
+  if(!work.version&&!work.sharedOrderId)Object.assign(work,{customer:c?.label||'',project:'',department:deptFor(s)?.name||'',po:'',poDate:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:'',projectValueBeforeVat:undefined,projectValueAfterVat:undefined});
   for(const k of ['customer','project','cpr']){delete s[k+'Request'];delete s[k+'Pending'];}
  }
  function setProject(s,p){
   if(p){const canonical=selectedProject(p.id);if(!canonical)return;if(work.version&&(canonical.name!==work.project||selectedCustomer(canonical.customer_id)?.name!==work.customer))return;if(!same(s.department,canonical.department_id))setDepartment(s,canonical.department_id);if(!same(s.customer,canonical.customer_id))s.customer=canonical.customer_id;}
   if(same(s.project,p?.id)||(!s.project&&!p))return;
   s.project=p?.id;s.order=null;
-  if(!work.version&&!work.sharedOrderId){work.po='';work.poDate='';if(!p)Object.assign(work,{project:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:''});}
+  if(!work.version&&!work.sharedOrderId){work.po='';work.poDate='';delete work.projectValueBeforeVat;delete work.projectValueAfterVat;if(!p)Object.assign(work,{project:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:'',projectValueBeforeVat:undefined,projectValueAfterVat:undefined});}
   if(p)hydrateProject(s);
   for(const k of ['project','cpr']){delete s[k+'Request'];delete s[k+'Pending'];}
  }
@@ -198,7 +201,7 @@
    formField(form,'ERP Code','code','text',true).maxLength=120;
    formField(form,'Client Purchase Order Date','client_po_date','date');
    billingSelect(form,'Billing Type','milestones');
-   const value=formField(form,'Contract Value','contract_value','number');value.min='0';value.step='0.01';
+   const value=formField(form,'Contract Value Before VAT','contract_value','number');value.min='0';value.step='0.01';
   }
   const submit=el('button',kind==='cpr'?'Save Client Purchase Order':'Save '+(isCustomer?'Customer':'Project'));submit.type='submit';submit.className='primary';form.append(submit,note);
   detail.body.append(form);detail.d.showModal();
@@ -300,10 +303,10 @@
    header.append(el('h3','Customer, Project & Purchase Reference'));
    const editable=!budgetEditorLocked()&&!work.sharedOrderId;
    if(!work.sharedOrderId){const add=button('Add New Project',openIntake);add.disabled=!editable;header.append(add);}
-   header.append(button('Project Requests',()=>window.openBudgetProjectRequests?.()));
+   if((model?.requests||[]).some(r=>['department','finance','returned'].includes(r.state)))header.append(button('Existing request history',()=>window.openBudgetProjectRequests?.()));
    if(editable)header.append(button('Refresh Records',async()=>{try{await load(true);if(work.id!==id)return;reconcile(s);render();}catch(e){if(host.isConnected)host.append(feedback(el('p',e.message)));}}));
    host.append(header);
-   if(!editable){host.append(el('p',[work.customer,work.project,primaryRef(work)].filter(Boolean).join(' · ')||'No purchase reference selected.'));if(!work.sharedOrderId)host.append(el('p','Budget Initiator access is required to add projects.'));return;}
+   if(!editable){host.append(el('p',[model?.company||budgetCompany(work),work.customer,work.project,primaryRef(work)].filter(Boolean).join(' · ')||'No purchase reference selected.'));if(!work.sharedOrderId)host.append(el('p','Budget Initiator access is required to add projects.'));return;}
    showOrganization(host,s,paint);
    if(!work.version&&!work.sharedOrderId&&(s.department||s.customer))host.append(button('Clear search filters',()=>{setDepartment(s,null);render();}));
    const controls=el('div');controls.className='budget-intake-fields';host.append(controls);
