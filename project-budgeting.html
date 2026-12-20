@@ -601,6 +601,22 @@ function holdC(r){return r.retentionAmount!==''&&r.retentionAmount!==undefined?m
 const EXCEL_HEADERS=[["ref", "Budget Reference"], ["lane", "Entry Type"], ["key", "Cost Category / Group"], ["lineRef", "Line Reference"], ["department", "Department"], ["class", "Cost Class"], ["item", "Description"], ["vendor", "Supplier"], ["unit", "Unit of Measure"], ["qty", "Quantity"], ["rate", "Unit Price (SAR)"], ["amount", "Amount (SAR)"], ["date", "Date"], ["updated", "Price Last Updated"], ["start", "Start Date"], ["end", "End Date"], ["pattern", "Work Calendar"], ["days", "Workday Override"], ["hours", "Hours per Workday"], ["monthly", "Monthly Rate (SAR)"], ["divisor", "Days per Monthly Rate"], ["benefits", "Benefits (%)"], ["daily", "Daily Rent (SAR)"], ["cost", "Historical Cost (SAR)"], ["life", "Useful Life (Months)"], ["residual", "Residual Value (SAR)"], ["allocation", "Project Allocation (%)"], ["terms", "Payment Terms"], ["due", "Supplier Due Date"]];
 const EXCEL_CATEGORY_TABS=[["materials", "Materials", ["vendor", "unit", "qty", "rate", "updated", "terms", "due"]], ["labor", "Direct Labor", ["start", "end", "pattern", "days", "hours", "monthly", "divisor", "benefits"]], ["equipment", "Rented Equipment", ["vendor", "start", "end", "daily", "monthly", "divisor", "terms", "due"]], ["services", "Logistics & Services", ["unit", "qty", "rate"]], ["contract", "Subcontractors", ["start", "end", "terms", "due"]], ["assets", "Project Assets", ["start", "end", "cost", "life", "residual", "allocation"]], ["supplies", "Tools & Safety", ["vendor", "unit", "qty", "rate", "terms", "due"]], ["administrative", "Administrative & General", []]];
 const CATEGORY_COMMON=["ref", "lane", "lineRef", "date", "item", "department", "class"];
+// Input-only estimate workbook: category comes from the sheet, owner and entry lane from the open budget.
+const ESTIMATE_TABS=[
+ ['materials','Materials',['item','class','date','unit','qty','rate','vendor','lineRef']],
+ ['labor','Direct Labor',['item','class','start','end','monthly','divisor','pattern','days','hours','benefits','lineRef']],
+ ['equipment','Rented Equipment',['item','class','start','end','daily','monthly','divisor','vendor','lineRef']],
+ ['services','Logistics & Services',['item','class','date','unit','qty','rate','lineRef']],
+ ['contract','Subcontractors',['item','class','start','end','amount','lineRef']],
+ ['assets','Project Assets',['item','class','start','end','cost','life','residual','allocation','lineRef']],
+ ['supplies','Tools & Safety',['item','class','date','unit','qty','rate','vendor','lineRef']],
+ ['administrative','Administrative & General',['item','class','date','amount','lineRef']]
+];
+const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');
+const INPUT_TOTAL_GROUPS=new Set(['contract','administrative']);
+const INTERVAL_GROUPS=new Set(['labor','equipment','contract','assets']);
+const ESTIMATE_COMPUTED=k=>k&&!INPUT_TOTAL_GROUPS.has(k);
+
 
 const XLSX_LIMIT=6*1024*1024, XLSX_EXPANDED=18*1024*1024, ROW_LIMIT=500;
 const xmlns=(n,k)=>Array.from(n.getElementsByTagNameNS('*',k));
@@ -658,39 +674,50 @@ async function readExcel(file){
   if(xmlns(content,'Override').some(x=>/macroEnabled/i.test(x.getAttribute('ContentType'))))badXlsx('Macro-enabled workbooks are not supported.');
   const wb=await entry('xl/workbook.xml'), relationships=await entry('xl/_rels/workbook.xml.rels');
   const sheets=new Map(xmlns(wb,'sheet').map(s=>[s.getAttribute('name'),s]));
-  const legacy=sheets.has('Data');
+  const legacy=sheets.has('Data'),simpleEstimate=sheets.has('Budget Information');
+  if(legacy&&simpleEstimate)badXlsx('Use only one workbook format.');
   if(legacy&&EXCEL_CATEGORY_TABS.some(([,name])=>sheets.has(name)))badXlsx('Use either the older Data sheet or the category template, not both.');
-  const tabs=legacy?[[null,'Data',EXCEL_HEADERS.map(x=>x[0])]]:EXCEL_CATEGORY_TABS.filter(([key,name])=>key!=='administrative'||sheets.has(name)).map(([key,name,fields])=>[key,name,[...CATEGORY_COMMON,...fields,'amount']]);
+  const tabs=simpleEstimate?ESTIMATE_TABS:legacy?[[null,'Data',EXCEL_HEADERS.map(x=>x[0])]]:EXCEL_CATEGORY_TABS.filter(([key,name])=>key!=='administrative'||sheets.has(name)).map(([key,name,fields])=>[key,name,[...CATEGORY_COMMON,...fields,'amount']]);
   const missing=tabs.filter(([,name])=>!sheets.has(name)).map(([,name])=>name);
   if(missing.length)badXlsx('Keep the original sheet names. Missing: '+missing.join(', ')+'.');
-  const allowed=new Set([...tabs.map(([,name])=>name),'Instructions','Example','Lists']);
+  const allowed=new Set([...tabs.map(([,name])=>name),'Instructions','Example','Lists',...(simpleEstimate?['Budget Information']:[])]);
   const unexpected=[...sheets.keys()].filter(name=>!allowed.has(name));
   if(unexpected.length)badXlsx('Unrecognized sheet(s): '+unexpected.join(', ')+'. Put costs on the original category sheets.');
   const strings=await entry('xl/sharedStrings.xml',true), sst=strings?xmlns(strings,'si').map(plainString):[];
   const date1904=/^(true|1)$/i.test(xmlns(wb,'workbookPr')[0]?.getAttribute('date1904')||'');
   const relationshipsById=new Map(xmlns(relationships,'Relationship').map(r=>[r.getAttribute('Id'),r]));
-  const headerByKey=new Map(EXCEL_HEADERS);
+  const headerByKey=simpleEstimate?ESTIMATE_NAMES:new Map(EXCEL_HEADERS);
   const cells=(row)=>{
-    const values=new Map(),bad=[];
+    const values=new Map(),bad=[],formulas=[];
     for(const cell of xmlns(row,'c')){
       const col=columnIndex(cell.getAttribute('r')),type=cell.getAttribute('t'),v=xmlns(cell,'v')[0]?.textContent||'';
       if(col<0)continue;
-      if(xmlns(cell,'f').length){bad.push('Formulas are not imported. Paste their values first.');continue;}
+      if(xmlns(cell,'f').length){formulas.push(col);continue;}
       if(type==='e'){bad.push('A cell contains an Excel error.');continue;}
       const value=type==='s'?sst[Number(v)]:type==='inlineStr'?plainString(cell):v;
       if(type==='s'&&(v===''||value===undefined)){bad.push('A cell contains an invalid Excel string.');continue;}
       if(value!==undefined&&String(value).trim()!=='')values.set(col,{value:String(value).trim(),numeric:!type||type==='n'});
-    }return {values,bad};
+    }return {values,bad,formulas};
   };
   const output=[],visitedPaths=new Set();
-  for(const [category,name,expected] of tabs){
+  const sheetXml=async(name)=>{
     const found=sheets.get(name);
     const rid=found?.getAttributeNS('http://schemas.openxmlformats.org/officeDocument/2006/relationships','id')||found?.getAttribute('r:id');
     const rel=relationshipsById.get(rid),target=rel?.getAttribute('Target'),path=target?.startsWith('/')?target.slice(1):'xl/'+target;
     if(!rel||rel.getAttribute('TargetMode')==='External'||!/^xl\/worksheets\/[A-Za-z0-9_\-.]+\.xml$/.test(path||'')||path.includes('..')||visitedPaths.has(path))badXlsx('Could not read sheet '+name+'.');
-    visitedPaths.add(path);
-    const xml=await entry(path),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
-    if(!h||h.bad.length||h.values.size!==expected.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
+    visitedPaths.add(path);return entry(path);
+  };
+  let workbookRef='';
+  if(simpleEstimate){
+    const info=await sheetXml('Budget Information'),row=xmlns(info,'row').find(x=>x.getAttribute('r')==='2'),v=row&&cells(row);
+    if(!v||v.bad.length||v.formulas.length||norm(v.values.get(0)?.value)!==norm('Budget Reference'))badXlsx('Keep the Budget Information sheet and its Budget Reference field.');
+    workbookRef=v.values.get(1)?.value||'';
+    if(!workbookRef)badXlsx('Enter the open budget reference once in Budget Information, cell B2.');
+  }
+  const metadata=new Set(['ref','lane','key','lineRef','department','class']);
+  for(const [category,name,expected] of tabs){
+    const xml=await sheetXml(name),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
+    if(!h||h.bad.length||h.formulas.length||h.values.size!==expected.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
     const keys=new Map(expected.map(k=>[norm(headerByKey.get(k)),k])),mapped=new Map();
     for(const [c,x] of h.values){
       const k=keys.get(norm(x.value));
@@ -699,12 +726,24 @@ async function readExcel(file){
     }
     for(const row of all){
       const number=Number(row.getAttribute('r'));if(number===1)continue;
-      const {values,bad}=cells(row);if(!values.size&&!bad.length)continue;
-      if(output.length>=ROW_LIMIT)badXlsx('Use at most 500 detail rows across the entire workbook.');
+      const {values,bad,formulas}=cells(row);
+      if(!values.size&&!bad.length&&!formulas.length)continue;
       const r=Object.fromEntries([...values].filter(([c])=>mapped.has(c)).map(([c,v])=>[mapped.get(c),v]));
       if(category)r.key={value:groups[category],numeric:false};
+      if(simpleEstimate){r.ref={value:workbookRef,numeric:false};r.lane={value:'Budget',numeric:false};}
+      const estimate=norm(r.lane?.value)==='budget',group=category||costKeys.find(k=>norm(groups[k])===norm(r.key?.value));
+      for(const col of formulas){
+        const k=mapped.get(col);
+        // Old estimate workbooks may contain an Amount formula. Never evaluate/read its cached total.
+        if(estimate&&k==='amount'&&ESTIMATE_COMPUTED(group))continue;
+        bad.push(k?headerByKey.get(k)+': enter an input value, not an Excel formula.':'Formula found outside the template columns.');
+      }
+      if(estimate&&ESTIMATE_COMPUTED(group))delete r.amount;
       if([...values.keys()].some(c=>!mapped.has(c)))bad.push('Data found outside the template columns.');
-      output.push({number,sheet:name,r,bad,date1904});
+      // Ignore formatted/template rows and rows with only repeated metadata or a computed-total formula.
+      if(!bad.length&&!Object.keys(r).some(k=>!metadata.has(k)))continue;
+      if(output.length>=ROW_LIMIT)badXlsx('Use at most 500 detail rows across the entire workbook.');
+      output.push({number,sheet:name,r,bad,date1904,simpleEstimate});
     }
   }
   if(!output.length)badXlsx('No data rows were found in the cost sheets.');
@@ -759,7 +798,7 @@ function checkUpload(raw,workspace=work,orders=saved){
   if(!validRef)throw Error('Open a budget with its client PO number or temporary estimate reference first.');
   const groupBy=new Map(costKeys.map(k=>[norm(groups[k]),k]));
   for(const item of raw){
-    const {r,bad,date1904,number,sheet}=item, problems=[...bad], values={};
+    const {r,bad,date1904,number,sheet,simpleEstimate}=item, problems=[...bad], values={};
     for(const [k,v] of Object.entries(r)){
       try{
         if(EXCEL_DATES.has(k))values[k]=isoExcel(v,date1904);
@@ -769,15 +808,17 @@ function checkUpload(raw,workspace=work,orders=saved){
         }else{if(v.value.length>300)throw Error('use no more than 300 characters');values[k]=v.value;}
       }catch(e){problems.push(EXCEL_NAMES.get(k)+': '+e.message+'.');}
     }
-    for(const k of ['ref','lane','key','lineRef','date','item','department','class','amount']){
+    const lane=norm(values.lane)==='budget'?'plan':norm(values.lane)==='actual'?'actual':'';
+    const key=groupBy.get(norm(values.key));
+    if(simpleEstimate){values.department=workspace.department||'';}
+    if(lane==='plan'&&key&&INTERVAL_GROUPS.has(key)&&!values.date)values.date=values.start||'';
+    for(const k of ['ref','lane','key',...(!simpleEstimate?['lineRef']:[]),'date','item','department','class',...(lane!=='plan'||INPUT_TOTAL_GROUPS.has(key)?['amount']:[])]){
       if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required.');
     }
     if(values.ref&&norm(values.ref)!==validRef)problems.push('Budget Reference does not match the open budget.');
-    const lane=norm(values.lane)==='budget'?'plan':norm(values.lane)==='actual'?'actual':'';
-    const key=groupBy.get(norm(values.key));
     if(values.lane&&!lane)problems.push('Entry Type must be Budget or Actual.');
     if(lane==='plan'&&staged(workspace))problems.push('This plan is locked. Return it to Draft before importing Budget rows.');
-    if(values.key&&!key)problems.push('Cost Category / Group must be one of the template’s seven groups.');
+    if(values.key&&!key)problems.push('Cost Category / Group must match a cost sheet.');
     const cls=classes.find(x=>norm(x)===norm(values.class));
     if(values.class&&!cls)problems.push('Choose a Cost Class from the template.');
     const row={mode:'Detailed',department:values.department,class:cls,date:values.date};
@@ -789,13 +830,7 @@ function checkUpload(raw,workspace=work,orders=saved){
       const allowed=[...new Set([...EXCEL_ALLOWED[key],'amount'])];
       for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date'].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
       for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
-      if(lane&&values.lineRef&&values.date&&values.item&&values.amount){
-        const tag=detailKey(row,lane,key);
-        if(lookup.has(tag))problems.push('Reference, date, description, group and amount already match a saved detail in '+lookup.get(tag)+'.');
-        if(batch.has(tag))problems.push('Reference, date, description, group and amount duplicate ' + batch.get(tag) + '.');
-        else batch.set(tag,sheet==='Data'?'workbook row '+number:sheet+' · row '+number);
-      }
-      for(const k of EXCEL_REQ[key])if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
+      for(const k of EXCEL_REQ[key])if(!values[k]&&!(simpleEstimate&&key==='labor'&&k==='hours'))problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
       if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
       if(key==='labor'&&row.pattern&&!['Sun–Thu','Mon–Fri','All days'].includes(row.pattern))problems.push('Work Calendar must be Sun–Thu, Mon–Fri or All days.');
       if(row.start&&row.end&&(!period(row.start,row.end)||period(row.start,row.end)>36600))problems.push('End Date must not precede Start Date; use a range within 100 years.');
@@ -806,7 +841,18 @@ function checkUpload(raw,workspace=work,orders=saved){
       if(old.some(x=>!costReference(x,lane)&&x.mode==='Detailed'&&costSignature(x,key)===costSignature(row,key)))problems.push('This row matches an older detailed entry without a reference.');
       const amount=result(key,row,lane||'plan')[0];
       if(!Number.isFinite(amount)||money(amount)<=0)problems.push('The detailed line must calculate to a positive amount.');
-      if(values.amount&&money(Number(values.amount))!==money(amount))problems.push('Amount (SAR) does not match the calculated line total.');
+      if(lane==='actual'&&values.amount&&money(Number(values.amount))!==money(amount))problems.push('Amount (SAR) does not match the calculated line total.');
+      if(simpleEstimate&&!row.lineRef&&key&&row.date&&values.item&&Number.isFinite(amount)&&money(amount)>0){
+        // A stable per-line reference prevents duplicate uploads, even when rows are reordered.
+        let hash=2166136261;for(const c of JSON.stringify([costSignature(row,key),row.date,money(amount)])){hash=Math.imul(hash^c.charCodeAt(0),16777619);}
+        row.lineRef='EST-'+key.toUpperCase()+'-'+(hash>>>0).toString(16).toUpperCase().padStart(8,'0');
+      }
+      if(lane&&costReference(row,lane)&&values.date&&values.item&&Number.isFinite(amount)&&money(amount)>0){
+        const tag=detailKey(row,lane,key);
+        if(lookup.has(tag))problems.push('Reference, date, description, group and calculated amount already match a saved detail in '+lookup.get(tag)+'.');
+        if(batch.has(tag))problems.push('Reference, date, description, group and calculated amount duplicate '+batch.get(tag)+'.');
+        else batch.set(tag,sheet==='Data'?'workbook row '+number:sheet+' · row '+number);
+      }
       if(!problems.length)good.push({sheet,number,lane,key,row,amount});
     }
     if(problems.length)errors.push([sheet,number,[...new Set(problems)].join(' ')]);
@@ -814,17 +860,39 @@ function checkUpload(raw,workspace=work,orders=saved){
   return {good,errors};
 }
 function excelPanel(){
-  const ref=budgetUploadReference(work);
-  return '<section class="panel"><h2>Detailed Excel Import</h2><p class="muted">One workbook with a separate sheet for each cost category. Fill the relevant sheets, then upload the file once. Use only '+(page==='actual'?'Actual':'Budget')+' in the Entry Type column while this tab is open.</p>'+
-    '<p>Open budget: <strong>'+esc(ref||'Enter the purchase order number or choose Preliminary first')+'</strong></p><div class="actions"><button id="excel-download" type="button">Download Excel template by cost category</button>'+
+  const ref=budgetUploadReference(work),estimate=page==='plan';
+  return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter only quantities, rates, dates and other source inputs. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'One workbook with a separate sheet for each cost category. Use Actual in Entry Type and enter the posted amount.')+'</p>'+
+    '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label></div>'+
-    '<p class="muted repeat">The sheet sets the category. Leave unused sheets blank. No rows are added if any row is invalid or repeated. The previous single-sheet template remains supported.</p><div id="excel-preview" aria-live="polite"></div></section>';
+    '<p class="muted repeat">Leave unused sheets blank. No rows are added if any entered row is invalid or repeated. Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div></section>';
 }
-function downloadExcel(){
-  const link=document.createElement('a');
-  link.href='./Project-Budget-Detail-By-Category.xlsx';
-  link.download='Project-Budget-Detail-By-Category.xlsx';
-  link.click();
+async function downloadExcel(){
+  const link=document.createElement('a'),estimate=page==='plan';
+  if(!estimate){link.href='./Project-Budget-Detail-By-Category.xlsx';link.download='Project-Budget-Detail-By-Category.xlsx';link.click();return;}
+  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=1';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
+  if(!window.ExcelJS?.Workbook){fallback();return;}
+  const button=E('excel-download');button.disabled=true;
+  try{
+    const wb=new window.ExcelJS.Workbook();const info=wb.addWorksheet('Budget Information');
+    info.addRow(['Estimated Cost Input','Enter inputs only; the system calculates the cost.']);
+    info.addRow(['Budget Reference',budgetUploadReference(work)||'']);info.addRow(['Instructions','Use one budget per workbook. Leave unused sheets blank.']);info.addRow(['Dates','Use Excel dates or YYYY-MM-DD.']);
+    info.addRow(['Lump sums','Subcontractors and administrative expenses use the agreed estimate as a direct input. Other costs are calculated.']);
+    info.addRow(['Line Reference','Optional. A stable reference is generated if omitted.']);
+    info.addRow(['Labor calendar','Sun–Thu by default; optional override or Mon–Fri / All days.']);
+    info.getColumn(1).width=25;info.getColumn(2).width=100;info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
+    info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};
+    for(const [,name,columns] of ESTIMATE_TABS){
+      const ws=wb.addWorksheet(name);ws.views=[{state:'frozen',ySplit:1}];
+      ws.addRow(columns.map(k=>ESTIMATE_NAMES.get(k)));ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
+      columns.forEach((k,i)=>{
+        const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,ESTIMATE_NAMES.get(k).length+4);
+        if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';
+        if(k==='class'||k==='pattern'){const list=k==='class'?classes:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
+      });
+    }
+    const data=await wb.xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+    link.href=url;link.download='Project-Budget-Estimated-Costs.xlsx';link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
+  }catch{fallback();}finally{if(button.isConnected)button.disabled=false;}
 }
 function bindExcel(){
   E('excel-download').onclick=downloadExcel;
