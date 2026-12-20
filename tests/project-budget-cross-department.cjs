@@ -123,6 +123,12 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   const {rows:[savedBudget]}=await db.query("select workspace_operations_impl.project_budget_action($1,0,'save',$2) result",['00000000-0000-0000-0000-000000000206',JSON.stringify(payload)]);
   assert.equal(savedBudget.result.workflow_owner_department_id,3);
   await assert.rejects(db.query("select workspace_operations_impl.project_budget_action($1,0,'save',$2)",['00000000-0000-0000-0000-000000000207',JSON.stringify({...payload,department:'Other Company'})]));
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220153000_budget_direct_client_purchase_order.sql'),'utf8'));
+  const {rows:[newPO]}=await db.query("select public.project_budget_master_submit($1,'cpr',$2) result",['00000000-0000-0000-0000-000000000209',JSON.stringify({department_id:3,project_id:directProject.result.canonical_id,code:'E-4',order_number:'P-4',billing_type:'milestones',client_po_date:'2026-12-20'})]);
+  assert.equal(newPO.result.registered_directly,true);assert.equal(newPO.result.state,'approved');
+  assert((await results(creator)).catalog.orders.some(o=>o.id===newPO.result.canonical_id&&o.client_po_date==='2026-12-20'));
+  await assert.rejects(db.query("select public.project_budget_master_submit($1,'cpr',$2)",['00000000-0000-0000-0000-000000000210',JSON.stringify({department_id:3,project_id:directProject.result.canonical_id,code:'E-5',order_number:'p-4',billing_type:'milestones'})]));
+  console.log('PASS: new CPR registered directly and date exposed in scoped catalog; duplicate rejected');
   console.log('PASS: actual save function uses selected authorized budget owner department; unrelated company denied');
   console.log('PASS: cross-department direct customer/project registration; authorized scope only, deduplication, repeat-safe, CPR still requires review');
   console.log('PASS: project category, planned dates and mixed order billing persisted after independent approval; invalid types and self-approval rejected');
