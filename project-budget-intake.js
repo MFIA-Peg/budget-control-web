@@ -12,7 +12,9 @@
  const intake=dialog('budget-project-intake-title','Add New Project');
  const detail=dialog('budget-project-entry-title','New Record');
  const feedback=n=>{n.className='muted';n.setAttribute('role','status');return n;};
- intake.d.addEventListener('close',()=>{if(page==='plan'&&section==='header')render();});
+ let skipCloseRender=false;
+ const closeAndRender=()=>{skipCloseRender=true;intake.d.close();if(page==='plan'&&section==='header')render();};
+ intake.d.addEventListener('close',()=>{if(skipCloseRender){skipCloseRender=false;return;}if(page==='plan'&&section==='header')render();});
  const refState=new Map();
  let model=null,modelLoad=null,serial=0;
  const same=(a,b)=>a!=null&&b!=null&&String(a)===String(b);
@@ -79,13 +81,13 @@
  function applyOrder(o){
   Object.assign(work,{sharedOrderId:o.id,po:o.po,customer:o.customer,project:o.project,department:o.department,orderStatus:STATUS_PO,
    poDate:same(work.sharedOrderId,o.id)?work.poDate:'',
-   projectStart:work.projectStart||o.project_start||'',projectEnd:work.projectEnd||o.project_end||'',projectBillingType:o.project_billing_type||o.billing_type||work.projectBillingType||''});
+   projectStart:work.projectStart||o.project_definition_start||o.project_start||'',projectEnd:work.projectEnd||o.project_definition_end||o.project_end||'',projectDelivery:o.delivery_date||'',projectFinalPayment:o.final_payment_date||'',projectBillingType:o.project_billing_type||o.billing_type||work.projectBillingType||''});
  }
  function applyEstimate(s){
   const p=selectedProject(s.project),c=selectedCustomer(s.customer);
   if(!p||!c||!same(p.customer_id,c.id)||!model?.department)return false;
   Object.assign(work,{sharedOrderId:null,po:'',poDate:'',customer:c.name,project:p.name,department:model.department,orderStatus:STATUS_PRE,
-   projectStart:work.projectStart||p.start_date||'',projectEnd:work.projectEnd||p.end_date||'',projectBillingType:p.billing_type||''});
+   projectStart:p.start_date||work.projectStart||'',projectEnd:p.end_date||work.projectEnd||'',projectDelivery:p.delivery_date||'',projectFinalPayment:p.final_payment_date||'',projectBillingType:p.billing_type||''});
   return true;
  }
  function reconcile(s){
@@ -147,7 +149,9 @@
    showOrganization(form);
    billingSelect(form,'Project Billing Type','');
    formField(form,'Project Start Date','start_date','date');
-   formField(form,'Project End Date','end_date','date');
+   formField(form,'Project Closure Date','end_date','date');
+   formField(form,'Customer Delivery Date','delivery_date','date');
+   formField(form,'Expected Final Payment Date','final_payment_date','date');
   }else{
    form.prepend(el('p','Project: '+selectedProject(s.project)?.name));
    const no=formField(form,'Client Purchase Order Number','order_number','text',true);no.maxLength=120;no.value=poValue;
@@ -189,7 +193,7 @@
   const p=lookup(pGroup,'Project Name',projectOptions(s.customer),s.project,o=>{setProject(s,o);renderIntake(s);},{required:true});
   const newProject=button('Add New Project',()=>openDetail('project',s));newProject.disabled=!model?.can_start||!selectedCustomer(s.customer)||!!s.projectRequest;pGroup.append(newProject);
   if(selectedProject(s.project))pGroup.append(el('p','Project Billing Type: '+billingLabel(selectedProject(s.project).billing_type)));
-  const ml=el('label','Purchase Order Status'),m=el('select');ml.className='field';m.add(new Option('Purchase Order Received','received'));m.add(new Option('Trial Pricing','estimate'));
+  const ml=el('label','Purchase Order Status'),m=el('select');ml.className='field';m.add(new Option('Purchase Order Received','received'));m.add(new Option('Not Received / Trial Pricing','estimate'));
   m.value=s.mode||'received';m.onchange=()=>{s.mode=m.value;s.order=null;renderIntake(s);};ml.append(m);rGroup.append(ml);
   let r=()=>null;
   if(s.mode==='estimate'){
@@ -199,6 +203,14 @@
    r=lookup(rGroup,'Client Purchase Order Number / ERP Code',options,s.order,o=>{s.order=o?.id;});
    const number=formField(rGroup,'New Client PO Number','new_order_number');number.maxLength=120;
    const add=button('Add Client Purchase Order',()=>openDetail('cpr',s,number.value.trim()));add.disabled=!model?.can_start||!selectedProject(s.project)||!!s.cprRequest;rGroup.append(add);
+  }
+  const project=selectedProject(s.project);
+  if(project){
+   const dates=el('div');dates.className='budget-intake-fields';
+   for(const [label,value] of [['Project Start Date',project.start_date],['Project Closure Date',project.end_date],['Customer Delivery Date',project.delivery_date],['Expected Final Payment Date',project.final_payment_date]]){
+    const wrap=el('label',label),input=el('input');wrap.className='field';input.type='date';input.readOnly=true;input.value=value||'';wrap.append(input);dates.append(wrap);
+   }
+   picker.append(dates);
   }
   const note=feedback(el('p'));
   const status=()=>['customer','project','cpr'].filter(k=>s[k+'Pending']).map(k=>{const item=model?.requests?.find(r=>r.id===s[k+'Request']);return s[k+'Pending']+(item?.state==='returned'?' · Returned for correction':item?.state==='finance'?' · Pending finance approval':' · Pending approval');}).join(' · ');
@@ -214,13 +226,13 @@
     if(!order||!same(order.customer_id,s.customer)||!same(order.project_id,s.project)){note.textContent='Choose an approved purchase order for this project.';return;}
     s.order=order.id;applyOrder(order);
    }
-   intake.d.close();
+   closeAndRender();
   });use.className='primary';
   const refresh=button('Refresh Approved Records',async()=>{
    refresh.disabled=true;note.textContent='Refreshing…';
    try{
     await load(true);
-    const applied=reconcile(s);if(applied){intake.d.close();return;}
+    const applied=reconcile(s);if(applied){closeAndRender();return;}
     renderIntake(s);
    }catch(e){note.textContent=e.message;refresh.disabled=false;}
   });
@@ -230,7 +242,7 @@
   if(budgetEditorLocked()||work.sharedOrderId)return;
   const id=work.id,s=state(id);populate(s);
   intake.body.replaceChildren(feedback(el('p','Loading customers and projects…')));intake.d.showModal();
-  try{await load(true);if(!intake.d.open||work.id!==id)return;if(reconcile(s)){intake.d.close();return;}renderIntake(s);}
+  try{await load(true);if(!intake.d.open||work.id!==id)return;if(reconcile(s)){closeAndRender();return;}renderIntake(s);}
   catch(e){if(intake.d.open)intake.body.textContent=e.message;}
  }
  function mount(host){

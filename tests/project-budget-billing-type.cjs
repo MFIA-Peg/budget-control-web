@@ -66,8 +66,10 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   const {rows:[acl]}=await db.query("select has_function_privilege('anon','public.project_budget_master_workspace()','execute') anon_exec,has_function_privilege('authenticated','public.project_budget_master_workspace()','execute') user_exec");
   assert.deepEqual(acl,{anon_exec:false,user_exec:true});
   const company='00000000-0000-0000-0000-000000000011',creator='00000000-0000-0000-0000-000000000001',finance='00000000-0000-0000-0000-000000000002',reviewer='00000000-0000-0000-0000-000000000003';
-  const {rows:[checked]}=await db.query("select project_budget_live.master_payload($1,1,'project',$2) payload",[company,JSON.stringify({name:'Mixed Project',customer_id:10,billing_type:'mixed'})]);
+  const {rows:[checked]}=await db.query("select project_budget_live.master_payload($1,1,'project',$2) payload",[company,JSON.stringify({name:'Mixed Project',customer_id:10,billing_type:'mixed',start_date:'2027-01-01',end_date:'2027-12-31',delivery_date:'2027-11-30',final_payment_date:'2028-02-01'})]);
   assert.equal(checked.payload.billing_type,'mixed');
+  const {rows:[rev]}=await db.query("select project_budget_live.master_revision_payload('project',$1) as payload",[JSON.stringify({name:'Mixed Project',start_date:'2027-01-01',end_date:'2027-12-31',delivery_date:'2027-12-01',final_payment_date:'2028-02-15'})]);
+  assert.equal(rev.payload.final_payment_date,'2028-02-15');
   await assert.rejects(db.query("select project_budget_live.master_payload($1,1,'project',$2)",[company,JSON.stringify({name:'Invalid',customer_id:10,billing_type:'not_valid'})]));
   const req='00000000-0000-0000-0000-000000000101';
   await db.query("insert into project_budget_live.master_requests(id,company_id,department_id,state,created_by,department_reviewer,kind,payload,version) values($1,$2,1,'finance',$3,$4,'project',$5,2)",[req,company,creator,reviewer,JSON.stringify(checked.payload)]);
@@ -78,7 +80,7 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   assert.equal(inbox.data.requests[0].company_name,'Fixture company');assert.equal(inbox.data.requests[0].department_name,'Fabrication');
   const {rows:[approved]}=await db.query("select public.project_budget_master_action($1,2,'approve',null) result",[req]);
   assert.equal(approved.result.state,'approved');
-  const {rows:[canonical]}=await db.query("select billing_type from budget_v2.projects where id=$1",[approved.result.canonical_id]);assert.equal(canonical.billing_type,'mixed');
+  const {rows:[canonical]}=await db.query("select billing_type,delivery_date::text,final_payment_date::text from budget_v2.projects where id=$1",[approved.result.canonical_id]);assert.equal(canonical.billing_type,'mixed');assert.equal(canonical.delivery_date,'2027-11-30');assert.equal(canonical.final_payment_date,'2028-02-01');
   const {rows:[order]}=await db.query("select project_budget_live.master_payload($1,1,'cpr',$2) payload",[company,JSON.stringify({project_id:approved.result.canonical_id,code:'ERP-MIXED',order_number:'PO-MIXED',billing_type:'mixed',contract_value:500})]);
   assert.equal(order.payload.billing_type,'mixed');
   const orderReq='00000000-0000-0000-0000-000000000102';
