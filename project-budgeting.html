@@ -464,7 +464,7 @@ const overheadGroups={admin:'Administrative costs',finance:'Financing costs',res
 const reportKeys=[...costKeys,...Object.keys(overheadGroups)];
 const laneCurrent=()=>page==='actual'?'actual':'plan';
 const isApproved=o=>o.workflow==='approved';
-function overheadRate(o,l,k){return n(o.rates?.[l]?.[k]);}
+function overheadRate(o,l,k){const raw=o.rates?.[l]?.[k];return n(k==='finance'&&l==='actual'&&(raw==null||raw==='')?o.rates?.plan?.finance:raw);}
 function financingCollections(o,lane){
   const rows=o.data?.[lane]?.billing||[],receipts=[];
   const push=(date,cents)=>{if(period(date,date)&&cents>0)receipts.push({date,cents});};
@@ -480,19 +480,27 @@ function financingCollections(o,lane){
   }
   return receipts.sort((a,b)=>a.date.localeCompare(b.date));
 }
-function financingMonths(o,lane='plan'){
+// Riyadh business date, independent of the browser's local time zone.
+function financingToday(){return new Date(Date.now()+3*3600000).toISOString().slice(0,10);}
+function financingMonths(o,lane='plan',asOf=financingToday()){
   const a=o.projectStart;let b=o.projectEnd;if(!period(a,b))return null;
-  const receipts=financingCollections(o,lane);
-  if(lane==='plan'&&period(o.projectFinalPayment,o.projectFinalPayment)&&o.projectFinalPayment>b)b=o.projectFinalPayment;
-  if(receipts.length&&receipts.at(-1).date>b)b=receipts.at(-1).date;
+  if(lane==='actual'){
+    if(!period(asOf,asOf))return null;
+    // Actual financing is accrued through the reporting date, even after project closure.
+    b=asOf;if(b<a)return 0;
+  }else{
+    const receipts=financingCollections(o,lane);
+    if(period(o.projectFinalPayment,o.projectFinalPayment)&&o.projectFinalPayment>b)b=o.projectFinalPayment;
+    if(receipts.length&&receipts.at(-1).date>b)b=receipts.at(-1).date;
+  }
   const end=addDays(b,1);let whole=(Number(end.slice(0,4))-Number(a.slice(0,4)))*12+Number(end.slice(5,7))-Number(a.slice(5,7));
   if(addMonth(a,whole)>end)whole--;
   return Math.max(1,whole+(addMonth(a,whole)<end?1:0));
 }
-function financingSchedule(o,lane,base){
-  const months=financingMonths(o,lane);
+function financingSchedule(o,lane,base,asOf=financingToday(),collectionLane=lane){
+  const months=financingMonths(o,lane,asOf);
   if(months===null||months>1200)return null;
-  const receipts=financingCollections(o,lane),rate=overheadRate(o,lane,'finance'),rows=[];
+  const receipts=financingCollections(o,collectionLane).filter(r=>lane!=='actual'||r.date<=asOf),rate=overheadRate(o,lane,'finance'),rows=[];
   let balance=Math.max(0,base),index=0,total=0;
   for(let m=0;m<months;m++){
     const start=addMonth(o.projectStart,m);let collected=0;
@@ -504,7 +512,12 @@ function financingSchedule(o,lane,base){
     if(balance===0)break;
   }
   let finalCollections=0;while(index<receipts.length)finalCollections+=receipts[index++].cents;
-  return {months,rows,total,remaining:Math.max(0,balance-finalCollections)};
+  return {months,rows,total,remaining:Math.max(0,balance-finalCollections),asOf:lane==='actual'?asOf:null};
+}
+function financingTimingImpact(o,base,asOf=financingToday()){
+  if(!base||!overheadRate(o,'actual','finance'))return null;
+  const actual=financingSchedule(o,'actual',base,asOf),onTime=financingSchedule(o,'actual',base,asOf,'plan');
+  return actual&&onTime?{actual:actual.total,onTime:onTime.total,delay:Math.max(0,actual.total-onTime.total),difference:actual.total-onTime.total,asOf}:null;
 }
 function overheadAmount(o,l,k,base){
   const rate=overheadRate(o,l,k);
@@ -543,14 +556,16 @@ function overheadTotals(){
   const schedule=financingSchedule(work,lane,base),missingFinance=overheadRate(work,lane,'finance')>0&&!schedule;
   E('overhead-base').textContent=sar(base/100);E('overhead-total').textContent=missingFinance?'Incomplete':sar(total/100);
   E('overhead-project').textContent=missingFinance?'Incomplete':sar((base+total)/100);
-  E('finance-duration').textContent=!schedule?'Project dates required for financing.':'Financing period: '+schedule.months+' month(s), rounded up. Principal outstanding at end: '+sar(schedule.remaining/100)+'.';
+  E('finance-duration').textContent=!schedule?'Project dates required for financing.':'Financing period: '+schedule.months+' month(s), rounded up.'+(schedule.asOf?' Accrued through '+schedule.asOf+'.':'')+' Principal outstanding at end: '+sar(schedule.remaining/100)+'.';
+  const impact=lane==='actual'?financingTimingImpact(work,base):null;
+  E('finance-delay').textContent=impact?'Financing if collected on scheduled dates: '+sar(impact.onTime/100)+' · Additional financing from delayed collections: '+sar(impact.delay/100)+' (included in actual financing).':'';
   E('finance-schedule').innerHTML=schedule&&overheadRate(work,lane,'finance')>0?table(['Period start','Collections applied excl. VAT','Principal after collection','Monthly financing'],schedule.rows.map(r=>[r.start,sar(r.collected/100),sar(r.opening/100),sar(r.cost/100)])):'';
 }
 function overheadPanel(){
   const r=work.rates?.[laneCurrent()]||{};
-  return '<section class="panel"><h2>Administrative &amp; General Costs</h2><p class="muted">Each percentage uses the same direct cost base. Administrative costs and contingency are applied once. Financing uses the annual rate ÷ 12 on the outstanding direct-cost principal after collections before each monthly period; a partial month is charged as a full month. Expected collections are used for the estimate, recorded receipts for actual. The period extends to a later scheduled final receipt and stops when principal is repaid. VAT and unpaid invoices do not reduce principal.</p><div class="cost-scroll" tabindex="0" aria-label="Administrative and general cost rows"><table class="cost-entry"><thead><tr><th scope="col">Cost item</th><th scope="col">Rate (%)</th><th scope="col">Calculated amount</th></tr></thead><tbody>'+
-  Object.entries(overheadGroups).map(([key,title])=>'<tr><th scope="row">'+title+(key==='finance'?' (annual rate)':'')+'</th><td><input type="number" min="0" max="100" step="any" data-rate="'+key+'" value="'+esc(r[key]??'')+'" aria-label="'+title+' rate"></td><td id="overhead-'+key+'" class="amount"></td></tr>').join('')+
-  '</tbody></table></div><p id="finance-duration" class="muted"></p><details class="repeat"><summary>Financing calculation by month</summary><div id="finance-schedule"></div></details><div class="totals">Direct cost base: <strong id="overhead-base"></strong> · Total allocations: <strong id="overhead-total"></strong> · Total project cost: <strong id="overhead-project"></strong></div></section>';
+  return '<section class="panel"><h2>Administrative &amp; General Costs</h2><p class="muted">Each percentage uses the same direct cost base. Administrative costs and contingency are applied once. Financing uses the annual rate ÷ 12 on the outstanding direct-cost principal after collections before each monthly period; a partial month is charged as a full month. Expected collections are used for the estimate, recorded receipts for actual. Estimates assume receipts on contractual due dates. Actual financing accrues through today, continuing after project closure when principal is still unpaid; delayed invoicing or collection increases actual financing. It stops when principal is repaid. VAT and unpaid invoices do not reduce principal. Actual uses the planned annual rate unless you enter a different rate.</p><div class="cost-scroll" tabindex="0" aria-label="Administrative and general cost rows"><table class="cost-entry"><thead><tr><th scope="col">Cost item</th><th scope="col">Rate (%)</th><th scope="col">Calculated amount</th></tr></thead><tbody>'+
+  Object.entries(overheadGroups).map(([key,title])=>'<tr><th scope="row">'+title+(key==='finance'?' (annual rate)':'')+'</th><td><input type="number" min="0" max="100" step="any" data-rate="'+key+'" value="'+esc(key==='finance'&&laneCurrent()==='actual'&&(r[key]==null||r[key]==='')?work.rates?.plan?.finance??'':r[key]??'')+'" aria-label="'+title+' rate"></td><td id="overhead-'+key+'" class="amount"></td></tr>').join('')+
+  '</tbody></table></div><p id="finance-duration" class="muted"></p><p id="finance-delay" class="muted"></p><details class="repeat"><summary>Financing calculation by month</summary><div id="finance-schedule"></div></details><div class="totals">Direct cost base: <strong id="overhead-base"></strong> · Total allocations: <strong id="overhead-total"></strong> · Total project cost: <strong id="overhead-project"></strong></div></section>';
 }
 function bindOverhead(){
   document.querySelectorAll('[data-rate]').forEach(el=>el.oninput=()=>{work.rates??={};work.rates[laneCurrent()]??={};work.rates[laneCurrent()][el.dataset.rate]=el.value;overheadTotals();});
@@ -1974,7 +1989,7 @@ function budgetSummaryModel(o){
     const profit=sales-cost;
     return {sales,cost,profit,margin:sales>0?100*profit/sales:null,markup:cost>0?100*profit/cost:null};
   };
-  return {costs,total,contract,financial,estimated:performance(contract,total.plan),
+  return {costs,total,contract,financial,financingImpact:financingTimingImpact(o,costLines(o,'actual').base),estimated:performance(contract,total.plan),
     actual:performance(financial.invoiceActual,total.actual,hasActual),
     remaining:performance(contract,total.actual,hasActual)};
 }
@@ -1991,6 +2006,7 @@ function budgetSummary(o,unsaved=false){
    '<h3>Cost Summary</h3>'+wrap(['Cost category','Estimated','Actual','Variance (SAR)','Variance (%)'],
      [...m.costs].map(([key,v])=>costRow(groups[key]||overheadGroups[key]+' (allocation)',v.plan,v.actual)).join('')+
      costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total'))+
+   (m.financingImpact?'<p class="muted">Actual financing through '+esc(m.financingImpact.asOf)+'. Additional financing due to collection delay (already included): <strong>'+esc(amount(m.financingImpact.delay))+'</strong>. On-time cost using the same actual principal and rate: '+esc(amount(m.financingImpact.onTime))+'.</p>':'')+
    '<h3>Project Profitability</h3>'+wrap(['Metric','Estimated (full project)','Actual (to date)'],
      metric('Sales / regular invoices excl. VAT',m.estimated.sales,m.actual.sales)+
      metric('Total project costs',m.estimated.cost,m.actual.cost)+
