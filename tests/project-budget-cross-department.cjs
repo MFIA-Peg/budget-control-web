@@ -164,6 +164,39 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   assert.deepEqual(posted.document.data.plan,valid.data.plan);
   assert.deepEqual(posted.document.data.actual.administrative,[actual]);
   assert.equal(posted.document.projectValueAfterVat,valid.projectValueAfterVat);
+  // Additional independent company assignment: only explicit grant allows entry.
+  await db.exec(`
+   insert into pras_private.companies values ('00000000-0000-0000-0000-000000000013','Unassigned Company');
+   insert into workspace_org_private.company_departments values ('00000000-0000-0000-0000-000000000012',4),('00000000-0000-0000-0000-000000000013',5);
+   insert into budget_v2.departments values (4,'Other Restricted'),(5,'Unassigned Dept');
+   insert into budget_v2.customers(id,name) values (30,'Restricted Client'),(40,'Unassigned Client');
+   insert into budget_v2.department_customers values (30,4),(40,5);
+   create or replace function project_budget_live.workflow_role_allowed(co uuid,dep bigint,r text,a text) returns boolean language sql as $$
+    select ((r='entry' and auth.uid()::text like '%0001') or (r='approver' and auth.uid()::text like '%0002')) and
+    (exists(select from workspace_org_private.employee_home_org e where e.user_id=auth.uid() and e.company_id=co and (e.shared_department_id=dep or (r='entry' and dep=3)))
+     or (auth.uid()::text like '%0001' and r='entry' and co='00000000-0000-0000-0000-000000000012'::uuid and dep=2)) $$;
+  `);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220164200_budget_company_selection.sql'),'utf8'));
+  const multi=await results(creator);
+  assert.equal(multi.master.companies.length,2);
+  const other=multi.master.companies.find(x=>x.name==='Other company');
+  assert.equal(other.departments.length,2);assert.equal(other.departments.find(x=>x.id===2).can_create_budget,true);
+  assert.equal(other.departments.find(x=>x.id===4).can_create_budget,false);
+  assert(multi.master.customers.some(c=>c.id===20));assert(!multi.master.customers.some(c=>[30,40].includes(c.id)));
+  assert(multi.catalog.orders.some(o=>o.id===22&&o.company_id===other.id));
+  assert.equal(multi.catalog.companies.length,2);
+  const secondaryCustomer=(await db.query("select public.project_budget_master_submit($1,'customer',$2) result",['00000000-0000-0000-0000-000000000220',JSON.stringify({company_id:other.id,department_id:2,name:'Cross-company Explicit Customer'})])).rows[0].result;
+  assert.equal(secondaryCustomer.company_id,other.id);
+  await assert.rejects(db.query("select public.project_budget_master_submit($1,'customer',$2)",['00000000-0000-0000-0000-000000000221',JSON.stringify({company_id:other.id,department_id:4,name:'Forbidden'})]));
+  await assert.rejects(db.query("select public.project_budget_master_submit($1,'customer',$2)",['00000000-0000-0000-0000-000000000222',JSON.stringify({company_id:other.id,department_id:1,name:'Mismatched org'})]));
+  const explicit={...valid,ref:'EST-OTHER00001',customer:'Customer Beta',project:'Project Beta',department:'Other Company',companyId:other.id,departmentId:2,data:{plan:{},actual:{}}};
+  const second=(await call('00000000-0000-0000-0000-000000000223',0,'save',explicit)).rows[0].result;
+  assert.equal(second.workflow_company_id,other.id);assert.equal(second.workflow_owner_department_id,2);
+  assert.equal(second.document.companyName,'Other company');assert.equal(second.document.department,'Other Company');
+  await assert.rejects(call('00000000-0000-0000-0000-000000000224',0,'save',{...explicit,departmentId:4}));
+  await assert.rejects(call('00000000-0000-0000-0000-000000000225',0,'save',{...explicit,companyId:company}));
+  await assert.rejects(call('00000000-0000-0000-0000-000000000223',1,'save',{...explicit,companyId:company,departmentId:1}));
+  console.log('PASS: company selector exposes only explicit assignment companies; inaccessible departments remain disabled, cross-company data and mutations denied');
   console.log('PASS: VAT values and direct administrative expenses validated; approved budget actual-only path respects roles, scope, and preserves plan');
   console.log('PASS: new CPR registered directly and date exposed in scoped catalog; duplicate rejected');
   console.log('PASS: actual save function uses selected authorized budget owner department; unrelated company denied');

@@ -18,7 +18,7 @@
 .dashboard-chart-metrics dt{font-size:.74rem;color:#37536d}
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
 .chart-axis-labels{font-size:.76rem;margin:.35rem 0}
-</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=1">
+</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2">
 <script defer src="./workspace-user-name.js?v=1"></script>
 </head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
@@ -46,7 +46,7 @@
 <div id="monthly-results" aria-live="polite"></div>
 </dialog>
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="budget-workspace-home"><div id="workspace"></div></div>
-<dialog id="budget-detail-editor" aria-labelledby="budget-detail-title"><div class="budget-detail-head"><div><h2 id="budget-detail-title"></h2><p id="budget-detail-caption" class="muted"></p></div><button type="button" id="budget-detail-close">Close</button></div><nav class="budget-detail-tabs" aria-label="Budget detail tabs" id="budget-detail-tabs"></nav><div id="budget-editor-body"></div></dialog>
+<div id="budget-detail-anchor"></div><dialog id="budget-actual-shell" aria-labelledby="budget-detail-title"></dialog><section id="budget-detail-editor" aria-labelledby="budget-detail-title" hidden><div class="budget-detail-head"><div><h2 id="budget-detail-title"></h2><p id="budget-detail-caption" class="muted"></p></div><div class="actions"><button type="button" id="budget-detail-close">Back to Budget Register</button></div></div><nav class="budget-detail-tabs" aria-label="Budget detail tabs" id="budget-detail-tabs"></nav><div id="budget-editor-body"></div></section>
 <footer>Project Budgeting · shared records in SAR</footer></main>
 <dialog id="budget-behalf-dialog" aria-labelledby="budget-behalf-title" aria-describedby="budget-behalf-context">
   <form method="dialog">
@@ -466,7 +466,7 @@ function entryTable(rows,billing){
   return '<div class="cost-scroll" tabindex="0" aria-label="'+esc(groups[section])+' rows"><table class="cost-entry"><thead><tr><th scope="col">Line</th>'+head+'<th scope="col">Amount / calculation</th><th scope="col">Action</th></tr></thead><tbody>'+
     rows.map((r,i)=>{
       const applicable=new Set(fields(section,r).map(f=>f[0]));
-      const cells=all.map(f=>'<td>'+(applicable.has(f[0])?label(f,r[f[0]],'data-row="'+i+'"').replace('<label class="field">'+f[1],'<label class="field"><span class="sr-only">'+esc(f[1])+' · line '+(i+1)+'</span>'):'<span aria-label="Not applicable">—</span>')+'</td>').join('');
+      const cells=all.map(f=>'<td>'+(applicable.has(f[0])?label(f,r[f[0]],'data-row="'+i+'"'+(f[0]==='department'?' list="cost-department-options"':'')).replace('<label class="field">'+f[1],'<label class="field"><span class="sr-only">'+esc(f[1])+' · line '+(i+1)+'</span>'):'<span aria-label="Not applicable">—</span>')+'</td>').join('');
       return '<tr><th scope="row">'+(i+1)+'<small>'+esc(billing?'Billing':r.mode)+'</small></th>'+cells+'<td id="value'+i+'" class="amount" aria-live="polite"></td><td><button class="danger" data-remove="'+i+'" aria-label="Remove line '+(i+1)+'">Remove</button></td></tr>';
     }).join('')+'</tbody></table></div>';
 }
@@ -475,6 +475,7 @@ function entryTable(rows,billing){
 function primaryRef(o){return o.po?.trim()||(documentStatus(o)===STATUS_PRE?o.ref:'');}
 function requestTitle(o){return primaryRef(o)||'Purchase order number required';}
 function budgetNumber(o){return o.budgetNumber||o.ref||o.id||'—';}
+function requestReference(o){const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));return o.clientPurchaseRequestNumber||order?.erp_code||(!o.sharedOrderId?o.ref:'')||'';}
 function budgetCompany(o){
   const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));
   const raw=o.companyName||o.company||order?.company_name||order?.company||liveCatalog?.company?.name||liveCatalog?.company;
@@ -487,10 +488,11 @@ function budgetValue(o,inclusive=false){
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>'+esc(work.version?budgetNumber(work):'Unsaved budget')+'</strong><p class="muted">'+esc(work.project||'Select a project')+' · '+esc(liveStatus(work))+'</p></div><div class="actions"><button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':'Save budget')+'</button>'+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Changes are saved only when you select Save.')+'</p></section>';
+  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(page==='actual'?'<button type="button" id="save-record" class="primary">Save actuals</button>':!budgetEditorLocked()?'<button type="button" id="save-close-record" class="primary">Save &amp; Close</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Changes are saved only when you select Save.')+'</p></section>';
 }
 function bindRecord(){
- E('save-record').onclick=liveSave;
+ E('save-record')?.addEventListener('click',()=>liveSave(false));
+ E('save-close-record')?.addEventListener('click',()=>liveSave(true));
  E('save-budget-on-behalf')?.addEventListener('click',()=>openBudgetBehalf(work,[['save',page==='actual'?'Save actuals':'Save draft budget']],true));
 }
 function validTerms(o){
@@ -1169,7 +1171,8 @@ function beginBudgetEditor(o,lane){
 function closeBudgetEditor(){
   if(liveBusy)return;
   if(editorBaseline!==JSON.stringify(work)&&!confirm('Discard unsaved changes and return to the Budget Register?'))return;
-  E('budget-detail-editor').close();
+  E('budget-detail-editor').hidden=true;
+  if(E('budget-actual-shell').open)E('budget-actual-shell').close();
   work=structuredClone(saved.find(o=>o.id===work.id)||fresh());
   readOnly=false;editorBaseline='';go('plan','register');
 }
@@ -1180,11 +1183,19 @@ function nav(){
   const tabs=E('budget-detail-tabs');
   if(!inBudgetEditor()){
     if(E('workspace').parentElement!==E('budget-workspace-home'))E('budget-workspace-home').append(E('workspace'));
-    if(E('budget-detail-editor').open)E('budget-detail-editor').close();
+    E('budget-detail-editor').hidden=true;E('nav').hidden=false;
+    if(E('budget-actual-shell').open)E('budget-actual-shell').close();
     tabs.replaceChildren();return;
   }
-  const subs=[['header','Details'],...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),...Object.entries(groups).slice(0,-1),['overhead','Allocation Rates'],['billing',groups.billing],['excel','Excel Import'],['budget-dashboard','Budget Dashboard']];
-  tabs.innerHTML='<div class="sub">'+subs.map(([k,v])=>'<button type="button" data-sec="'+k+'" aria-pressed="'+(section===k)+'">'+v+'</button>').join('')+'</div>';
+  const primary=page==='plan'?'Budget Information':'Actual Costs Information';
+  const secondary=page==='plan'?'Budget Cost Items':'Actual Cost Items';
+  const costTab=page==='actual'&&work.mayEnterActualCosts===false?'billing':'materials';
+  const items=[...Object.entries(groups).filter(([k])=>k!=='billing'),['billing',groups.billing],['excel','Excel Import']];
+  const advanced=[...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),['overhead','Allocation Rates'],['budget-dashboard','Budget Dashboard']];
+  const button=([k,v],pressed=section===k)=>'<button type="button" data-sec="'+k+'" aria-pressed="'+pressed+'">'+esc(v)+'</button>';
+  tabs.innerHTML=page==='actual'?'<div class="sub">'+[['header','Details'],...items,...advanced].map(item=>button(item)).join('')+'</div>':'<div class="budget-top-tabs">'+button(['header',primary])+button([costTab,secondary],section!=='header')+'</div>'
+    +(section!=='header'?'<div class="sub" aria-label="Cost items">'+items.map(item=>button(item)).join('')+'</div>':'')
+    +'<div class="budget-advanced-controls">'+advanced.map(item=>button(item)).join('')+'</div>';
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{
     if(page==='plan'&&!work.version&&b.dataset.sec!=='header'&&b.dataset.sec!=='budget-dashboard'){
       const valueError=!work.customer||!work.project||!work.department||!work.type||(!work.sharedOrderId&&documentStatus(work)!==STATUS_PRE)||budgetValue(work)===null||budgetValue(work,true)===null;
@@ -1193,19 +1204,26 @@ function nav(){
     go(page,b.dataset.sec);
   });
   E('budget-detail-title').textContent=page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
-  E('budget-detail-caption').textContent=[work.version?budgetNumber(work):'',work.project,work.customer,budgetCompany(work)].filter(Boolean).join(' · ');
+  E('budget-detail-caption').textContent=[work.version?budgetNumber(work):''].filter(Boolean).join(' · ');
   if(E('workspace').parentElement!==E('budget-editor-body'))E('budget-editor-body').append(E('workspace'));
-  if(!E('budget-detail-editor').open)E('budget-detail-editor').showModal();
+  const host=page==='actual'?E('budget-actual-shell'):E('budget-detail-anchor');
+  if(E('budget-detail-editor').parentElement!==host)host.append(E('budget-detail-editor'));
+  E('budget-detail-editor').hidden=false;E('nav').hidden=page!=='actual';
+  if(page==='actual'&&!host.open)host.showModal();
 }
 E('budget-detail-close').onclick=closeBudgetEditor;
-E('budget-detail-editor').addEventListener('cancel',e=>{e.preventDefault();closeBudgetEditor();});
+E('budget-actual-shell').addEventListener('cancel',e=>{e.preventDefault();closeBudgetEditor();});
+
 function departmentChoices(){
-  const list=[...(liveCatalog?.departments||[]).map(d=>d.name),...saved.flatMap(o=>[o.department,...['plan','actual'].flatMap(l=>costKeys.flatMap(k=>(o.data[l][k]||[]).map(r=>r.department)))])];
+  const scoped=liveCatalog?.departments||[];
+  const list=scoped.filter(d=>!work.companyId||String(d.company_id??d.companyId??'')===String(work.companyId)||(!d.company_id&&!d.companyId&&!scoped.some(x=>x.company_id||x.companyId))).map(d=>d.name);
+  if(!work.companyId)list.push(...saved.flatMap(o=>[o.department,...['plan','actual'].flatMap(l=>costKeys.flatMap(k=>(o.data[l][k]||[]).map(r=>r.department)))]));
+  if(work.department)list.push(work.department);
   return [...new Map(list.filter(Boolean).map(v=>[norm(v),v.trim()])).values()].sort((a,b)=>a.localeCompare(b));
 }
 function header(){
   const legend=page==='plan'?'Use the customer, project and purchase reference above. Trial pricing uses an automatic estimate reference.':'Open the same request used for the budget, then choose a cost category or record issued invoices and actual receipts.';
-  return '<section class="panel"><h2>'+(page==='plan'?'New Budget':'Enter Actuals')+' · Request Details</h2><p class="muted">'+legend+'</p><div class="grid">'+F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['poDate','Client Purchase Order Date','date'],['type','Budget Cost / Project Category',projects],['projectStart','Project Start Date','date'],['projectEnd','Project Closure Date','date'],['projectDelivery','Customer Delivery Date','date'],['projectFinalPayment','Expected Final Payment Date','date'],['projectValueBeforeVat','Project Value Before VAT','number'],['projectValueAfterVat','Project Value Including VAT','number'],['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']).map(f=>label(f,f[0]==='orderStatus'?documentStatus(work):f[0].startsWith('projectValue')?(budgetValue(work,f[0]==='projectValueAfterVat')??''):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'')).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist></div><div class="totals"><span id="reference-label"></span> <strong id="display-reference"></strong><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, select it above and enter its date here. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are calculated on planned invoice values before VAT. Actual receipts are not recalculated.</p></div></section>';
+  return '<section class="panel"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p><div class="grid">'+F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['type','Budget Cost / Project Category',projects],['requestRef','Client Purchase Request Number (ERP / estimate reference)'],['projectStart','Project Start Date','date'],['projectDelivery','Customer Delivery Date','date'],['projectFinalPayment','Expected Final Payment Date','date'],['projectEnd','Project Closure Date','date'],['projectValueBeforeVat','Project Value Before VAT','number'],['projectValueAfterVat','Project Value Including VAT','number'],['poDate','Client Purchase Order Date','date'],['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']).map(f=>label(f,f[0]==='orderStatus'?documentStatus(work):f[0]==='requestRef'?requestReference(work):f[0].startsWith('projectValue')?(budgetValue(work,f[0]==='projectValueAfterVat')??''):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'')).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist></div><div class="totals"><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, select it above and enter its date here. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are calculated on planned invoice values before VAT. Actual receipts are not recalculated.</p></div></section>';
 }
 function totals(){
   let rows=work.data[page][section]||[];
@@ -1219,7 +1237,7 @@ function entries(){
   const modes=new Set(rows.map(r=>mode(r.mode)));
   const canAdd=m=>!rows.length||modes.size===1&&modes.has(mode(m));
   const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Scroll sideways to see all columns.';
-  return '<section class="panel"><h2>'+groups[section]+'</h2><p class="muted">'+msg+'</p>'+(modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':['Monthly','Weekly','Detailed'].map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>Add '+m+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<div class="totals" id="total" aria-live="polite"></div></section>';
+  return '<section class="panel"><h2>'+groups[section]+'</h2><p class="muted">'+msg+'</p>'+(modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':['Monthly','Weekly','Detailed'].map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>Add '+m+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
 }
 function budgetGuideView(){
   if(page==='dashboard')return 'budgetDashboard';
@@ -1272,23 +1290,25 @@ function renderWorkspace(){
     const {tot,points,overflow}=analytics([work]);
     w.innerHTML='<section class="panel"><h2>Budget Dashboard</h2><p class="muted">This budget only. Includes values in the current editor.</p>'+kpis(tot,false)+'</section>'+
       (filterError()||(overflow?'<section class="panel">The budget exceeds the supported chart period.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,[])).join('')+'</div>'));
-    if(!filterError())w.insertAdjacentHTML('beforeend',rentalReport(work,dashDates));return;
+    if(!filterError())w.insertAdjacentHTML('beforeend',rentalReport(work,dashDates));if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='header'){
-    w.innerHTML=recordPanel()+(page==='plan'?'<section id="budget-project-intake" class="panel"></section>':'')+header()+(page==='plan'?'<div id="allocation-panel">'+allocationPanel()+'</div>':'');
+    w.innerHTML=recordPanel()+(page==='plan'?'<section id="budget-project-intake" class="panel"></section>':'')+header()+(page==='plan'?'<details class="panel"><summary>Advanced allocations</summary><div id="allocation-panel">'+allocationPanel()+'</div></details>':'');
     bindRecord();if(page==='plan'){bindAllocation();window.mountBudgetProjectIntake?.(E('budget-project-intake'));}
+    const termFields=['advancePct','retentionPct'].map(k=>w.querySelector('[data-key="'+k+'"]').closest('label'));
+    const advanced=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Advanced billing terms';
+    advanced.append(summary,...termFields);w.querySelector('[data-key="poDate"]').closest('.grid').after(advanced);
     w.querySelectorAll('[data-key]').forEach(x=>x.oninput=()=>{work[x.dataset.key]=x.value;});
     const preliminary=documentStatus(work)===STATUS_PRE;
     const poDate=w.querySelector('[data-key="poDate"]');
     poDate.required=!preliminary;poDate.disabled=preliminary;
-    E('reference-label').textContent=preliminary?'Temporary estimate reference:':'Client purchase order reference:';
-    E('display-reference').textContent=primaryRef(work)||'Not entered';
     const embeddedIntake=page==='plan'&&!work.sharedOrderId&&!budgetEditorLocked();
-    for(const k of ['customer','project','department','po','projectDelivery','projectFinalPayment']){
+    for(const k of ['customer','project','department','po','requestRef']){
       const field=w.querySelector('[data-key="'+k+'"]');field.readOnly=true;
-      if(embeddedIntake&&['customer','project','department','po'].includes(k))field.closest('label').hidden=true;
+      if((page==='plan'&&k==='department')||(embeddedIntake&&['customer','project','po'].includes(k)))field.closest('label').hidden=true;
     }
-    w.querySelector('[data-key="orderStatus"]').disabled=true;
+    const orderStatus=w.querySelector('[data-key="orderStatus"]');orderStatus.disabled=!embeddedIntake;
+    if(embeddedIntake)orderStatus.onchange=()=>window.setBudgetOrderStatus?.(orderStatus.value);
     const linkedOrder=liveCatalog?.orders?.find(o=>String(o.id)===String(work.sharedOrderId));
     if(Number(linkedOrder?.contract_value)>0){
       const value=w.querySelector('[data-key="projectValueBeforeVat"]');value.readOnly=true;
@@ -1313,6 +1333,7 @@ function renderWorkspace(){
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
   }
+  if(page==='plan'){const actions=w.querySelector('.record-bar');if(actions){actions.classList.add('budget-editor-actions');w.append(actions);}}
   if(budgetEditorLocked()){
     w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
@@ -1407,9 +1428,11 @@ function budgetEditorLocked(){
   if(page==='actual'&&typeof work.mayEnterActualCosts==='boolean')return ['billing','rental-actual','overhead'].includes(section)?!work.mayEditOtherActuals:!work.mayEnterActualCosts||!isActualCostSection(section);
   return (work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
 }
-async function liveSave(){
+async function liveSave(closeAfterSave=false){
   if(liveBusy)return;
-  const status=E('save-status'), b=E('save-record');liveBusy=true;b.disabled=true;
+  const invalid=E('budget-project-intake')?.querySelector('input:invalid');
+  if(invalid){invalid.reportValidity();return;}
+  const status=E('save-status'), b=E('save-record')||E('save-close-record');if(!b)return;liveBusy=true;b.disabled=true;
   try{
     const verified=record(work,false);
     const actualOnly=page==='actual'&&typeof work.mayEnterActualCosts==='boolean';
@@ -1420,7 +1443,7 @@ async function liveSave(){
       extra==='save_overhead_actuals'?verified.rates?.actual||{}:
       Object.fromEntries(costKeys.map(key=>[key,verified.data.actual[key]||[]]));
     const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:extra||(actualOnly?'save_actual_costs':'save'),p_payload:payload});
-    work=fresh;editorBaseline=JSON.stringify(work);upsertLive(fresh);saveNotice='Saved to the shared Supabase workspace.';render();
+    work=fresh;editorBaseline=JSON.stringify(work);upsertLive(fresh);saveNotice=page==='actual'?'Actuals saved.':'Budget draft saved.';if(closeAfterSave){readOnly=false;editorBaseline='';go('plan','register');}else render();
   }catch(e){status.textContent=e.message;saveNotice=e.message;}
   finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
 }
@@ -1536,5 +1559,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=9"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=10"></script></body></html>
 
