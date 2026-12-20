@@ -164,6 +164,16 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   assert.deepEqual(posted.document.data.plan,valid.data.plan);
   assert.deepEqual(posted.document.data.actual.administrative,[actual]);
   assert.equal(posted.document.projectValueAfterVat,valid.projectValueAfterVat);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220212100_budget_actual_excel_billing.sql'),'utf8'));
+  const invoice={mode:'Detailed',kind:'Issued invoice',invoice:'ACT-INV',date:'2026-12-21',gross:'300'};
+  const mixed={costs:{administrative:[actual]},billing:[invoice]};
+  await assert.rejects(call(newId,posted.version,'save_actual_excel',mixed),/Both actual cost and billing/);
+  await db.exec(`create or replace function project_budget_live.workflow_assignment_state(b project_budget_live.budgets) returns jsonb language sql as $$select jsonb_build_object('mayView',true,'mayEdit',false,'mayEnterActualCosts',auth.uid()::text like '%0002' and b.stage='approved','mayEditOtherActuals',auth.uid()::text like '%0002' and b.stage='approved')$$;`);
+  await assert.rejects(call(newId,posted.version,'save_actual_excel',{...mixed,plan:{}}),/cost groups and billing entries only/);
+  const combined=(await call(newId,posted.version,'save_actual_excel',mixed)).rows[0].result;
+  assert.deepEqual(combined.document.data.actual.administrative,[actual]);assert.deepEqual(combined.document.data.actual.billing,[invoice]);assert.deepEqual(combined.document.data.plan,valid.data.plan);
+  await db.exec(`create or replace function project_budget_live.workflow_assignment_state(b project_budget_live.budgets) returns jsonb language sql as $$select jsonb_build_object('mayView',true,'mayEdit',auth.uid()::text like '%0001' and b.stage='draft','maySubmit',auth.uid()::text like '%0001' and b.stage='draft','mayEnterActualCosts',auth.uid()::text like '%0002' and b.stage='approved','mayEditOtherActuals',false)$$;`);
+
   // Additional independent company assignment: only explicit grant allows entry.
   await db.exec(`
    insert into pras_private.companies values ('00000000-0000-0000-0000-000000000013','Unassigned Company');
