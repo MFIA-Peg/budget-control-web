@@ -21,9 +21,6 @@
   #workspace .register .row-actions{width:310px;max-width:34vw;flex-wrap:wrap}
 }
 .register-budget-summary{white-space:nowrap;font-weight:700;border-color:#6995b7;color:#153f61;background:#edf5fb}
-.budget-summary-dialog{width:min(76rem,96vw);max-height:92vh;overflow:auto;border:1px solid #cad9e7;border-radius:12px;padding:1.2rem;background:white;color:inherit}
-.budget-summary-head{display:flex;align-items:center;justify-content:space-between;gap:1rem;position:sticky;top:0;background:white;z-index:2;padding:.35rem 0}
-.budget-summary-head h2{margin:0}
 .budget-summary-table{overflow-x:auto;margin:.6rem 0 1.1rem}
 .budget-summary-table table{width:100%;border-collapse:collapse;font-variant-numeric:tabular-nums}
 .budget-summary-table th,.budget-summary-table td{padding:.55rem .7rem;border-bottom:1px solid #dce6ef;white-space:nowrap;text-align:right}
@@ -39,7 +36,7 @@
 .dashboard-chart-metrics dt{font-size:.74rem;color:#37536d}
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
 .chart-axis-labels{font-size:.76rem;margin:.35rem 0}
-</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=1">
+</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=2">
 <script defer src="./workspace-user-name.js?v=1"></script>
 </head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
@@ -69,10 +66,6 @@
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="budget-workspace-home"><div id="workspace"></div></div>
 <div id="budget-detail-anchor"></div><dialog id="budget-actual-shell" aria-labelledby="budget-detail-title"></dialog><section id="budget-detail-editor" aria-labelledby="budget-detail-title" hidden><div class="budget-detail-head"><div><h2 id="budget-detail-title"></h2><p id="budget-detail-caption" class="muted"></p></div><div class="actions"><button type="button" id="budget-detail-close">Back to Budget Register</button></div></div><nav class="budget-detail-tabs" aria-label="Budget detail tabs" id="budget-detail-tabs"></nav><div id="budget-editor-body"></div></section>
 <footer>Project Budgeting · shared records in SAR</footer></main>
-<dialog id="budget-summary-dialog" class="budget-summary-dialog" aria-labelledby="budget-summary-title">
-  <div class="budget-summary-head"><h2 id="budget-summary-title">Budget Summary</h2><button type="button" id="budget-summary-close">Close</button></div>
-  <div id="budget-summary-content"></div>
-</dialog>
 <dialog id="budget-merge-dialog" aria-labelledby="budget-merge-title" style="width:min(76rem,96vw);max-height:92vh;overflow:auto">
   <div class="actions"><h2 id="budget-merge-title">Merge Budgets</h2><button type="button" id="budget-merge-close">Close</button></div>
   <p class="muted">Compare estimates before approval, or consolidate individually approved budgets. The report never changes original references, approvals or owners.</p>
@@ -1594,9 +1587,9 @@ function result(k,r,lane=page){
 
 function go(p,s='header'){page=p;section=s;render();}
 function inBudgetEditor(){return (page==='plan'||page==='actual')&&section!=='register';}
-let actualExcelPending=false;
+let actualExcelPending=false,summaryFromRegister=false;
 function beginBudgetEditor(o,lane){
-  actualExcelPending=false;work=structuredClone(o||fresh());
+  actualExcelPending=false;summaryFromRegister=false;work=structuredClone(o||fresh());
   readOnly=lane==='plan'&&!!o&&!(o.mayEdit&&o.workflow==='draft');
   if(lane==='plan'&&o&&!readOnly&&!ProjectBudgetCommercial.enabled(work)&&!(work.data.plan.billing||[]).length&&!(work.data.actual.billing||[]).length)Object.assign(work,ProjectBudgetCommercial.defaults(work));
   editorBaseline=JSON.stringify(work);saveNotice='';
@@ -1609,13 +1602,13 @@ function closeBudgetEditor(){
   E('budget-detail-editor').hidden=true;
   if(E('budget-actual-shell').open)E('budget-actual-shell').close();
   work=structuredClone(saved.find(o=>o.id===work.id)||fresh());
-  readOnly=false;editorBaseline='';go('plan','register');
+  readOnly=false;summaryFromRegister=false;editorBaseline='';go('plan','register');
 }
 function nav(){
   const kinds=allowedReportKinds(),major=[['plan','Budget Register','register'],...(kinds.includes('company')?[['dashboard','Portfolio Dashboard','header']]:[]),...(kinds.length?[['reports','Reports','header']]:[])];
   E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('')+'</div>';
   E('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));
-  const tabs=E('budget-detail-tabs');
+  const tabs=E('budget-detail-tabs');tabs.hidden=summaryFromRegister;
   if(!inBudgetEditor()){
     if(E('workspace').parentElement!==E('budget-workspace-home'))E('budget-workspace-home').append(E('workspace'));
     E('budget-detail-editor').hidden=true;E('nav').hidden=false;
@@ -1634,13 +1627,16 @@ function nav(){
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{
     go(page,b.dataset.sec);
   });
-  E('budget-detail-title').textContent=page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
+  E('budget-detail-title').textContent=summaryFromRegister?'Budget Summary':page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
   E('budget-detail-caption').textContent=[work.version?budgetNumber(work):''].filter(Boolean).join(' · ');
   if(E('workspace').parentElement!==E('budget-editor-body'))E('budget-editor-body').append(E('workspace'));
-  const host=page==='actual'?E('budget-actual-shell'):E('budget-detail-anchor');
+  const isFullSummary=section==='budget-summary';
+  const actualModal=page==='actual'&&!isFullSummary;
+  const host=actualModal?E('budget-actual-shell'):E('budget-detail-anchor');
   if(E('budget-detail-editor').parentElement!==host)host.append(E('budget-detail-editor'));
-  E('budget-detail-editor').hidden=false;E('nav').hidden=page!=='actual';
-  if(page==='actual'&&!host.open)host.showModal();
+  if(!actualModal&&E('budget-actual-shell').open)E('budget-actual-shell').close();
+  E('budget-detail-editor').hidden=false;E('nav').hidden=!actualModal;
+  if(actualModal&&!host.open)host.showModal();
 }
 E('budget-detail-close').onclick=closeBudgetEditor;
 E('budget-actual-shell').addEventListener('cancel',e=>{e.preventDefault();closeBudgetEditor();});
@@ -1780,7 +1776,7 @@ function render(){
 function renderWorkspace(){
   if(page==='reports'&&!allowedReportKinds().length||page==='dashboard'&&!allowedReportKinds().includes('company')){page='plan';section='register';}
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
-  if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input)))section='header';
+  if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input))){if(summaryFromRegister){summaryFromRegister=false;readOnly=false;page='plan';section='register';}else section='header';}
   nav();const w=E('workspace');
   if(['reports','dashboard'].includes(page)){
     w.innerHTML=page==='reports'?report():dashboard();bindResults();
@@ -1794,7 +1790,7 @@ function renderWorkspace(){
     if(E('register-merge'))E('register-merge').onclick=openBudgetMerge;bindLiveRegister();return;
   }
   if(section==='budget-summary'){
-    w.innerHTML='<section class="panel"><h2>Budget Summary</h2>'+budgetSummary(work,editorBaseline!==JSON.stringify(work))+'</section>';
+    w.innerHTML='<section class="panel budget-summary-page">'+(summaryFromRegister?'':'<h2>Budget Summary</h2>')+budgetSummary(work,!summaryFromRegister&&editorBaseline!==JSON.stringify(work))+'</section>';
     if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='budget-dashboard'){
@@ -2135,11 +2131,10 @@ function budgetSummary(o,unsaved=false){
 }
 function openBudgetSummary(o){
   if(!mayBudgetSummary(o))return;
-  E('budget-summary-content').innerHTML=budgetSummary(o);
-  E('budget-summary-dialog').showModal();
+  summaryFromRegister=true;actualExcelPending=false;readOnly=true;
+  work=structuredClone(o);editorBaseline=JSON.stringify(work);
+  go('plan','budget-summary');window.scrollTo({top:0,behavior:'instant'});
 }
-E('budget-summary-close').onclick=()=>E('budget-summary-dialog').close();
-E('budget-summary-dialog').addEventListener('close',()=>E('budget-summary-content').replaceChildren());
 function mergeCostSummary(records,approvedOnly){
   const labels=new Map([...Object.entries(groups).filter(([k])=>k!=='billing'),...Object.entries(overheadGroups)]);
   const totals=new Map([...labels].map(([key])=>[key,{plan:0,actual:0}]));
