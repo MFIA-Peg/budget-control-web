@@ -62,10 +62,24 @@
  }
  function dateTerms(o,r,advance=false){
    if(advance)return {due:dayOffset(r.date,o.advancePaymentDays),retentionDue:''};
-   const basis=r.paymentBasis||o.paymentBasis,days=r.paymentDays===''||r.paymentDays==null?o.paymentDays:r.paymentDays;
-   const collection=r.collectionOverride||dayOffset(basisDate(o,r,basis,o.paymentFixedDate),basis==='Fixed date'?0:days);
-   const retention=Number(o.retentionPct)>0?(r.retentionOverride||dayOffset(basisDate(o,r,o.retentionBasis,o.retentionFixedDate),o.retentionBasis==='Fixed date'?0:o.retentionDays)):'';
+   const basis=o.paymentBasis,days=o.paymentDays;
+   const collection=dayOffset(basisDate(o,r,basis,o.paymentFixedDate),basis==='Fixed date'?0:days);
+   const retention=Number(o.retentionPct)>0?dayOffset(basisDate(o,r,o.retentionBasis,o.retentionFixedDate),o.retentionBasis==='Fixed date'?0:o.retentionDays):'';
    return {due:collection,retentionDue:retention};
+ }
+ function actualTerms(o,r,{strict=false}={}){
+   if(!['Issued invoice','Issued advance invoice'].includes(r.kind))return r;
+   const advance=r.kind==='Issued advance invoice',dates=dateTerms(o,r,advance),out={...r,vatRate:o.projectVatRate,due:dates.due};
+   for(const k of ['paymentBasis','paymentDays','collectionOverride','retentionOverride','retentionAmount'])delete out[k];
+   if(advance)out.retentionDue='';else{
+     out.hold=Number(o.retentionPct||0);out.recoveryPct=o.advanceEnabled==='Yes'?Number(o.advanceRecoveryPct||0):0;out.retentionDue=dates.retentionDue;
+     const c=contract(o);
+     if(out.invoiceInputMode==='Percentage'){
+       const p=percent(out.billingPercent,'invoice progress percentage',!strict);out.gross=p!==null&&c.before!==null?mul(c.before,p)/100:'';
+     }else{const amount=num(out.gross,'invoice amount',!strict);out.billingPercent=amount!==null&&c.before>0?Math.round(amount/c.before*10000)/100:'';}
+   }
+   if(strict&&(!date(dates.due)||dates.due<r.date||(!advance&&Number(o.retentionPct)>0&&(!date(dates.retentionDue)||dates.retentionDue<r.date))))throw Error('Invoice due dates must follow the conditions defined in Budget Information.');
+   return out;
  }
  function invoiceValue(o,r,rate,applied,held,appliedTax=mul(applied,rate)){
    const booked=num(r.gross,'invoice amount'),vat=mul(booked,rate),total=booked+vat;
@@ -86,10 +100,12 @@
    const sorted=regular.map((r,i)=>({...r,_seq:i})).sort((a,b)=>String(a.date).localeCompare(String(b.date))||a._seq-b._seq);
    let recovered=0,recoveredVat=0;const seen=new Set();
    for(const r of sorted){
+     for(const k of ['paymentBasis','paymentDays','collectionOverride','retentionOverride'])delete r[k];
      if(r.invoiceInputMode==='Percentage'){
-       const p=percent(r.billingPercent,'invoice percentage',!strict);if(p!==null)r.gross=mul(t.before,p)/100;
+       const p=percent(r.billingPercent,'invoice percentage',!strict);r.gross=p!==null?mul(t.before,p)/100:'';
      }
      const amount=num(r.gross,'regular invoice value',!strict);
+     if(r.invoiceInputMode!=='Percentage')r.billingPercent=amount!==null&&t.before>0?Math.round(amount/t.before*10000)/100:'';
      if(!r.invoice?.trim()||!date(r.date)||!amount){if(strict)throw Error('Enter an invoice reference, date and positive value.');for(const key of ['vatAmount','totalWithVat','advanceVatApplied','netCollectibleWithVat','advance','due','retentionDue'])delete r[key];continue;}
      const key=r.invoice.trim().toLowerCase();if(seen.has(key))throw Error('Invoice references must be unique.');seen.add(key);
      const dates=dateTerms(o,r);
@@ -101,7 +117,7 @@
      const v=invoiceValue(o,r,t.rate,recovery,hold,advanceVat);
      Object.assign(r,{hold:t.retention/100,advance:recovery/100,vatRate:t.rate/100,vatAmount:v.vat/100,totalWithVat:v.total/100,
        advanceVatApplied:v.appliedTax/100,netCollectibleWithVat:v.net/100,due:dates.due,retentionDue:dates.retentionDue,
-       basis:'Fixed date',creditDays:r.paymentDays===''||r.paymentDays==null?o.paymentDays:r.paymentDays});
+       basis:'Fixed date',creditDays:o.paymentDays});
      delete r.retentionAmount;
    }
    const final=sorted.sort((a,b)=>a._seq-b._seq).map(({_seq,...r})=>r);
@@ -112,6 +128,6 @@
    }
    return {rows:final,terms:t,unrecovered:target-recovered};
  }
- root.ProjectBudgetCommercial={VERSION,bases,enabled,defaults,contract,terms,prepare,invoiceValue,dateTerms,dayOffset,mul,money,percent};
+ root.ProjectBudgetCommercial={VERSION,bases,enabled,defaults,contract,terms,prepare,actualTerms,invoiceValue,dateTerms,dayOffset,mul,money,percent};
  if(typeof module==='object'&&module.exports)module.exports=root.ProjectBudgetCommercial;
 })(typeof window==='object'?window:globalThis);

@@ -4,7 +4,7 @@ function rentalPanel() {
   const input=(config,v,attrs='')=>label(config,v,attrs);
   if(actual&&!work.rentalPlan)return '<section class="panel"><h2>Rental actuals</h2><p>Save the rental setup in New Budget → Rental Setup first. Existing cost and invoice entry is unchanged.</p></section>';
   if(!actual) return '<section class="panel"><h2>Rental Setup</h2><p>Choose operation from day one, or a separate setup phase before commissioning. Record each cost in its usual category and select its stage. Costs and invoices stay on this purchase order.</p><div class="grid">'+
-    F(['startMode','Start path',R.starts],['setupStart','Setup start','date'],['plannedStart','Planned commissioning / operating start','date'],['end','Operating end','date'],['revenueMode','Billing method',R.modes],['fixed','Monthly fixed fee excl. VAT (SAR)','number'],['rate','Tariff per cubic metre (SAR)','number'],['forecast','Planned monthly output (m³)','number'],['days','Collection days after invoice','number']).map(x=>input(x,p[x[0]]??(x[0]==='days'?0:''))).join('')+
+    F(['startMode','Start path',R.starts],['setupStart','Setup start','date'],['plannedStart','Planned commissioning / operating start','date'],['end','Operating end','date'],['revenueMode','Billing method',R.modes],['fixed','Monthly fixed fee excl. VAT (SAR)','number'],['rate','Tariff per cubic metre (SAR)','number'],['forecast','Planned monthly output (m³)','number'],...(ProjectBudgetCommercial.enabled(work)?[]:[['days','Collection days after invoice','number']])).map(x=>input(x,p[x[0]]??(x[0]==='days'?0:''))).join('')+
     '</div><p class="muted">No terminal sale proceeds are assumed. Forecast billing uses the full monthly rate for each included month; adjust partial-month invoices in Billing &amp; Collections to match the contract.</p><div class="actions"><button id="rental-billing" type="button">Billing &amp; Collections</button></div></section>';
   const dateFields=input(spec('commissioned','Actual commissioning / operating start','date'),a.commissioned);
   const months=(()=>{try{return R.periods({...p,plannedStart:a.commissioned||p.plannedStart})}catch{return []}})();
@@ -42,8 +42,8 @@ function bindRental() {
 function rentalGeneratePanel(){
   if(page!=='plan'||work.type!==ProjectBudgetRental.TYPE||!work.rentalPlan)return '';
   return '<section class="panel"><h3>Rental billing forecast</h3><p class="muted">Build the forecast in this same ledger. Rebuilding replaces only forecast rows previously generated here. Manual invoices are kept; budget rates are reapplied to the forecast ledger. Actual invoices are not changed.</p><div class="grid">'+
-    label(spec('rentalAdvance','Expected advance receipt date','date'),(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due)+
-    label(spec('rentalRetention','Expected retention release date','date'),(work.data.plan.billing||[]).find(r=>r.kind==='Invoice'&&r.retentionDue)?.retentionDue)+
+    (ProjectBudgetCommercial.enabled(work)?'<p class="muted">Collection, advance and retention dates follow Budget Information.</p>':label(spec('rentalAdvance','Expected advance receipt date','date'),(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due)+
+    label(spec('rentalRetention','Expected retention release date','date'),(work.data.plan.billing||[]).find(r=>r.kind==='Invoice'&&r.retentionDue)?.retentionDue))+
     '</div><button type="button" id="generate-rental">Generate rental forecast</button><p id="rental-generator-status" role="status"></p></section>';
 }
 function bindRentalGenerate(){
@@ -57,8 +57,8 @@ function bindRentalGenerate(){
       if(!generated.length)throw Error('Enter a monthly fee or forecast output with a positive billable value.');
       if(manual.some(r=>generated.some(g=>g.date.slice(0,7)===(r.date||'').slice(0,7))))throw Error('A manual invoice already exists in a rental billing month. Reconcile that invoice before generating to avoid double counting.');
       if(existing.some(r=>r.rentalForecast)&&!confirm('Replace the existing generated rental forecast? Manual and actual invoices will not change.'))return;
-      const advance=E('workspace').querySelector('[data-key="rentalAdvance"]').value;
-      const retention=E('workspace').querySelector('[data-key="rentalRetention"]').value;
+      const advance=E('workspace').querySelector('[data-key="rentalAdvance"]')?.value;
+      const retention=E('workspace').querySelector('[data-key="rentalRetention"]')?.value;
       installTerms([...manual,...generated],advance,retention);
       E('rental-generator-status').textContent='Forecast generated. Save to Supabase to keep it.';
     }catch(e){msg.textContent=e.message;}
