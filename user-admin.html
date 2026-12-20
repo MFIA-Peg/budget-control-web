@@ -62,6 +62,11 @@ html[data-pras-embed] body>header,html[data-pras-embed] #training-demo{display:n
 html[data-pras-embed] body>main{margin:0;max-width:none;padding:0}
 html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
 .assignment-tree details{margin:.5rem 0}.assignment-tree .assignment-item{display:block;padding:.2rem 0}.assignment-tree summary{cursor:pointer;font-weight:600}.assignment-tree .assignment-children{margin-inline-start:1.35rem;border-inline-start:1px solid #c5d0dd;padding-inline-start:.75rem}.assignment-tree button{margin:.35rem 0}.assignment-tree input[type=checkbox]{width:auto}
+
+#rows tr.employee-summary-start td{border-top:2px solid #b9c8d6;vertical-align:top}
+#rows tr.employee-summary-continuation td{vertical-align:top}
+.permission-summary-line+.permission-summary-line{margin-top:4px}
+#rows .employee-group-1 td{background:rgba(238,244,251,.46)}
 </style>
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
@@ -315,6 +320,7 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
  <div class="actions"><button id="copy-temporary-password" type="button">Copy password</button><button id="close-temporary-password" class="secondary" type="button">Done</button></div>
 </dialog>
 
+<script src="./user-permission-summary.js?v=1"></script>
 <script>
 'use strict';
 const API='https://intacxurcibujhozrxoq.supabase.co',KEY='sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D',STORE='budget-v2-session';
@@ -483,50 +489,6 @@ async function pagePermissions(members){
   return results.map(result=>result.status==='fulfilled'?result.value:null);
  }
 }
-function departmentAccessRows(u,cfg,paths,org,available){
- if(u.system_admin)return [['—','System Administration']];
- if(!u.active)return [['—','No access']];
- const rows=new Map();
- const companies=Array.isArray(org?.choices)?org.choices:[];
- function get(companyId,departmentId,fallback){
-  const company=companies.find(c=>c.id===companyId),dept=company?.departments?.find(d=>String(d.id)===String(departmentId));
-  const key=String(companyId||'')+'/'+String(departmentId||'');
-  if(!rows.has(key))rows.set(key,{label:dept?.name?(companies.length>1?company.name+' / '+dept.name:dept.name):fallback||'—',access:new Map()});
-  return rows.get(key);
- }
- function add(row,portal,permissions){
-  if(!row.access.has(portal))row.access.set(portal,new Set());
-  for(const permission of permissions)row.access.get(portal).add(permission);
- }
- if(org?.home)get(org.home.company_id,org.home.department_id,'Assigned department');
- const labels={submit:'Send for review',add:'Create comparison',issue:'Issue vendor PO',approve:'Approve',review:'Review',technical_review:'Technical review'};
- for(const path of paths||[]){
-  const [company,department,portal,,permission]=String(path).split('/');
-  if(portal==='pricing'&&company&&department&&permission)add(get(company,department,'Assigned department'),'Supplier Pricing',[labels[permission]||permission.replaceAll('_',' ')]);
- }
- function legacy(portal,entries,issuer=false){
-  const actions={can_view:'View',can_add:'Create',can_edit:'Edit',can_delete:'Delete',can_review:'Review',can_final_approve:'Final approve',can_export:'Export'};
-  for(const entry of entries||[]){
-   const permissions=issuer?['Issue vendor PO']:Object.entries(actions).filter(([key])=>entry[key]===true).map(([,label])=>label);
-   if(!permissions.length)continue;
-   const matches=companies.filter(c=>c.departments?.some(d=>String(d.id)===String(entry.department_id)));
-   add(get(matches.length===1?matches[0].id:null,entry.department_id,entry.department_name),portal,permissions);
-  }
- }
- legacy('Project Budgeting',cfg.budget);
- legacy('Supplier Pricing',cfg.supplier_pricing);
- legacy('Supplier Pricing',cfg.po_issuer_departments,true);
- const unscoped=[];
- if(u.pras_portal)unscoped.push('Payments Management');
- if((u.budget_portal||u.finance_admin)&&![...rows.values()].some(row=>row.access.has('Project Budgeting')))unscoped.push('Project Budgeting');
- if((u.pricing_portal||u.finance_admin||u.project_manager)&&![...rows.values()].some(row=>row.access.has('Supplier Pricing')))unscoped.push('Supplier Pricing');
- const proven=available&&paths!==null;
- const output=[...rows.values()].map(row=>[row.label,
-  [...row.access].map(([portal,actions])=>portal+(actions.size?': '+[...actions].join(', '):'')).join(' · ')||
-  (proven?'No access':'Permissions unavailable')]);
- if(unscoped.length)output.push(['Department not listed',unscoped.join(' · ')]);
- return output.length?output:[['—',proven?'No access':'Permissions unavailable']];
-}
 async function loadMemberPage(page){
  const request=++memberPageRequest;
  const last=Math.max(0,Math.ceil(users.length/membersPerPage)-1);
@@ -538,22 +500,17 @@ async function loadMemberPage(page){
  retry.hidden=true;
  body.replaceChildren();
  status.textContent='Loading user permissions…';
- const [details,organizations,pricingSummaries]=await Promise.all([
+ const [details,organizations,permissionSummary]=await Promise.all([
   pagePermissions(members).catch(()=>members.map(()=>null)),
   Promise.all(members.map(async u=>{
    if(!u.active||u.system_admin)return null;
    try{return await rpc('employee_home_read',{p_user:u.user_id});}catch{return null;}
   })),
-  Promise.all(members.map(async u=>{
-   if(!u.active||u.system_admin)return [];
-   try{
-    const result=await rpc('pricing_assignment_read',{p_user:u.user_id});
-    return Array.isArray(result?.active_paths)?result.active_paths:null;
-   }catch{return null;}
-  }))
+  rpc('user_effective_permission_summary',{p_users:members.map(u=>u.user_id)}).then(result=>
+   Array.isArray(result)?new Map(result.map(row=>[row.user_id,row])):null).catch(()=>null)
  ]);
  if(request!==memberPageRequest)return;
- const missing=members.filter((u,i)=>u.active&&!u.system_admin&&(!details[i]||pricingSummaries[i]===null)).length;
+ const missing=members.filter((u,i)=>u.active&&!u.system_admin&&(!details[i]||!permissionSummary?.has(u.user_id))).length;
  retry.hidden=missing===0;
  status.textContent=(members.length?(start+1)+'–'+(start+members.length)+' of '+users.length:'No users')+
   (missing?' · Permissions unavailable for '+missing:'');
@@ -561,16 +518,14 @@ async function loadMemberPage(page){
  $('#user-next').disabled=memberPage===last;
  for(let n=0;n<members.length;n++){
   const u=members[n],available=!!details[n],cfg=details[n]||{};
-  const pricingKnown=pricingSummaries[n]!==null,pricingAssigned=!!pricingSummaries[n]?.length;
-  const pricingScopeIds=new Set((pricingSummaries[n]||[]).map(path=>String(path).split('/')[1]));
-  const scopedPricingNames=departments.filter(d=>pricingScopeIds.has(String(d.department_id))).map(d=>d.department_name);
-  const budgetNames=(cfg.budget||[]).filter(x=>x.can_view).map(x=>x.department_name),pricingNames=[...new Set([...(cfg.supplier_pricing||[]).filter(x=>x.can_view).map(x=>x.department_name),...scopedPricingNames])],issuerNames=(cfg.po_issuer_departments||[]).map(x=>x.department_name),roles=[issuerNames.length?(onlyPricingDataEntry(cfg.supplier_pricing)?'Data Entry + Vendor PO Issuer':'Vendor PO Issuer'):'',u.finance_admin?'Finance Manager':'',u.system_admin?'System Administrator':'',u.project_manager?'Project Manager':'',!u.finance_admin&&!u.system_admin&&!u.project_manager&&(!(issuerNames.length&&onlyPricingDataEntry(cfg.supplier_pricing))||u.budget_portal)?roleName(u.role_code):''].filter(Boolean).join(' / ');const tr=document.createElement('tr');
- const scopedRows=departmentAccessRows(u,cfg,pricingSummaries[n],organizations[n],available);
- const [[deptSummary,permissionsSummary]]=scopedRows;
- const name=u.display_name||u.username||u.email;
- tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+esc((u.system_admin?'System Administrator':roles)||'No role')+
-  '</td><td>'+esc(deptSummary)+'</td><td>'+esc(permissionsSummary)+'</td><td>'+(u.active?'Active':'Suspended')+
-  '</td><td><div class="user-row-actions"></div></td>';
+  const model=UserPermissionSummary.summarize(u,permissionSummary?.get(u.user_id),organizations[n]);
+  const scopedRows=model.rows, first=scopedRows[0];
+  const name=u.display_name||u.username||u.email;
+  const lines=values=>values.map(value=>'<div class="permission-summary-line">'+esc(value)+'</div>').join('');
+  const tr=document.createElement('tr');tr.className='employee-summary-start employee-group-'+(n%2);
+  tr.innerHTML='<td>'+esc(name)+'</td><td>'+esc(u.email)+'</td><td>'+lines(model.roles)+
+   '</td><td>'+esc(first.department)+'</td><td>'+lines(first.lines)+'</td><td>'+(u.active?'Active':'Suspended')+
+   '</td><td><div class="user-row-actions"></div></td>';
  const actions=tr.querySelector('.user-row-actions');
  if(isSystemAdministrator()){
   const editLink=document.createElement('a');
@@ -593,9 +548,9 @@ async function loadMemberPage(page){
  }
  if(scopedRows.length>1)for(const i of [0,1,2,5,6])tr.cells[i].rowSpan=scopedRows.length;
  body.append(tr);
- for(const [department,permission] of scopedRows.slice(1)){
-  const extra=document.createElement('tr');
-  extra.innerHTML='<td>'+esc(department)+'</td><td>'+esc(permission)+'</td>';
+ for(const row of scopedRows.slice(1)){
+  const extra=document.createElement('tr');extra.className='employee-summary-continuation employee-group-'+(n%2);
+  extra.innerHTML='<td>'+esc(row.department)+'</td><td>'+lines(row.lines)+'</td>';
   body.append(extra);
  }
  }
