@@ -5,7 +5,7 @@ const origin='https://mock-budget.test';
 (async()=>{
  const browser=await chromium.launch({executablePath:await serverless.executablePath(),args:serverless.args.filter(x=>x!=='--single-process'),headless:true});
  try{
-  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared']){
+  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared','budget-excel']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
    const page=await ctx.newPage();page.setDefaultTimeout(9000);const calls=[],errors=[];
    const masterRequests=[],customers=[{id:68,name:'عميل تجريبي',department_id:5},{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
@@ -49,7 +49,7 @@ const origin='https://mock-budget.test';
 
      };
      const write=route.request().postDataJSON();
-     if(mode==='budget-shared'){
+     if(mode==='budget-shared'||mode==='budget-excel'){
       model.project_budget_catalog.shared_orders=[sharedOrder];
       model.project_budget_master_workspace.shared_customers=[sharedCustomer];
       model.project_budget_master_workspace.shared_projects=sharedProjects;
@@ -296,6 +296,99 @@ const origin='https://mock-budget.test';
     await page.locator('#register-merge').click();assert(await dialog.locator('#budget-merge-preview').isDisabled());
     await dialog.locator('#budget-merge-mode').selectOption('comparison');assert.equal(await dialog.locator('[data-merge-id]').count(),3);
     await dialog.locator('#budget-merge-close').click();
+   }
+   if(mode==='budget-excel'){
+    await page.getByRole('button',{name:'New Budget',exact:true}).click();
+    const company=page.locator('#budget-company'),department=page.locator('#budget-department');
+    await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
+    await company.selectOption(companyA);await department.selectOption('5');
+    await page.getByLabel('Customer results',{exact:true}).selectOption('500');
+    await page.getByLabel('Project results',{exact:true}).selectOption('501');
+    await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('502');
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download estimated cost template'}).click()]);
+    assert.equal(download.suggestedFilename(),'Project-Budget-Estimated-Costs.xlsx');
+    const downloaded=await fs.readFile(await download.path());
+    const fixture=await page.evaluate(async bytes=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
+      const ref=w.getWorksheet('Budget Information').getCell('B2').value;
+      const sample={
+       'Materials':{'Description':'Steel bolts','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30},
+       'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Monthly Rate (SAR)':3000,'Days per Monthly Rate':30,'Benefits (%)':10},
+       'Rented Equipment':{'Description':'Crane','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Daily Rent (SAR)':200},
+       'Logistics & Services':{'Description':'Delivery','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':3,'Unit Price (SAR)':50},
+       'Subcontractors':{'Description':'Installation','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250},
+       'Project Assets':{'Description':'Machine','Cost Class':'CAPEX / investment','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Months)':12},
+       'Tools & Safety':{'Description':'Safety gloves','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':4,'Unit Price (SAR)':15},
+       'Administrative & General':{'Description':'Site permit','Cost Class':'Fixed OPEX','Date':'2027-01-03','Lump Sum (SAR)':300}
+      };
+      let formulaCount=0,headers={};
+      for(const [name,fields] of Object.entries(sample)){
+       const sheet=w.getWorksheet(name),row=sheet.getRow(1),index=new Map();
+       row.eachCell((cell,i)=>index.set(cell.value,i));headers[name]=Array.from(index.keys());
+       sheet.eachRow(r=>r.eachCell(c=>{if(c.formula)formulaCount++;}));
+       for(const [label,v] of Object.entries(fields))sheet.getCell(2,index.get(label)).value=v;
+       // style-only rows have no data and must not count
+       sheet.getCell(6,1).numFmt='@';
+      }
+      return {ref,formulaCount,headers,bytes:Array.from(new Uint8Array(await w.xlsx.writeBuffer()))};
+    },Array.from(downloaded));
+    assert.match(fixture.ref,/^EST-/);assert.equal(fixture.formulaCount,0);
+    assert(!fixture.headers.Materials.includes('Amount (SAR)'));assert(!fixture.headers.Materials.includes('Department'));assert(!fixture.headers.Materials.includes('Budget Reference'));
+    const upload=page.locator('#excel-file'),contentType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
+    await upload.setInputFiles(path.join(root,'Project-Budget-Estimated-Costs.xlsx'));
+    await page.getByText('Enter the open budget reference once in Budget Information, cell B2.',{exact:true}).waitFor();
+    await upload.setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
+    await page.getByText('8 validated row(s): 8 budget, 0 actual.',{exact:true}).waitFor();
+    const preview=await page.locator('#excel-preview').innerText();
+    for(const amount of ['60.00 SAR','550.00 SAR','600.00 SAR','150.00 SAR','250.00 SAR','1,000.00 SAR','300.00 SAR'])assert(preview.includes(amount),amount);
+    await page.locator('#excel-import').click();await page.getByText('8 Excel row(s) added to the draft. Save to keep them.',{exact:true}).last().waitFor();
+    // Importing identical inputs again is rejected before a second save.
+    await page.locator('#excel-file').setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
+    await page.getByText('8 row(s) need correction. No costs were added.',{exact:true}).waitFor();
+    await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.plan.materials[0].qty,'2');assert.equal(draft.data.plan.materials[0].rate,'30');assert.equal(draft.data.plan.materials[0].amount,undefined);
+    assert.equal(draft.data.plan.contract[0].amount,'250');assert.equal(draft.data.plan.labor[0].date,'2027-01-03');
+    assert.equal(draft.data.plan.materials.length,1);
+    await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    // Old workbook: user-supplied Amount formulas are ignored for computed estimates; blank formula rows ignored.
+    const legacyBytes=await fs.readFile(path.join(root,'Project-Budget-Detail-By-Category.xlsx'));
+    const legacy=await page.evaluate(async ({bytes,ref})=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
+      const s=w.getWorksheet('Materials'),index=new Map();s.getRow(1).eachCell((c,i)=>index.set(c.value,i));
+      const row={'Budget Reference':ref,'Entry Type':'Budget','Line Reference':'OLD-INPUT-001','Date':'2027-01-04','Description':'New steel plate','Department':'Fabrication','Cost Class':'Variable OPEX','Quantity':5,'Unit Price (SAR)':20};
+      Object.entries(row).forEach(([k,v])=>s.getCell(2,index.get(k)).value=v);
+      s.getCell(2,index.get('Amount (SAR)')).value={formula:'9999+1',result:10000};
+      for(let i=3;i<9;i++){for(const [k,v] of Object.entries({'Budget Reference':ref,'Entry Type':'Budget','Department':'Fabrication','Cost Class':'Variable OPEX'}))s.getCell(i,index.get(k)).value=v;s.getCell(i,index.get('Amount (SAR)')).value={formula:'1+1',result:2};}
+      return Array.from(new Uint8Array(await w.xlsx.writeBuffer()));
+    },{bytes:Array.from(legacyBytes),ref:fixture.ref});
+    await page.locator('#excel-file').setInputFiles({name:'legacy.xlsx',mimeType:contentType,buffer:Buffer.from(legacy)});
+    await page.getByText('1 validated row(s): 1 budget, 0 actual.',{exact:true}).waitFor();
+    assert.match(await page.locator('#excel-preview').innerText(),/100.00 SAR/);
+    assert.doesNotMatch(await page.locator('#excel-preview').innerText(),/10,000.00 SAR/);
+    await page.locator('#excel-import').click();
+    await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.plan.materials.length,2);
+    // Actual posting template still requires explicit amount and rejects formulas.
+    draft={...draft,workflow:'approved',mayEdit:false,mayEnterActualCosts:true,mayEditOtherActuals:false};
+    await page.locator('#register-reload').click();await page.locator('[data-actual-budget]').click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    const actualFixtures=await page.evaluate(async ({bytes,ref})=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
+      const s=w.getWorksheet('Materials'),index=new Map();s.getRow(1).eachCell((c,i)=>index.set(c.value,i));
+      const row={'Budget Reference':ref,'Entry Type':'Actual','Line Reference':'ACT-001','Date':'2027-01-05','Description':'Posted bolts','Department':'Fabrication','Cost Class':'Variable OPEX','Quantity':2,'Unit Price (SAR)':30};
+      for(const [k,v] of Object.entries(row))s.getCell(2,index.get(k)).value=v;
+      s.getCell(2,index.get('Amount (SAR)')).value={formula:'2*30',result:60};
+      const invalid=Array.from(new Uint8Array(await w.xlsx.writeBuffer()));
+      s.getCell(2,index.get('Amount (SAR)')).value=60;
+      return {invalid,valid:Array.from(new Uint8Array(await w.xlsx.writeBuffer()))};
+    },{bytes:Array.from(legacyBytes),ref:fixture.ref});
+    await page.locator('#excel-file').setInputFiles({name:'actual-formula.xlsx',mimeType:contentType,buffer:Buffer.from(actualFixtures.invalid)});
+    await page.getByText('Amount (SAR): enter an input value, not an Excel formula.',{exact:false}).waitFor();
+    await page.locator('#excel-file').setInputFiles({name:'actual.xlsx',mimeType:contentType,buffer:Buffer.from(actualFixtures.valid)});
+    await page.getByText('1 validated row(s): 0 budget, 1 actual.',{exact:true}).waitFor();
+    await page.locator('#excel-import').click();await page.locator('#save-record').click();await page.getByText('Actuals saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.actual.materials[0].amount,'60');assert.equal(draft.data.plan.materials.length,2);
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();
