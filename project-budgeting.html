@@ -39,7 +39,7 @@
 .dashboard-chart-metrics dt{font-size:.74rem;color:#37536d}
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
 .chart-axis-labels{font-size:.76rem;margin:.35rem 0}
-</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2">
+</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=1">
 <script defer src="./workspace-user-name.js?v=1"></script>
 </head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
@@ -576,16 +576,18 @@ function bindOverhead(){
   document.querySelectorAll('[data-rate]').forEach(el=>el.oninput=()=>{work.rates??={};work.rates[laneCurrent()]??={};work.rates[laneCurrent()][el.dataset.rate]=el.value;overheadTotals();});
   overheadTotals();
 }
+function formGroup(title,content){return '<section class="erp-form-group"><h3>'+esc(title)+'</h3><div class="erp-field-stack">'+content+'</div></section>';}
+function formGroups(groups){return '<div class="erp-form-groups'+(groups.length===2?' erp-two-groups':'')+'">'+groups.join('')+'</div>';}
 function entryTable(rows,billing){
-  if(!rows.length)return '<p class="muted repeat">No lines yet.</p>';
-  const all=[...new Map(rows.flatMap(r=>fields(section,r)).map(f=>[f[0],f])).values()];
-  const head=all.map(f=>'<th scope="col">'+esc(f[1])+'</th>').join('');
-  return '<div class="cost-scroll" tabindex="0" aria-label="'+esc(groups[section])+' rows"><table class="cost-entry"><thead><tr><th scope="col">Line</th>'+head+'<th scope="col">Amount / calculation</th><th scope="col">Action</th></tr></thead><tbody>'+
-    rows.map((r,i)=>{
-      const applicable=new Set(fields(section,r).map(f=>f[0]));
-      const cells=all.map(f=>'<td>'+(applicable.has(f[0])?label(f,f[0]==='life'&&section==='assets'&&r.life!==''&&r.life!=null?Number(r.life)/12:f[0]==='laborBasis'&&!r.laborBasis?'Legacy monthly':r[f[0]],'data-row="'+i+'"'+(f[0]==='department'?' list="cost-department-options"':'')).replace('<label class="field">'+f[1],'<label class="field"><span class="sr-only">'+esc(f[1])+' · line '+(i+1)+'</span>'):'<span aria-label="Not applicable">—</span>')+'</td>').join('');
-      return '<tr><th scope="row">'+(i+1)+'<small>'+esc(billing?'Billing':r.mode)+'</small></th>'+cells+'<td id="value'+i+'" class="amount" aria-live="polite"></td><td><button class="danger" data-remove="'+i+'" aria-label="Remove line '+(i+1)+'">Remove</button></td></tr>';
-    }).join('')+'</tbody></table></div>';
+  if(!rows.length)return '<p class="erp-empty muted repeat">No lines yet. Choose an entry type above to add the first line.</p>';
+  const identity=new Set(['department','class','rentalPhase','item','job','vendor','source','lineRef','unit']);
+  const dates=new Set(['start','end','date','updated','terms','due']);
+  return '<div class="erp-entry-list cost-scroll" aria-label="'+esc(groups[section])+' rows">'+rows.map((r,i)=>{
+    const fieldsForRow=fields(section,r),renderField=f=>label(f,f[0]==='life'&&section==='assets'&&r.life!==''&&r.life!=null?Number(r.life)/12:f[0]==='laborBasis'&&!r.laborBasis?'Legacy monthly':r[f[0]],'data-row="'+i+'"'+(f[0]==='department'?' list="cost-department-options"':''));
+    const categories=[['Line details',fieldsForRow.filter(f=>identity.has(f[0]))],['Cost basis',fieldsForRow.filter(f=>!identity.has(f[0])&&!dates.has(f[0]))],['Dates & terms',fieldsForRow.filter(f=>dates.has(f[0]))]].filter(([,fs])=>fs.length);
+    if(r.mode!=='Detailed'&&categories.length===3){categories[1][1].push(...categories[2][1]);categories.pop();}
+    return '<article class="erp-record-card" aria-label="Line '+(i+1)+'"><div class="erp-record-header"><div><strong>Line '+(i+1)+'</strong><span class="erp-record-mode">'+esc(billing?'Billing':r.mode)+'</span></div><button type="button" class="danger erp-remove" data-remove="'+i+'" aria-label="Remove line '+(i+1)+'">Remove</button></div>'+formGroups(categories.map(([title,fs])=>formGroup(title,fs.map(renderField).join(''))))+'<div class="erp-record-total"><span>Calculated amount</span><strong id="value'+i+'" class="amount" aria-live="polite"></strong></div></article>';
+  }).join('')+'</div>';
 }
 
 
@@ -1659,9 +1661,14 @@ function commercialHeaderFields(){
 function commercialTermsPanel(){
   const C=ProjectBudgetCommercial;
   if(!C.enabled(work))return '';
-  const rows=F(['retentionPct','Retention (%)','number'],['retentionBasis','Retention release condition',C.bases],['retentionDays','Retention days','number'],['retentionFixedDate','Fixed retention release date','date'],['retentionTerms','Retention terms / conditions'],['paymentBasis','Regular invoice payment basis',C.bases],['paymentDays','Payment days','number'],['paymentFixedDate','Fixed collection date','date'],['paymentTerms','Payment terms'],['advanceEnabled','Advance payment?',['No','Yes']],['advancePct','Advance invoice (% of project value)','number'],['advanceRecoveryPct','Advance recovery (% per regular invoice)','number'],['advanceInvoiceDate','Advance invoice date','date'],['advancePaymentDays','Advance payment days','number']);
-  return '<div class="grid commercial-terms">'+rows.map(f=>label(f,work[f[0]]??'')).join('')+'</div><p id="commercial-preview" class="muted" role="status"></p>';
+  const fields=[
+    ['Payment terms',F(['paymentBasis','Regular invoice payment basis',C.bases],['paymentDays','Payment days','number'],['paymentFixedDate','Fixed collection date','date'],['paymentTerms','Payment terms'])],
+    ['Advance payment',F(['advanceEnabled','Advance payment?',['No','Yes']],['advancePct','Advance invoice (% of project value)','number'],['advanceRecoveryPct','Advance recovery (% per regular invoice)','number'],['advanceInvoiceDate','Advance invoice date','date'],['advancePaymentDays','Advance payment days','number'])],
+    ['Retention',F(['retentionPct','Retention (%)','number'],['retentionBasis','Retention release condition',C.bases],['retentionDays','Retention days','number'],['retentionFixedDate','Fixed retention release date','date'],['retentionTerms','Retention terms / conditions'])]
+  ];
+  return formGroups(fields.map(([title,rows])=>formGroup(title,rows.map(f=>label(f,work[f[0]]??'')).join(''))))+'<p id="commercial-preview" class="muted erp-note" role="status"></p>';
 }
+
 function syncCommercialHeader(){
   if(!ProjectBudgetCommercial.enabled(work))return;
   const q=k=>E('workspace').querySelector('[data-key="'+k+'"]'),C=ProjectBudgetCommercial,show=(k,ok)=>{const x=q(k);if(x){x.closest('label').style.display=ok?'':'none';}};
@@ -1678,9 +1685,14 @@ function syncCommercialHeader(){
   }catch(e){E('commercial-preview').textContent=e.message;if(q('projectVatAmount'))q('projectVatAmount').value='';if(q('projectValueAfterVat'))q('projectValueAfterVat').value='';}
 }
 function header(){
-  const legend=page==='plan'?'Use the customer, project and purchase reference above. Trial pricing uses an automatic estimate reference.':'Open the same request used for the budget, then choose a cost category or record issued invoices and actual receipts.';
-  return '<section class="panel"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p><div class="grid">'+F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['type','Budget Cost / Project Category',projects],['requestRef','Client Purchase Request Number (ERP / estimate reference)'],['projectStart','Project Start Date','date'],['projectDelivery','Customer Delivery Date','date'],['projectFinalPayment','Expected Final Payment Date','date'],['projectEnd','Project Closure Date','date'],['projectValueBeforeVat','Project Value Before VAT','number'],...commercialHeaderFields(),['poDate','Client Purchase Order Date','date'],...(ProjectBudgetCommercial.enabled(work)?[]:[['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']])).map(f=>label(f,f[0]==='orderStatus'?documentStatus(work):f[0]==='requestRef'?requestReference(work):f[0].startsWith('projectValue')?(budgetValue(work,f[0]==='projectValueAfterVat')??''):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':ProjectBudgetCommercial.enabled(work)&&['projectVatAmount','projectValueAfterVat'].includes(f[0])?'readonly aria-readonly="true"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'')).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist></div><div class="totals"><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, select it above and enter its date here. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are based on pre-tax amounts. VAT on an already taxed advance is adjusted separately; actual receipts remain distinct.</p></div></section>'+ (ProjectBudgetCommercial.enabled(work)?'<section class="panel"><h3>Commercial Terms</h3>'+commercialTermsPanel()+'</section>':page==='plan'&&!budgetEditorLocked()?'<section class="panel"><button type="button" id="upgrade-commercial">Use calculated commercial terms</button><p class="muted">Upgrade this editable draft without changing its issued invoices or actual receipts.</p></section>':'');
+  const legend=page==='plan'?'Select the client, project and purchase reference above. Trial pricing uses an automatic estimate reference.':'Open the same request used for the budget, then choose actual costs or issued invoices and receipts.';
+  const renderField=f=>label(f,f[0]==='orderStatus'?documentStatus(work):f[0]==='requestRef'?requestReference(work):f[0].startsWith('projectValue')?(budgetValue(work,f[0]==='projectValueAfterVat')??''):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':ProjectBudgetCommercial.enabled(work)&&['projectVatAmount','projectValueAfterVat'].includes(f[0])?'readonly aria-readonly="true"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'');
+  const identity=F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['type','Budget Cost / Project Category',projects],['requestRef','Client Purchase Request Number (ERP / estimate reference)']).map(renderField).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist>';
+  const schedule=F(['poDate','Client Purchase Order Date','date'],['projectStart','Project Start Date','date'],['projectDelivery','Customer Delivery Date','date'],['projectFinalPayment','Expected Final Payment Date','date'],['projectEnd','Project Closure Date','date']).map(renderField).join('');
+  const values=F(['projectValueBeforeVat','Project Value Before VAT','number'],...commercialHeaderFields(),...(ProjectBudgetCommercial.enabled(work)?[]:[['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']])).map(renderField).join('');
+  return '<section class="panel erp-information"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p>'+formGroups([formGroup('Project reference',identity),formGroup('Project schedule',schedule),formGroup('Contract value',values)])+'<div class="erp-note"><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, enter its date. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are based on pre-tax amounts. VAT on an already taxed advance is adjusted separately; receipts remain distinct.</p></div></section>'+ (ProjectBudgetCommercial.enabled(work)?'<section class="panel erp-commercial"><h3>Commercial Terms</h3>'+commercialTermsPanel()+'</section>':page==='plan'&&!budgetEditorLocked()?'<section class="panel"><button type="button" id="upgrade-commercial">Use calculated commercial terms</button><p class="muted">Upgrade this editable draft without changing its issued invoices or actual receipts.</p></section>':'');
 }
+
 function totals(){
   let rows=work.data[page][section]||[];
   const byType={};rows.forEach((r,i)=>{const [v,msg]=result(section,r);let e=E('value'+i);if(e)e.textContent=sar(v)+' · '+msg;const key=section==='billing'?(page==='actual'?(r.kind||'Unclassified'):'Expected collections'):'Total';byType[key]=(byType[key]||0)+money(v);});
@@ -1692,7 +1704,7 @@ function entries(){
   const mode=(m)=>m==='Detailed'?'Detailed':'Summary';
   const modes=new Set(rows.map(r=>mode(r.mode)));
   const canAdd=m=>!rows.length||modes.size===1&&modes.has(mode(m));
-  const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Scroll sideways to see all columns.'+(section==='assets'?' Enter useful life in years (e.g. 5), not months. Depreciation = (historical cost − residual value) ÷ useful life in years ÷ 12 × months of use × project allocation.':'')+(section==='labor'?' Monthly: salary ÷ 30 × calendar days. Daily: wage × workdays. Hourly: rate × total hours. Other labor costs apply to each calculation. Previously saved legacy rows retain their original basis until you choose a new one.':'');
+  const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Complete each cost line using the grouped fields below.'+(section==='assets'?' Enter useful life in years (e.g. 5), not months. Depreciation = (historical cost − residual value) ÷ useful life in years ÷ 12 × months of use × project allocation.':'')+(section==='labor'?' Monthly: salary ÷ 30 × calendar days. Daily: wage × workdays. Hourly: rate × total hours. Other labor costs apply to each calculation. Previously saved legacy rows retain their original basis until you choose a new one.':'');
   return '<section class="panel"><h2>'+groups[section]+'</h2><p class="muted">'+msg+'</p>'+(modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':['Monthly','Weekly','Detailed'].map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>Add '+m+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
 }
 function budgetGuideView(){
@@ -1725,9 +1737,45 @@ function renderBudgetMaterialHistory(){
     currentMaterialHistory?.searchDescription(input.value);
   }));
 }
+function layoutBudgetRecordTables(){
+  // Preserve the live controls and their listeners, while presenting long invoice/payment rows as vertical field groups.
+  for(const wrap of E('workspace').querySelectorAll('.cost-scroll[aria-label="Invoice lines"],.cost-scroll[aria-label="Collection lines"],.cost-scroll[aria-label="Actual payment lines"]')){
+    const t=wrap.querySelector('table');if(!t)continue;
+    const heads=[...t.querySelectorAll('thead th')].map(h=>h.textContent);
+    const type=wrap.getAttribute('aria-label');
+    const classify=h=>type==='Invoice lines'?(['Invoice Reference','Invoice Date','Operating service month','Invoice Total (Excl. VAT)','Progress (%)','Milestone Date'].includes(h)?'Invoice details':['Expected Collection Date','Advance Applied','Retention Amount','Retention Due Date','Net Collectible (Excl. VAT)'].includes(h)?'Collections & retention':'VAT & net collectible'):type==='Collection lines'?(h==='Received Amount (Excl. VAT)'?'Collection amount':'Receipt details'):(h.includes('Cash paid')?'Payment amount':'Payment details');
+    wrap.classList.add('erp-form-table-wrap','erp-billing-records');
+    const cards=[];
+    for(const tr of [...t.tBodies[0]?.rows||[]]){
+      const cells=[...tr.cells],card=document.createElement('article');card.className='erp-record-card';
+      const title=document.createElement('div');title.className='erp-record-header';const tag=document.createElement('div');
+      const line=document.createElement('strong');line.textContent='Line '+(cells[0]?.firstChild?.textContent||'').trim();tag.append(line);
+      const mode=cells[0]?.querySelector('small');if(mode){mode.className='erp-record-mode';tag.append(mode);}
+      const action=document.createElement('div');action.className='erp-record-action';action.append(...cells.at(-1).childNodes);
+      title.append(tag,action);card.append(title);
+      const fieldGroups=new Map();
+      for(let i=1;i<cells.length-1;i++){
+        const cell=cells[i],name=heads[i]||'',category=classify(name);
+        if(!fieldGroups.has(category))fieldGroups.set(category,[]);
+        const pair=document.createElement('div');pair.className='erp-display-pair';
+        const key=document.createElement('span');key.className='erp-display-label';key.textContent=name;
+        const value=document.createElement('div');value.className='erp-display-value'+(cell.classList.contains('amount')?' amount':'');if(cell.id)value.id=cell.id;
+        if(cell.querySelector('input,select,textarea'))key.setAttribute('aria-hidden','true');
+        value.append(...cell.childNodes);pair.append(key,value);fieldGroups.get(category).push(pair);
+      }
+      const groupWrap=document.createElement('div');groupWrap.className='erp-form-groups'+(fieldGroups.size===2?' erp-two-groups':'');
+      for(const [name,pairs] of fieldGroups){
+        const group=document.createElement('section');group.className='erp-form-group';const heading=document.createElement('h3');heading.textContent=name;const stack=document.createElement('div');stack.className='erp-field-stack';stack.append(...pairs);group.append(heading,stack);groupWrap.append(group);
+      }
+      card.append(groupWrap);cards.push(card);
+    }
+    wrap.replaceChildren(...cards);
+  }
+  if(inBudgetEditor())E('workspace').classList.add('erp-budget-editor');else E('workspace').classList.remove('erp-budget-editor');
+}
 function render(){
   if(!liveReady)return;
-  try{renderWorkspace();renderBudgetMaterialHistory();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
+  try{renderWorkspace();layoutBudgetRecordTables();renderBudgetMaterialHistory();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
 function renderWorkspace(){
   if(page==='reports'&&!allowedReportKinds().length||page==='dashboard'&&!allowedReportKinds().includes('company')){page='plan';section='register';}
@@ -1761,7 +1809,7 @@ function renderWorkspace(){
     if(!ProjectBudgetCommercial.enabled(work)){
       const termFields=['advancePct','retentionPct'].map(k=>w.querySelector('[data-key="'+k+'"]').closest('label'));
       const advanced=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Advanced billing terms';
-      advanced.append(summary,...termFields);w.querySelector('[data-key="poDate"]').closest('.grid').after(advanced);
+      advanced.append(summary,...termFields);w.querySelector('[data-key="poDate"]').closest('.erp-form-groups').after(advanced);
     }
     E('upgrade-commercial')?.addEventListener('click',()=>{
       if(!confirm('Calculate this draft using the new commercial terms? Review invoice dates, rates and amounts before saving. Actual receipts will not change.'))return;
@@ -2041,6 +2089,7 @@ function budgetSummaryModel(o){
     if(costs.has(part.key))costs.get(part.key)[lane]+=part.cents;
   }
   const total=[...costs.values()].reduce((a,b)=>({plan:a.plan+b.plan,actual:a.actual+b.actual}),{plan:0,actual:0});
+  const direct=costKeys.filter(k=>k!=='administrative').reduce((sum,k)=>({plan:sum.plan+costs.get(k).plan,actual:sum.actual+costs.get(k).actual}),{plan:0,actual:0});
   const value=budgetValue(o),contract=value===null?null:money(value);
   const financial=analytics([o],'',{from:'',to:''}).tot;
   const hasActual=costKeys.some(k=>(o.data.actual[k]||[]).length>0)||(o.data.actual.billing||[]).some(isIssued);
@@ -2049,7 +2098,7 @@ function budgetSummaryModel(o){
     const profit=sales-cost;
     return {sales,cost,profit,margin:sales>0?100*profit/sales:null,markup:cost>0?100*profit/cost:null};
   };
-  return {costs,total,contract,financial,financingImpact:financingTimingImpact(o,costLines(o,'actual').base),estimated:performance(contract,total.plan),
+  return {costs,total,direct,contract,financial,financingImpact:financingTimingImpact(o,costLines(o,'actual').base),estimated:performance(contract,total.plan),
     actual:performance(financial.invoiceActual,total.actual,hasActual),
     remaining:performance(contract,total.actual,hasActual)};
 }
@@ -2064,7 +2113,9 @@ function budgetSummary(o,unsaved=false){
    (unsaved?'<p class="muted">Includes unsaved changes in this editor. Incomplete cost rows without valid dates may not be included.</p>':'')+
    '<p class="muted">All recorded dates · SAR excluding VAT · Cost variance = actual minus estimate.</p>'+
    '<h3>Cost Summary</h3>'+wrap(['Cost category','Estimated','Actual','Variance (SAR)','Variance (%)'],
-     [...m.costs].map(([key,v])=>costRow(groups[key]||overheadGroups[key]+' (allocation)',v.plan,v.actual)).join('')+
+     [...m.costs].filter(([key])=>costKeys.includes(key)&&key!=='administrative').map(([key,v])=>costRow(groups[key],v.plan,v.actual)).join('')+
+     costRow('Total Direct Costs',m.direct.plan,m.direct.actual,'summary-subtotal')+
+     [...m.costs].filter(([key])=>key==='administrative'||!costKeys.includes(key)).map(([key,v])=>costRow(groups[key]||overheadGroups[key]+' (allocation)',v.plan,v.actual)).join('')+
      costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total'))+
    (m.financingImpact?'<p class="muted">Actual financing through '+esc(m.financingImpact.asOf)+'. Additional financing due to collection delay (already included): <strong>'+esc(amount(m.financingImpact.delay))+'</strong>. On-time cost using the same actual principal and rate: '+esc(amount(m.financingImpact.onTime))+'.</p>':'')+
    '<h3>Project Profitability</h3>'+wrap(['Metric','Estimated (full project)','Actual (to date)'],
@@ -2179,5 +2230,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=13"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=14"></script></body></html>
 

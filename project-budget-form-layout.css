@@ -1,0 +1,96 @@
+/* Compact, label-next-to-value forms for the Budget workspace only. */
+:root{--erp-ink:#203448;--erp-muted:#607286;--erp-line:#d6dfe8;--erp-soft:#f5f7fa;--erp-blue:#244e76;--erp-field:36px}
+body{font-size:14px;line-height:1.48;color:var(--erp-ink);background:#f2f5f8}
+body>header{padding:12px clamp(14px,2vw,28px);gap:14px}
+body>header h1{font-size:21px;letter-spacing:-.025em}
+main{padding:clamp(12px,1.4vw,24px)}
+.panel{padding:16px 18px;border:1px solid var(--erp-line);border-radius:7px;box-shadow:none;margin-bottom:12px;background:white}
+h2{font-size:17px;font-weight:680;letter-spacing:-.015em}
+h3{font-size:14px;font-weight:680;color:var(--erp-ink)}
+.muted{color:var(--erp-muted)}
+button,.budget-home-button{font-size:13px;min-height:34px;padding:6px 12px;border-radius:5px;font-weight:600}
+button:disabled{opacity:.52}
+#budget-detail-editor,#budget-actual-shell{border-radius:8px}
+.budget-detail-head{align-items:center;background:#fff;border:1px solid var(--erp-line);border-radius:7px 7px 0 0;padding:12px 16px}
+.budget-detail-head h2{margin:0}
+#budget-detail-caption{font-size:12px;margin:3px 0 0}
+#budget-detail-tabs{background:#fff;border:1px solid var(--erp-line);border-top:0;border-radius:0 0 7px 7px;margin-bottom:12px;padding:7px 10px}
+.budget-top-tabs,.budget-advanced-controls,#budget-detail-tabs .sub{margin:0;padding:5px;gap:5px}
+.budget-top-tabs{border-bottom:1px solid var(--erp-line)}
+.budget-top-tabs button{padding:7px 13px}
+.budget-advanced-controls{justify-content:flex-start;border-top:1px solid var(--erp-line)}
+#budget-detail-tabs button{min-height:32px;padding:5px 11px;border-radius:4px}
+#budget-detail-tabs button[aria-pressed=true]{background:var(--erp-blue);border-color:var(--erp-blue)}
+#budget-detail-editor .record-bar{margin-top:10px;border-radius:7px;background:#fff}
+.budget-editor-actions{box-shadow:0 -4px 14px #2034480b}
+@media(min-width:681px){#budget-detail-editor .budget-editor-actions{grid-template-columns:minmax(115px,auto) minmax(0,1fr) auto;padding:8px 12px;gap:12px}#budget-detail-editor .budget-editor-actions>div:first-child{grid-column:1;grid-row:1}#budget-detail-editor .budget-editor-actions>#save-status{grid-column:2;grid-row:1;align-self:center}#budget-detail-editor .budget-editor-actions>.actions{grid-column:3;grid-row:1;justify-content:flex-end}}
+.erp-form-groups{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;align-items:start}
+.erp-form-groups.erp-two-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+.erp-form-group{background:#fff;min-width:0;border:1px solid var(--erp-line);border-radius:6px;overflow:hidden}
+.erp-form-group>h3{margin:0;padding:9px 12px;background:var(--erp-soft);border-bottom:1px solid var(--erp-line);font-size:13px;font-weight:690}
+.erp-field-stack{padding:10px 12px;display:flex;flex-direction:column;gap:8px;min-width:0}
+.erp-field-stack .field,.erp-budget-editor .grid>.field,.budget-intake-fields .field,.budget-intake-dialog form>.field,.budget-intake-fields>div .field{display:grid;grid-template-columns:minmax(0,43%) minmax(0,1fr);column-gap:10px;row-gap:4px;align-items:center;align-content:start;text-align:left;font-size:13px;line-height:1.35;font-weight:600;min-width:0}
+.erp-field-stack .field>input,.erp-field-stack .field>select,.erp-field-stack .field>textarea,.erp-field-stack .field>small,.erp-budget-editor .grid>.field>input,.erp-budget-editor .grid>.field>select,.erp-budget-editor .grid>.field>small,.budget-intake-fields .field>input,.budget-intake-fields .field>select,.budget-intake-dialog form>.field>input,.budget-intake-dialog form>.field>select{grid-column:2;min-width:0}
+.erp-field-stack .field>small,.erp-budget-editor .grid>.field>small{font-size:11px;line-height:1.35;font-weight:400;overflow-wrap:anywhere}
+.erp-budget-editor .field input,.erp-budget-editor .field select,.erp-budget-editor .field textarea,.budget-intake-dialog .field input,.budget-intake-dialog .field select,.budget-intake-fields select{width:100%;min-width:0;min-height:var(--erp-field);height:auto;padding:6px 8px;background:#fff;color:var(--erp-ink);border:1px solid #b5c3d0;border-radius:4px;font-size:13px;font-weight:400;line-height:1.3}
+.erp-budget-editor .field input[type=number],.budget-intake-dialog .field input[type=number]{text-align:right;font-variant-numeric:tabular-nums}
+.erp-budget-editor input[readonly],.erp-budget-editor input:disabled,.erp-budget-editor select:disabled,.budget-intake-dialog input[readonly],.budget-intake-dialog input:disabled,.budget-intake-dialog select:disabled{background:#f3f5f7;color:#43576a;border-color:#d3dce5;opacity:1}
+.erp-note{background:#f7f9fb;border-left:3px solid #9db6cd;border-radius:3px;margin:10px 0 0;padding:9px 11px;font-size:12px}
+.erp-note p{margin:0 0 4px}.erp-note p:last-child{margin:0}
+.erp-information,.erp-commercial{padding:14px}
+.erp-budget-editor .grid:not(.kpis):not(.filter-grid){grid-template-columns:repeat(3,minmax(0,1fr));gap:8px 12px}
+.budget-intake-fields{grid-template-columns:repeat(3,minmax(0,1fr));gap:12px;margin:8px 0}
+.budget-intake-fields.erp-intake-organization{grid-template-columns:repeat(2,minmax(0,1fr))}
+.budget-intake-fields.erp-intake-organization>.field,.budget-intake-fields.erp-intake-references>div{border:1px solid var(--erp-line);border-radius:5px;padding:10px 12px;background:#fff}
+#budget-project-intake>h3{margin:5px 0 6px;font-size:14px}
+#budget-project-intake>p{margin:6px 0;color:var(--erp-muted);font-size:12px}
+.budget-intake-fields select[aria-label$="results"]{margin:5px 0 0 43%;width:57%;max-width:57%;font-size:12px}
+.budget-intake-fields>div>button{display:block;margin:8px 0 0 auto;font-size:12px}
+.budget-intake-fields>div>small{display:block;margin-top:5px;color:var(--erp-muted)}
+.budget-intake-dialog .erp-detail-form{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px 18px}
+.budget-intake-dialog .erp-detail-form>p{grid-column:1/-1;margin:4px 0}
+.budget-intake-dialog .erp-detail-form>.primary{grid-column:1/-1;justify-self:end}
+.erp-empty{border:1px dashed var(--erp-line);padding:16px;border-radius:5px;background:#fafbfc}
+.erp-entry-list{overflow:visible;border:0;border-radius:0;margin-top:12px;display:grid;gap:12px}
+.erp-record-card{border:1px solid var(--erp-line);border-radius:6px;background:#fff;min-width:0}
+.erp-record-header{display:flex;align-items:center;justify-content:space-between;gap:10px;padding:8px 12px;background:var(--erp-soft);border-bottom:1px solid var(--erp-line);border-radius:5px 5px 0 0}
+.erp-record-header strong{font-size:13px}.erp-record-mode{font-size:12px;color:var(--erp-muted);margin-left:10px}
+.erp-remove{background:white;color:#9b2832;border-color:#d6b8bc;min-height:30px;padding:4px 9px}
+.erp-record-card>.erp-form-groups{padding:10px;gap:10px}
+.erp-record-card .erp-form-group>h3{background:#f7f9fb;font-weight:650}
+.erp-record-total{display:flex;align-items:baseline;justify-content:space-between;gap:16px;border-top:1px solid var(--erp-line);background:#f7f9fb;padding:9px 12px;border-radius:0 0 5px 5px;font-size:12px;color:var(--erp-muted)}
+.erp-record-total strong{font-size:13px;color:#163d5f;text-align:right;font-variant-numeric:tabular-nums}
+.erp-form-table-wrap{overflow:visible;border:0;margin-top:12px;display:grid;gap:12px}
+.erp-display-pair{display:grid;grid-template-columns:minmax(0,43%) minmax(0,1fr);gap:10px;align-items:center;min-height:var(--erp-field);min-width:0}
+.erp-display-label{color:var(--erp-ink);font-weight:600;font-size:13px;line-height:1.35;overflow-wrap:anywhere}
+.erp-display-value{min-width:0;text-align:right;font-size:13px;overflow-wrap:anywhere;font-variant-numeric:tabular-nums}
+.erp-display-value .field{display:block;width:100%;min-width:0;margin:0}
+.erp-record-action{display:flex;align-items:center;justify-content:flex-end;gap:10px;font-size:12px;color:var(--erp-muted)}
+.erp-record-action button{background:white;color:#9b2832;border-color:#d6b8bc;min-height:30px;padding:4px 9px}
+#workspace .register th,#workspace .register td{padding:8px 10px;font-size:13px;vertical-align:middle}
+#workspace .register thead th,.budget-summary-table thead th{background:#e9eef3;color:#263f55;font-size:12px}
+#workspace .register tbody tr:nth-child(even){background:#f8fafc}
+#workspace .register .row-actions button{font-size:12px;padding:4px 8px;min-height:30px}
+.budget-summary-dialog{border-radius:8px;box-shadow:0 10px 35px #172e4930}
+.budget-summary-table td,.budget-summary-table th{padding:7px 10px;font-size:13px}
+.budget-summary-table .summary-subtotal{background:#f1f5f9;font-weight:700;border-top:2px solid #9cb0c3}
+.budget-summary-meta{background:var(--erp-soft);padding:9px;border:1px solid var(--erp-line);border-radius:5px}
+.totals{background:#f0f5fa;border-left:3px solid #658aa9;border-radius:3px;padding:9px 12px;font-size:13px}
+@media(max-width:1150px){
+ .erp-form-groups,.erp-form-groups.erp-two-groups,.erp-budget-editor .grid:not(.kpis):not(.filter-grid),.budget-intake-fields{grid-template-columns:repeat(2,minmax(0,1fr))}
+}
+@media(max-width:680px){
+ .erp-form-groups,.erp-form-groups.erp-two-groups,.erp-budget-editor .grid:not(.kpis):not(.filter-grid),.budget-intake-fields,.budget-intake-fields.erp-intake-organization,.budget-intake-dialog .erp-detail-form{grid-template-columns:minmax(0,1fr)}
+ .erp-field-stack .field,.erp-budget-editor .grid>.field,.budget-intake-fields .field,.budget-intake-dialog form>.field,.erp-display-pair{grid-template-columns:minmax(0,40%) minmax(0,1fr)}
+ .panel{padding:11px}.erp-record-card>.erp-form-groups{padding:8px}.erp-record-total{gap:8px}.budget-detail-head{padding:10px;align-items:flex-start}
+ #budget-detail-tabs{padding:5px}.budget-advanced-controls{justify-content:flex-start}
+ .budget-editor-actions{position:static;box-shadow:none}
+ .budget-intake-fields select[aria-label$="results"]{margin-left:40%;width:60%;max-width:60%}
+}
+@media print{
+  body{background:#fff}.panel,.erp-record-card,.erp-form-group{break-inside:avoid}
+  .erp-form-groups,.erp-form-groups.erp-two-groups{grid-template-columns:repeat(2,minmax(0,1fr))}
+  .erp-record-header button,.erp-record-action,.budget-editor-actions{display:none!important}
+}
+
+@media screen{body:has(#budget-detail-editor:not([hidden]))>.portal-brand-watermark{opacity:0}#budget-actual-shell[open]::after,.budget-intake-dialog[open]::after{display:none}}

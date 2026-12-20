@@ -352,6 +352,7 @@ const origin='https://mock-budget.test';
     const row=label=>summary.getByRole('row').filter({has:page.getByRole('rowheader',{name:label,exact:true})});
     const cells=async label=>row(label).getByRole('cell').allTextContents();
     assert.deepEqual(await cells('Materials Used'),['1,000.00 SAR','750.00 SAR','-250.00 SAR','-25.0%']);
+    assert.deepEqual(await cells('Total Direct Costs'),['3,000.00 SAR','2,000.00 SAR','-1,000.00 SAR','-33.3%']);
     assert.deepEqual(await cells('Total Project Costs'),['3,300.00 SAR','2,100.00 SAR','-1,200.00 SAR','-36.4%']);
     assert.deepEqual(await cells('Sales / regular invoices excl. VAT'),['10,000.00 SAR','4,000.00 SAR']);
     assert.deepEqual(await cells('Project profit / (loss)'),['6,700.00 SAR','1,900.00 SAR']);
@@ -370,6 +371,11 @@ const origin='https://mock-budget.test';
       return [missing.estimated.profit,missing.actual.profit,zeroCost.estimated.markup,loss.actual.profit,loss.actual.margin,loss.actual.markup,loss.remaining.profit];
     });
     assert.deepEqual(edges,[null,null,null,-12000,null,-100,-2000]);
+    const directTotals=await page.evaluate(()=>{
+      const o=structuredClone(saved.find(x=>x.id==='b1'));o.data.plan.administrative=[{mode:'Monthly',date:'2027-01',amount:'100',department:'Financial',class:'Fixed OPEX'}];o.rates.plan={};const m=budgetSummaryModel(o);return [m.direct.plan,m.total.plan];
+    });
+    assert.deepEqual(directTotals,[300000,310000]);
+
     const finance=await page.evaluate(()=>{
       const o={projectStart:'2027-01-01',projectEnd:'2027-08-31',rates:{plan:{finance:10,admin:20,reserve:10}},data:{plan:{materials:[{mode:'Monthly',date:'2027-01',amount:120000,department:'Financial',class:'Variable OPEX'}]},actual:{}}};
       const months=financingMonths(o),calc=costLines(o,'plan'),by=k=>calc.lines.filter(x=>x.key===k).reduce((n,x)=>n+x.cents,0);
@@ -427,6 +433,19 @@ const origin='https://mock-budget.test';
     await q('advancePct').fill('20');await q('advanceRecoveryPct').fill('20');await q('advanceInvoiceDate').fill('2027-01-01');await q('advancePaymentDays').fill('5');
     await q('retentionPct').fill('10');await q('retentionBasis').selectOption('Customer delivery');await q('retentionDays').fill('90');
     await q('paymentBasis').selectOption('Invoice date');await q('paymentDays').fill('30');
+    await page.setViewportSize({width:1440,height:1000});
+    const layout=await page.evaluate(()=>{
+      const v=document.querySelector('[data-key="projectValueBeforeVat"]'),l=v.closest('label'),r=v.getBoundingClientRect(),lr=l.getBoundingClientRect();
+      return {columns:getComputedStyle(document.querySelector('.erp-information .erp-form-groups')).gridTemplateColumns.split(' ').length,sideBySide:r.left>lr.left+40&&Math.abs(r.top-lr.top)<12,groups:document.querySelectorAll('.erp-information .erp-form-group').length,overflow:document.documentElement.scrollWidth>window.innerWidth+2};
+    });
+    assert.deepEqual(layout,{columns:3,sideBySide:true,groups:3,overflow:false});
+    if(process.env.BUDGET_FORM_SCREENSHOTS)await page.screenshot({path:process.env.BUDGET_FORM_SCREENSHOTS+'/budget-header-desktop.png',fullPage:true});
+    await page.setViewportSize({width:390,height:844});
+    assert.equal(await page.evaluate(()=>getComputedStyle(document.querySelector('.erp-information .erp-form-groups')).gridTemplateColumns.split(' ').length),1);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>innerWidth+2),false);
+    if(process.env.BUDGET_FORM_SCREENSHOTS)await page.screenshot({path:process.env.BUDGET_FORM_SCREENSHOTS+'/budget-header-mobile.png',fullPage:true});
+    await page.setViewportSize({width:1440,height:1000});
+
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Billing & Collections',exact:true}).click();
     assert.equal(await page.locator('#gross-vat-0').textContent(),'23,000.00 SAR');
     await page.getByRole('button',{name:'Add regular invoice',exact:true}).click();
@@ -439,6 +458,10 @@ const origin='https://mock-budget.test';
     const j=k=>page.locator('[data-row="1"][data-key="'+k+'"]');
     await j('invoice').fill('INV-2');await j('date').fill('2027-03-01');await j('gross').fill('50000');assert.equal(await j('billingPercent').inputValue(),'50');
     assert.equal(await j('due').inputValue(),'2027-03-31');
+    assert.equal(await page.locator('.erp-billing-records').count(),1);
+    assert.equal(await page.evaluate(()=>document.querySelector('.erp-form-table-wrap').scrollWidth>document.querySelector('.erp-form-table-wrap').clientWidth+2),false);
+    if(process.env.BUDGET_FORM_SCREENSHOTS)await page.screenshot({path:process.env.BUDGET_FORM_SCREENSHOTS+'/budget-billing-desktop.png',fullPage:true});
+
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.equal(draft.projectVatAmount,15000);assert.equal(draft.projectValueAfterVat,115000);
     assert.equal(draft.data.plan.billing.length,3);assert.deepEqual(draft.data.plan.billing.map(x=>x.netCollectibleWithVat),[41000,41000,23000]);
@@ -488,6 +511,12 @@ const origin='https://mock-budget.test';
     assert.match(await page.locator('#value0').innerText(),/6,666\.67 SAR/);
     assert.match(await page.locator('#value1').innerText(),/8,333\.33 SAR/);
     assert.match(await page.locator('#total').innerText(),/15,000\.00 SAR/);
+    await page.setViewportSize({width:1440,height:1000});
+    assert.equal(await page.locator('.erp-record-card').count(),2);
+    assert.equal(await page.locator('.erp-record-card').first().locator('.erp-form-group').count(),3);
+    assert.equal(await page.evaluate(()=>document.querySelector('.erp-entry-list').scrollWidth>document.querySelector('.erp-entry-list').clientWidth+2),false);
+    if(process.env.BUDGET_FORM_SCREENSHOTS)await page.screenshot({path:process.env.BUDGET_FORM_SCREENSHOTS+'/budget-assets-desktop.png',fullPage:true});
+
     assert.deepEqual(await page.evaluate(()=>work.data.plan.assets.map(r=>r.life)),['60','120']);
     await page.getByRole('button',{name:'Materials Used',exact:true}).click();
     await page.getByRole('button',{name:'Project Assets',exact:true}).click();

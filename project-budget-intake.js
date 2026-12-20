@@ -65,7 +65,7 @@
   label.append(search);
  }
  function showOrganization(host,s,onChange=null){
-  const group=el('div');group.className='budget-intake-fields';
+  const group=el('div');group.className='budget-intake-fields erp-intake-organization';
   const companyLabel=el('label','Company');companyLabel.className='field';
   const company=el('select');company.id=host.id==='budget-project-intake'?'budget-company':'';company.required=true;
   company.add(new Option('Choose company',''));
@@ -230,7 +230,7 @@
   const title=isCustomer?'Add New Customer':isProject?'Add New Project Details':'Add Client Purchase Order';
   document.getElementById('budget-project-entry-title').textContent=title;
   detail.body.replaceChildren();
-  const form=el('form'),note=feedback(el('p'));
+  const form=el('form'),note=feedback(el('p'));form.className='erp-detail-form';
   const name=isCustomer||isProject?formField(form,isCustomer?'Customer Name':'Project Name','name','text',true):null;
   if(name)name.maxLength=180;
   if(isCustomer&&independent()&&selectedCustomer(s.customer)&&!isLocalReference('customers',s.customer,s))name.value=selectedCustomer(s.customer).name;
@@ -356,12 +356,12 @@
    if(!host.isConnected||work.id!==id)return;
    const pristine=editorBaseline===JSON.stringify(work);populate(s);if(pristine)editorBaseline=JSON.stringify(work);host.replaceChildren();
    const editable=!budgetEditorLocked()&&!work.sharedOrderId;
-   showOrganization(host,s,editable?render:null);
+   host.append(el('h3','Budget owner'));showOrganization(host,s,editable?render:null);
    if((model?.requests||[]).some(r=>scoped(r,s)&&['department','finance','returned'].includes(r.state)))host.append(button('Existing request history',()=>window.openBudgetProjectRequests?.()));
    if(!editable)return;
    if(!s.department)host.append(el('p','Choose an authorized budget-owning department first.'));
    if(independent())host.append(el('p','Budget owner above is separate from the shared reference origin shown in the search results. Enter only the values for this budget, not the whole purchase order.'));
-   const controls=el('div');controls.className='budget-intake-fields';host.append(controls);
+   host.append(el('h3','Client & project reference'));const controls=el('div');controls.className='budget-intake-fields erp-intake-references';host.append(controls);
    const customer=el('div'),project=el('div'),purchase=el('div');controls.append(customer,project,purchase);
    const chooseCustomer=o=>{setCustomer(s,o);render();};
    const chooseProject=o=>{setProject(s,o);render();};
