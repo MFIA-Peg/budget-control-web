@@ -859,12 +859,22 @@ function checkUpload(raw,workspace=work,orders=saved){
   }
   return {good,errors};
 }
+function estimateExcelImports(){
+  const batches=new Map();
+  for(const key of costKeys)for(const row of work.data.plan[key]||[]){
+    if(typeof row.excelImportId!=='string'||!row.excelImportId)continue;
+    const batch=batches.get(row.excelImportId)||{id:row.excelImportId,name:row.excelImportName||'Excel workbook',count:0};
+    batch.count++;batches.set(batch.id,batch);
+  }
+  return [...batches.values()];
+}
 function excelPanel(){
-  const ref=budgetUploadReference(work),estimate=page==='plan';
+  const ref=budgetUploadReference(work),estimate=page==='plan', batches=estimate?estimateExcelImports():[];
+  const imports=batches.length?'<div class="repeat"><h3>Imported estimated cost files</h3><p class="muted">Remove a file to remove only its imported cost rows from this editable budget. Save &amp; Close to keep the change. Other files and manual rows remain.</p>'+batches.map(batch=>'<div class="row actions"><strong style="overflow-wrap:anywhere">'+esc(batch.name)+'</strong><span class="muted">'+batch.count+' cost row(s)</span><button class="danger" type="button" data-excel-remove="'+esc(batch.id)+'"'+(budgetEditorLocked()?' disabled':'')+'>Remove imported file</button></div>').join('')+'</div>':'';
   return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter only quantities, rates, dates and other source inputs. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'One workbook with a separate sheet for each cost category. Use Actual in Entry Type and enter the posted amount.')+'</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
-    '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label></div>'+
-    '<p class="muted repeat">Leave unused sheets blank. No rows are added if any entered row is invalid or repeated. Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div></section>';
+    '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label><button type="button" id="excel-clear" class="danger" hidden>Remove Excel file</button></div>'+
+    '<p class="muted repeat">Leave unused sheets blank. No rows are added if any entered row is invalid or repeated. Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
 }
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan';
@@ -896,14 +906,27 @@ async function downloadExcel(){
 }
 function bindExcel(){
   E('excel-download').onclick=downloadExcel;
-  const input=E('excel-file');
-  const target=work;
+  const input=E('excel-file'), clear=E('excel-clear'), target=work, laneAtOpen=page;
+  const nextSelection=()=>input.dataset.selection=String(Number(input.dataset.selection||0)+1);
+  clear.onclick=()=>{
+    nextSelection();input.value='';clear.hidden=true;
+    E('excel-preview').textContent='File removed. Choose another Excel workbook.';
+  };
+  E('workspace').querySelectorAll('[data-excel-remove]').forEach(button=>button.onclick=()=>{
+    if(work!==target||page!=='plan'||budgetEditorLocked()||liveBusy)return;
+    const batch=estimateExcelImports().find(x=>x.id===button.dataset.excelRemove);
+    if(!batch||!confirm('Remove '+batch.count+' imported estimated cost row(s) from "'+batch.name+'"? Other files and manual costs will remain. Save & Close to keep the change.'))return;
+    nextSelection();
+    for(const key of costKeys)if(work.data.plan[key])work.data.plan[key]=work.data.plan[key].filter(row=>row.excelImportId!==batch.id);
+    saveNotice=batch.count+' imported Excel row(s) removed from the draft. Save to keep the change.';
+    render();E('excel-preview').textContent=saveNotice;
+  });
   input.onchange=async()=>{
-    const file=input.files[0], box=E('excel-preview');
-    if(!file)return;
-    const serial=(input.dataset.selection=String(Number(input.dataset.selection||0)+1));
+    const file=input.files[0], box=E('excel-preview'),serial=nextSelection();
+    clear.hidden=!file;
+    if(!file){box.textContent='';return;}
     box.textContent='Reading workbook and validating rows…';
-    const active=()=>work===target&&E('excel-file')===input&&input.dataset.selection===serial;
+    const active=()=>work===target&&page===laneAtOpen&&E('excel-file')===input&&input.dataset.selection===serial;
     let raw;
     try{raw=await readExcel(file);if(!active())return;show(checkUpload(raw));}
     catch(err){if(active())box.textContent=err.message;}
@@ -920,9 +943,14 @@ function bindExcel(){
       const planned=good.filter(i=>i.lane==='plan');
       box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p><div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||row.source,row.date,groups[key],row.item||row.job,sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
       E('excel-import').onclick=()=>{
-        if(!active())return;
+        if(!active()||budgetEditorLocked()||liveBusy)return;
         const check=laneOnly(checkUpload(raw));if(check.errors.length){show(checkUpload(raw));return;}
-        for(const {lane,key,row} of check.good)(work.data[lane][key]??=[]).push(row);
+        const importId=uid();
+        for(const {lane,key,row} of check.good){
+          // Keep provenance only for editable estimated rows; never offer batch deletion of posted actual costs.
+          if(lane==='plan'){row.excelImportId=importId;row.excelImportName=file.name.slice(0,180);}
+          (work.data[lane][key]??=[]).push(row);
+        }
         saveNotice=check.good.length+' Excel row(s) added to the draft. Save to keep them.';
         render();E('excel-preview').textContent=saveNotice;
       };
@@ -1419,10 +1447,10 @@ function renderWorkspace(){
   if(page==='plan'){const actions=w.querySelector('.record-bar');if(actions){actions.classList.add('budget-editor-actions');w.append(actions);}}
   if(page==='plan'&&section!=='header'&&!work.department?.trim()&&!budgetEditorLocked()){
     w.insertAdjacentHTML('afterbegin','<p class="panel muted" role="status">Select your company and department in Budget Information before entering estimated cost rows. You can browse all cost tabs now.</p>');
-    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],#excel-import,#generate-rental,#rental-payment-add').forEach(el=>{el.disabled=true;});
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],#excel-import,#excel-clear,[data-excel-remove],#generate-rental,#rental-payment-add').forEach(el=>{el.disabled=true;});
   }
   if(budgetEditorLocked()){
-    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#excel-clear,[data-excel-remove],#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
   }
 }
