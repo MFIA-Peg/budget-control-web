@@ -350,13 +350,11 @@ function plannedDate(r){
 function record(workspace){
   if(!workspace.customer.trim()||!workspace.project.trim()||!projects.includes(workspace.type))throw Error('Enter the customer, project and project type before saving.');
   const before=budgetValue(workspace),after=budgetValue(workspace,true);
-  if(!workspace.version&&page==='plan'&&(before===null||after===null))throw Error('Enter both project values in Details before saving.');
   if([before,after].some(v=>v!==null&&v<0)||before!==null&&after!==null&&after<before)throw Error('Project values cannot be negative; the VAT-inclusive value cannot be less than the value before VAT.');
   validTerms(workspace);
   if(workspace.projectStart&&workspace.projectEnd&&workspace.projectEnd<workspace.projectStart)throw Error('Project end date cannot be before the start date.');
   const orderMode=documentStatus(workspace);
   if(orderMode===STATUS_PO&&!workspace.po.trim())throw Error('Enter the client purchase order number, or choose the preliminary status if it has not been received.');
-  if(orderMode===STATUS_PO&&!workspace.poDate&&(page==='plan'||!saved.some(o=>o.id===workspace.id)))throw Error('Enter the client purchase order date in Request Details.');
   if(orderMode===STATUS_PRE&&workspace.poDate)throw Error('Clear the purchase order date for a preliminary budget.');
   if(orderMode===STATUS_PRE&&workspace.po.trim())throw Error('Choose Purchase order received if there is an order number, or clear the number to keep the budget preliminary.');
   if(!workspace.department?.trim()&&(page==='plan'||!saved.some(o=>o.id===workspace.id)))throw Error('Select or enter the budget department in Request Details before saving.');
@@ -475,7 +473,7 @@ function entryTable(rows,billing){
 function primaryRef(o){return o.po?.trim()||(documentStatus(o)===STATUS_PRE?o.ref:'');}
 function requestTitle(o){return primaryRef(o)||'Purchase order number required';}
 function budgetNumber(o){return o.budgetNumber||o.ref||o.id||'—';}
-function requestReference(o){const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));return o.clientPurchaseRequestNumber||order?.erp_code||(!o.sharedOrderId?o.ref:'')||'';}
+function requestReference(o){const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));return order?.erp_code||o.clientPurchaseRequestNumber||(!o.sharedOrderId?o.ref:'')||'';}
 function budgetCompany(o){
   const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));
   const raw=o.companyName||o.company||order?.company_name||order?.company||liveCatalog?.company?.name||liveCatalog?.company;
@@ -488,7 +486,7 @@ function budgetValue(o,inclusive=false){
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(page==='actual'?'<button type="button" id="save-record" class="primary">Save actuals</button>':!budgetEditorLocked()?'<button type="button" id="save-close-record" class="primary">Save &amp; Close</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Changes are saved only when you select Save.')+'</p></section>';
+  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(page==='actual'?'<button type="button" id="save-record" class="primary">Save actuals</button>':!budgetEditorLocked()?'<button type="button" id="save-close-record" class="primary">Save &amp; Close</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save & Close keeps the draft. Complete the required project values and PO date before submission.')+'</p></section>';
 }
 function bindRecord(){
  E('save-record')?.addEventListener('click',()=>liveSave(false));
@@ -1197,10 +1195,6 @@ function nav(){
     +(section!=='header'?'<div class="sub" aria-label="Cost items">'+items.map(item=>button(item)).join('')+'</div>':'')
     +'<div class="budget-advanced-controls">'+advanced.map(item=>button(item)).join('')+'</div>';
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{
-    if(page==='plan'&&!work.version&&b.dataset.sec!=='header'&&b.dataset.sec!=='budget-dashboard'){
-      const valueError=!work.customer||!work.project||!work.department||!work.type||(!work.sharedOrderId&&documentStatus(work)!==STATUS_PRE)||budgetValue(work)===null||budgetValue(work,true)===null;
-      if(valueError){const error=E('save-status');if(error)error.textContent='Complete the customer, project, purchase reference and both project values in Details first.';return;}
-    }
     go(page,b.dataset.sec);
   });
   E('budget-detail-title').textContent=page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
@@ -1301,21 +1295,25 @@ function renderWorkspace(){
     w.querySelectorAll('[data-key]').forEach(x=>x.oninput=()=>{work[x.dataset.key]=x.value;});
     const preliminary=documentStatus(work)===STATUS_PRE;
     const poDate=w.querySelector('[data-key="poDate"]');
-    poDate.required=!preliminary;poDate.disabled=preliminary;
+    poDate.required=false;poDate.disabled=preliminary;
+    if(page==='plan'&&!preliminary&&!work.poDate){const note=document.createElement('small');note.className='muted';note.textContent='Enter this date before submitting for review; you can save a draft without it.';poDate.closest('label').append(note);}
     const embeddedIntake=page==='plan'&&!work.sharedOrderId&&!budgetEditorLocked();
     for(const k of ['customer','project','department','po','requestRef']){
       const field=w.querySelector('[data-key="'+k+'"]');field.readOnly=true;
       if((page==='plan'&&k==='department')||(embeddedIntake&&['customer','project','po'].includes(k)))field.closest('label').hidden=true;
     }
-    const orderStatus=w.querySelector('[data-key="orderStatus"]');orderStatus.disabled=!embeddedIntake;
-    if(embeddedIntake)orderStatus.onchange=()=>window.setBudgetOrderStatus?.(orderStatus.value);
+    const orderStatus=w.querySelector('[data-key="orderStatus"]');
+    const mayChangeStatus=page==='plan'&&!budgetEditorLocked()&&(!work.version||!work.sharedOrderId);
+    orderStatus.disabled=!mayChangeStatus;
+    if(mayChangeStatus){orderStatus.oninput=null;orderStatus.onchange=()=>window.setBudgetOrderStatus?.(orderStatus.value);}
+    else if(page==='plan'&&work.sharedOrderId){const note=document.createElement('small');note.textContent='This saved budget retains its registered client purchase order.';orderStatus.closest('label').append(note);}
     const linkedOrder=liveCatalog?.orders?.find(o=>String(o.id)===String(work.sharedOrderId));
     if(Number(linkedOrder?.contract_value)>0){
       const value=w.querySelector('[data-key="projectValueBeforeVat"]');value.readOnly=true;
       const note=document.createElement('small');note.className='muted';note.textContent='Taken from the selected client purchase order.';value.closest('label').append(note);
     }
-    if(work.projectCategory&&work.projectCategory===work.type)w.querySelector('[data-key="type"]').disabled=true;
-    w.querySelector('[data-key="type"]')?.addEventListener('change',()=>nav());
+    const category=w.querySelector('[data-key="type"]');
+    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=()=>{work.type=category.value;work.projectCategory=category.value;};category.onchange=()=>nav();}
     if(page==='actual')w.querySelectorAll('[data-key]').forEach(x=>x.disabled=true);
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
   }else if(section==='excel'){
@@ -1334,6 +1332,10 @@ function renderWorkspace(){
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
   }
   if(page==='plan'){const actions=w.querySelector('.record-bar');if(actions){actions.classList.add('budget-editor-actions');w.append(actions);}}
+  if(page==='plan'&&section!=='header'&&!work.department?.trim()&&!budgetEditorLocked()){
+    w.insertAdjacentHTML('afterbegin','<p class="panel muted" role="status">Select your company and department in Budget Information before entering estimated cost rows. You can browse all cost tabs now.</p>');
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],#excel-import,#generate-rental,#rental-payment-add').forEach(el=>{el.disabled=true;});
+  }
   if(budgetEditorLocked()){
     w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
@@ -1430,9 +1432,10 @@ function budgetEditorLocked(){
 }
 async function liveSave(closeAfterSave=false){
   if(liveBusy)return;
-  const invalid=E('budget-project-intake')?.querySelector('input:invalid');
-  if(invalid){invalid.reportValidity();return;}
-  const status=E('save-status'), b=E('save-record')||E('save-close-record');if(!b)return;liveBusy=true;b.disabled=true;
+  const status=E('save-status'), b=E('save-record')||E('save-close-record');if(!b)return;
+  const invalid=[...(E('budget-project-intake')?.querySelectorAll('input:invalid')||[])].find(el=>el.getClientRects().length>0);
+  if(invalid){const name=invalid.closest('label')?.textContent?.trim()||'the search field';status.textContent='Select a valid record in '+name+' from the results or clear the search.';status.setAttribute('role','alert');invalid.focus();invalid.reportValidity();return;}
+  liveBusy=true;b.disabled=true;status.textContent='Saving…';status.setAttribute('role','status');
   try{
     const verified=record(work,false);
     const actualOnly=page==='actual'&&typeof work.mayEnterActualCosts==='boolean';
@@ -1444,7 +1447,7 @@ async function liveSave(closeAfterSave=false){
       Object.fromEntries(costKeys.map(key=>[key,verified.data.actual[key]||[]]));
     const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:extra||(actualOnly?'save_actual_costs':'save'),p_payload:payload});
     work=fresh;editorBaseline=JSON.stringify(work);upsertLive(fresh);saveNotice=page==='actual'?'Actuals saved.':'Budget draft saved.';if(closeAfterSave){readOnly=false;editorBaseline='';go('plan','register');}else render();
-  }catch(e){status.textContent=e.message;saveNotice=e.message;}
+  }catch(e){status.textContent=e.message;status.setAttribute('role','alert');saveNotice=e.message;}
   finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
 }
 function upsertLive(o){saved= o.workflow==='archived'?saved.filter(x=>x.id!==o.id):[o,...saved.filter(x=>x.id!==o.id)];}
@@ -1559,5 +1562,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=10"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=11"></script></body></html>
 

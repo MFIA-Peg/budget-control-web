@@ -11,10 +11,11 @@ const origin='https://mock-budget.test';
    const masterRequests=[],customers=[{id:68,name:'عميل تجريبي',department_id:5},{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
    const projects=[{id:23,name:'مشروع تجريبي',customer_id:68,department_id:5,cost_category:'Industrial Construction & Fabrication',start_date:'2026-12-01',end_date:'2027-04-30'},{id:10,name:'Existing Project',customer_id:1,department_id:5,cost_category:'Industrial Construction & Fabrication',start_date:'2026-12-01',end_date:'2027-04-30',delivery_date:'2027-03-31',final_payment_date:'2027-05-31'},{id:11,name:'Additional Project',customer_id:1,department_id:5},{id:90,name:'Unrelated Project',customer_id:9,department_id:6}];
    const orders=[{id:100,po:'PO-100',erp_code:'ERP-100',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5},{id:101,po:'PO-101',erp_code:'ERP-101',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5},{id:110,po:'PO-110',customer:'Existing Customer',customer_id:1,project:'Additional Project',project_id:11,department:'Fabrication',department_id:5}];
+   orders.push({id:123,po:'Demo-05202525255',erp_code:'ERP 001',customer:'عميل تجريبي',customer_id:68,project:'مشروع تجريبي',project_id:23,department:'Fabrication',department_id:5,contract_value:1250000,client_po_date:null,project_category:'Industrial Construction & Fabrication',project_definition_start:'2026-12-01',project_definition_end:'2027-04-30'});
    const companyA='00000000-0000-0000-0000-000000000011',companyB='00000000-0000-0000-0000-000000000012';
    const companies=[{id:companyA,name:'Power Energy Fixture',departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true,can_create_budget:true},{id:6,name:'Financial',can_start:true,can_edit:true,can_create_budget:true},{id:7,name:'Restricted Department',can_start:false,can_edit:false,can_create_budget:false}]},{id:companyB,name:'Secondary Company Fixture',departments:[{id:8,name:'Secondary Operations',can_start:true,can_edit:true,can_create_budget:true}]}];
    for(const row of [...customers,...projects,...orders])row.company_id=companyA;
-   let draft;
+   let draft,failNextSave=false;
 
    page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Refused to execute inline script'))errors.push(m.text());});
    await page.route('**/*',async route=>{
@@ -50,6 +51,7 @@ const origin='https://mock-budget.test';
      }
      if(name==='project_budget_action'){
       if(write.p_action==='save'){
+       if(failNextSave){failNextSave=false;return route.fulfill({status:400,json:{message:'Fixture save rejected'},headers:{'access-control-allow-origin':'*'}});}
        draft={...write.p_payload,id:write.p_id,version:(draft?.version||0)+1,workflow:'draft',mayEdit:true,mayEnterActualCosts:false,mayEditOtherActuals:false};
       }else if(write.p_action==='save_actual_costs'){
        assert.equal(draft.workflow,'approved');
@@ -77,6 +79,12 @@ const origin='https://mock-budget.test';
     assert(await page.getByRole('heading',{name:'Budget Information',exact:true}).isVisible());
     assert.equal(await page.locator('.erp-user-guide').count(),0);
     assert.equal(await page.locator('#budget-detail-editor').evaluate(el=>el.tagName),'SECTION');
+    // Cost navigation is available even before the header is filled in.
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('heading',{name:'Materials Used',exact:true}).waitFor();
+    assert(await page.getByRole('button',{name:'Add Monthly',exact:true}).isDisabled());
+    await page.getByText('Select your company and department in Budget Information before entering estimated cost rows.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'Budget Information',exact:true}).click();
     const company=page.locator('#budget-company'),department=page.locator('#budget-department');
     await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
     await company.selectOption(companyB);
@@ -91,6 +99,48 @@ const origin='https://mock-budget.test';
     assert.equal(await page.locator('[data-key=projectStart]').inputValue(),'2026-12-01');
     assert.equal(await page.locator('[data-key=customer]').isVisible(),false);
     assert.equal(await page.locator('[data-key=project]').isVisible(),false);
+    // Reproduce actual reported scenario: existing PO with no recorded date, prefilled project category.
+    await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('123');
+    assert.equal(await page.locator('[data-key=poDate]').inputValue(),'');
+    assert(await page.locator('[data-key=type]').isEnabled());
+    assert(await page.locator('[data-key=orderStatus]').isEnabled());
+    await page.locator('[data-key=type]').selectOption({label:'Technical Services'});
+    await page.locator('[data-key=orderStatus]').selectOption({label:'Preliminary — awaiting purchase order'});
+    assert.equal(await page.locator('[data-key=type]').inputValue(),'Technical Services');
+    await page.locator('[data-key=orderStatus]').selectOption({label:'Purchase order received'});
+    await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('123');
+    assert.equal(await page.locator('[data-key=type]').inputValue(),'Technical Services');
+    assert.equal(await page.locator('[data-key=requestRef]').inputValue(),'ERP 001');
+    assert.equal(await page.locator('[data-key=projectValueBeforeVat]').inputValue(),'1250000');
+    failNextSave=true;
+    await page.locator('#save-close-record').click();
+    await page.getByText('Fixture save rejected',{exact:true}).waitFor();
+    assert(await page.locator('#budget-detail-editor').isVisible());
+    await page.locator('#save-close-record').click();
+    await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.sharedOrderId,123);assert.equal(draft.poDate,'');assert.equal(draft.type,'Technical Services');
+    assert.equal(draft.workflow,'draft');assert.equal(await page.locator('#budget-detail-editor').isVisible(),false);
+    // Reset the isolated fixture only and verify mismatched PO/ERP pair stays on form.
+    draft=undefined;await page.locator('#register-reload').click();
+    await page.getByRole('button',{name:'New Budget',exact:true}).click();
+    await company.selectOption(companyA);await department.selectOption('5');
+    await page.getByLabel('Project results',{exact:true}).selectOption('10');
+    await page.getByRole('button',{name:'Add New Client Purchase Order',exact:true}).click();
+    const mismatched=page.getByRole('dialog',{name:'Add Client Purchase Order',exact:true});
+    await mismatched.getByLabel('Client Purchase Order Number').fill('PO-100');
+    await mismatched.getByLabel('ERP Code').fill('ERP-101');
+    await mismatched.getByRole('button',{name:'Save Client Purchase Order'}).click();
+    await mismatched.getByText('The purchase order number and ERP code do not match the same registered order.',{exact:false}).waitFor();
+    assert.equal(masterRequests.length,0);
+    await mismatched.getByLabel('ERP Code').fill('UNREGISTERED-ERP');
+    await mismatched.getByRole('button',{name:'Save Client Purchase Order'}).click();
+    await mismatched.getByText('The purchase order number and ERP code do not match the same registered order.',{exact:false}).waitFor();
+    assert.equal(masterRequests.length,0);
+    await mismatched.getByLabel('ERP Code').fill('ERP-100');
+    await mismatched.getByRole('button',{name:'Save Client Purchase Order'}).click();
+    await mismatched.waitFor({state:'hidden'});assert.equal(masterRequests.length,0);
+    assert.equal(await page.locator('[data-key=requestRef]').inputValue(),'ERP-100');
+    await page.locator('[data-key=orderStatus]').selectOption({label:'Preliminary — awaiting purchase order'});
     // Direct new master registration from the information page, no extra selector page.
     await page.getByRole('button',{name:'Add New Customer',exact:true}).click();
     const creation=page.getByRole('dialog',{name:'Add New Customer',exact:true});
