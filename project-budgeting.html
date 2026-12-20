@@ -3,7 +3,7 @@
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; connect-src https://intacxurcibujhozrxoq.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Project Budgeting</title>
 <link rel="stylesheet" href="./project-budget-intake.css?v=2">
-<link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=2"></script>
+<link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=3"></script>
 <script src="./vendor/exceljs-4.4.0.min.js"></script>
 <script src="./monthly-entry.js"></script>
 <script src="./project-budgeting-rental.js?v=1"></script>
@@ -1232,6 +1232,7 @@ function renderWorkspace(){
     E('display-reference').textContent=primaryRef(work)||'Not entered';
     for(const k of ['customer','project','department','po','projectDelivery','projectFinalPayment'])w.querySelector('[data-key="'+k+'"]').readOnly=true;
     w.querySelector('[data-key="orderStatus"]').disabled=true;
+    if(work.projectCategory&&work.projectCategory===work.type)w.querySelector('[data-key="type"]').disabled=true;
     w.querySelector('[data-key="type"]')?.addEventListener('change',()=>nav());
     if(page==='actual')w.querySelectorAll('[data-key]').forEach(x=>x.disabled=true);
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
@@ -1462,5 +1463,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=6"></script><script src="./project-budget-intake.js?v=4"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=7"></script><script src="./project-budget-intake.js?v=5"></script></body></html>
 

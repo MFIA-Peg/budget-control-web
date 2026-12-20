@@ -33,6 +33,9 @@
   for(const [name,value] of [['Company',model?.company],['Department',model?.department]]){const label=el('label',name),input=el('input');label.className='field';input.value=value||'Not assigned';input.readOnly=true;label.append(input);group.append(label);}
   host.append(group);
  }
+ function categorySelect(form){
+  const label=el('label','Budget Cost / Project Category'),type=el('select');label.className='field';type.name='cost_category';type.required=true;type.add(new Option('Choose project category',''));for(const name of projects)type.add(new Option(name,name));label.append(type);form.append(label);return type;
+ }
  function billingSelect(form,title,value,required=true){
   const label=el('label',title),type=el('select');label.className='field';type.name='billing_type';type.required=required;
   type.add(new Option('Choose billing type',''));
@@ -81,13 +84,13 @@
  function applyOrder(o){
   Object.assign(work,{sharedOrderId:o.id,po:o.po,customer:o.customer,project:o.project,department:o.department,orderStatus:STATUS_PO,
    poDate:same(work.sharedOrderId,o.id)?work.poDate:'',
-   projectStart:work.projectStart||o.project_definition_start||o.project_start||'',projectEnd:work.projectEnd||o.project_definition_end||o.project_end||'',projectDelivery:o.delivery_date||'',projectFinalPayment:o.final_payment_date||'',projectBillingType:o.project_billing_type||o.billing_type||work.projectBillingType||''});
+   projectStart:work.projectStart||o.project_definition_start||o.project_start||'',projectEnd:work.projectEnd||o.project_definition_end||o.project_end||'',projectDelivery:o.delivery_date||'',projectFinalPayment:o.final_payment_date||'',projectCategory:o.project_category||'',type:work.version&&work.type?work.type:(o.project_category||work.type||'')});
  }
  function applyEstimate(s){
   const p=selectedProject(s.project),c=selectedCustomer(s.customer);
   if(!p||!c||!same(p.customer_id,c.id)||!model?.department)return false;
   Object.assign(work,{sharedOrderId:null,po:'',poDate:'',customer:c.name,project:p.name,department:model.department,orderStatus:STATUS_PRE,
-   projectStart:p.start_date||work.projectStart||'',projectEnd:p.end_date||work.projectEnd||'',projectDelivery:p.delivery_date||'',projectFinalPayment:p.final_payment_date||'',projectBillingType:p.billing_type||''});
+   projectStart:p.start_date||work.projectStart||'',projectEnd:p.end_date||work.projectEnd||'',projectDelivery:p.delivery_date||'',projectFinalPayment:p.final_payment_date||'',projectCategory:p.cost_category||'',type:work.version&&work.type?work.type:(p.cost_category||work.type||'')});
   return true;
  }
  function reconcile(s){
@@ -147,7 +150,7 @@
   }else if(isProject){
    form.prepend(el('p','Customer: '+selectedCustomer(s.customer)?.name));
    showOrganization(form);
-   billingSelect(form,'Project Billing Type','');
+   categorySelect(form);
    formField(form,'Project Start Date','start_date','date');
    formField(form,'Project Closure Date','end_date','date');
    formField(form,'Customer Delivery Date','delivery_date','date');
@@ -156,7 +159,7 @@
    form.prepend(el('p','Project: '+selectedProject(s.project)?.name));
    const no=formField(form,'Client Purchase Order Number','order_number','text',true);no.maxLength=120;no.value=poValue;
    formField(form,'ERP Code','code','text',true).maxLength=120;
-   billingSelect(form,'Billing Type',selectedProject(s.project)?.billing_type||'milestones');
+   billingSelect(form,'Billing Type','milestones');
    const value=formField(form,'Contract Value','contract_value','number');value.min='0';value.step='0.01';
   }
   const submit=el('button','Submit for Review');submit.type='submit';submit.className='primary';form.append(submit,note);
@@ -192,7 +195,7 @@
   const newCustomer=button('Add New Customer',()=>openDetail('customer',s));newCustomer.disabled=!model?.can_start||!!s.customerRequest;cGroup.append(newCustomer);
   const p=lookup(pGroup,'Project Name',projectOptions(s.customer),s.project,o=>{setProject(s,o);renderIntake(s);},{required:true});
   const newProject=button('Add New Project',()=>openDetail('project',s));newProject.disabled=!model?.can_start||!selectedCustomer(s.customer)||!!s.projectRequest;pGroup.append(newProject);
-  if(selectedProject(s.project))pGroup.append(el('p','Project Billing Type: '+billingLabel(selectedProject(s.project).billing_type)));
+  if(selectedProject(s.project))pGroup.append(el('p','Budget Cost / Project Category: '+(selectedProject(s.project).cost_category||'Not specified')));
   const ml=el('label','Purchase Order Status'),m=el('select');ml.className='field';m.add(new Option('Purchase Order Received','received'));m.add(new Option('Not Received / Trial Pricing','estimate'));
   m.value=s.mode||'received';m.onchange=()=>{s.mode=m.value;s.order=null;renderIntake(s);};ml.append(m);rGroup.append(ml);
   let r=()=>null;
@@ -271,7 +274,7 @@
    if(selectedCustomer(s.customer)&&selectedProject(s.project)){
     host.append(button('Use Trial Pricing',()=>{s.mode='estimate';if(applyEstimate(s))render();}));
    }
-   if(work.projectBillingType)host.append(el('p','Project Billing Type: '+billingLabel(work.projectBillingType)));
+   if(work.projectCategory)host.append(el('p','Budget Cost / Project Category: '+work.projectCategory));
    const pending=['customer','project','cpr'].filter(k=>s[k+'Pending']);
    if(pending.length)host.append(feedback(el('p',pending.map(k=>s[k+'Pending']+' · Pending approval').join(' · '))));
   };

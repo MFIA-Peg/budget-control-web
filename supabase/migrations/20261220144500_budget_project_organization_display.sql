@@ -1,5 +1,5 @@
 -- Add planned project milestone dates; existing dates and approval policies remain unchanged.
-alter table budget_v2.projects add column delivery_date date, add column final_payment_date date;
+alter table budget_v2.projects add column delivery_date date, add column final_payment_date date, add column cost_category text check (cost_category in ('Build & Operate / Monthly Rental','Industrial Construction & Fabrication','Local or Imported Supply','Technical Services'));
 create or replace function project_budget_live.master_revision_payload(k text,p jsonb) returns jsonb language plpgsql immutable set search_path='' as $$
 declare a date;b date;
 begin
@@ -42,6 +42,10 @@ begin
   if nullif(p->>'billing_type','') is not null and p->>'billing_type' not in ('milestones','monthly_rental','mixed') then raise exception 'Choose a valid project billing type' using errcode='22023';end if;
   result:=jsonb_build_object('name',btrim(p->>'name'),'customer_id',cid);
   if nullif(p->>'billing_type','') is not null then result:=result||jsonb_build_object('billing_type',p->>'billing_type');end if;
+  if nullif(p->>'cost_category','') is not null then
+   if p->>'cost_category' not in ('Build & Operate / Monthly Rental','Industrial Construction & Fabrication','Local or Imported Supply','Technical Services') then raise exception 'Choose a valid budget project category' using errcode='22023';end if;
+   result:=result||jsonb_build_object('cost_category',p->>'cost_category');
+  end if;
   if p ? 'delivery_date' then result:=result||jsonb_build_object('delivery_date',nullif(p->>'delivery_date','')::date);end if;
   if p ? 'final_payment_date' then result:=result||jsonb_build_object('final_payment_date',nullif(p->>'final_payment_date','')::date);end if;
  elsif k='cpr' then
@@ -103,7 +107,7 @@ begin
    if new_id is null then select c.id into strict new_id from budget_v2.customers c where project_budget_live.customer_identity(c.name)=project_budget_live.customer_identity(doc->>'name');end if;
    insert into budget_v2.department_customers(department_id,customer_id) values(r.department_id,new_id) on conflict do nothing;
   elsif r.kind='project' then
-   insert into budget_v2.projects(name,customer_id,department_id,status,start_date,end_date,billing_type,delivery_date,final_payment_date) values(doc->>'name',(doc->>'customer_id')::bigint,r.department_id,'planned',(doc->>'start_date')::date,(doc->>'end_date')::date,doc->>'billing_type',(doc->>'delivery_date')::date,(doc->>'final_payment_date')::date) returning id into new_id;
+   insert into budget_v2.projects(name,customer_id,department_id,status,start_date,end_date,billing_type,delivery_date,final_payment_date,cost_category) values(doc->>'name',(doc->>'customer_id')::bigint,r.department_id,'planned',(doc->>'start_date')::date,(doc->>'end_date')::date,doc->>'billing_type',(doc->>'delivery_date')::date,(doc->>'final_payment_date')::date,doc->>'cost_category') returning id into new_id;
    insert into budget_v2.project_departments(project_id,department_id) values(new_id,r.department_id) on conflict do nothing;
   else
    insert into budget_v2.orders(project_id,customer_id,primary_department_id,code,order_number,billing_type,start_date,end_date,contract_value)
@@ -134,7 +138,7 @@ begin
  'revisable_projects',case when can_edit then (select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'start_date',p.start_date,'end_date',p.end_date,'delivery_date',p.delivery_date,'final_payment_date',p.final_payment_date) order by p.name),'[]') from budget_v2.projects p where p.department_id=dept and exists(select from budget_v2.department_customers m where m.customer_id=p.customer_id and m.department_id=dept) and not exists(select from budget_v2.orders o where o.project_id=p.id)) else '[]'::jsonb end,
  'revisable_cprs',case when can_edit then (select coalesce(jsonb_agg(jsonb_build_object('id',o.id,'name',o.order_number,'start_date',o.start_date,'end_date',o.end_date) order by o.order_number),'[]') from budget_v2.orders o where o.primary_department_id=dept and exists(select from budget_v2.department_customers m where m.customer_id=o.customer_id and m.department_id=dept) and not exists(select from project_budget_live.budgets q where q.source_order_id=o.id)) else '[]'::jsonb end,
  'customers',case when can_start then (select coalesce(jsonb_agg(jsonb_build_object('id',c.id,'name',c.name) order by c.name),'[]') from budget_v2.customers c where exists(select from budget_v2.department_customers m where m.customer_id=c.id and m.department_id=dept)) else '[]'::jsonb end,
- 'projects',case when can_start then (select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'customer_id',p.customer_id,'billing_type',p.billing_type,'start_date',p.start_date,'end_date',p.end_date,'delivery_date',p.delivery_date,'final_payment_date',p.final_payment_date) order by p.name,p.id),'[]') from budget_v2.projects p where p.department_id=dept and exists(select from budget_v2.department_customers m where m.customer_id=p.customer_id and m.department_id=dept)) else '[]'::jsonb end,
+ 'projects',case when can_start then (select coalesce(jsonb_agg(jsonb_build_object('id',p.id,'name',p.name,'customer_id',p.customer_id,'billing_type',p.billing_type,'cost_category',p.cost_category,'start_date',p.start_date,'end_date',p.end_date,'delivery_date',p.delivery_date,'final_payment_date',p.final_payment_date) order by p.name,p.id),'[]') from budget_v2.projects p where p.department_id=dept and exists(select from budget_v2.department_customers m where m.customer_id=p.customer_id and m.department_id=dept)) else '[]'::jsonb end,
  'requests',(select coalesce(jsonb_agg(to_jsonb(x)-'expected_snapshot' order by x.created_at desc),'[]') from (
  select r.*, (select c.name from pras_private.companies c where c.id=r.company_id) as company_name,
   (select d.name from budget_v2.departments d where d.id=r.department_id) as department_name,
@@ -171,7 +175,7 @@ begin
  where project_budget_live.workflow_role_allowed(co_id,d.id,'entry','add') or project_budget_live.workflow_role_allowed(co_id,d.id,'entry','edit');
  select coalesce(jsonb_agg(to_jsonb(x) order by x.po),'[]'::jsonb) into orders from (
   select o.id,o.order_number po,coalesce(c.name,'') customer,p.name project,d.name department,d.id department_id,
-  p.id project_id,c.id customer_id,o.code erp_code,p.billing_type project_billing_type,o.billing_type billing_type, p.start_date project_definition_start,p.end_date project_definition_end,p.delivery_date,p.final_payment_date,
+  p.id project_id,c.id customer_id,o.code erp_code,p.billing_type project_billing_type,p.cost_category project_category,o.billing_type billing_type, p.start_date project_definition_start,p.end_date project_definition_end,p.delivery_date,p.final_payment_date,
   to_char(o.start_date,'YYYY-MM-DD') project_start,to_char(o.end_date,'YYYY-MM-DD') project_end
   from budget_v2.orders o join budget_v2.projects p on p.id=o.project_id
   join budget_v2.departments d on d.id=coalesce(o.primary_department_id,p.department_id)
