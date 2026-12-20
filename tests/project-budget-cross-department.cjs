@@ -205,6 +205,72 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   const corrected=(await call(receivedId,1,'save',{...received,poDate:'2026-12-20',projectValueAfterVat:'115'})).rows[0].result;
   assert.equal(corrected.document.poDate,'2026-12-20');
   const confirmed=(await call(receivedId,2,'submit',null)).rows[0].result;assert.equal(confirmed.stage,'submitted');
+  // Independent references: the third company is not an allowed budget owner.
+  await db.exec(`
+   create table project_budget_live.detail_keys(budget_id uuid,key text unique,primary key(budget_id,key));
+   create function project_budget_live.detail_key(l text,k text,r jsonb,a numeric) returns text language sql immutable as $$select jsonb_build_array(l,project_budget_live.norm(case when l='actual' then r->>'source' else r->>'lineRef' end),coalesce(r->>'date',r->>'start'),project_budget_live.norm(coalesce(r->>'item',r->>'job')),k,round(a,2))::text$$;
+   alter table budget_v2.customers add primary key(id);
+   alter table budget_v2.projects add primary key(id);
+   alter table budget_v2.orders add primary key(id);
+   insert into budget_v2.projects(id,name,customer_id,department_id,status,cost_category,start_date,end_date)
+      values(50,'Shared External Project',40,5,'planned','Technical Services','2027-01-01','2027-06-01');
+   insert into budget_v2.orders(id,order_number,code,project_id,customer_id,primary_department_id,billing_type,contract_value,client_po_date)
+      values(50,'EXTERNAL-PO','EXT-ERP',50,40,5,'milestones',9999,'2026-12-20');
+   insert into budget_v2.projects(id,name,customer_id,department_id,status,cost_category)
+      values(51,'Unrelated External Project',40,5,'planned','Technical Services');
+  `);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220171000_budget_independent_shared_references.sql'),'utf8'));
+  const directory=await results(creator);
+  const external=directory.catalog.shared_orders.find(o=>o.id===50);
+  assert.equal(external.po,'EXTERNAL-PO');assert.equal(external.client_po_date,null);
+  assert.equal(Object.hasOwn(external,'contract_value'),false);assert.equal(Object.hasOwn(external,'gross_value'),false);
+  assert.equal(directory.master.shared_projects.find(p=>p.id===50).start_date,null);
+  assert(directory.master.shared_customers.some(c=>c.id===40));
+  assert.equal(directory.master.companies.some(c=>c.name==='Unassigned Company'),false);
+  const independent={...valid,ref:'EST-EXTREF0001',companyId:company,departmentId:3,department:'Operations',
+   sourceCustomerId:40,sourceProjectId:50,sharedReferenceOrderId:50,sharedOrderId:50,independentReference:true,orderStatus:'Purchase order received',
+   po:'EXTERNAL-PO',poDate:'2026-12-20',projectValueBeforeVat:'100',projectValueAfterVat:'115',data:{plan:{administrative:[{mode:'Detailed',date:'2026-12-20',item:'Office',amount:'10',department:'Operations',class:'Fixed OPEX',lineRef:'E'}]},actual:{}}};
+  const id1='00000000-0000-0000-0000-000000000227',id2='00000000-0000-0000-0000-000000000228';
+  const ext1=(await call(id1,0,'save',independent)).rows[0].result;
+  assert.equal(ext1.independentReference,true);assert.equal(ext1.sharedReferenceOrderId,50);assert.equal(ext1.sourceProjectId,50);
+  assert.equal(ext1.department,'Operations');assert.equal(ext1.project,'Shared External Project');assert.equal(ext1.projectValueBeforeVat,'100');
+  const ext2=(await call(id2,0,'save',{...independent,ref:'EST-EXTREF0002',departmentId:1,department:'Fabrication',data:{plan:{administrative:[{...independent.data.plan.administrative[0],department:'Fabrication'}]},actual:{}}})).rows[0].result;
+  assert.equal(ext2.sharedOrderId,50);assert.notEqual(ext1.ref,ext2.ref);assert.equal(ext2.department,'Fabrication');
+  assert.equal((await db.query('select count(*)::int as n from project_budget_live.detail_keys where budget_id in ($1,$2)',[id1,id2])).rows[0].n,2);
+  const {rows:scopes}=await db.query("select source_order_id,order_key,reference_order_id,department_ids from project_budget_live.budgets where id in ($1,$2) order by id",[id1,id2]);
+  assert.deepEqual(scopes.map(x=>[x.source_order_id,x.order_key,x.reference_order_id,x.department_ids]),[[null,null,50,[3]],[null,null,50,[1]]]);
+  await assert.rejects(call('00000000-0000-0000-0000-000000000229',0,'save',{...independent,ref:'EST-EXTREF0003'}),/duplicate key/);
+  await assert.rejects(call('00000000-0000-0000-0000-000000000230',0,'save',{...independent,ref:'EST-EXTREF0004',sourceProjectId:51}),/belonging/);
+  await assert.rejects(call('00000000-0000-0000-0000-000000000231',0,'save',{...independent,ref:'EST-EXTREF0005',departmentId:5,companyId:'00000000-0000-0000-0000-000000000013',department:'Unassigned Dept'}),/Initiator permission/);
+  await assert.rejects(call(id1,1,'save',{...independent,data:{plan:{administrative:[{...independent.data.plan.administrative[0],department:'Fabrication'}]},actual:{}}}),/owner department/);
+  const third=(await call('00000000-0000-0000-0000-000000000232',0,'save',{...independent,ref:'EST-EXTREF0006',companyId:other.id,departmentId:2,department:'Other Company',data:{plan:{},actual:{}}})).rows[0].result;
+  assert.equal(third.companyId,other.id);assert.equal(third.sharedReferenceOrderId,50);
+  const financeDirectory=await results(finance);
+  assert.deepEqual(financeDirectory.master.shared_customers,[]);assert.deepEqual(financeDirectory.catalog.shared_orders,[]);
+  // Merge is never a financial approval, and rechecks every record each time.
+  await db.exec(`create or replace function project_budget_live.workflow_assignment_state(b project_budget_live.budgets) returns jsonb language sql as $$
+   select jsonb_build_object('mayView',true,'mayEdit',false,'maySubmit',false,'mayEnterActualCosts',false,
+    'mayViewReports',auth.uid()::text like '%0002' and b.workflow_company_id='00000000-0000-0000-0000-000000000011'::uuid) $$;`);
+  await db.exec("set test.actor='"+finance+"'");
+  const merge=(ids,approvedOnly=true)=>db.query("select public.project_budget_merge_preview($1::uuid[],$2) result",[ids,approvedOnly]);
+  await assert.rejects(merge([id1,id2]),/separately approved/);
+  assert.equal((await merge([id1,id2],false)).rows[0].result.records.length,2);
+  await db.query("update project_budget_live.budgets set stage='approved' where id in ($1,$2,$3)",[id1,id2,'00000000-0000-0000-0000-000000000232']);
+  const snapshot=(await db.query("select id,version,stage,document from project_budget_live.budgets where id in ($1,$2) order by id",[id1,id2])).rows;
+  const merged=(await merge([id1,id2])).rows[0].result;
+  assert.equal(merged.records.length,2);
+  assert.deepEqual((await db.query("select id,version,stage,document from project_budget_live.budgets where id in ($1,$2) order by id",[id1,id2])).rows,snapshot);
+  await assert.rejects(merge([id1,'00000000-0000-0000-0000-000000000232']),/report-authorized/);
+  await assert.rejects(merge([id1,id1]),/distinct budgets/);
+  await db.query("update project_budget_live.budgets set stage='draft' where id=$1",[id2]);
+  await assert.rejects(merge([id1,id2]),/separately approved/);
+  assert.equal((await merge([id1,id2],false)).rows[0].result.records.length,2);
+  await db.query("update project_budget_live.budgets set stage='approved' where id=$1",[id2]);
+  assert.equal((await merge([id1,id2])).rows[0].result.records.length,2);
+  const aclMerge=(await db.query("select has_function_privilege('anon','public.project_budget_merge_preview(uuid[],boolean)','execute') anon,has_function_privilege('authenticated','public.project_budget_merge_preview(uuid[],boolean)','execute') authenticated")).rows[0];
+  assert.deepEqual(aclMerge,{anon:false,authenticated:true});
+  console.log('PASS: merge preview requires independent current approvals and report rights for every budget; returned budgets excluded and original documents unchanged');
+  console.log('PASS: three separate owners can link one shared PO with independent values and immutable scope; unauthorized owners and mismatched references denied; shared identifiers redact finance data');
   console.log('PASS: received order draft may save blank PO date/VAT-inclusive value, submission requires completed date and values; scope retained');
   console.log('PASS: company selector exposes only explicit assignment companies; inaccessible departments remain disabled, cross-company data and mutations denied');
   console.log('PASS: VAT values and direct administrative expenses validated; approved budget actual-only path respects roles, scope, and preserves plan');
