@@ -5,7 +5,7 @@ const origin='https://mock-budget.test';
 (async()=>{
  const browser=await chromium.launch({executablePath:await serverless.executablePath(),args:serverless.args.filter(x=>x!=='--single-process'),headless:true});
  try{
-  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared','budget-excel','budget-report-permissions','budget-commercial']){
+  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared','budget-excel','budget-report-permissions','budget-own-summary','budget-commercial']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
    const page=await ctx.newPage();page.setDefaultTimeout(9000);const calls=[],errors=[];
    const masterRequests=[],customers=[{id:68,name:'عميل تجريبي',department_id:5},{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
@@ -24,7 +24,8 @@ const origin='https://mock-budget.test';
    const refBudget=(id,ref,co,coName,dep,depName,amount,workflow='approved',mayViewReports=true)=>({id,ref,companyId:co,companyName:coName,departmentId:dep,department:depName,customer:sharedCustomer.name,project:sharedProject.name,sourceCustomerId:500,sourceProjectId:501,sharedReferenceOrderId:502,sharedOrderId:502,independentReference:true,referenceCompanyName:'Origin Company',referenceDepartmentName:'Source Department',po:sharedOrder.po,clientPurchaseRequestNumber:sharedOrder.erp_code,poDate:'2026-12-20',orderStatus:'Purchase order received',projectValueBeforeVat:1000,projectValueAfterVat:1150,type:'Technical Services',version:1,workflow,mayViewReports,mayViewReportKinds:mayViewReports?scopes:[],mayExportReports:mayViewReports,mayEdit:workflow==='draft',mayEnterActualCosts:false,mayEditOtherActuals:false,data:{plan:{materials:[{mode:'Monthly',department:depName,class:'Variable OPEX',date:'2027-01',amount:String(amount)}]},actual:{}}});
    const refRows=[refBudget('b1','EST-REFOWN0001',companyA,'Power Energy Fixture',6,'Financial',1000),refBudget('b2','EST-REFOWN0002',companyB,'Secondary Company Fixture',8,'Secondary Operations',1500),refBudget('b3','EST-REFOWN0003',companyB,'Secondary Company Fixture',10,'Draft department',300,'draft'),refBudget('b4','EST-REFOWN0004',companyB,'Secondary Company Fixture',11,'Restricted report',999,'approved',false)];
    let draft,failNextSave=false,mergeCalls=[];
-   let reportScopes=mode==='budget-report-permissions'?['request','customer']:scopes;
+   let reportScopes=mode==='budget-own-summary'?[]:mode==='budget-report-permissions'?['request','customer']:scopes;
+   if(mode==='budget-own-summary'){for(const o of refRows){o.mayViewReportKinds=[];o.mayViewReports=false;o.mayViewOwnBudgetSummary=false;}refRows[0].mayViewOwnBudgetSummary=true;refRows[0].workflow='draft';refRows[0].mayEdit=true;refRows[1].companyId=companyA;refRows[1].departmentId=refRows[0].departmentId;refRows[1].workflow='draft';refRows[1].mayEdit=true;}
    if(mode==='budget-report-permissions'){
     refRows[0].mayViewReportKinds=['request'];refRows[0].mayExportReports=false;
     // Full-scope summary fixture; actual regular invoices are distinct from advance and cash.
@@ -60,7 +61,7 @@ const origin='https://mock-budget.test';
       budget_v2_current_user_name:{display_name:'Synthetic user'},budget_v2_pricing_finance_role_mode_access:false,budget_v2_pricing_finance_delete_access:false,
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
-      budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode.startsWith('budget'),report_scopes:reportScopes},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:['budget-shared','budget-report-permissions'].includes(mode)?[...refRows,...(draft?[draft]:[])]:draft?[draft]:[],after:null},
+      budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode.startsWith('budget'),report_scopes:reportScopes},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:['budget-shared','budget-report-permissions','budget-own-summary'].includes(mode)?[...refRows,...(draft?[draft]:[])]:draft?[draft]:[],after:null},
       project_budget_master_workspace:{can_start:mode.startsWith('budget'),can_edit:mode.startsWith('budget'),company:'Power Energy Fixture',company_id:companyA,companies,department:'Financial',department_id:6,departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true},{id:6,name:'Financial',can_start:true,can_edit:true}],customers,projects,requests:masterRequests},
       project_budget_master_pm_workspace:{orders:[],managers:[]}
 
@@ -318,6 +319,19 @@ const origin='https://mock-budget.test';
     await page.locator('#register-merge').click();assert(await dialog.locator('#budget-merge-preview').isDisabled());
     await dialog.locator('#budget-merge-mode').selectOption('comparison');assert.equal(await dialog.locator('[data-merge-id]').count(),3);
     await dialog.locator('#budget-merge-close').click();
+   }
+   if(mode==='budget-own-summary'){
+    assert.equal(await page.getByRole('button',{name:'Reports',exact:true}).count(),0);
+    assert.deepEqual(await page.locator('[data-summary-budget]').evaluateAll(xs=>xs.map(x=>x.dataset.summaryBudget)),['b1']);
+    await page.locator('[data-summary-budget="b1"]').click();
+    assert(await page.getByRole('dialog',{name:'Budget Summary'}).isVisible());
+    assert.match(await page.locator('#budget-summary-content').innerText(),/1,000.00 SAR/);
+    await page.locator('#budget-summary-close').click();
+    await page.locator('[data-open-budget="b2"]').click();
+    assert.equal(await page.locator('#budget-detail-tabs').getByRole('button',{name:'Budget Summary',exact:true}).count(),0);
+    page.once('dialog',d=>d.accept());await page.locator('#budget-detail-close').click();
+    await page.locator('[data-open-budget="b1"]').click();
+    assert.equal(await page.locator('#budget-detail-tabs').getByRole('button',{name:'Budget Summary',exact:true}).count(),1);
    }
    if(mode==='budget-report-permissions'){
     assert.deepEqual(await page.locator('[data-summary-budget]').evaluateAll(els=>els.map(e=>e.dataset.summaryBudget)),['b1']);
