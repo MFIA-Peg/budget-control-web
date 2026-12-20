@@ -357,6 +357,13 @@ const origin='https://mock-budget.test';
       return [months,by('finance'),by('admin'),by('reserve'),financingMonths({...o,projectEnd:'2027-09-01'}),financingMonths({...o,projectStart:'2027-01-15',projectEnd:'2027-02-14'}),financingMonths({...o,projectEnd:''})];
     });
     assert.deepEqual(finance,[8,800000,2400000,1200000,9,1,null]);
+    const reducing=await page.evaluate(()=>{
+      const o={projectStart:'2027-01-01',projectEnd:'2027-03-31',rates:{plan:{finance:12},actual:{finance:12}},data:{plan:{materials:[{mode:'Monthly',date:'2027-01',amount:120000,department:'Financial',class:'Variable OPEX'}],billing:[{kind:'Invoice',date:'2027-01-15',basis:'Fixed date',due:'2027-02-01',gross:20000},{kind:'Invoice',date:'2027-02-15',basis:'Fixed date',due:'2027-03-01',gross:100000}]},actual:{billing:[{kind:'Actual receipt',date:'2027-02-01',gross:20000},{kind:'Issued invoice',date:'2027-03-01',gross:100000}]} }};
+      const p=financingSchedule(o,'plan',12000000),a=financingSchedule(o,'actual',12000000),charges=costLines(o,'plan').lines.filter(x=>x.key==='finance').map(x=>[x.month,x.cents]);
+      return {plan:p.total,actual:a.total,remaining:p.remaining,principal:p.rows.map(x=>x.opening),charges};
+    });
+    assert.deepEqual(reducing,{plan:220000,actual:320000,remaining:0,principal:[12000000,10000000,0],charges:[['2027-01',120000],['2027-02',100000]]});
+
 
     await page.locator('[data-open-budget="b1"]').click();
     await page.locator('#budget-detail-tabs').getByRole('button',{name:'Budget Summary',exact:true}).click();

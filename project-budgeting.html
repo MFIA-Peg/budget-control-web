@@ -396,7 +396,7 @@ function record(workspace){
   if([before,after].some(v=>v!==null&&v<0)||before!==null&&after!==null&&after<before)throw Error('Project values cannot be negative; the VAT-inclusive value cannot be less than the value before VAT.');
   validTerms(workspace);
   if(workspace.projectStart&&workspace.projectEnd&&workspace.projectEnd<workspace.projectStart)throw Error('Project end date cannot be before the start date.');
-  if(['plan','actual'].some(l=>overheadRate(workspace,l,'finance')>0)&&financingMonths(workspace)===null)throw Error('Enter Project Start Date and Project Closure Date before saving financing costs.');
+  if(['plan','actual'].some(l=>overheadRate(workspace,l,'finance')>0&&(financingMonths(workspace,l)===null||financingMonths(workspace,l)>1200)))throw Error('Enter Project Start Date and Project Closure Date before saving financing costs.');
   const orderMode=documentStatus(workspace);
   if(orderMode===STATUS_PO&&!workspace.po.trim())throw Error('Enter the client purchase order number, or choose the preliminary status if it has not been received.');
   if(orderMode===STATUS_PRE&&workspace.poDate)throw Error('Clear the purchase order date for a preliminary budget.');
@@ -465,15 +465,50 @@ const reportKeys=[...costKeys,...Object.keys(overheadGroups)];
 const laneCurrent=()=>page==='actual'?'actual':'plan';
 const isApproved=o=>o.workflow==='approved';
 function overheadRate(o,l,k){return n(o.rates?.[l]?.[k]);}
-function financingMonths(o){
-  const a=o.projectStart,b=o.projectEnd;if(!period(a,b))return null;
+function financingCollections(o,lane){
+  const rows=o.data?.[lane]?.billing||[],receipts=[];
+  const push=(date,cents)=>{if(period(date,date)&&cents>0)receipts.push({date,cents});};
+  const legacyRetention=rows.some(r=>r.kind==='Retention release');
+  for(const r of rows){
+    if(lane==='actual'){
+      if(isCash(r))push(r.date,grossC(r));
+    }else if(r.kind==='Invoice'){
+      push(plannedDate(r),Math.max(0,grossC(r)-holdC(r)-money(n(r.advance))));
+      if(!legacyRetention)push(r.retentionDue,holdC(r));
+    }else if(r.kind===PLAN_ADV)push(plannedDate(r),grossC(r));
+    else if(r.kind==='Retention release')push(r.due,grossC(r));
+  }
+  return receipts.sort((a,b)=>a.date.localeCompare(b.date));
+}
+function financingMonths(o,lane='plan'){
+  const a=o.projectStart;let b=o.projectEnd;if(!period(a,b))return null;
+  const receipts=financingCollections(o,lane);
+  if(lane==='plan'&&period(o.projectFinalPayment,o.projectFinalPayment)&&o.projectFinalPayment>b)b=o.projectFinalPayment;
+  if(receipts.length&&receipts.at(-1).date>b)b=receipts.at(-1).date;
   const end=addDays(b,1);let whole=(Number(end.slice(0,4))-Number(a.slice(0,4)))*12+Number(end.slice(5,7))-Number(a.slice(5,7));
   if(addMonth(a,whole)>end)whole--;
   return Math.max(1,whole+(addMonth(a,whole)<end?1:0));
 }
+function financingSchedule(o,lane,base){
+  const months=financingMonths(o,lane);
+  if(months===null||months>1200)return null;
+  const receipts=financingCollections(o,lane),rate=overheadRate(o,lane,'finance'),rows=[];
+  let balance=Math.max(0,base),index=0,total=0;
+  for(let m=0;m<months;m++){
+    const start=addMonth(o.projectStart,m);let collected=0;
+    // Charge one monthly period on the remaining principal, after receipts dated on or before its opening.
+    while(index<receipts.length&&receipts[index].date<=start){collected+=receipts[index++].cents;}
+    balance=Math.max(0,balance-collected);
+    const cost=money(balance/100*rate/100/12);total+=cost;
+    rows.push({start,opening:balance,collected,cost});
+    if(balance===0)break;
+  }
+  let finalCollections=0;while(index<receipts.length)finalCollections+=receipts[index++].cents;
+  return {months,rows,total,remaining:Math.max(0,balance-finalCollections)};
+}
 function overheadAmount(o,l,k,base){
   const rate=overheadRate(o,l,k);
-  return money(base/100*rate/100*(k==='finance'?(financingMonths(o)??0)/12:1));
+  return k==='finance'?(rate?financingSchedule(o,l,base)?.total??0:0):money(base/100*rate/100);
 }
 function lineMonths(key,r,lane){
   const [a,b]=ranges(key,r), ps=segments(a,b), value=result(key,r,lane)[0];
@@ -486,12 +521,15 @@ function costLines(order,lane){
   const base=direct.reduce((sum,row)=>sum+(row.key==='administrative'?0:row.cents),0), weights=direct.map(p=>p.key==='administrative'?0:p.cents);
   const allocated=[];
   for(const key of Object.keys(overheadGroups)){
-    const target=overheadAmount(order,lane,key,base);
-    if(!target)continue;
-    splitCents(target,direct,weights).forEach((p,i)=>{if(p.cents){
+    const append=(target,chargeDate='')=>splitCents(target,direct,weights).forEach((p,i)=>{if(p.cents){
       const d=direct[i];
-      allocated.push({order,key,lane,...p,start:d.start,last:d.last,pattern:d.pattern,r:{department:d.r.department,class:'Project overhead',item:overheadGroups[key]}});
+      allocated.push({order,key,lane,...p,...(chargeDate?{month:chargeDate.slice(0,7),start:chargeDate,last:chargeDate,pattern:''}:{start:d.start,last:d.last,pattern:d.pattern}),r:{department:d.r.department,class:'Project overhead',item:overheadGroups[key]}});
     }});
+    if(key==='finance'){
+      if(overheadRate(order,lane,key)>0)for(const r of financingSchedule(order,lane,base)?.rows||[])if(r.cost)append(r.cost,r.start);
+    }else{
+      const target=overheadAmount(order,lane,key,base);if(target)append(target);
+    }
   }
   return {base,lines:[...direct,...allocated]};
 }
@@ -500,18 +538,19 @@ function overheadTotals(){
   let total=0;
   for(const key of Object.keys(overheadGroups)){
     const amount=overheadAmount(work,lane,key,base);
-    total+=amount;E('overhead-'+key).textContent=key==='finance'&&overheadRate(work,lane,key)>0&&financingMonths(work)===null?'Set project start and closure dates':sar(amount/100);
+    total+=amount;E('overhead-'+key).textContent=key==='finance'&&overheadRate(work,lane,key)>0&&!financingSchedule(work,lane,base)?'Set project start and closure dates':sar(amount/100);
   }
-  const missingFinance=overheadRate(work,lane,'finance')>0&&financingMonths(work)===null;
+  const schedule=financingSchedule(work,lane,base),missingFinance=overheadRate(work,lane,'finance')>0&&!schedule;
   E('overhead-base').textContent=sar(base/100);E('overhead-total').textContent=missingFinance?'Incomplete':sar(total/100);
   E('overhead-project').textContent=missingFinance?'Incomplete':sar((base+total)/100);
-  E('finance-duration').textContent=financingMonths(work)===null?'Project dates required for financing.':'Financing period: '+financingMonths(work)+' month(s), rounded up.';
+  E('finance-duration').textContent=!schedule?'Project dates required for financing.':'Financing period: '+schedule.months+' month(s), rounded up. Principal outstanding at end: '+sar(schedule.remaining/100)+'.';
+  E('finance-schedule').innerHTML=schedule&&overheadRate(work,lane,'finance')>0?table(['Period start','Collections applied excl. VAT','Principal after collection','Monthly financing'],schedule.rows.map(r=>[r.start,sar(r.collected/100),sar(r.opening/100),sar(r.cost/100)])):'';
 }
 function overheadPanel(){
   const r=work.rates?.[laneCurrent()]||{};
-  return '<section class="panel"><h2>Administrative &amp; General Costs</h2><p class="muted">Each percentage uses the same direct cost base. Administrative costs and contingency are applied once. Financing uses the annual rate ÷ 12 × project months, rounding incomplete months up. These are allocations, not supplier payments.</p><div class="cost-scroll" tabindex="0" aria-label="Administrative and general cost rows"><table class="cost-entry"><thead><tr><th scope="col">Cost item</th><th scope="col">Rate (%)</th><th scope="col">Calculated amount</th></tr></thead><tbody>'+
+  return '<section class="panel"><h2>Administrative &amp; General Costs</h2><p class="muted">Each percentage uses the same direct cost base. Administrative costs and contingency are applied once. Financing uses the annual rate ÷ 12 on the outstanding direct-cost principal after collections before each monthly period; a partial month is charged as a full month. Expected collections are used for the estimate, recorded receipts for actual. The period extends to a later scheduled final receipt and stops when principal is repaid. VAT and unpaid invoices do not reduce principal.</p><div class="cost-scroll" tabindex="0" aria-label="Administrative and general cost rows"><table class="cost-entry"><thead><tr><th scope="col">Cost item</th><th scope="col">Rate (%)</th><th scope="col">Calculated amount</th></tr></thead><tbody>'+
   Object.entries(overheadGroups).map(([key,title])=>'<tr><th scope="row">'+title+(key==='finance'?' (annual rate)':'')+'</th><td><input type="number" min="0" max="100" step="any" data-rate="'+key+'" value="'+esc(r[key]??'')+'" aria-label="'+title+' rate"></td><td id="overhead-'+key+'" class="amount"></td></tr>').join('')+
-  '</tbody></table></div><p id="finance-duration" class="muted"></p><div class="totals">Direct cost base: <strong id="overhead-base"></strong> · Total allocations: <strong id="overhead-total"></strong> · Total project cost: <strong id="overhead-project"></strong></div></section>';
+  '</tbody></table></div><p id="finance-duration" class="muted"></p><details class="repeat"><summary>Financing calculation by month</summary><div id="finance-schedule"></div></details><div class="totals">Direct cost base: <strong id="overhead-base"></strong> · Total allocations: <strong id="overhead-total"></strong> · Total project cost: <strong id="overhead-project"></strong></div></section>';
 }
 function bindOverhead(){
   document.querySelectorAll('[data-rate]').forEach(el=>el.oninput=()=>{work.rates??={};work.rates[laneCurrent()]??={};work.rates[laneCurrent()][el.dataset.rate]=el.value;overheadTotals();});
