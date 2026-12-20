@@ -90,7 +90,7 @@ const reportDates={from:'',to:''},dashDates={from:'',to:''};
 const editDates=()=>page==='reports'?reportDates:dashDates;
 const datesFor=()=>{
   if(page!=='reports'||scope!=='request')return editDates();
-  const order=saved.find(o=>o.id===scopeValue);if(!order)return reportDates;
+  const order=reportRecords('request').find(o=>o.id===scopeValue);if(!order)return reportDates;
   const {from,to}=budgetPeriod(order);
   return {from:reportDates.from||from,to:reportDates.to||(from&&to&&to>=from?to:'')};
 };
@@ -157,10 +157,10 @@ function departmentShares(o){
   if(ds.length>1&&shares.every(x=>x.bps!==null)&&shares.reduce((a,x)=>a+x.bps,0)===10000)return shares;
   return [{key:UNALLOCATED,label:'Unallocated',bps:10000}];
 }
-function departmentOptions(){
-  const active=new Map(saved.flatMap(o=>participants(o)));
+function departmentOptions(records=saved){
+  const active=new Map(records.flatMap(o=>participants(o)));
   const out=[...active.entries()].sort((a,b)=>a[1].localeCompare(b[1]));
-  if(saved.some(o=>departmentShares(o)[0]?.key===UNALLOCATED))out.push([UNALLOCATED,'Unallocated financial amounts']);
+  if(records.some(o=>departmentShares(o)[0]?.key===UNALLOCATED))out.push([UNALLOCATED,'Unallocated financial amounts']);
   return out;
 }
 function departmentPart(cents,shares,dept){
@@ -201,7 +201,7 @@ function bindAllocation(){
 function financialByDimension(){
   const options=typeOptions(scope);
   return options.map(([key,label])=>{
-    const orders=scope==='department'?saved:saved.filter(o=>norm(o[scope])===key);
+    const records=reportRecords(scope),orders=scope==='department'?records:records.filter(o=>norm(o[scope])===key);
     return [label,analytics(orders,scope==='department'?key:'').tot];
   });
 }
@@ -224,10 +224,11 @@ function billingSection(tot){
 
 
 function selectedReportOrders(){
-  if(scope==='company'||groupedScopes.includes(scope)&&!scopeValue)return saved;
-  if(scope==='department')return saved.filter(o=>scopeValue===UNALLOCATED?departmentShares(o)[0]?.key===UNALLOCATED:participants(o).some(([key])=>key===scopeValue));
-  if(scope==='request')return saved.filter(o=>o.id===scopeValue);
-  return saved.filter(o=>norm(o[scope])===scopeValue);
+  const rows=reportRecords(scope);
+  if(scope==='company'||groupedScopes.includes(scope)&&!scopeValue)return rows;
+  if(scope==='department')return rows.filter(o=>scopeValue===UNALLOCATED?departmentShares(o)[0]?.key===UNALLOCATED:participants(o).some(([key])=>key===scopeValue));
+  if(scope==='request')return rows.filter(o=>o.id===scopeValue);
+  return rows.filter(o=>norm(o[scope])===scopeValue);
 }
 function orderSummary(orders){
   if(!orders.length)return '';
@@ -251,11 +252,12 @@ function filteredCents(part,range=datesFor()){
   return Math.round(part.cents*count(part.start,b)/n)-Math.round(part.cents*before/n);
 }
 function dashSelection(){
+  const records=reportRecords('company');
   for(const dimension of ['customer','project']){
-    const parents=dimension==='customer'?saved:saved.filter(o=>!dashFilters.customer||norm(o.customer)===dashFilters.customer);
+    const parents=dimension==='customer'?records:records.filter(o=>!dashFilters.customer||norm(o.customer)===dashFilters.customer);
     if(dashFilters[dimension]&&!parents.some(o=>norm(o[dimension])===dashFilters[dimension]))dashFilters[dimension]='';
   }
-  const matches=saved.filter(o=>(!dashFilters.customer||norm(o.customer)===dashFilters.customer)&&(!dashFilters.project||norm(o.project)===dashFilters.project));
+  const matches=records.filter(o=>(!dashFilters.customer||norm(o.customer)===dashFilters.customer)&&(!dashFilters.project||norm(o.project)===dashFilters.project));
   if(dashFilters.request&&!matches.some(o=>o.id===dashFilters.request))dashFilters.request='';
   return dashFilters.request?matches.filter(o=>o.id===dashFilters.request):matches;
 }
@@ -263,9 +265,9 @@ function filterOptions(rows,key){
   return [...new Map(rows.map(o=>[norm(o[key]),o[key]])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
 }
 function dashControls(){
-  const f=dashFilters, parents=saved.filter(o=>!f.customer||norm(o.customer)===f.customer), requests=parents.filter(o=>!f.project||norm(o.project)===f.project);
+  const records=reportRecords('company'),f=dashFilters, parents=records.filter(o=>!f.customer||norm(o.customer)===f.customer), requests=parents.filter(o=>!f.project||norm(o.project)===f.project);
   const sel=(k,title,any,opts)=>'<label class="field">'+title+'<select id="dash-'+k+'">'+option('',any,f[k])+opts.map(([v,l])=>option(v,l,f[k])).join('')+'</select></label>';
-  return sel('customer','Customer','All customers',filterOptions(saved,'customer'))+sel('project','Project','All matching projects',filterOptions(parents,'project'))+sel('request','Purchase order / preliminary reference','All matching requests',requests.map(o=>[o.id,requestTitle(o)]))+periodFilter();
+  return sel('customer','Customer','All customers',filterOptions(records,'customer'))+sel('project','Project','All matching projects',filterOptions(parents,'project'))+sel('request','Purchase order / preliminary reference','All matching requests',requests.map(o=>[o.id,requestTitle(o)]))+periodFilter();
 }
 function pct(actual,plan){
   if(plan===0)return '—';
@@ -416,7 +418,7 @@ function record(workspace){
   validateDetailReferences(workspace);
   validateLinkedTerms(workspace);
   if(workspace.rentalPlan||workspace.rentalActual)ProjectBudgetRental.validate(workspace);
-  const updated=structuredClone(workspace);if(before!==null)updated.projectValueBeforeVat=before;if(after!==null)updated.projectValueAfterVat=after;updated.updatedAt=new Date().toISOString();updated.orderStatus=orderMode;updated.po=updated.po.trim();if(updated.department)updated.department=updated.department.trim();
+  const updated=structuredClone(workspace);delete updated.mayViewReportKinds;if(before!==null)updated.projectValueBeforeVat=before;if(after!==null)updated.projectValueAfterVat=after;updated.updatedAt=new Date().toISOString();updated.orderStatus=orderMode;updated.po=updated.po.trim();if(updated.department)updated.department=updated.department.trim();
   return updated;
 }
 const costKeys=Object.keys(groups).filter(k=>k!=='billing');
@@ -1195,11 +1197,17 @@ function analytics(records,dept='',rangeOverride=null){
   return {tot,rows,points};
 }
 const modes={request:'Request Comparison',department:'Department Comparison',customer:'Customer Comparison',project:'Project Comparison',company:'Company Comparison'};
+// The database determines report kinds per account and per budget; operational register rows are not report grants.
+const allowedReportKinds=()=>Object.keys(modes).filter(k=>Array.isArray(liveCatalog?.access?.report_scopes)&&liveCatalog.access.report_scopes.includes(k));
+const mayReport=(row,kind)=>Array.isArray(row?.mayViewReportKinds)&&row.mayViewReportKinds.includes(kind);
+const reportRecords=kind=>allowedReportKinds().includes(kind)?saved.filter(row=>mayReport(row,kind)):[];
+const mayPrintReport=()=>selectedReportOrders().length>0&&selectedReportOrders().every(row=>row.mayExportReports===true);
 const typeOptions=(m)=>{
-  if(m==='request')return saved.map(r=>[r.id,requestTitle(r)]);
+  const records=reportRecords(m);
+  if(m==='request')return records.map(r=>[r.id,requestTitle(r)]);
   if(m==='company')return [];
-  if(m==='department')return departmentOptions();
-  const values=saved.map(o=>o[m]);
+  if(m==='department')return departmentOptions(records);
+  const values=records.map(o=>o[m]);
   return [...new Map(values.filter(Boolean).map(v=>[norm(v),v])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
 };
 const option=(v,l,active)=>'<option value="'+esc(v)+'"'+(v===active?' selected':'')+'>'+esc(l)+'</option>';
@@ -1219,14 +1227,16 @@ function getReport(){
 }
 
 function report(){
+  const allowed=allowedReportKinds();if(!allowed.includes(scope)){scope=allowed[0];scopeValue='';}
+  if(!scope)return '<section class="panel"><h2>No report access</h2></section>';
   const a=getReport(),dept=scope==='department';const {tot,rows}=a;
   const cat=reportKeys.map(k=>{const rs=rows.filter(r=>r.key===k),p=rs.filter(r=>r.lane==='plan').reduce((t,r)=>t+r.cents,0),v=rs.filter(r=>r.lane==='actual').reduce((t,r)=>t+r.cents,0);return [groups[k]||overheadGroups[k],p,v];});
   const head=['Estimated','Actual','Variance (SAR)','Variance (%)'];
   const button=(s)=>'<button data-scope="'+s+'" aria-pressed="'+(s===scope)+'">'+modes[s]+'</button>';
-  const {from,to}=datesFor(), selectedOrder=scope==='request'?saved.find(o=>o.id===scopeValue):null;
-  const selection=scope==='company'?'All saved requests':groupedScopes.includes(scope)&&!scopeValue?'All '+scopeNoun[scope]:typeOptions(scope).find(x=>x[0]===scopeValue)?.[1]||'No saved records';
-  const dateText=(from||'First date')+' to '+(to||'Latest date'), note=dept?'Department billing and collections use each purchase order’s saved allocation. Shared amounts without a complete allocation appear only under Unallocated, not under individual departments.':'Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include saved approved and unapproved budgets.';
-  return '<section class="panel"><h2>Reports · '+modes[scope]+'</h2><div class="actions report-buttons">'+Object.keys(modes).map(button).join('')+'</div><div class="grid repeat">'+(scope!=='company'?'<label class="field">Select '+scope+'<select id="scope-value">'+((groupedScopes.includes(scope)?option('','All '+scopeNoun[scope],scopeValue):'')+(typeOptions(scope).map(x=>option(...x,scopeValue)).join('')||(!groupedScopes.includes(scope)?'<option>None saved</option>':'')))+'</select></label>':'')+periodFilter()+'</div><div class="actions"><button id="toggle-detail" aria-pressed="'+detail+'">'+(detail?'Show summary':'Show details')+'</button><button id="print-report">Print / PDF</button><button id="clear-filters">Reset dates</button></div></section>'+
+  const {from,to}=datesFor(), selectedOrder=scope==='request'?reportRecords('request').find(o=>o.id===scopeValue):null;
+  const selection=scope==='company'?'All report-authorized requests':groupedScopes.includes(scope)&&!scopeValue?'All '+scopeNoun[scope]:typeOptions(scope).find(x=>x[0]===scopeValue)?.[1]||'No saved records';
+  const dateText=(from||'First date')+' to '+(to||'Latest date'), note=dept?'Department billing and collections use each purchase order’s saved allocation. Shared amounts without a complete allocation appear only under Unallocated, not under individual departments.':'Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include report-authorized approved and unapproved budgets. Totals are limited to the permitted scope.';
+  return '<section class="panel"><h2>Reports · '+modes[scope]+'</h2><div class="actions report-buttons">'+allowed.map(button).join('')+'</div><div class="grid repeat">'+(scope!=='company'?'<label class="field">Select '+scope+'<select id="scope-value">'+((groupedScopes.includes(scope)?option('','All '+scopeNoun[scope],scopeValue):'')+(typeOptions(scope).map(x=>option(...x,scopeValue)).join('')||(!groupedScopes.includes(scope)?'<option>None saved</option>':'')))+'</select></label>':'')+periodFilter()+'</div><div class="actions"><button id="toggle-detail" aria-pressed="'+detail+'">'+(detail?'Show summary':'Show details')+'</button>'+(mayPrintReport()?'<button id="print-report">Print / PDF</button>':'')+'<button id="clear-filters">Reset dates</button></div></section>'+
   '<section class="panel"><h2>'+modes[scope]+'</h2><p class="muted">'+esc(selection)+(selectedOrder?.department?' · Budget department: '+esc(selectedOrder.department):'')+(selectedOrder?' · '+esc(documentStatus(selectedOrder))+(selectedOrder.projectStart||selectedOrder.projectEnd?' · Project dates: '+esc(selectedOrder.projectStart||'—')+' to '+esc(selectedOrder.projectEnd||'—'):''):'')+' · '+esc(dateText)+'</p><p class="muted">'+note+'</p>'+
   (selectedOrder?reportOrderDetails(selectedOrder):'')+
   (filterError()||kpis(tot,false)+billingSection(tot)+'<p class="muted">Variance = actual minus estimate. Percentage uses the estimate as its base. “—” means no estimate, so no percentage can be calculated.</p>'+
@@ -1270,7 +1280,7 @@ function bindResults(){
   E('clear-filters').onclick=()=>{Object.assign(editDates(),{from:'',to:''});if(page==='dashboard')Object.assign(dashFilters,{customer:'',project:'',request:''});render();};
   if(page==='reports'){
     document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});E('scope-value')?.addEventListener('change',e=>{scopeValue=e.target.value;Object.assign(reportDates,{from:'',to:''});render();});
-    E('toggle-detail').onclick=()=>{detail=!detail;render();};E('print-report').onclick=()=>window.print();
+    E('toggle-detail').onclick=()=>{detail=!detail;render();};if(E('print-report'))E('print-report').onclick=()=>{if(mayPrintReport())window.print();};
   }else{
     for(const k of ['customer','project','request'])E('dash-'+k).onchange=e=>{dashFilters[k]=e.target.value;render();};
   }
@@ -1351,7 +1361,7 @@ function closeBudgetEditor(){
   readOnly=false;editorBaseline='';go('plan','register');
 }
 function nav(){
-  const major=[['plan','Budget Register','register'],['dashboard','Portfolio Dashboard','header'],['reports','Reports','header']];
+  const kinds=allowedReportKinds(),major=[['plan','Budget Register','register'],...(kinds.includes('company')?[['dashboard','Portfolio Dashboard','header']]:[]),...(kinds.length?[['reports','Reports','header']]:[])];
   E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('')+'</div>';
   E('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));
   const tabs=E('budget-detail-tabs');
@@ -1365,7 +1375,7 @@ function nav(){
   const secondary=page==='plan'?'Budget Cost Items':'Actual Cost Items';
   const costTab=page==='actual'&&work.mayEnterActualCosts===false?'billing':'materials';
   const items=[...Object.entries(groups).filter(([k])=>k!=='billing'),['billing',groups.billing],['excel','Excel Import']];
-  const advanced=[...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),['overhead','Allocation Rates'],['budget-dashboard','Budget Dashboard']];
+  const advanced=[...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),['overhead','Allocation Rates'],...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
   const button=([k,v],pressed=section===k)=>'<button type="button" data-sec="'+k+'" aria-pressed="'+pressed+'">'+esc(v)+'</button>';
   tabs.innerHTML=page==='actual'?'<div class="sub">'+[['header','Details'],...items,...advanced].map(item=>button(item)).join('')+'</div>':'<div class="budget-top-tabs">'+button(['header',primary])+button([costTab,secondary],section!=='header')+'</div>'
     +(section!=='header'?'<div class="sub" aria-label="Cost items">'+items.map(item=>button(item)).join('')+'</div>':'')
@@ -1445,6 +1455,8 @@ function render(){
   try{renderWorkspace();renderBudgetMaterialHistory();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
 function renderWorkspace(){
+  if(page==='reports'&&!allowedReportKinds().length||page==='dashboard'&&!allowedReportKinds().includes('company')){page='plan';section='register';}
+  if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
   nav();const w=E('workspace');
   if(['reports','dashboard'].includes(page)){
     w.innerHTML=page==='reports'?report():dashboard();bindResults();
@@ -1453,9 +1465,9 @@ function renderWorkspace(){
     return;
   }
   if(section==='register'){
-    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button><button type="button" id="register-merge">Merge Budgets</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button>'+(allowedReportKinds().includes('project')?'<button type="button" id="register-merge">Merge Budgets</button>':'')+'<button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
     E('register-new').onclick=()=>beginBudgetEditor(null,'plan');
-    E('register-merge').onclick=openBudgetMerge;bindLiveRegister();return;
+    if(E('register-merge'))E('register-merge').onclick=openBudgetMerge;bindLiveRegister();return;
   }
   if(section==='budget-dashboard'){
     const {tot,points,overflow}=analytics([work]);
@@ -1706,7 +1718,7 @@ function budgetMergeKey(o){
   const order=o.sharedReferenceOrderId??o.sharedOrderId, project=o.sourceProjectId, customer=o.sourceCustomerId;
   return order!=null?'po:'+String(order):project!=null&&customer!=null?'estimate:'+customer+':'+project:'';
 }
-function mergeEligible(o,approvedOnly=true){return o.workflow!=='archived'&&(!approvedOnly||o.workflow==='approved')&&o.mayViewReports===true&&!!budgetMergeKey(o);}
+function mergeEligible(o,approvedOnly=true){return o.workflow!=='archived'&&(!approvedOnly||o.workflow==='approved')&&mayReport(o,'project')&&!!budgetMergeKey(o);}
 function mergeCostSummary(records,approvedOnly){
   const labels=new Map([...Object.entries(groups).filter(([k])=>k!=='billing'),...Object.entries(overheadGroups)]);
   const totals=new Map([...labels].map(([key])=>[key,{plan:0,actual:0}]));
@@ -1725,6 +1737,7 @@ function mergeCostSummary(records,approvedOnly){
     '<h3>Billing &amp; collections by budget</h3>'+table(['Budget No.','Planned billing excl. VAT','Actual billing excl. VAT','Expected collections','Actual collections'],records.map(o=>{const t=analytics([o],'',{from:'',to:''}).tot;return [budgetNumber(o),sar(t.invoicePlan/100),sar(t.invoiceActual/100),sar(t.expect/100),sar(t.received/100)];}))+'<p class="muted">The client purchase order value, billing and collections are not added across budgets; their underlying commercial references may overlap. The amounts above are each owner’s declared values, not a duplicated contract total.</p></section>';
 }
 function openBudgetMerge(){
+  if(!allowedReportKinds().includes('project'))return;
   const d=E('budget-merge-dialog'),status=E('budget-merge-status'),result=E('budget-merge-result'),host=E('budget-merge-list'),action=E('budget-merge-preview');
   const mode=E('budget-merge-mode');mode.value='approved';
   function renderChoices(){
@@ -1772,7 +1785,7 @@ function bindLiveRegister(){
   E('register-search').oninput=filter;filter();
   E('register-reload').onclick=async()=>{
     if(liveBusy)return;liveBusy=true;
-    try{saved=await fetchBudgets();saveNotice='Shared records refreshed.';render();}
+    try{const [catalog,rows]=await Promise.all([liveRpc('project_budget_catalog',{}),fetchBudgets()]);liveCatalog=catalog;saved=rows;saveNotice='Shared records refreshed.';render();}
     catch(e){E('register-status').textContent=e.message;}finally{liveBusy=false;}
   };
   E('workspace').querySelectorAll('[data-open-budget]').forEach(b=>b.onclick=()=>{const o=saved.find(x=>x.id===b.dataset.openBudget);if(o)beginBudgetEditor(o,'plan');});
