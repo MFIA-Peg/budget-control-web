@@ -351,6 +351,13 @@ const origin='https://mock-budget.test';
       return [missing.estimated.profit,missing.actual.profit,zeroCost.estimated.markup,loss.actual.profit,loss.actual.margin,loss.actual.markup,loss.remaining.profit];
     });
     assert.deepEqual(edges,[null,null,null,-12000,null,-100,-2000]);
+    const finance=await page.evaluate(()=>{
+      const o={projectStart:'2027-01-01',projectEnd:'2027-08-31',rates:{plan:{finance:10,admin:20,reserve:10}},data:{plan:{materials:[{mode:'Monthly',date:'2027-01',amount:120000,department:'Financial',class:'Variable OPEX'}]},actual:{}}};
+      const months=financingMonths(o),calc=costLines(o,'plan'),by=k=>calc.lines.filter(x=>x.key===k).reduce((n,x)=>n+x.cents,0);
+      return [months,by('finance'),by('admin'),by('reserve'),financingMonths({...o,projectEnd:'2027-09-01'}),financingMonths({...o,projectStart:'2027-01-15',projectEnd:'2027-02-14'}),financingMonths({...o,projectEnd:''})];
+    });
+    assert.deepEqual(finance,[8,800000,2400000,1200000,9,1,null]);
+
     await page.locator('[data-open-budget="b1"]').click();
     await page.locator('#budget-detail-tabs').getByRole('button',{name:'Budget Summary',exact:true}).click();
     assert.match(await page.locator('#workspace').innerText(),/6,700.00 SAR/);
@@ -425,6 +432,36 @@ const origin='https://mock-budget.test';
     await page.locator('[data-key="advanceInvoiceDate"]').fill('2027-01-01');
     await page.locator('[data-key="retentionPct"]').fill('5');await page.locator('[data-key="projectDelivery"]').fill('2027-06-30');await page.locator('[data-key="retentionDays"]').fill('30');await page.locator('[data-key="paymentDays"]').fill('30');
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('button',{name:'Direct Labor',exact:true}).click();
+    for(const [i,basis,rate,hours,expected] of [[0,'Monthly',4500,'','50,227.50 SAR'],[1,'Daily',100,'','33,485.00 SAR'],[2,'Hourly',30,'100','5,550.00 SAR']]){
+      await page.getByRole('button',{name:'Add Detailed',exact:true}).click();
+      const f=k=>page.locator('[data-row="'+i+'"][data-key="'+k+'"]');
+      await f('job').fill('Labor '+i);await f('class').selectOption('Variable OPEX');
+      await f('start').fill('2027-01-01');await f('end').fill('2027-06-30');
+      await f('laborBasis').selectOption(basis);await f('laborRate').fill(String(rate));
+      if(hours)await f('laborHours').fill(hours);
+      await f('benefits').fill('85');assert((await page.locator('#value'+i).innerText()).includes(expected),basis);
+      assert.equal(await f('divisor').count(),0);
+    }
+    for(let i=3;i>=1;i--)await page.getByRole('button',{name:'Remove line '+i,exact:true}).click();
+    await page.getByRole('button',{name:'Project Assets',exact:true}).click();
+    for(const [i,cost,life,residual] of [[0,50000,5,0],[1,150000,10,25000]]){
+      await page.getByRole('button',{name:'Add Detailed',exact:true}).click();
+      const field=k=>page.locator('[data-row="'+i+'"][data-key="'+k+'"]');
+      await field('item').fill('Asset '+i);await field('class').selectOption('CAPEX / investment');
+      await field('start').fill('2027-01-01');await field('end').fill('2027-08-31');
+      await field('cost').fill(String(cost));await field('life').fill(String(life));await field('residual').fill(String(residual));
+    }
+    assert.match(await page.locator('#value0').innerText(),/6,666\.67 SAR/);
+    assert.match(await page.locator('#value1').innerText(),/8,333\.33 SAR/);
+    assert.match(await page.locator('#total').innerText(),/15,000\.00 SAR/);
+    assert.deepEqual(await page.evaluate(()=>work.data.plan.assets.map(r=>r.life)),['60','120']);
+    await page.getByRole('button',{name:'Materials Used',exact:true}).click();
+    await page.getByRole('button',{name:'Project Assets',exact:true}).click();
+    assert.equal(await page.locator('[data-row="0"][data-key="life"]').inputValue(),'5');
+    assert.equal(await page.locator('[data-row="1"][data-key="life"]').inputValue(),'10');
+    await page.getByRole('button',{name:'Remove line 2',exact:true}).click();
+    await page.getByRole('button',{name:'Remove line 1',exact:true}).click();
     await page.getByRole('button',{name:'Excel Import',exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download estimated cost template'}).click()]);
     assert.equal(download.suggestedFilename(),'Project-Budget-Estimated-Costs.xlsx');
@@ -434,11 +471,11 @@ const origin='https://mock-budget.test';
       const ref=w.getWorksheet('Budget Information').getCell('B2').value;w.getWorksheet('Budget Information').getCell('B8').value='2027-01-01';
       const sample={
        'Materials':{'Description':'Steel bolts','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30,'Payment Terms':'30 days','Supplier Due Date':'2027-02-02'},
-       'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Monthly Rate (SAR)':3000,'Days per Monthly Rate':30,'Benefits (%)':10},
+       'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Benefits (%)':10},
        'Rented Equipment':{'Description':'Crane','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Monthly Rate (SAR)':6000,'Days per Monthly Rate':30},
        'Logistics & Services':{'Description':'Delivery','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':3,'Unit Price (SAR)':50},
        'Subcontractors':{'Description':'Installation','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250,'Payment Terms':'Upon completion','Supplier Due Date':'2027-01-10'},
-       'Project Assets':{'Description':'Machine','Cost Class':'CAPEX / investment','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Months)':12},
+       'Project Assets':{'Description':'Machine','Cost Class':'CAPEX / investment','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Years)':1},
        'Tools & Safety':{'Description':'Safety gloves','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':4,'Unit Price (SAR)':15},
        'Administrative & General':{'Description':'Site permit','Cost Class':'Fixed OPEX','Date':'2027-01-03','Lump Sum (SAR)':300},
        'Billing & Collections':{'Invoice Reference':'CLIENT-INV-1','Date':'2027-02-01','Progress (%)':50}
