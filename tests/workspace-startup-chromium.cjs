@@ -8,9 +8,9 @@ const origin='https://mock-budget.test';
   for(const mode of ['finance-workflow','creator-pricing','budget']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
    const page=await ctx.newPage();const calls=[],errors=[];
-   const masterRequests=[],customers=[{id:1,name:'Existing Customer'},{id:9,name:'Another Customer'}];
-   const projects=[{id:10,name:'Existing Project',customer_id:1},{id:90,name:'Unrelated Project',customer_id:9}];
-   const orders=[{id:100,po:'PO-100',erp_code:'ERP-100',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5}];
+   const masterRequests=[],customers=[{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
+   const projects=[{id:10,name:'Existing Project',customer_id:1,department_id:5},{id:11,name:'Additional Project',customer_id:1,department_id:5},{id:90,name:'Unrelated Project',customer_id:9,department_id:6}];
+   const orders=[{id:100,po:'PO-100',erp_code:'ERP-100',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5},{id:101,po:'PO-101',erp_code:'ERP-101',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5},{id:110,po:'PO-110',customer:'Existing Customer',customer_id:1,project:'Additional Project',project_id:11,department:'Fabrication',department_id:5}];
    let draft;
 
    page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Refused to execute inline script'))errors.push(m.text());});
@@ -33,13 +33,16 @@ const origin='https://mock-budget.test';
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
       budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode==='budget'},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:draft?[draft]:[],after:null},
-      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',department:'Fabrication',department_id:5,customers,projects,requests:masterRequests},
+      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',department:'Financial',department_id:6,departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true},{id:6,name:'Financial',can_start:true,can_edit:true}],customers,projects,requests:masterRequests},
       project_budget_master_pm_workspace:{orders:[],managers:[]}
 
      };
      const write=route.request().postDataJSON();
      if(name==='project_budget_master_submit'){
-      const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,state:'department'};masterRequests.push(row);model[name]=row;
+      const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,department_id:write.p_data.department_id,state:'department'};
+      if(row.kind==='customer'){Object.assign(row,{state:'approved',canonical_id:2,registered_directly:true});customers.push({id:2,name:row.payload.name,department_id:Number(row.department_id)});}
+      if(row.kind==='project'){Object.assign(row,{state:'approved',canonical_id:20,registered_directly:true});projects.push({id:20,...row.payload,department_id:Number(row.department_id)});}
+      masterRequests.push(row);model[name]=row;
      }
      if(name==='project_budget_action'){
       assert.equal(write.p_action,'save');
@@ -63,20 +66,23 @@ const origin='https://mock-budget.test';
     await page.locator('#budget-demo').click();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).waitFor();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).getByRole('button',{name:'Close'}).click();
     await page.getByRole('button',{name:'Add New Project',exact:true}).click();
     const setup=page.getByRole('dialog',{name:'Add New Project',exact:true});
+    await setup.getByLabel('Department',{exact:true}).selectOption('5');
     await setup.getByLabel('Customer Name',{exact:true}).fill('Exist');
     await setup.getByLabel('Customer Name results').selectOption('1');
     assert(await setup.getByLabel('Project Name results').locator('option',{hasText:'Existing Project'}).count());
     assert.equal(await setup.getByLabel('Project Name results').locator('option',{hasText:'Unrelated Project'}).count(),0);
+    assert(await setup.getByLabel('Project Name results').locator('option',{hasText:'Additional Project'}).count());
+    await setup.getByLabel('Project Name results').selectOption('10');
+    assert.equal(await setup.getByLabel('Client Purchase Order Number / ERP Code results').locator('option',{hasText:'PO-101'}).count(),1);
+    assert.equal(await setup.getByLabel('Client Purchase Order Number / ERP Code results').locator('option',{hasText:'PO-110'}).count(),0);
     await setup.getByRole('button',{name:'Add New Customer',exact:true}).click();
     const creation=page.getByRole('dialog',{name:'Add New Customer',exact:true});
     await creation.getByLabel('Customer Name').fill('New Test Customer');
-    await creation.getByRole('button',{name:'Submit for Review'}).click();
-    await setup.getByText('New Test Customer · Pending approval').waitFor();
+    await creation.getByRole('button',{name:'Save Customer'}).click();
+    await creation.waitFor({state:'hidden'});
     assert.equal(masterRequests[0].kind,'customer');
-    assert.equal(await setup.getByRole('button',{name:'Add New Project',exact:true}).isEnabled(),false);
-    customers.push({id:2,name:'New Test Customer'});
-    Object.assign(masterRequests[0],{state:'approved',canonical_id:2});
-    await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
+    assert.equal(masterRequests[0].state,'approved');assert.equal(String(masterRequests[0].department_id),'5');
+    assert.equal(await setup.getByRole('button',{name:'Add New Project',exact:true}).isEnabled(),true);
     await setup.getByRole('button',{name:'Add New Project',exact:true}).click();
     const project=page.getByRole('dialog',{name:'Add New Project Details',exact:true});
     assert.equal(await project.getByLabel('Company',{exact:true}).inputValue(),'Power Energy Fixture');
@@ -87,12 +93,9 @@ const origin='https://mock-budget.test';
     assert.equal(await project.getByLabel('Project Billing Type').count(),0);
     await project.getByLabel('Project Start Date').fill('2027-01-01');await project.getByLabel('Project Closure Date').fill('2027-12-31');
     await project.getByLabel('Customer Delivery Date').fill('2027-11-30');await project.getByLabel('Expected Final Payment Date').fill('2028-02-01');
-    await project.getByRole('button',{name:'Submit for Review'}).click();
-    await setup.getByText('New Test Project · Pending approval').waitFor();
-    assert.equal(masterRequests[1].payload.customer_id,2);assert.equal(masterRequests[1].payload.cost_category,'Technical Services');assert.equal(masterRequests[1].payload.billing_type,undefined);assert.equal(masterRequests[1].payload.delivery_date,'2027-11-30');assert.equal(masterRequests[1].payload.final_payment_date,'2028-02-01');
-    projects.push({id:20,name:'New Test Project',customer_id:2,cost_category:'Technical Services',start_date:'2027-01-01',end_date:'2027-12-31',delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});
-    Object.assign(masterRequests[1],{state:'approved',canonical_id:20});
-    await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
+    await project.getByRole('button',{name:'Save Project'}).click();await project.waitFor({state:'hidden'});
+    assert.equal(String(masterRequests[1].payload.customer_id),'2');assert.equal(masterRequests[1].payload.cost_category,'Technical Services');assert.equal(masterRequests[1].payload.billing_type,undefined);assert.equal(masterRequests[1].payload.delivery_date,'2027-11-30');assert.equal(masterRequests[1].payload.final_payment_date,'2028-02-01');
+    assert.equal(masterRequests[1].state,'approved');assert.equal(String(masterRequests[1].department_id),'5');
     await setup.getByLabel('Purchase Order Status').selectOption('estimate');
     const ref=await setup.getByLabel('Temporary Estimate Reference').inputValue();
     assert.match(ref,/^EST-[0-9A-F]{10}$/);
