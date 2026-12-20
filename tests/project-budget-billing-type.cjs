@@ -9,7 +9,7 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   await db.exec(`
    create role anon; create role authenticated;
    create schema auth; create schema workspace_org_private; create schema budget_v2;
-   create schema pras_private; create schema project_budget_live; create schema workspace_operations_impl;
+   create schema pras_private; create table pras_private.companies(id uuid,name text); create schema project_budget_live; create schema workspace_operations_impl;
    create function auth.uid() returns uuid language sql stable as $$select current_setting('test.actor')::uuid$$;
    create table workspace_org_private.employee_home_org(user_id uuid,company_id uuid,shared_department_id bigint);
    create table workspace_org_private.company_departments(company_id uuid,shared_department_id bigint);
@@ -37,6 +37,7 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
    create function public.project_budget_master_workspace() returns jsonb language sql as $$ select '{}'::jsonb $$;
    revoke all on function public.project_budget_master_workspace() from public,anon;
    grant execute on function public.project_budget_master_workspace() to authenticated;
+   insert into pras_private.companies values ('00000000-0000-0000-0000-000000000011','Fixture company'),('00000000-0000-0000-0000-000000000012','Other company');
    insert into workspace_org_private.employee_home_org values
     ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000011',1),
     ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000011',1);
@@ -49,18 +50,19 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
    insert into budget_v2.orders values (12,'PO-A','ERP-A',11,10,1,null,null,'milestones',100),(22,'PO-B','ERP-B',21,20,2,null,null,'monthly_rental',100);
   `);
   await db.exec(migration);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220144500_budget_project_organization_display.sql'),'utf8'));
   const results=async actor=>{
    await db.exec(`set test.actor='${actor}'`);
    const {rows:[r]}=await db.query('select public.project_budget_master_workspace() as master,workspace_operations_impl.project_budget_catalog() as catalog');
    return r;
   };
   const allowed=await results('00000000-0000-0000-0000-000000000001');
-  assert.equal(allowed.master.department,'Fabrication');
+  assert.equal(allowed.master.department,'Fabrication');assert.equal(allowed.master.company,'Fixture company');
   assert.deepEqual(allowed.master.customers.map(x=>x.id),[10]);
   assert.deepEqual(allowed.master.projects.map(x=>[x.id,x.customer_id]),[[11,10]]);
   assert.deepEqual(allowed.catalog.orders.map(x=>[x.id,x.customer_id,x.project_id,x.erp_code]),[[12,10,11,'ERP-A']]);
   const denied=await results('00000000-0000-0000-0000-000000000002');
-  assert.deepEqual(denied.master.projects,[]);assert.deepEqual(denied.catalog.orders,[]);assert.equal(denied.master.department,null);
+  assert.deepEqual(denied.master.projects,[]);assert.deepEqual(denied.catalog.orders,[]);assert.equal(denied.master.department,null);assert.equal(denied.master.company,null);
   const {rows:[acl]}=await db.query("select has_function_privilege('anon','public.project_budget_master_workspace()','execute') anon_exec,has_function_privilege('authenticated','public.project_budget_master_workspace()','execute') user_exec");
   assert.deepEqual(acl,{anon_exec:false,user_exec:true});
   const company='00000000-0000-0000-0000-000000000011',creator='00000000-0000-0000-0000-000000000001',finance='00000000-0000-0000-0000-000000000002',reviewer='00000000-0000-0000-0000-000000000003';
@@ -72,6 +74,8 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   await db.exec("set test.actor='"+creator+"'");
   await assert.rejects(db.query("select public.project_budget_master_action($1,2,'approve',null)",[req]));
   await db.exec("set test.actor='"+finance+"'");
+  const {rows:[inbox]}=await db.query('select public.project_budget_master_workspace() as data');
+  assert.equal(inbox.data.requests[0].company_name,'Fixture company');assert.equal(inbox.data.requests[0].department_name,'Fabrication');
   const {rows:[approved]}=await db.query("select public.project_budget_master_action($1,2,'approve',null) result",[req]);
   assert.equal(approved.result.state,'approved');
   const {rows:[canonical]}=await db.query("select billing_type from budget_v2.projects where id=$1",[approved.result.canonical_id]);assert.equal(canonical.billing_type,'mixed');

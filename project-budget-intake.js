@@ -26,6 +26,11 @@
  const selectedCustomer=id=>(model?.customers||[]).find(o=>same(o.id,id));
  const billingTypes=[['milestones','Milestones'],['monthly_rental','Monthly Rental'],['mixed','Mixed']];
  const billingLabel=v=>billingTypes.find(x=>x[0]===v)?.[1]||'Not specified';
+ function showOrganization(host){
+  const group=el('div');group.className='budget-intake-fields';
+  for(const [name,value] of [['Company',model?.company],['Department',model?.department]]){const label=el('label',name),input=el('input');label.className='field';input.value=value||'Not assigned';input.readOnly=true;label.append(input);group.append(label);}
+  host.append(group);
+ }
  function billingSelect(form,title,value,required=true){
   const label=el('label',title),type=el('select');label.className='field';type.name='billing_type';type.required=required;
   type.add(new Option('Choose billing type',''));
@@ -139,6 +144,7 @@
    formField(form,'Relationship Start Date','relationship_started_on','date');
   }else if(isProject){
    form.prepend(el('p','Customer: '+selectedCustomer(s.customer)?.name));
+   showOrganization(form);
    billingSelect(form,'Project Billing Type','');
    formField(form,'Project Start Date','start_date','date');
    formField(form,'Project End Date','end_date','date');
@@ -175,6 +181,7 @@
   if(!intake.d.open)return;
   intake.body.replaceChildren();
   const picker=el('form');picker.onsubmit=e=>e.preventDefault();
+  showOrganization(picker);
   const grid=el('div');grid.className='budget-intake-fields';picker.append(el('p','1. Select or add customer → 2. Select or add project → 3. Choose purchase reference.'),grid);
   const cGroup=el('div'),pGroup=el('div'),rGroup=el('div');grid.append(cGroup,pGroup,rGroup);
   const c=lookup(cGroup,'Customer Name',customerOptions(),s.customer,o=>{setCustomer(s,o);renderIntake(s);},{required:true});

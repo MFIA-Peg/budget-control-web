@@ -33,7 +33,7 @@ const origin='https://mock-budget.test';
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
       budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode==='budget'},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:draft?[draft]:[],after:null},
-      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',department:'Fabrication',department_id:5,customers,projects,requests:masterRequests},
+      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',department:'Fabrication',department_id:5,customers,projects,requests:masterRequests},
       project_budget_master_pm_workspace:{orders:[],managers:[]}
 
      };
@@ -79,6 +79,9 @@ const origin='https://mock-budget.test';
     await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
     await setup.getByRole('button',{name:'Add New Project',exact:true}).click();
     const project=page.getByRole('dialog',{name:'Add New Project Details',exact:true});
+    assert.equal(await project.getByLabel('Company',{exact:true}).inputValue(),'Power Energy Fixture');
+    assert.equal(await project.getByLabel('Department',{exact:true}).inputValue(),'Fabrication');
+    assert.equal(await project.getByLabel('Department',{exact:true}).getAttribute('readonly'),'');
     await project.getByLabel('Project Name').fill('New Test Project');
     await project.getByLabel('Project Billing Type').selectOption('mixed');
     await project.getByRole('button',{name:'Submit for Review'}).click();
