@@ -6,9 +6,9 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 <script src="./vendor/exceljs-4.4.0.min.js"></script>
 <script src="./monthly-entry.js"></script>
-<script src="./project-budget-commercial.js?v=1"></script>
+<script src="./project-budget-commercial.js?v=2"></script>
 <script src="./project-budgeting-rental.js?v=1"></script>
-<script src="./project-budgeting-rental-ui.js?v=2"></script>
+<script src="./project-budgeting-rental-ui.js?v=3"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 #workspace,.charts .panel{min-width:0}.primary{background:#174d86;color:#fff;border-color:#174d86}.primary:hover{background:#123f71}.record-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}.record-bar p{margin:0}.record-bar #save-status{grid-column:1/-1}.kpi{padding:10px;background:#f2f7fc;border:1px solid #dce8f3;border-radius:8px}.kpi span,.kpi strong{display:block}.kpi span{font-size:.83rem;color:#405b74}.kpis{margin-block:14px}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.charts .panel{margin-bottom:0}.legend span{display:inline-block;margin-right:10px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#1f5898;margin-right:4px}.legend span+span::before{background:#00796d}svg{display:block}.report-buttons{margin:10px 0}.record-bar .actions{align-items:end}@media(max-width:760px){.record-bar,.charts{grid-template-columns:minmax(0,1fr)}}@media print{header,nav,footer,.intro,.report-buttons,#workspace>section:first-child{display:none}.layout{display:block}.panel{border:0;box-shadow:none}.kpis{display:grid;grid-template-columns:repeat(3,1fr)}main{padding:0}}#nav{padding:10px}.main-tabs,.sub{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;white-space:nowrap;padding:4px 3px 6px}.main-tabs>button,.sub>button,#nav .sub>button{width:auto;margin:0;flex:none;white-space:nowrap}.sub{border-top:1px solid #dce5ee;margin-top:3px}.cost-scroll{max-width:100%;overflow:auto;margin-top:14px;border:1px solid #d7e3f0;border-radius:8px;scrollbar-width:auto}.cost-entry,.register{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}.cost-entry td,.cost-entry th,.register td,.register th{text-align:left;vertical-align:middle;border-bottom:1px solid #dce5ee;padding:7px 9px}.cost-entry thead th,.register thead th{background:#e7f0fa;color:#173b61}.cost-entry tbody th{position:sticky;left:0;background:#f4f8fc;z-index:1;box-shadow:1px 0 #dce5ee}.cost-entry tbody th small{display:block;font-weight:400}.cost-entry td .field{position:relative;min-width:148px;display:block}.cost-entry td .field input,.cost-entry td .field select,.cost-entry td>input{min-height:38px}.cost-entry td>input{width:115px;text-align:center;border-radius:6px;border:1px solid #aabed3}.cost-entry tbody tr:nth-child(even),.register tbody tr:nth-child(even){background:#f5f8fc}.register-head,.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}.register-head{justify-content:space-between;flex-wrap:wrap}.register-head h2{margin:0}.status{display:inline-block;padding:3px 9px;border-radius:14px;font-weight:650}.status.approved{background:#dff3e6;color:#115333}.status.pending{background:#fff0d2;color:#754700}button:disabled{opacity:.55;cursor:not-allowed}.sr-only{position:absolute;top:0;left:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}@media(max-width:760px){.main-tabs>button,#nav .sub>button{font-size:.85rem;padding:7px 9px}.main-tabs{gap:5px}}@media print{#nav{display:none}} body{min-width:0}#workspace,.panel{min-width:0}.filter-grid{grid-template-columns:repeat(auto-fit,minmax(188px,1fr));margin-bottom:12px}.report-chart{border:1px solid #dce8f3;border-radius:8px;padding:12px;margin:14px 0;break-inside:avoid}.rbar{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);gap:12px;border-top:1px solid #e3edf5;padding:7px 0;align-items:center}.bar-line{display:grid;grid-template-columns:minmax(35px,1fr) auto;align-items:center;gap:8px}.bar-line small{white-space:nowrap;font-variant-numeric:tabular-nums}.bar-track{height:10px;background:#edf2f8;border-radius:4px}.bar-track span{display:block;height:10px;border-radius:4px;background:#1f5898}.bar-line.is-actual span{background:#00796d}.table th,.table td{white-space:nowrap}.order-reference-help{font-weight:400}.chart-count{margin:5px 0 0}@media(max-width:520px){.rbar{grid-template-columns:1fr;gap:3px}.filter-grid{grid-template-columns:1fr}}.order-facts{margin:16px 0 20px;padding:14px;border:1px solid #dce8f3;border-radius:8px}.order-facts .kpi strong{font-size:.96rem;overflow-wrap:anywhere}@media print{.order-facts{break-inside:avoid}}.column-scroll{max-width:100%;overflow-x:auto;padding:20px 3px 3px}.column-frame{--plot-height:196px;width:100%;min-width:calc(68px + var(--groups) * 118px);display:grid;grid-template-columns:60px minmax(0,1fr)}.column-axis{height:var(--plot-height);position:relative;text-align:right;font-size:.76rem;color:#46617c;font-variant-numeric:tabular-nums}.axis-unit{position:absolute;right:9px;top:-20px;font-weight:700}.axis-tick{position:absolute;right:9px;transform:translateY(-50%)}.column-groups{display:grid;grid-template-columns:repeat(var(--groups),minmax(0,1fr));position:relative}.column-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);border-left:1px solid #a5bed8;pointer-events:none}.column-gridline,.column-zero{position:absolute;width:100%;border-top:1px solid #deE9f2}.column-zero{border-color:#8caac9}.column-group{display:grid;grid-template-rows:var(--plot-height) auto;min-width:0;position:relative}.column-track{position:relative}.report-column{position:absolute;width:min(28%,40px);background:#1f5898;border-radius:4px 4px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report-column.estimate{right:calc(50% + 2px)}.report-column.actual{left:calc(50% + 2px);background:#00796d}.column-caption{padding:8px 4px 0;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:.83rem;font-weight:650;color:#24415e}@media print{.column-scroll{overflow:visible}.column-frame{min-width:0;--plot-height:150px}.column-caption{font-size:8pt}.report-chart{break-inside:avoid}}
@@ -365,7 +365,7 @@ function record(workspace){
       const schedule=ProjectBudgetCommercial.prepare(workspace,workspace.data.plan.billing||[]);
       workspace.data.plan.billing=schedule.rows;
       if(workspace.advanceEnabled==='No'){workspace.advancePct=0;workspace.advanceRecoveryPct=0;}
-    }
+    }else if(section==='billing'){workspace.data.actual.billing=(workspace.data.actual.billing||[]).map(r=>ProjectBudgetCommercial.actualTerms(workspace,r,{strict:true}));}
   }
   if(!workspace.customer.trim()||!workspace.project.trim()||!projects.includes(workspace.type))throw Error('Enter the customer, project and project type before saving.');
   const before=budgetValue(workspace),after=budgetValue(workspace,true);
@@ -546,8 +546,8 @@ function combineTerms(o,rows,advanceDate,releaseDate){
 function installTerms(inv,advanceDate,releaseDate){
   const current=work.data.plan.billing||[];
   if(ProjectBudgetCommercial.enabled(work)){
-    const rows=[...inv.map(r=>({...r,...(r.creditDays!==undefined&&r.paymentDays===undefined?{paymentDays:r.creditDays}:{}),...(releaseDate?{retentionOverride:releaseDate}:{})})),...current.filter(r=>r.kind===PLAN_ADV)];
-    work.data.plan.billing=ProjectBudgetCommercial.prepare(work,rows).rows;work.budgetTermsLinked=true;render();return;
+    const rows=[...inv,...current.filter(r=>r.kind===PLAN_ADV)];
+    work.data.plan.billing=ProjectBudgetCommercial.prepare(work,rows,{strict:!(work.paymentBasis==='Milestone date'||Number(work.retentionPct)>0&&work.retentionBasis==='Milestone date')}).rows;work.budgetTermsLinked=true;render();return;
   }
   const advances=current.filter(r=>r.kind==='Advance expected'),releases=current.filter(r=>r.kind==='Retention release');
   if(advances.length>1||releases.length>1)throw Error('More than one advance or retention-release line exists. Reconcile those lines before applying a single budget rate.');
@@ -581,7 +581,7 @@ function plannedSchedule(){
   const adv=current.find(r=>r.kind==='Advance expected'),rel=current.find(r=>r.kind==='Retention release');
   const controls=F(['advanceDate','Expected advance receipt date','date'],['release','Expected retention release date (optional)','date']);
   const dates=ProjectBudgetCommercial.enabled(work)?'':controls.map(f=>label(f,f[0]==='advanceDate'?(adv?.due||adv?.date):(rel?.due||current.find(x=>x.kind==='Invoice'&&x.retentionDue)?.retentionDue))).join('');
-  const gen=F(['count','Number of invoices','number'],['first','First invoice date','date'],['gross','Total invoice value excl. VAT (SAR)','number'],['days','Collection days after invoice','number']).map(f=>label(f,f[0]==='days'&&ProjectBudgetCommercial.enabled(work)?work.paymentDays:'')).join('');
+  const gen=F(['count','Number of invoices','number'],['first','First invoice date','date'],['gross','Total invoice value excl. VAT (SAR)','number'],...(ProjectBudgetCommercial.enabled(work)?[]:[['days','Collection days after invoice','number']])).map(f=>label(f,'')).join('');
   const help=ProjectBudgetCommercial.enabled(work)?'Use the project VAT, advance percentage, recovery percentage, retention and contractual due dates. Existing actual invoices and receipts are not changed.':existing?'Applies the budget rates to the planned invoices below. It does not change issued invoices or actual receipts.':'Generate monthly invoices. Both percentages come from Request Details. The advance is recovered against the earliest planned invoices.';
   return '<details class="row"><summary><strong>'+(existing?'Apply budget rates to planned invoices':'Generate invoice schedule')+'</strong></summary><p class="muted">'+help+'</p><p><strong>Advance: '+(Number.isFinite(rates.advance)?rateLabel(rates.advance):'Invalid rate')+' · Retention: '+(Number.isFinite(rates.retention)?rateLabel(rates.retention):'Invalid rate')+'</strong> <button id="edit-terms" type="button">Edit in Request Details</button></p><form id="schedule"><div class="grid">'+(existing?'':gen)+dates+'</div><button type="submit" class="repeat">'+(existing?'Apply budget rates':'Generate lines')+'</button><p id="schedule-status" role="status"></p></form></details>';
 }
@@ -598,7 +598,7 @@ function bindSchedule(){
         if(!confirm('Update projected invoice retention and advance recovery using the rates in Request Details? Actual entries will not change.'))return;
         installTerms(inv,v.advanceDate,v.release);return;
       }
-      const count=n(v.count),cents=money(n(v.gross)),delay=n(v.days);
+      const count=n(v.count),cents=money(n(v.gross)),delay=ProjectBudgetCommercial.enabled(work)?n(work.paymentDays):n(v.days);
       if(!Number.isInteger(count)||count<1||count>120||cents<count||!v.first||!Number.isInteger(delay)||delay>3650)throw Error('Check the number of invoices (1–120), first date, total and collection days.');
       const prefix=(work.po?.trim()||work.ref)+'-INV-';
       const gen=Array.from({length:count},(_,i)=>{
@@ -631,9 +631,9 @@ const ESTIMATE_TABS=[
  ['assets','Project Assets',['item','class','start','end','cost','life','residual','allocation','lineRef']],
  ['supplies','Tools & Safety',['item','class','date','unit','qty','rate','vendor','lineRef']],
  ['administrative','Administrative & General',['item','class','date','amount','lineRef']],
- ['billing','Billing & Collections',['invoice','date','gross','collectionDate','retentionDue']]
+ ['billing','Billing & Collections',['invoice','date','gross','billingPercent','milestone']]
 ];
-const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');
+const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');ESTIMATE_NAMES.set('billingPercent','Progress (%)');ESTIMATE_NAMES.set('milestone','Milestone Date');
 const INPUT_TOTAL_GROUPS=new Set(['contract','administrative']);
 const INTERVAL_GROUPS=new Set(['labor','equipment','contract','assets']);
 const ESTIMATE_COMPUTED=k=>k&&!INPUT_TOTAL_GROUPS.has(k);
@@ -742,8 +742,8 @@ async function readExcel(file){
     const xml=await sheetXml(name),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
     if(!h||h.bad.length||h.formulas.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
     // Support downloads from before payment terms, monthly-only rental and billing were added.
-    const optional=simpleEstimate&&['materials','equipment','contract'].includes(category)?new Set(['terms','due',...(category==='equipment'?['vendor','monthly','divisor']:[])]):new Set();
-    const allowedHeaders=[...expected,...(simpleEstimate&&category==='equipment'?['daily']:[])];
+    const optional=simpleEstimate&&category==='billing'?new Set(['billingPercent','milestone']):simpleEstimate&&['materials','equipment','contract'].includes(category)?new Set(['terms','due',...(category==='equipment'?['vendor','monthly','divisor']:[])]):new Set();
+    const allowedHeaders=[...expected,...(simpleEstimate&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
     const keys=new Map(allowedHeaders.map(k=>[norm(headerByKey.get(k)),k])),mapped=new Map();
     for(const [c,x] of h.values){
       const k=keys.get(norm(x.value));
@@ -791,8 +791,8 @@ const EXCEL_ALLOWED={
  supplies:['item','vendor','unit','qty','rate','terms','due']
 };
 const EXCEL_REQ={materials:['qty','rate'],labor:['start','end','hours','monthly','divisor'],equipment:['start','end'],services:['qty','rate'],contract:['start','end','amount'],assets:['start','end','cost','life'],supplies:['qty','rate'],administrative:['amount']};
-const EXCEL_NUM=new Set(['gross','qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation']);
-const EXCEL_DATES=new Set(['date','updated','start','end','due','collectionDate','retentionDue']);
+const EXCEL_NUM=new Set(['gross','billingPercent','qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation']);
+const EXCEL_DATES=new Set(['date','updated','start','end','due','collectionDate','retentionDue','milestone']);
 const EXCEL_NAMES=new Map([...ESTIMATE_NAMES,...EXCEL_HEADERS]);
 const costReference=(r,l)=>norm(l==='actual'?r.source:r.lineRef);
 const detailKey=(r,l,k)=>JSON.stringify([l,costReference(r,l),r.date||r.start||'',norm(r.item||r.job),k,money(result(k,r,l)[0])]);
@@ -832,12 +832,18 @@ function calculateExcelBilling(workspace,invoices,advanceInput,prior){
     const ref=norm(r.invoice), due=plannedDate(r);
     if(!ref||seen.has(ref)||!r.date||money(n(r.gross))<=0)throw Error('Use unique invoice references, invoice dates and positive invoice values.');
     seen.add(ref);
-    if(due&&due<r.date||r.retentionDue&&r.retentionDue<r.date)throw Error('Collection and retention dates cannot precede the invoice date.');
+    if(!ProjectBudgetCommercial.enabled(workspace)&&(due&&due<r.date||r.retentionDue&&r.retentionDue<r.date))throw Error('Collection and retention dates cannot precede the invoice date.');
   }
   if(ProjectBudgetCommercial.enabled(workspace)){
     const rows=[...invoices,...advances];
-    if(advanceInput&&workspace.advanceEnabled==='Yes'&&advanceInput!==ProjectBudgetCommercial.dayOffset(workspace.advanceInvoiceDate,workspace.advancePaymentDays))throw Error('The advance receipt date must match the contract terms in Budget Information.');
-    return ProjectBudgetCommercial.prepare(workspace,rows).rows;
+    if(advanceInput&&(workspace.advanceEnabled!=='Yes'||advanceInput!==ProjectBudgetCommercial.dayOffset(workspace.advanceInvoiceDate,workspace.advancePaymentDays)))throw Error('The advance receipt date must match the contract terms in Budget Information.');
+    const schedule=ProjectBudgetCommercial.prepare(workspace,rows).rows;
+    for(const row of invoices){
+      if(!row.excelDueCheck&&!row.excelRetentionCheck)continue;
+      const calculated=schedule.find(r=>norm(r.invoice)===norm(row.invoice));
+      if(row.excelDueCheck&&row.excelDueCheck!==calculated?.due||row.excelRetentionCheck&&row.excelRetentionCheck!==calculated?.retentionDue)throw Error('Invoice '+row.invoice+': collection and retention dates must match Budget Information. Remove the supplied dates or correct the project terms.');
+    }
+    return schedule.map(row=>{delete row.excelDueCheck;delete row.excelRetentionCheck;return row;});
   }
   const advanceDate=advanceInput||advances[0]?.due||advances[0]?.date||'';
   if(advanceInput&&advances.length&&advanceDate!==(advances[0].due||advances[0].date))throw Error('The expected advance date differs from the existing schedule. Update it in Billing & Collections first.');
@@ -870,12 +876,21 @@ function checkUpload(raw,workspace=work,orders=saved){
     if(simpleEstimate&&norm(values.key)===norm(groups.billing)){
       if(norm(values.ref)!==validRef)problems.push('Budget Reference does not match the open budget.');
       if(staged(workspace))problems.push('This plan is locked.');
-      for(const k of ['invoice','date','gross',...(ProjectBudgetCommercial.enabled(workspace)?[]:['collectionDate'])])if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required.');
-      if(money(n(values.gross))<=0)problems.push('Invoice value must be positive.');
+      const commercial=ProjectBudgetCommercial.enabled(workspace);
+      for(const k of ['invoice','date',...(commercial?[]:['gross','collectionDate'])])if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required.');
+      if(commercial&&values.billingPercent){
+        try{const p=ProjectBudgetCommercial.percent(values.billingPercent,'Progress (%)'),c=ProjectBudgetCommercial.contract(workspace);
+         if(!p||!c.before)throw Error('Enter a positive progress percentage and project value.');
+         const calculated=ProjectBudgetCommercial.mul(c.before,p);
+         if(values.gross&&money(n(values.gross))!==calculated)throw Error('Invoice value and progress percentage do not agree. Enter either one.');
+         values.gross=String(calculated/100);
+        }catch(e){problems.push(e.message);}
+      }
+      if(money(n(values.gross))<=0)problems.push('Enter a positive invoice value or progress percentage.');
       if(values.collectionDate&&values.collectionDate<values.date||values.retentionDue&&values.retentionDue<values.date)problems.push('Collection and retention dates cannot precede the invoice date.');
       if((workspace.data.plan.billing||[]).some(row=>norm(row.invoice)===norm(values.invoice))||good.some(x=>x.key==='billing'&&norm(x.row.invoice)===norm(values.invoice)))problems.push('Invoice reference already exists in this budget or workbook.');
       if(problems.length)errors.push([sheet,number,[...new Set(problems)].join(' ')]);
-      else good.push({sheet,number,lane:'plan',key:'billing',row:{mode:'Detailed',kind:'Invoice',invoice:values.invoice,date:values.date,gross:values.gross,basis:'Fixed date',due:values.collectionDate||'',collectionOverride:values.collectionDate||'',retentionDue:values.retentionDue||'',retentionOverride:values.retentionDue||''},amount:n(values.gross)});
+      else good.push({sheet,number,lane:'plan',key:'billing',row:{mode:'Detailed',kind:'Invoice',invoice:values.invoice,date:values.date,gross:values.gross,milestone:values.milestone||'',basis:'Fixed date',... (ProjectBudgetCommercial.enabled(workspace)?{invoiceInputMode:values.billingPercent?'Percentage':'Amount',billingPercent:values.billingPercent||'',excelDueCheck:values.collectionDate||'',excelRetentionCheck:values.retentionDue||''}:{due:values.collectionDate||'',retentionDue:values.retentionDue||''})},amount:n(values.gross)});
       continue;
     }
     const key=groupBy.get(norm(values.key));
@@ -957,7 +972,7 @@ function excelPanel(){
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan';
   if(!estimate){link.href='./Project-Budget-Detail-By-Category.xlsx';link.download='Project-Budget-Detail-By-Category.xlsx';link.click();return;}
-  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=2';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
+  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=3';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
   if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
   try{
@@ -967,9 +982,9 @@ async function downloadExcel(){
     info.addRow(['Lump sums','Subcontractors and administrative expenses use the agreed estimate as a direct input. Other costs are calculated.']);
     info.addRow(['Line Reference','Optional. A stable reference is generated if omitted.']);
     info.addRow(['Labor calendar','Sun–Thu by default; optional override or Mon–Fri / All days.']);
-    info.addRow(['Expected Advance Receipt Date',ProjectBudgetCommercial.enabled(work)&&work.advanceEnabled==='Yes'?ProjectBudgetCommercial.dayOffset(work.advanceInvoiceDate,work.advancePaymentDays):(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due||'']);
+    info.addRow(['Expected Advance Receipt Date (reference only)',ProjectBudgetCommercial.enabled(work)&&work.advanceEnabled==='Yes'?ProjectBudgetCommercial.dayOffset(work.advanceInvoiceDate,work.advancePaymentDays):(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due||'']);
     info.getCell('B8').numFmt='yyyy-mm-dd';
-    info.addRow(['Billing & Collections','Enter regular invoice values before VAT and invoice dates. Collection and retention dates are optional overrides when using calculated commercial terms. The system applies budget rates. For the upgraded contract use the calculated advance receipt date from Budget Information.']);
+    info.addRow(['Billing & Collections','Enter invoice value before VAT OR progress percentage. Enter milestone date only if required in Budget Information. Collection, retention and advance dates are calculated from project terms.']);
     info.addRow(['Monthly rates','Enter monthly labor and equipment rates, dates, and days per monthly rate. The system calculates the prorated costs.']);
     info.getColumn(1).width=34;info.getColumn(2).width=100;info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};info.getCell('B9').alignment={wrapText:true};info.getRow(9).height=36;info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
     info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};
@@ -1119,26 +1134,27 @@ function billingDisplay(){
   const rem=i=>'<button type="button" data-remove="'+i+'" class="danger" aria-label="Remove line '+(i+1)+'">Remove</button>';
   const table=(headers,body,description)=>'<div class="cost-scroll" tabindex="0" aria-label="'+description+'"><table class="cost-entry"><thead><tr>'+headers.map(x=>'<th scope="col">'+x+'</th>').join('')+'</tr></thead><tbody>'+body.join('')+'</tbody></table></div>';
   const rentalActual=!planned&&work.type===ProjectBudgetRental.TYPE&&work.rentalPlan;
+  const milestoneRequired=commercial&&(work.paymentBasis==='Milestone date'||Number(work.retentionPct)>0&&work.retentionBasis==='Milestone date');
   const invBody=inv.map(({r,i})=>{
     const advance=r.kind===PLAN_ADV||r.kind===ADV, badge=advance?'Advance invoice':'Regular invoice';
     const retenDate=advance?'—':planned&&legacy.length?(plannedRetentionDate(r,legacy)||'Not scheduled'):f('retentionDue','Retention due date','date',i,r.retentionDue);
     const calcPlan=planned&&commercial,plannedDateField=f('date','Invoice date','date',i,r.date||(advance?r.due:''),calcPlan&&advance?'readonly':'');
-    const grossField=f('gross','Invoice total excluding VAT','number',i,r.gross,calcPlan&&(advance||r.invoiceInputMode==='Percentage')?'readonly':'');
-    const amountChoice=calcPlan&&!advance?f('invoiceInputMode','Invoice amount basis',['Amount','Percentage'],i,r.invoiceInputMode||'Amount')+f('billingPercent','Invoice % of project','number',i,r.billingPercent):'—';
-    const contractFields=calcPlan&&!advance?f('paymentBasis','Payment basis',ProjectBudgetCommercial.bases,i,r.paymentBasis||work.paymentBasis)+f('paymentDays','Payment days','number',i,r.paymentDays??work.paymentDays)+f('milestone','Milestone date','date',i,r.milestone)+f('collectionOverride','Override collection date (optional)','date',i,r.collectionOverride)+f('retentionOverride','Override retention date (optional)','date',i,r.retentionOverride):'—';
+    const grossField=f('gross','Invoice total excluding VAT','number',i,r.gross,calcPlan&&advance?'readonly':'');
+    const progressField=commercial&&!advance?f('billingPercent','Progress (%) for this invoice','number',i,r.billingPercent):'—';
+    const milestoneField=milestoneRequired&&!advance?f('milestone','Milestone date','date',i,r.milestone):'—';
     const dueField=planned?f('due','Expected collection date','date',i,plannedDate(r),calcPlan?'readonly':''):commercial?f('due','Expected collection date','date',i,plannedDate(r),'readonly'):'';
     const taxFields=commercial?'<td id="vat-rate-'+i+'" class="amount"></td><td id="vat-'+i+'" class="amount"></td><td id="gross-vat-'+i+'" class="amount"></td><td id="advance-vat-'+i+'" class="amount"></td><td id="net-vat-'+i+'" class="amount"></td>':'';
-    const retentionField=calcPlan?esc(r.retentionDue||'—'):retenDate;
-    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+grossField+'</td>'+(calcPlan?'<td>'+amountChoice+'</td><td>'+contractFields+'</td>':'')+((planned||commercial)?'<td>'+dueField+'</td>':'')+'<td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td id="retention-date-'+i+'">'+retentionField+'</td><td id="net-'+i+'" class="amount"></td>'+taxFields+'<td>'+(calcPlan&&advance?'Edit in Budget Information':rem(i))+'</td></tr>';
+    const retentionField=commercial?esc(r.retentionDue||'—'):retenDate;
+    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+grossField+'</td>'+ (commercial?'<td>'+progressField+'</td>':'')+(milestoneRequired?'<td>'+milestoneField+'</td>':'')+((planned||commercial)?'<td>'+dueField+'</td>':'')+'<td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned||commercial?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td id="retention-date-'+i+'">'+retentionField+'</td><td id="net-'+i+'" class="amount"></td>'+taxFields+'<td>'+(calcPlan&&advance?'Edit in Budget Information':rem(i))+'</td></tr>';
   });
   const cashBody=cash.map(({r,i})=>'<tr><th scope="row">'+(i+1)+'<small>'+esc(r.kind)+'</small></th><td>'+f('invoice','Collection reference','text',i,r.invoice)+'</td><td>'+f('link','Linked invoice reference','text',i,r.link,'list="issued-invoice-references"')+'</td><td>'+f('date','Collection date','date',i,r.date)+'</td><td>'+(r.kind==='Apply advance'?'—':f('gross','Received amount excluding VAT','number',i,r.gross))+'</td><td>'+rem(i)+'</td></tr>');
-  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)',...(commercial&&planned?['Amount / Percentage','Payment Terms']:[]),...(planned||commercial?['Expected Collection Date']:[]),'Advance Applied','Retention Amount','Retention Due Date','Net Collectible (Excl. VAT)',...(commercial?['VAT Rate (%)','VAT','Invoice Total Incl. VAT','VAT on Advance Applied','Net Collectible Incl. VAT']:[]),'Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
+  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)',...(commercial?['Progress (%)']:[]),...(milestoneRequired?['Milestone Date']:[]),...(planned||commercial?['Expected Collection Date']:[]),'Advance Applied','Retention Amount','Retention Due Date','Net Collectible (Excl. VAT)',...(commercial?['VAT Rate (%)','VAT','Invoice Total Incl. VAT','VAT on Advance Applied','Net Collectible Incl. VAT']:[]),'Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
   const secondary=planned?
     (legacy.length?'<p class="muted repeat">Saved retention schedule is preserved. Use Apply budget rates to move its due date into the invoice lines.</p>':'') :
     '<section class="panel"><h3>Collections and advance applications</h3><p class="muted">Record the cash received against its invoice. Only cash received against an advance invoice can be applied to a regular invoice. Use Apply advance without cash if a regular invoice is fully settled with the advance.</p><div class="actions">'+btn('Actual receipt','Add collection')+btn('Retention collected','Add retention collection')+btn('Apply advance','Apply advance without cash')+'</div><datalist id="issued-invoice-references">'+inv.filter(({r})=>r.invoice).map(({r})=>'<option value="'+esc(r.invoice)+'"></option>').join('')+'</datalist>'+
     (cash.length?table(['Line','Receipt Reference','Linked Invoice Reference','Receipt Date','Received Amount (Excl. VAT)','Action'],cashBody,'Collection lines'):'<p class="muted repeat">No receipts yet.</p>')+'<p class="totals" id="cash-total" aria-live="polite"></p><p class="danger" id="billing-validation" role="status"></p></section>';
-  return '<section class="panel"><h2>Billing &amp; Collections</h2><p class="muted">'+(planned?'The budget percentages drive planned advance recovery and retention. Use Apply budget rates after changing invoice values or the percentages.':'Retention amounts are entered against actual invoices. A blank amount uses the rate copied from the budget when the invoice was added.')+'</p>'+
-    '<div class="actions">'+btn(planned?'Invoice':REG,'Add regular invoice')+(!planned||!commercial?btn(planned?PLAN_ADV:ADV,'Add advance invoice'):'<span class="muted">Advance invoice generated from Budget Information.</span>')+'</div>'+
+  return '<section class="panel"><h2>Billing &amp; Collections</h2><p class="muted">'+(commercial?'Payment and retention conditions, VAT and advance recovery are calculated from Budget Information.':planned?'The budget percentages drive planned advance recovery and retention. Use Apply budget rates after changing invoice values or the percentages.':'Retention amounts are entered against actual invoices. A blank amount uses the rate copied from the budget when the invoice was added.')+'</p>'+
+    (commercial?'<p class="muted"><strong>From Budget Information:</strong> '+esc(work.paymentBasis)+' · '+esc(work.paymentDays??0)+' days · Retention '+esc(work.retentionPct??0)+'% · Advance recovery '+esc(work.advanceEnabled==='Yes'?work.advanceRecoveryPct:0)+'%. Only Budget Information can change these terms.</p>':'')+'<div class="actions">'+btn(planned?'Invoice':REG,'Add regular invoice')+(!planned||!commercial?btn(planned?PLAN_ADV:ADV,'Add advance invoice'):'<span class="muted">Advance invoice generated from Budget Information.</span>')+'</div>'+
     (planned&&!readOnly?plannedSchedule():'')+tableInvoice+'<p id="commercial-billing-status" class="muted" role="status"></p>'+'<div class="totals" id="billing-total" aria-live="polite"></div></section>'+secondary;
 }
 function updateBilling(){
@@ -1147,7 +1163,7 @@ function updateBilling(){
     try{
       const result=C.prepare(work,rows,{strict:false});
       if(result.rows.length!==rows.length){work.data.plan.billing=result.rows;render();return;}
-      result.rows.forEach((v,i)=>Object.assign(rows[i],v));
+      result.rows.forEach((v,i)=>{rows[i]=v;});
       if(E('commercial-billing-status'))E('commercial-billing-status').textContent='Advance not yet recovered (before VAT): '+sar(result.unrecovered/100);
     }catch(e){if(E('commercial-billing-status'))E('commercial-billing-status').textContent=e.message;}
   }
@@ -1166,11 +1182,11 @@ function updateBilling(){
     E('net-'+i).textContent=sar(v/100);
     if(commercial){
       const field=k=>document.querySelector('[data-row="'+i+'"][data-key="'+k+'"]');
-      if(planned){
-        if(field('gross')?.readOnly)field('gross').value=r.gross??'';
+      if(planned||isIssued(r)){
+        if(field('gross')&&(field('gross').readOnly||r.invoiceInputMode==='Percentage'))field('gross').value=r.gross??'';
         if(field('due'))field('due').value=r.due||'';
         if(E('retention-date-'+i))E('retention-date-'+i).textContent=r.retentionDue||'—';
-        if(field('billingPercent'))field('billingPercent').disabled=r.invoiceInputMode!=='Percentage'||budgetEditorLocked();
+        if(field('billingPercent')&&document.activeElement!==field('billingPercent'))field('billingPercent').value=r.billingPercent??'';
       }
       let details=null;
       try{
@@ -1205,14 +1221,14 @@ function bindBilling(){
   w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{
     const r=rows[x.dataset.row];if(page==='plan'&&r.kind===PLAN_ADV&&x.dataset.key==='date'&&(!r.due||r.due===r.date))r.due=x.value;
     r[x.dataset.key]=x.value;
-    if(ProjectBudgetCommercial.enabled(work)&&page==='plan'&&r.kind==='Invoice'){
-      if(['paymentBasis','paymentDays','milestone'].includes(x.dataset.key))delete r.collectionOverride;
-      if(x.dataset.key==='invoiceInputMode'){if(x.value==='Amount')delete r.billingPercent;render();return;}
+    if(ProjectBudgetCommercial.enabled(work)&&['Invoice',REG].includes(r.kind)){
+      if(x.dataset.key==='billingPercent')r.invoiceInputMode='Percentage';
+      if(x.dataset.key==='gross')r.invoiceInputMode='Amount';
     }
-    if(ProjectBudgetCommercial.enabled(work)&&page==='actual'&&isIssued(r)&&r.vatRate!==undefined){
-      if(x.dataset.key==='retentionDue')r.retentionOverride=r.retentionDue||'';const d=ProjectBudgetCommercial.dateTerms(work,r,r.kind===ADV);r.due=d.due;if(r.kind===REG)r.retentionDue=d.retentionDue;
+    if(ProjectBudgetCommercial.enabled(work)&&page==='actual'&&isIssued(r)){
+      try{rows[x.dataset.row]=ProjectBudgetCommercial.actualTerms(work,r);Object.assign(r,rows[x.dataset.row]);}catch(e){if(E('billing-validation'))E('billing-validation').textContent=e.message;return;}
       const due=document.querySelector('[data-row="'+x.dataset.row+'"][data-key="due"]');if(due)due.value=r.due||'';
-      const ret=document.querySelector('[data-row="'+x.dataset.row+'"][data-key="retentionDue"]');if(ret)ret.value=r.retentionDue||'';
+      const ret=E('retention-date-'+x.dataset.row);if(ret)ret.textContent=r.retentionDue||'—';
     }
     updateBilling();
   });
@@ -1584,7 +1600,7 @@ function renderWorkspace(){
       const prior=work.data.plan.billing||[], releases=prior.filter(r=>r.kind==='Retention release'), advances=prior.filter(r=>r.kind===PLAN_ADV);
       if(releases.length>1||advances.length>1){E('save-status').textContent='Reconcile multiple legacy advance/retention lines before upgrading this draft.';return;}
       Object.assign(work,ProjectBudgetCommercial.defaults(work));
-      for(const row of prior)if(row.kind==='Invoice'){row.collectionOverride=row.due||'';row.retentionOverride=row.retentionDue||releases[0]?.due||'';}
+      for(const row of prior)if(row.kind==='Invoice'){for(const k of ['paymentBasis','paymentDays','collectionOverride','retentionOverride'])delete row[k];}
       if(releases.length&&prior.some(r=>r.kind==='Invoice'))work.data.plan.billing=prior.filter(r=>r.kind!=='Retention release');
       render();
     });

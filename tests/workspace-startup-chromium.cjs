@@ -340,19 +340,25 @@ const origin='https://mock-budget.test';
     assert.equal(await page.locator('#gross-vat-0').textContent(),'23,000.00 SAR');
     await page.getByRole('button',{name:'Add regular invoice',exact:true}).click();
     const i=k=>page.locator('[data-row="0"][data-key="'+k+'"]');
-    await i('invoice').fill('INV-1');await i('date').fill('2027-02-01');await i('invoiceInputMode').selectOption('Percentage');await i('billingPercent').fill('50');
+    await i('invoice').fill('INV-1');await i('date').fill('2027-02-01');assert.equal(await i('invoiceInputMode').count(),0);assert.equal(await i('paymentBasis').count(),0);assert.equal(await i('paymentDays').count(),0);assert.equal(await i('collectionOverride').count(),0);assert.equal(await i('retentionOverride').count(),0);assert.equal(await i('milestone').count(),0);await i('billingPercent').fill('50');
     assert.equal(await i('gross').inputValue(),'50000');assert.equal(await i('due').inputValue(),'2027-03-03');
     assert.equal(await page.locator('#retention-date-0').textContent(),'2027-09-28');
     assert.equal(await page.locator('#net-vat-0').textContent(),'41,000.00 SAR');
     await page.getByRole('button',{name:'Add regular invoice',exact:true}).click();
     const j=k=>page.locator('[data-row="1"][data-key="'+k+'"]');
-    await j('invoice').fill('INV-2');await j('date').fill('2027-03-01');await j('gross').fill('50000');
+    await j('invoice').fill('INV-2');await j('date').fill('2027-03-01');await j('gross').fill('50000');assert.equal(await j('billingPercent').inputValue(),'50');
     assert.equal(await j('due').inputValue(),'2027-03-31');
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.equal(draft.projectVatAmount,15000);assert.equal(draft.projectValueAfterVat,115000);
     assert.equal(draft.data.plan.billing.length,3);assert.deepEqual(draft.data.plan.billing.map(x=>x.netCollectibleWithVat),[41000,41000,23000]);
     assert.equal(draft.data.plan.billing.reduce((a,x)=>a+x.vatAmount-(x.advanceVatApplied||0),0),15000);
     assert.equal(draft.data.plan.billing.reduce((a,x)=>a+x.netCollectibleWithVat+(x.kind==='Invoice'?Number(x.gross)*x.hold/100:0),0),115000);
+    await page.locator('[data-open-budget]').click();await q('paymentDays').fill('60');await q('retentionDays').fill('30');
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Billing & Collections',exact:true}).click();
+    assert.equal(await i('due').inputValue(),'2027-04-02');assert.equal(await j('due').inputValue(),'2027-04-30');
+    assert.equal(await page.locator('#retention-date-0').textContent(),'2027-07-30');
+    await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.plan.billing[0].due,'2027-04-02');assert.equal(draft.data.plan.billing[0].paymentDays,undefined);
    }
    if(mode==='budget-excel'){
     await page.getByRole('button',{name:'New Budget',exact:true}).click();
@@ -384,7 +390,7 @@ const origin='https://mock-budget.test';
        'Project Assets':{'Description':'Machine','Cost Class':'CAPEX / investment','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Months)':12},
        'Tools & Safety':{'Description':'Safety gloves','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':4,'Unit Price (SAR)':15},
        'Administrative & General':{'Description':'Site permit','Cost Class':'Fixed OPEX','Date':'2027-01-03','Lump Sum (SAR)':300},
-       'Billing & Collections':{'Invoice Reference':'CLIENT-INV-1','Date':'2027-02-01','Invoice Value Excl. VAT (SAR)':1000,'Expected Collection Date':'2027-03-01','Retention Due Date':'2027-04-01'}
+       'Billing & Collections':{'Invoice Reference':'CLIENT-INV-1','Date':'2027-02-01','Progress (%)':50}
       };
       let formulaCount=0,headers={};
       for(const [name,fields] of Object.entries(sample)){
@@ -405,6 +411,14 @@ const origin='https://mock-budget.test';
     await page.locator('#excel-clear').click();
     assert.equal(await upload.inputValue(),'');assert(await page.locator('#excel-clear').isHidden());
     await page.getByText('File removed. Choose another Excel workbook.',{exact:true}).waitFor();
+    const conflicting=await page.evaluate(async bytes=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));const sheet=w.getWorksheet('Billing & Collections');
+      sheet.getCell('F1').value='Expected Collection Date';sheet.getCell('F2').value='2027-03-20';
+      return Array.from(new Uint8Array(await w.xlsx.writeBuffer()));
+    },fixture.bytes);
+    await upload.setInputFiles({name:'conflicting.xlsx',mimeType:contentType,buffer:Buffer.from(conflicting)});
+    await page.getByText(/collection and retention dates must match Budget Information/).waitFor();assert.equal(await page.locator('#excel-import').count(),0);
+    await page.locator('#excel-clear').click();
     await upload.setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
     await page.getByText('9 validated row(s): 9 budget, 0 actual.',{exact:true}).waitFor();
     const preview=await page.locator('#excel-preview').innerText();
@@ -426,11 +440,11 @@ const origin='https://mock-budget.test';
     assert.equal(draft.data.plan.contract[0].terms,'Upon completion');assert.equal(draft.data.plan.contract[0].due,'2027-01-10');
     assert.equal(draft.data.plan.equipment[0].monthly,'6000');assert.equal(draft.data.plan.equipment[0].daily,undefined);
     const billing=draft.data.plan.billing;assert.equal(billing.length,2);
-    assert.equal(billing[0].gross,'1000');assert.equal(billing[0].due,'2027-03-01');assert.equal(billing[0].hold,5);assert.equal(billing[0].advance,100);
+    assert.equal(billing[0].gross,1000);assert.equal(billing[0].due,'2027-03-03');assert.equal(billing[0].hold,5);assert.equal(billing[0].advance,100);
     assert.equal(billing[1].gross,200);assert.equal(billing[1].due,'2027-01-01');
     await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Billing & Collections',exact:true}).click();
-    assert.equal(await page.locator('[data-row="0"][data-key="due"]').inputValue(),'2027-03-01');
+    assert.equal(await page.locator('[data-row="0"][data-key="due"]').inputValue(),'2027-03-03');
     assert.match(await page.locator('#billing-total').innerText(),/850.00 SAR/);
     await page.getByRole('button',{name:'Excel Import',exact:true}).click();
     // Old workbook: user-supplied Amount formulas are ignored for computed estimates; blank formula rows ignored.
