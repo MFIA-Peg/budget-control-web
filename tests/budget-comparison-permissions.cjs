@@ -85,6 +85,17 @@ const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/2026
       assert.equal((await db.query("select has_function_privilege($1,$2,'execute') v",[role,'project_budget_live.'+signature])).rows[0].v,false);
     }
   }
-  console.log('PASS: legacy grants, independently selectable scopes, scoped finance exception, operational isolation, and refused unauthorized consolidation');
+  await db.exec("alter table project_budget_live.budgets add column created_by uuid");
+  await db.query("update project_budget_live.budgets set created_by=$1 where id=$2",[uid(3),uid(101)]);
+  await db.query("update project_budget_live.budgets set created_by=$1 where id=$2",[uid(4),uid(104)]);
+  // A separate same-department budget created by another user is visible under entry permission, but not owned.
+  await db.query("insert into project_budget_live.budgets(id,workflow_company_id,department_ids,workflow_owner_department_id,stage,reference_order_id,created_by) values($1,$2,array[1]::bigint[],1,'draft',10,$3)",[uid(105),co,uid(4)]);
+  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261220212500_budget_own_creator_summary.sql'),'utf8'));
+  await actor(3);st=await states();assert.equal(st[0].mayViewOwnBudgetSummary,true);assert.equal(st[4].mayViewOwnBudgetSummary,false);assert.equal(st[4].mayView,true);
+  assert.deepEqual(st[0].mayViewReportKinds,['customer']);assert.deepEqual(st[4].mayViewReportKinds,['customer']);
+  await actor(4);st=await states();assert.equal(st[4].mayViewOwnBudgetSummary,false); // no entry assignment
+  await grant(4,co,1,'entry','edit');st=await states();assert.equal(st[0].mayViewOwnBudgetSummary,false);assert.equal(st[4].mayViewOwnBudgetSummary,true);
+  await actor(2);st=await states();assert.equal(st[0].mayViewOwnBudgetSummary,false);assert.deepEqual(st[0].mayViewReportKinds,kinds);
+    console.log('PASS: legacy grants, independently selectable scopes, scoped finance exception, operational isolation, and refused unauthorized consolidation');
  }finally{await db.close()}
 })().catch(e=>{console.error(e);process.exit(1)});

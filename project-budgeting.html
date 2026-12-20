@@ -455,7 +455,7 @@ function record(workspace){
   validateDetailReferences(workspace);
   validateLinkedTerms(workspace);
   if(workspace.rentalPlan||workspace.rentalActual)ProjectBudgetRental.validate(workspace);
-  const updated=structuredClone(workspace);delete updated.mayViewReportKinds;if(before!==null)updated.projectValueBeforeVat=before;if(after!==null)updated.projectValueAfterVat=after;updated.updatedAt=new Date().toISOString();updated.orderStatus=orderMode;updated.po=updated.po.trim();if(updated.department)updated.department=updated.department.trim();
+  const updated=structuredClone(workspace);delete updated.mayViewReportKinds;delete updated.mayViewOwnBudgetSummary;if(before!==null)updated.projectValueBeforeVat=before;if(after!==null)updated.projectValueAfterVat=after;updated.updatedAt=new Date().toISOString();updated.orderStatus=orderMode;updated.po=updated.po.trim();if(updated.department)updated.department=updated.department.trim();
   return updated;
 }
 const costKeys=Object.keys(groups).filter(k=>k!=='billing');
@@ -1624,7 +1624,7 @@ function nav(){
   const secondary=page==='plan'?'Budget Cost Items':'Actual Cost Items';
   const costTab=page==='actual'&&work.mayEnterActualCosts===false?'billing':'materials';
   const items=[...Object.entries(groups).filter(([k])=>k!=='billing'),['billing',groups.billing],['excel','Excel Import']];
-  const advanced=[...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),['overhead','Allocation Rates'],...(mayBudgetSummary(work)||!work.version&&allowedReportKinds().includes('request')?[['budget-summary','Budget Summary']]:[]),...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
+  const advanced=[...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),['overhead','Allocation Rates'],...(mayBudgetSummary(work)||!work.version&&(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input)?[['budget-summary','Budget Summary']]:[]),...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
   const button=([k,v],pressed=section===k)=>'<button type="button" data-sec="'+k+'" aria-pressed="'+pressed+'">'+esc(v)+'</button>';
   tabs.innerHTML=page==='actual'?'<div class="sub">'+[['header','Details'],...items,...advanced].map(item=>button(item)).join('')+'</div>':'<div class="budget-top-tabs">'+button(['header',primary])+button([costTab,secondary],section!=='header')+'</div>'
     +(section!=='header'?'<div class="sub" aria-label="Cost items">'+items.map(item=>button(item)).join('')+'</div>':'')
@@ -1732,7 +1732,7 @@ function render(){
 function renderWorkspace(){
   if(page==='reports'&&!allowedReportKinds().length||page==='dashboard'&&!allowedReportKinds().includes('company')){page='plan';section='register';}
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
-  if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!allowedReportKinds().includes('request')))section='header';
+  if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input)))section='header';
   nav();const w=E('workspace');
   if(['reports','dashboard'].includes(page)){
     w.innerHTML=page==='reports'?report():dashboard();bindResults();
@@ -2034,7 +2034,7 @@ function budgetMergeKey(o){
 function mergeEligible(o,approvedOnly=true){return o.workflow!=='archived'&&(!approvedOnly||o.workflow==='approved')&&mayReport(o,'project')&&!!budgetMergeKey(o);}
 // The summary is a request-level report, so use the existing per-record
 // Request Comparison authorization; never grant report access from a register row.
-function mayBudgetSummary(o){return allowedReportKinds().includes('request')&&mayReport(o,'request');}
+function mayBudgetSummary(o){return o?.mayViewOwnBudgetSummary===true||allowedReportKinds().includes('request')&&mayReport(o,'request');}
 function budgetSummaryModel(o){
   const costs=new Map(reportKeys.map(key=>[key,{plan:0,actual:0}]));
   for(const lane of ['plan','actual'])for(const part of costLines(o,lane).lines){
