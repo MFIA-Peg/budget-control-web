@@ -316,6 +316,16 @@ const origin='https://mock-budget.test';
    }
    if(mode==='budget-report-permissions'){
     assert.deepEqual(await page.locator('[data-summary-budget]').evaluateAll(els=>els.map(e=>e.dataset.summaryBudget)),['b1']);
+    const summaryButton=page.locator('[data-summary-budget="b1"]');
+    const adjacent=await summaryButton.evaluate(el=>({parent:el.parentElement.className,previous:el.previousElementSibling.textContent,next:el.nextElementSibling.textContent}));
+    assert.match(adjacent.parent,/row-actions/);
+    assert.equal(adjacent.previous,'Open');
+    assert.equal(adjacent.next,'Add Actual Costs');
+    await page.setViewportSize({width:1280,height:720});
+    const loc=await summaryButton.boundingBox();
+    assert(loc&&loc.x>=0&&loc.x+loc.width<=1280,'Authorized summary action is visible without horizontal scroll at desktop width');
+
+
     const beforeCalls=calls.length;
     await page.locator('[data-summary-budget="b1"]').click();
     const summary=page.locator('#budget-summary-dialog');
