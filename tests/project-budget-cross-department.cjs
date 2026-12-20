@@ -25,7 +25,7 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
    create function project_budget_live.dept(v text) returns bigint language sql stable as $$select id from budget_v2.departments where name=v$$;
    create function project_budget_live.dt(v text) returns date language sql immutable as $$select nullif(v,'')::date$$;
    create function project_budget_live.num(v text) returns numeric language sql immutable as $$select coalesce(nullif(v,'')::numeric,0)$$;
-   create function project_budget_live.validate_document(doc jsonb,ids bigint[]) returns bigint[] language sql stable as $$select array[project_budget_live.dept(doc->>'department')]$$;
+   create function project_budget_live.validate_document(doc jsonb,base_ids bigint[]) returns bigint[] language sql stable as $$select array[project_budget_live.dept(doc->>'department')]$$;
    create function project_budget_live.replace_keys(uuid,jsonb) returns void language sql as $$select$$;
    create function project_budget_live.pack(b project_budget_live.budgets) returns jsonb language sql as $$select to_jsonb(b)$$;
    create table budget_v2.project_departments(project_id bigint,department_id bigint,unique(project_id,department_id));
@@ -128,6 +128,43 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   assert.equal(newPO.result.registered_directly,true);assert.equal(newPO.result.state,'approved');
   assert((await results(creator)).catalog.orders.some(o=>o.id===newPO.result.canonical_id&&o.client_po_date==='2026-12-20'));
   await assert.rejects(db.query("select public.project_budget_master_submit($1,'cpr',$2)",['00000000-0000-0000-0000-000000000210',JSON.stringify({department_id:3,project_id:directProject.result.canonical_id,code:'E-5',order_number:'p-4',billing_type:'milestones'})]));
+  // Test the register redesign with the current migration and an isolated synthetic actor/record.
+  await db.exec(`
+   alter table project_budget_live.budgets add column submitted_by uuid,add column reviewed_by uuid,add column procurement_reviewed_by uuid,add column approved_by uuid;
+   create function project_budget_live.norm(v text) returns text language sql immutable as $$select lower(btrim(coalesce(v,'')))$$;
+   create function project_budget_live.validate_billing(text,jsonb) returns void language sql as $$select$$;
+   create function project_budget_live.effective(bigint[],bigint) returns bigint[] language sql as $$select $1$$;
+   create function project_budget_live.workflow_assignment_state(b project_budget_live.budgets) returns jsonb language sql as $$
+    select jsonb_build_object('mayView',true,'mayEdit',auth.uid()::text like '%0001' and b.stage='draft','maySubmit',auth.uid()::text like '%0001' and b.stage='draft','mayEnterActualCosts',auth.uid()::text like '%0002' and b.stage='approved','mayEditOtherActuals',false)$$;
+  `);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220162000_budget_register_header_and_administrative_cost.sql'),'utf8'));
+  const valid={...payload,ref:'EST-ABCDEFGHIJ',projectValueBeforeVat:'10000.00',projectValueAfterVat:'11500.00',data:{plan:{administrative:[{mode:'Detailed',date:'2026-12-20',item:'Office allocation',amount:'300.12',department:'Operations',class:'Fixed OPEX',lineRef:'P-ADMIN'}]},actual:{}}};
+  const newId='00000000-0000-0000-0000-000000000211';
+  const call=(id,ver,act,doc)=>db.query("select workspace_operations_impl.project_budget_action($1,$2,$3,$4) result",[id,ver,act,doc===null?null:JSON.stringify(doc)]);
+  const result=(await call(newId,0,'save',valid)).rows[0].result;
+  assert.equal(result.document.projectValueBeforeVat,'10000.00');
+  assert.equal(result.document.projectValueAfterVat,'11500.00');
+  assert.equal(result.document.projectValueHeaderVersion,1);
+  assert.equal((await db.query("select project_budget_live.amount('administrative',$1) as amount",[JSON.stringify(valid.data.plan.administrative[0])])).rows[0].amount,'300.12');
+  await assert.rejects(call('00000000-0000-0000-0000-000000000212',0,'save',{...valid,projectValueAfterVat:'9999'}),/including VAT/);
+  await assert.rejects(call('00000000-0000-0000-0000-000000000213',0,'save',{...valid,projectValueAfterVat:'NaN'}),/Project values/);
+  await assert.rejects(call('00000000-0000-0000-0000-000000000214',0,'save',{...valid,rates:{plan:{admin:4}}}),/direct administrative costs/);
+  await assert.rejects(call('00000000-0000-0000-0000-000000000215',0,'save',{...valid,department:'Other Company'}),/Initiator permission/);
+  const incomplete='00000000-0000-0000-0000-000000000216';
+  await call(incomplete,0,'save',{...valid,projectValueAfterVat:''});
+  await assert.rejects(call(incomplete,1,'submit',null),/both project values/);
+  await call(newId,1,'submit',null);
+  await db.query("update project_budget_live.budgets set stage='approved' where id=$1",[newId]); // test fixture only; production approval workflow unchanged
+  const actual={mode:'Detailed',date:'2026-12-21',item:'Office actual',amount:'200.00',department:'Operations',class:'Fixed OPEX',source:'ACT-ADMIN'};
+  await assert.rejects(call(newId,2,'save_actual_costs',{administrative:[actual]}),/Actual cost entry/);
+  await db.exec("set test.actor='"+finance+"'");
+  await assert.rejects(call(newId,2,'save_actual_costs',{billing:[]}),/actual cost groups/);
+  await assert.rejects(call(newId,2,'save_actual_costs',{administrative:[{...actual,department:'Other Company'}]}),/department scope/);
+  const posted=(await call(newId,2,'save_actual_costs',{administrative:[actual]})).rows[0].result;
+  assert.deepEqual(posted.document.data.plan,valid.data.plan);
+  assert.deepEqual(posted.document.data.actual.administrative,[actual]);
+  assert.equal(posted.document.projectValueAfterVat,valid.projectValueAfterVat);
+  console.log('PASS: VAT values and direct administrative expenses validated; approved budget actual-only path respects roles, scope, and preserves plan');
   console.log('PASS: new CPR registered directly and date exposed in scoped catalog; duplicate rejected');
   console.log('PASS: actual save function uses selected authorized budget owner department; unrelated company denied');
   console.log('PASS: cross-department direct customer/project registration; authorized scope only, deduplication, repeat-safe, CPR still requires review');

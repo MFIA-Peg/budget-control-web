@@ -1,0 +1,17 @@
+#budget-detail-editor{width:min(96vw,90rem);max-height:94dvh;color:#132742;padding:clamp(12px,2.4vw,24px);border:1px solid #b9cfdf;border-radius:14px;background:#f1f5f9}
+#budget-detail-editor::backdrop{background:rgb(17 43 71/.58)}
+.budget-detail-head{display:flex;justify-content:space-between;align-items:start;gap:14px}
+.budget-detail-head p:empty{display:none}
+.budget-detail-tabs .sub{display:flex;flex-wrap:wrap;gap:6px;padding:10px 0}
+.budget-detail-tabs [aria-pressed=true]{background:#173b5e;color:white}
+.budget-register-search{max-width:34rem}
+.register-value{white-space:nowrap;text-align:end;font-variant-numeric:tabular-nums}
+#workspace .register tr[hidden]{display:none}
+@media(max-width:600px){#budget-detail-editor{width:calc(100% - 12px)}.budget-detail-tabs .sub{flex-wrap:nowrap;overflow:auto}.budget-detail-tabs button{white-space:nowrap}}
+
+#budget-detail-editor [hidden]{display:none!important}
+#budget-workspace-home{min-width:0}
+#budget-detail-tabs .sub{margin:0 0 12px;border-top:0}
+#budget-detail-tabs .sub>button{margin:0;width:auto}
+#workspace .register .register-value{text-align:end}
+@media print{#budget-detail-editor[open]{position:static;width:auto;max-height:none;border:0;overflow:visible;background:#fff}#budget-detail-editor::backdrop{background:none}}
