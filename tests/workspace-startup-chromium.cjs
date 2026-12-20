@@ -5,7 +5,7 @@ const origin='https://mock-budget.test';
 (async()=>{
  const browser=await chromium.launch({executablePath:await serverless.executablePath(),args:serverless.args.filter(x=>x!=='--single-process'),headless:true});
  try{
-  for(const mode of ['finance-workflow','creator-pricing','budget']){
+  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
    const page=await ctx.newPage();page.setDefaultTimeout(9000);const calls=[],errors=[];
    const masterRequests=[],customers=[{id:68,name:'عميل تجريبي',department_id:5},{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
@@ -15,7 +15,13 @@ const origin='https://mock-budget.test';
    const companyA='00000000-0000-0000-0000-000000000011',companyB='00000000-0000-0000-0000-000000000012';
    const companies=[{id:companyA,name:'Power Energy Fixture',departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true,can_create_budget:true},{id:6,name:'Financial',can_start:true,can_edit:true,can_create_budget:true},{id:7,name:'Restricted Department',can_start:false,can_edit:false,can_create_budget:false}]},{id:companyB,name:'Secondary Company Fixture',departments:[{id:8,name:'Secondary Operations',can_start:true,can_edit:true,can_create_budget:true}]}];
    for(const row of [...customers,...projects,...orders])row.company_id=companyA;
-   let draft,failNextSave=false;
+   const companyC='00000000-0000-0000-0000-000000000013';
+   const sharedCustomer={id:500,name:'External Shared Customer',company_id:companyC,company_name:'Origin Company',department_id:9,department_name:'Source Department'};
+   const sharedProject={id:501,name:'External Shared Project',customer_id:500,company_id:companyC,company_name:'Origin Company',department_id:9,department_name:'Source Department',cost_category:'Technical Services'};
+   const sharedOrder={id:502,po:'EXT-PO-502',erp_code:'EXT-ERP-502',customer_id:500,customer:sharedCustomer.name,project_id:501,project:sharedProject.name,company_id:companyC,company_name:'Origin Company',department_id:9,department_name:'Source Department',project_category:'Technical Services'};
+   const refBudget=(id,ref,co,coName,dep,depName,amount,workflow='approved',mayViewReports=true)=>({id,ref,companyId:co,companyName:coName,departmentId:dep,department:depName,customer:sharedCustomer.name,project:sharedProject.name,sourceCustomerId:500,sourceProjectId:501,sharedReferenceOrderId:502,sharedOrderId:502,independentReference:true,referenceCompanyName:'Origin Company',referenceDepartmentName:'Source Department',po:sharedOrder.po,clientPurchaseRequestNumber:sharedOrder.erp_code,poDate:'2026-12-20',orderStatus:'Purchase order received',projectValueBeforeVat:1000,projectValueAfterVat:1150,type:'Technical Services',version:1,workflow,mayViewReports,mayEdit:workflow==='draft',mayEnterActualCosts:false,mayEditOtherActuals:false,data:{plan:{materials:[{mode:'Monthly',department:depName,class:'Variable OPEX',date:'2027-01',amount:String(amount)}]},actual:{}}});
+   const refRows=[refBudget('b1','EST-REFOWN0001',companyA,'Power Energy Fixture',6,'Financial',1000),refBudget('b2','EST-REFOWN0002',companyB,'Secondary Company Fixture',8,'Secondary Operations',1500),refBudget('b3','EST-REFOWN0003',companyB,'Secondary Company Fixture',10,'Draft department',300,'draft'),refBudget('b4','EST-REFOWN0004',companyB,'Secondary Company Fixture',11,'Restricted report',999,'approved',false)];
+   let draft,failNextSave=false,mergeCalls=[];
 
    page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Refused to execute inline script'))errors.push(m.text());});
    await page.route('**/*',async route=>{
@@ -36,12 +42,22 @@ const origin='https://mock-budget.test';
       budget_v2_current_user_name:{display_name:'Synthetic user'},budget_v2_pricing_finance_role_mode_access:false,budget_v2_pricing_finance_delete_access:false,
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
-      budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode==='budget'},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:draft?[draft]:[],after:null},
-      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',company_id:companyA,companies,department:'Financial',department_id:6,departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true},{id:6,name:'Financial',can_start:true,can_edit:true}],customers,projects,requests:masterRequests},
+      budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode.startsWith('budget')},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:mode==='budget-shared'?[...refRows,...(draft?[draft]:[])]:draft?[draft]:[],after:null},
+      project_budget_master_workspace:{can_start:mode.startsWith('budget'),can_edit:mode.startsWith('budget'),company:'Power Energy Fixture',company_id:companyA,companies,department:'Financial',department_id:6,departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true},{id:6,name:'Financial',can_start:true,can_edit:true}],customers,projects,requests:masterRequests},
       project_budget_master_pm_workspace:{orders:[],managers:[]}
 
      };
      const write=route.request().postDataJSON();
+     if(mode==='budget-shared'){
+      model.project_budget_catalog.shared_orders=[sharedOrder];
+      model.project_budget_master_workspace.shared_customers=[sharedCustomer];
+      model.project_budget_master_workspace.shared_projects=[sharedProject];
+      if(name==='project_budget_merge_preview'){
+       mergeCalls.push(write);
+       const chosen=refRows.filter(o=>write.p_ids.includes(o.id)&&o.mayViewReports&&(!write.p_approved_only||o.workflow==='approved'));
+       assert.equal(chosen.length,write.p_ids.length);model[name]={records:chosen};
+      }
+     }
      if(name==='project_budget_master_submit'){
       const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,department_id:write.p_data.department_id,company_id:write.p_data.company_id,state:'department'};
       if(row.kind==='customer'){Object.assign(row,{state:'approved',canonical_id:2,registered_directly:true});customers.push({id:2,name:row.payload.name,department_id:Number(row.department_id),company_id:row.company_id});}
@@ -222,6 +238,51 @@ const origin='https://mock-budget.test';
     assert(await page.locator('#excel-file').isEnabled());
     await tabs.getByRole('button',{name:'Billing & Collections',exact:true}).click();
     assert(await page.locator('#save-record').isDisabled());
+   }
+   if(mode==='budget-shared'){
+    await page.getByRole('button',{name:'New Budget',exact:true}).click();
+    const company=page.locator('#budget-company'),department=page.locator('#budget-department');
+    await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
+    await company.selectOption(companyA);await department.selectOption('5');
+    await page.getByLabel('Customer results',{exact:true}).selectOption('500');
+    await page.getByLabel('Project results',{exact:true}).selectOption('501');
+    await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('502');
+    assert.equal(await company.inputValue(),companyA);assert.equal(await department.inputValue(),'5');
+    assert.equal(await page.locator('[data-key=requestRef]').inputValue(),'EXT-ERP-502');
+    assert.equal(await page.locator('[data-key=projectValueBeforeVat]').inputValue(),'');
+    await page.locator('[data-key=projectValueBeforeVat]').fill('200');
+    await page.locator('[data-key=projectValueAfterVat]').fill('230');
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('button',{name:'Add Monthly',exact:true}).click();
+    assert.equal(await page.locator('[data-key=department][data-row="0"]').inputValue(),'Fabrication');
+    await page.locator('[data-key=class][data-row="0"]').selectOption('Variable OPEX');
+    await page.locator('[data-key=date][data-row="0"]').fill('2027-01');
+    await page.locator('[data-key=amount][data-row="0"]').fill('100');
+    await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.companyId,companyA);assert.equal(draft.departmentId,5);assert.equal(draft.sourceCustomerId,500);assert.equal(draft.sourceProjectId,501);assert.equal(draft.sharedReferenceOrderId,502);
+    assert.equal(draft.projectValueBeforeVat,200);
+    assert.equal(await page.locator('[data-budget-keywords]').count(),5);
+    const originals=JSON.stringify(refRows);
+    await page.locator('#register-merge').click();
+    const dialog=page.locator('#budget-merge-dialog');assert(await dialog.isVisible());
+    assert.equal(await dialog.locator('[data-merge-id]').count(),2);
+    await dialog.locator('[data-merge-id="b1"]').check();await dialog.locator('[data-merge-id="b2"]').check();
+    await dialog.locator('#budget-merge-preview').click();
+    await dialog.getByRole('heading',{name:'Approved consolidated cost report'}).waitFor();
+    assert.match(await dialog.locator('#budget-merge-result').innerText(),/2,500.00 SAR/);
+    assert.equal(mergeCalls[0].p_approved_only,true);
+    await dialog.locator('#budget-merge-mode').selectOption('comparison');
+    assert.equal(await dialog.locator('[data-merge-id]').count(),3);
+    await dialog.locator('[data-merge-id="b1"]').check();await dialog.locator('[data-merge-id="b3"]').check();await dialog.locator('#budget-merge-preview').click();
+    await dialog.getByRole('heading',{name:'Comparison only · not an approval'}).waitFor();
+    assert.match(await dialog.locator('#budget-merge-result').innerText(),/1,300.00 SAR/);assert.equal(mergeCalls[1].p_approved_only,false);
+    assert.equal(JSON.stringify(refRows),originals);
+    await dialog.locator('#budget-merge-close').click();
+    // Returned department is excluded from approved consolidation but remains comparable.
+    refRows[1].workflow='draft';await page.locator('#register-reload').click();
+    await page.locator('#register-merge').click();assert(await dialog.locator('#budget-merge-preview').isDisabled());
+    await dialog.locator('#budget-merge-mode').selectOption('comparison');assert.equal(await dialog.locator('[data-merge-id]').count(),3);
+    await dialog.locator('#budget-merge-close').click();
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();

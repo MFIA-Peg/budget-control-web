@@ -48,6 +48,12 @@
 <nav class="panel" aria-label="Budgeting navigation" id="nav"></nav><div id="budget-workspace-home"><div id="workspace"></div></div>
 <div id="budget-detail-anchor"></div><dialog id="budget-actual-shell" aria-labelledby="budget-detail-title"></dialog><section id="budget-detail-editor" aria-labelledby="budget-detail-title" hidden><div class="budget-detail-head"><div><h2 id="budget-detail-title"></h2><p id="budget-detail-caption" class="muted"></p></div><div class="actions"><button type="button" id="budget-detail-close">Back to Budget Register</button></div></div><nav class="budget-detail-tabs" aria-label="Budget detail tabs" id="budget-detail-tabs"></nav><div id="budget-editor-body"></div></section>
 <footer>Project Budgeting · shared records in SAR</footer></main>
+<dialog id="budget-merge-dialog" aria-labelledby="budget-merge-title" style="width:min(76rem,96vw);max-height:92vh;overflow:auto">
+  <div class="actions"><h2 id="budget-merge-title">Merge Budgets</h2><button type="button" id="budget-merge-close">Close</button></div>
+  <p class="muted">Compare estimates before approval, or consolidate individually approved budgets. The report never changes original references, approvals or owners.</p>
+  <label class="field">Merge mode<select id="budget-merge-mode"><option value="approved">Approved Consolidation</option><option value="comparison">Comparison (before or after approval)</option></select></label><div id="budget-merge-list"></div><button type="button" class="primary" id="budget-merge-preview">Merge selected budgets</button>
+  <p id="budget-merge-status" role="status"></p><div id="budget-merge-result" aria-live="polite"></div>
+</dialog>
 <dialog id="budget-behalf-dialog" aria-labelledby="budget-behalf-title" aria-describedby="budget-behalf-context">
   <form method="dialog">
     <h2 id="budget-behalf-title">Act on Behalf</h2>
@@ -358,7 +364,10 @@ function record(workspace){
   if(orderMode===STATUS_PRE&&workspace.poDate)throw Error('Clear the purchase order date for a preliminary budget.');
   if(orderMode===STATUS_PRE&&workspace.po.trim())throw Error('Choose Purchase order received if there is an order number, or clear the number to keep the budget preliminary.');
   if(!workspace.department?.trim()&&(page==='plan'||!saved.some(o=>o.id===workspace.id)))throw Error('Select or enter the budget department in Request Details before saving.');
-  if(workspace.po.trim()&&saved.some(o=>o.id!==workspace.id&&norm(o.po)===norm(workspace.po)))throw Error('This client purchase order number already exists. Open the budget with that number.');
+  if(sharedBudgetReference(workspace)){
+    const ref=workspace.sharedReferenceOrderId??workspace.sharedOrderId;
+    if(ref!=null&&saved.some(o=>o.id!==workspace.id&&String(o.sharedReferenceOrderId??o.sharedOrderId??'')===String(ref)&&o.companyId&&o.departmentId&&String(o.companyId)===String(workspace.companyId)&&String(o.departmentId)===String(workspace.departmentId)))throw Error('A budget already uses this client order in the selected company and department. Open that budget.');
+  }else if(workspace.po.trim()&&saved.some(o=>o.id!==workspace.id&&norm(o.po)===norm(workspace.po)))throw Error('This client purchase order number already exists. Open the budget with that number.');
   for(const lane of ['plan','actual']){
     const tx=workspace.data[lane].billing||[];
     for(const key of Object.keys(overheadGroups)){
@@ -472,6 +481,7 @@ function entryTable(rows,billing){
 
 function primaryRef(o){return o.po?.trim()||(documentStatus(o)===STATUS_PRE?o.ref:'');}
 function requestTitle(o){return primaryRef(o)||'Purchase order number required';}
+function budgetUploadReference(o){return sharedBudgetReference(o)?budgetNumber(o):primaryRef(o);}
 function budgetNumber(o){return o.budgetNumber||o.ref||o.id||'—';}
 function requestReference(o){const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));return order?.erp_code||o.clientPurchaseRequestNumber||(!o.sharedOrderId?o.ref:'')||'';}
 function budgetCompany(o){
@@ -479,10 +489,11 @@ function budgetCompany(o){
   const raw=o.companyName||o.company||order?.company_name||order?.company||liveCatalog?.company?.name||liveCatalog?.company;
   return typeof raw==='string'&&!/^\w{8}-\w{4}-/.test(raw)?raw:'';
 }
+function sharedBudgetReference(o){return !!(o.independentReference||o.sourceCustomerId||o.sourceProjectId||o.sharedReferenceOrderId||(!o.version&&window.budgetIndependentReferences?.()));}
 function budgetValue(o,inclusive=false){
   const key=inclusive?'projectValueAfterVat':'projectValueBeforeVat';
   const order=liveCatalog?.orders?.find(x=>String(x.id)===String(o.sharedOrderId));
-  const raw=o[key]??(!inclusive&&Number(order?.contract_value)>0?order.contract_value:null);
+  const raw=o[key]??(!sharedBudgetReference(o)&&!inclusive&&Number(order?.contract_value)>0?order.contract_value:null);
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
@@ -721,7 +732,8 @@ function recordedRefs(workspace,orders){
   const lookup=new Map();
   for(const w of orders.filter(o=>o.id!==workspace.id).concat(workspace)){
     for(const lane of ['plan','actual'])for(const key of costKeys)for(const r of w.data[lane][key]||[]){
-      if(r.mode==='Detailed'&&costReference(r,lane))lookup.set(detailKey(r,lane,key),primaryRef(w)||w.ref);
+      if(lane==='plan'&&w.id!==workspace.id&&(sharedBudgetReference(workspace)||sharedBudgetReference(w)))continue;
+      if(r.mode==='Detailed'&&costReference(r,lane))lookup.set(detailKey(r,lane,key),budgetUploadReference(w)||w.ref);
     }
   }
   return lookup;
@@ -743,7 +755,7 @@ function costSignature(r,key){
 }
 function checkUpload(raw,workspace=work,orders=saved){
   const good=[],errors=[],lookup=recordedRefs(workspace,orders),batch=new Map();
-  const validRef=norm(primaryRef(workspace));
+  const validRef=norm(budgetUploadReference(workspace));
   if(!validRef)throw Error('Open a budget with its client PO number or temporary estimate reference first.');
   const groupBy=new Map(costKeys.map(k=>[norm(groups[k]),k]));
   for(const item of raw){
@@ -802,7 +814,7 @@ function checkUpload(raw,workspace=work,orders=saved){
   return {good,errors};
 }
 function excelPanel(){
-  const ref=primaryRef(work);
+  const ref=budgetUploadReference(work);
   return '<section class="panel"><h2>Detailed Excel Import</h2><p class="muted">One workbook with a separate sheet for each cost category. Fill the relevant sheets, then upload the file once. Use only '+(page==='actual'?'Actual':'Budget')+' in the Entry Type column while this tab is open.</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Enter the purchase order number or choose Preliminary first')+'</strong></p><div class="actions"><button id="excel-download" type="button">Download Excel template by cost category</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label></div>'+
@@ -973,9 +985,9 @@ function bindBilling(){
 }
 
 
-function analytics(records,dept=''){
+function analytics(records,dept='',rangeOverride=null){
   const rows=[],months=new Map(),tot={plan:0,actual:0,expect:0,received:0,invoicePlan:0,invoiceActual:0,advancePlan:0,advanceActual:0,unscheduled:0};
-  const range=datesFor(), {from,to}=range;
+  const range=rangeOverride||datesFor(), {from,to}=range;
   const book=(month,key,cents)=>{if(!month)return;const v=months.get(month)||{plan:0,actual:0,expect:0,received:0,invoicePlan:0,invoiceActual:0,advancePlan:0,advanceActual:0};v[key]+=cents;months.set(month,v);tot[key]+=cents;};
   for(const order of records){
     const shares=dept?departmentShares(order):[];
@@ -1209,6 +1221,7 @@ E('budget-detail-close').onclick=closeBudgetEditor;
 E('budget-actual-shell').addEventListener('cancel',e=>{e.preventDefault();closeBudgetEditor();});
 
 function departmentChoices(){
+  if(sharedBudgetReference(work))return work.department?[work.department]:[];
   const scoped=liveCatalog?.departments||[];
   const list=scoped.filter(d=>!work.companyId||String(d.company_id??d.companyId??'')===String(work.companyId)||(!d.company_id&&!d.companyId&&!scoped.some(x=>x.company_id||x.companyId))).map(d=>d.name);
   if(!work.companyId)list.push(...saved.flatMap(o=>[o.department,...['plan','actual'].flatMap(l=>costKeys.flatMap(k=>(o.data[l][k]||[]).map(r=>r.department)))]));
@@ -1276,9 +1289,9 @@ function renderWorkspace(){
     return;
   }
   if(section==='register'){
-    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button><button type="button" id="register-merge">Merge Budgets</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
     E('register-new').onclick=()=>beginBudgetEditor(null,'plan');
-    bindLiveRegister();return;
+    E('register-merge').onclick=openBudgetMerge;bindLiveRegister();return;
   }
   if(section==='budget-dashboard'){
     const {tot,points,overflow}=analytics([work]);
@@ -1288,7 +1301,7 @@ function renderWorkspace(){
   }
   if(section==='header'){
     w.innerHTML=recordPanel()+(page==='plan'?'<section id="budget-project-intake" class="panel"></section>':'')+header()+(page==='plan'?'<details class="panel"><summary>Advanced allocations</summary><div id="allocation-panel">'+allocationPanel()+'</div></details>':'');
-    bindRecord();if(page==='plan'){bindAllocation();window.mountBudgetProjectIntake?.(E('budget-project-intake'));}
+    bindRecord();if(page==='plan'){bindAllocation();window.mountBudgetProjectIntake?.(E('budget-project-intake'));if(sharedBudgetReference(work)&&E('allocation-panel'))E('allocation-panel').closest('details').hidden=true;}
     const termFields=['advancePct','retentionPct'].map(k=>w.querySelector('[data-key="'+k+'"]').closest('label'));
     const advanced=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Advanced billing terms';
     advanced.append(summary,...termFields);w.querySelector('[data-key="poDate"]').closest('.grid').after(advanced);
@@ -1299,7 +1312,7 @@ function renderWorkspace(){
     if(page==='plan'&&!preliminary&&!work.poDate){const note=document.createElement('small');note.className='muted';note.textContent='Enter this date before submitting for review; you can save a draft without it.';poDate.closest('label').append(note);}
     const embeddedIntake=page==='plan'&&!work.sharedOrderId&&!budgetEditorLocked();
     for(const k of ['customer','project','department','po','requestRef']){
-      const field=w.querySelector('[data-key="'+k+'"]');field.readOnly=true;
+      const field=w.querySelector('[data-key="'+k+'"]');field.readOnly=!(page==='plan'&&sharedBudgetReference(work)&&['projectDelivery','projectFinalPayment'].includes(k)&&!work[k]);
       if((page==='plan'&&k==='department')||(embeddedIntake&&['customer','project','po'].includes(k)))field.closest('label').hidden=true;
     }
     const orderStatus=w.querySelector('[data-key="orderStatus"]');
@@ -1308,7 +1321,12 @@ function renderWorkspace(){
     if(mayChangeStatus){orderStatus.oninput=null;orderStatus.onchange=()=>window.setBudgetOrderStatus?.(orderStatus.value);}
     else if(page==='plan'&&work.sharedOrderId){const note=document.createElement('small');note.textContent='This saved budget retains its registered client purchase order.';orderStatus.closest('label').append(note);}
     const linkedOrder=liveCatalog?.orders?.find(o=>String(o.id)===String(work.sharedOrderId));
-    if(Number(linkedOrder?.contract_value)>0){
+    if(page==='plan'&&sharedBudgetReference(work)){
+      const note=document.createElement('small');note.className='muted';note.textContent='Enter this budget owner’s allocated share, not the full client contract repeated in other departments.';
+      w.querySelector('[data-key="projectValueBeforeVat"]').closest('label').append(note);
+      if(work.referenceCompanyName||work.referenceDepartmentName){const origin=document.createElement('p');origin.className='muted';origin.textContent='Shared reference origin: '+[work.referenceCompanyName,work.referenceDepartmentName].filter(Boolean).join(' / ');w.querySelector('[data-key="requestRef"]').closest('section').append(origin);}
+    }
+    if(!sharedBudgetReference(work)&&Number(linkedOrder?.contract_value)>0){
       const value=w.querySelector('[data-key="projectValueBeforeVat"]');value.readOnly=true;
       const note=document.createElement('small');note.className='muted';note.textContent='Taken from the selected client purchase order.';value.closest('label').append(note);
     }
@@ -1521,14 +1539,66 @@ async function openBudgetBehalfHistory(o){
   }catch(error){if(d.open&&d.dataset.load===marker)body.textContent=error.message;}
 }
 function mayOpenActual(o){return typeof o.mayEnterActualCosts==='boolean'||typeof o.mayEditOtherActuals==='boolean'?!!(o.mayEnterActualCosts||o.mayEditOtherActuals):!!o.mayEdit;}
+function budgetMergeKey(o){
+  const order=o.sharedReferenceOrderId??o.sharedOrderId, project=o.sourceProjectId, customer=o.sourceCustomerId;
+  return order!=null?'po:'+String(order):project!=null&&customer!=null?'estimate:'+customer+':'+project:'';
+}
+function mergeEligible(o,approvedOnly=true){return o.workflow!=='archived'&&(!approvedOnly||o.workflow==='approved')&&o.mayViewReports===true&&!!budgetMergeKey(o);}
+function mergeCostSummary(records,approvedOnly){
+  const labels=new Map([...Object.entries(groups).filter(([k])=>k!=='billing'),...Object.entries(overheadGroups)]);
+  const totals=new Map([...labels].map(([key])=>[key,{plan:0,actual:0}]));
+  const rows=records.map(o=>{
+    let planned=0,actual=0;
+    for(const lane of ['plan','actual'])for(const line of costLines(o,lane).lines){
+      const value=totals.get(line.key);if(value)value[lane]+=line.cents;
+      if(lane==='plan')planned+=line.cents;else actual+=line.cents;
+    }
+    return [budgetNumber(o),budgetCompany(o)||'—',o.department||'—',liveStatus(o),sar(planned/100),sar(actual/100),sar((actual-planned)/100),budgetValue(o)===null?'—':sar(budgetValue(o)),budgetValue(o,true)===null?'—':sar(budgetValue(o,true))];
+  });
+  const all=[...totals.values()].reduce((sum,v)=>({plan:sum.plan+v.plan,actual:sum.actual+v.actual}),{plan:0,actual:0});
+  return '<section class="panel"><h3>'+(approvedOnly?'Approved consolidated cost report':'Comparison only · not an approval')+'</h3><div class="grid kpis">'+kv('Estimated costs',all.plan)+kv('Actual costs',all.actual)+kv('Cost variance',all.actual-all.plan)+'</div>'+
+    table(['Budget No.','Owner company','Owner department','Status','Estimated costs','Actual costs','Variance','Separate value before VAT','Separate value incl. VAT'],rows)+
+    '<h3>Cost categories</h3>'+table(['Category','Estimated','Actual','Variance'],[...totals].map(([k,v])=>[labels.get(k),sar(v.plan/100),sar(v.actual/100),sar((v.actual-v.plan)/100)]))+
+    '<h3>Billing &amp; collections by budget</h3>'+table(['Budget No.','Planned billing excl. VAT','Actual billing excl. VAT','Expected collections','Actual collections'],records.map(o=>{const t=analytics([o],'',{from:'',to:''}).tot;return [budgetNumber(o),sar(t.invoicePlan/100),sar(t.invoiceActual/100),sar(t.expect/100),sar(t.received/100)];}))+'<p class="muted">The client purchase order value, billing and collections are not added across budgets; their underlying commercial references may overlap. The amounts above are each owner’s declared values, not a duplicated contract total.</p></section>';
+}
+function openBudgetMerge(){
+  const d=E('budget-merge-dialog'),status=E('budget-merge-status'),result=E('budget-merge-result'),host=E('budget-merge-list'),action=E('budget-merge-preview');
+  const mode=E('budget-merge-mode');mode.value='approved';
+  function renderChoices(){
+   const approvedOnly=mode.value==='approved';
+   const records=saved.filter(o=>mergeEligible(o,approvedOnly));const counts=new Map();
+   records.forEach(o=>{const k=budgetMergeKey(o);counts.set(k,(counts.get(k)||0)+1);});
+   const choices=records.filter(o=>counts.get(budgetMergeKey(o))>1);
+  host.innerHTML=choices.length?'<div class="cost-scroll"><table><thead><tr><th>Select</th><th>Budget No.</th><th>Company</th><th>Department</th><th>Project</th><th>Client PO</th><th>Status</th></tr></thead><tbody>'+choices.map(o=>'<tr><td><input type="checkbox" data-merge-id="'+esc(o.id)+'" aria-label="Merge '+esc(budgetNumber(o))+'"></td><td>'+esc(budgetNumber(o))+'</td><td>'+esc(budgetCompany(o)||'—')+'</td><td>'+esc(o.department||'—')+'</td><td>'+esc(o.project)+'</td><td>'+esc(o.po||'Preliminary')+'</td><td>'+esc(liveStatus(o))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No two eligible, report-authorized budgets share the same registered reference in this mode.</p>';
+   result.innerHTML='';status.textContent='';action.disabled=choices.length<2;
+  }
+  mode.onchange=renderChoices;renderChoices();d.showModal();
+  action.onclick=async()=>{
+    const ids=[...host.querySelectorAll('[data-merge-id]:checked')].map(x=>x.dataset.mergeId);
+    const approvedOnly=mode.value==='approved';
+    const selected=saved.filter(o=>ids.includes(o.id)&&mergeEligible(o,approvedOnly));
+    result.innerHTML='';
+    if(selected.length<2||selected.length!==ids.length){status.textContent='Select at least two eligible, report-authorized budgets.';return;}
+    if(new Set(selected.map(budgetMergeKey)).size!==1){status.textContent='Choose budgets sharing the same registered client purchase order, or the same preliminary project.';return;}
+    action.disabled=true;mode.disabled=true;status.textContent='Checking current budget stages and report permissions…';
+    try{
+      const merged=await liveRpc('project_budget_merge_preview',{p_ids:ids,p_approved_only:approvedOnly});
+      if(!d.open)return;
+      if(!Array.isArray(merged?.records)||merged.records.length!==ids.length)throw Error('The selected budgets could not be verified.');
+      status.textContent='Merged for reporting only. No budget was changed.';result.innerHTML=mergeCostSummary(merged.records,approvedOnly);
+    }catch(e){if(d.open)status.textContent=e.message;}
+    finally{mode.disabled=false;if(d.open)action.disabled=false;}
+  };
+}
+E('budget-merge-close').onclick=()=>E('budget-merge-dialog').close();
 function liveRegister(){
   const rows=saved.map(o=>{
     const before=budgetValue(o),after=budgetValue(o,true);
-    const query=norm([budgetNumber(o),o.project,o.customer,o.po,o.department,liveStatus(o)].join(' '));
-    return '<tr data-budget-keywords="'+esc(query)+'"><th scope="row">'+esc(budgetNumber(o))+'</th><td>'+esc(o.project)+'</td><td>'+esc(o.customer)+'</td><td class="register-value">'+(before===null?'—':sar(before))+'</td><td class="register-value">'+(after===null?'—':sar(after))+'</td><td>'+esc(o.po||'Preliminary')+'</td><td><span class="status '+(isApproved(o)?'approved':'pending')+'">'+liveStatus(o)+'</span></td><td><div class="actions row-actions"><button type="button" data-open-budget="'+esc(o.id)+'">Open</button>'+
+    const query=norm([budgetNumber(o),o.project,o.customer,o.po,o.department,budgetCompany(o),liveStatus(o)].join(' '));
+    return '<tr data-budget-keywords="'+esc(query)+'"><th scope="row">'+esc(budgetNumber(o))+'</th><td>'+esc(o.project)+'</td><td>'+esc(o.customer)+'</td><td>'+esc(budgetCompany(o)||'—')+'</td><td>'+esc(o.department||'—')+'</td><td class="register-value">'+(before===null?'—':sar(before))+'</td><td class="register-value">'+(after===null?'—':sar(after))+'</td><td>'+esc(o.po||'Preliminary')+'</td><td><span class="status '+(isApproved(o)?'approved':'pending')+'">'+liveStatus(o)+'</span></td><td><div class="actions row-actions"><button type="button" data-open-budget="'+esc(o.id)+'">Open</button>'+
       '<button type="button" data-actual-budget="'+esc(o.id)+'"'+(mayOpenActual(o)?'':' disabled title="Available on approved budgets with actual-entry permission"')+'>Add Actual Costs</button>'+registryButtons(o)+(budgetBehalfActions(o).length?'<button type="button" data-budget-behalf="'+esc(o.id)+'">Act on Behalf</button>':'')+(canActForBudget()?'<button type="button" data-budget-behalf-history="'+esc(o.id)+'">Act on Behalf History</button>':'')+'</div></td></tr>';
   }).join('');
-  return '<section class="panel"><h2>Budget Register</h2><label class="field budget-register-search">Search budgets<input type="search" id="register-search" placeholder="Budget number, project, customer or client PO" value="'+esc(registerSearch)+'"></label><p class="muted" id="register-match-count" role="status"></p><div class="cost-scroll" tabindex="0" aria-label="Budget register"><table class="register"><thead><tr><th>Budget No.</th><th>Project</th><th>Customer</th><th>Before VAT</th><th>Including VAT</th><th>Client PO</th><th>Budget status</th><th>Actions</th></tr></thead><tbody>'+rows+'<tr id="register-empty" hidden><td colspan="8">'+(saved.length?'No budgets match the search.':'No budgets have been saved to this workspace.')+'</td></tr></tbody></table></div><p id="register-status" role="status" class="muted">'+esc(saveNotice)+'</p></section>';
+  return '<section class="panel"><h2>Budget Register</h2><label class="field budget-register-search">Search budgets<input type="search" id="register-search" placeholder="Budget number, project, customer or client PO" value="'+esc(registerSearch)+'"></label><p class="muted" id="register-match-count" role="status"></p><div class="cost-scroll" tabindex="0" aria-label="Budget register"><table class="register"><thead><tr><th>Budget No.</th><th>Project</th><th>Customer</th><th>Company</th><th>Department</th><th>Before VAT</th><th>Including VAT</th><th>Client PO</th><th>Budget status</th><th>Actions</th></tr></thead><tbody>'+rows+'<tr id="register-empty" hidden><td colspan="10">'+(saved.length?'No budgets match the search.':'No budgets have been saved to this workspace.')+'</td></tr></tbody></table></div><p id="register-status" role="status" class="muted">'+esc(saveNotice)+'</p></section>';
 }
 function bindLiveRegister(){
   function filter(){
@@ -1562,5 +1632,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=11"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=12"></script></body></html>
 
