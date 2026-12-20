@@ -359,10 +359,17 @@ const origin='https://mock-budget.test';
     assert.deepEqual(finance,[8,800000,2400000,1200000,9,1,null]);
     const reducing=await page.evaluate(()=>{
       const o={projectStart:'2027-01-01',projectEnd:'2027-03-31',rates:{plan:{finance:12},actual:{finance:12}},data:{plan:{materials:[{mode:'Monthly',date:'2027-01',amount:120000,department:'Financial',class:'Variable OPEX'}],billing:[{kind:'Invoice',date:'2027-01-15',basis:'Fixed date',due:'2027-02-01',gross:20000},{kind:'Invoice',date:'2027-02-15',basis:'Fixed date',due:'2027-03-01',gross:100000}]},actual:{billing:[{kind:'Actual receipt',date:'2027-02-01',gross:20000},{kind:'Issued invoice',date:'2027-03-01',gross:100000}]} }};
-      const p=financingSchedule(o,'plan',12000000),a=financingSchedule(o,'actual',12000000),charges=costLines(o,'plan').lines.filter(x=>x.key==='finance').map(x=>[x.month,x.cents]);
+      const p=financingSchedule(o,'plan',12000000),a=financingSchedule(o,'actual',12000000,'2027-03-31'),charges=costLines(o,'plan').lines.filter(x=>x.key==='finance').map(x=>[x.month,x.cents]);
       return {plan:p.total,actual:a.total,remaining:p.remaining,principal:p.rows.map(x=>x.opening),charges};
     });
     assert.deepEqual(reducing,{plan:220000,actual:320000,remaining:0,principal:[12000000,10000000,0],charges:[['2027-01',120000],['2027-02',100000]]});
+    const overdue=await page.evaluate(()=>{
+      const o={projectStart:'2027-01-01',projectEnd:'2027-03-31',rates:{plan:{finance:12},actual:{}},data:{plan:{billing:[{kind:'Invoice',date:'2027-01-01',basis:'Fixed date',due:'2027-02-01',gross:120000}]},actual:{billing:[{kind:'Issued invoice',date:'2027-03-01',gross:120000},{kind:'Actual receipt',date:'2027-05-01',gross:120000}]}}};
+      const base=12000000;
+      return [financingSchedule(o,'plan',base).total,financingSchedule(o,'actual',base,'2027-04-15').total,financingTimingImpact(o,base,'2027-04-15').delay,financingSchedule(o,'actual',base,'2027-06-15').total,financingSchedule(o,'actual',base,'2026-12-31').total];
+    });
+    assert.deepEqual(overdue,[120000,480000,360000,480000,0]);
+
 
 
     await page.locator('[data-open-budget="b1"]').click();
