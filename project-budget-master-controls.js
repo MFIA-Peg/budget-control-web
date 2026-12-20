@@ -43,7 +43,7 @@
     };
    }
    for(const item of model.requests){
-    const row=document.createElement('article');row.textContent=(item.payload.name||item.payload.order_number||'Record revision')+' · '+item.state+(item.canonical_id?' · Record '+item.canonical_id:'');queue.append(row);
+    const row=document.createElement('article');row.textContent=(item.payload.name||item.payload.order_number||'Record revision')+' · '+(item.registered_directly?'Registered':item.state)+(item.canonical_id?' · Record '+item.canonical_id:'');queue.append(row);
     if(item.company_name||item.department_name){const org=document.createElement('p');org.textContent='Company: '+(item.company_name||'—')+' · Department: '+(item.department_name||'—');row.append(org);}
     if(item.kind==='project'){const dates=document.createElement('p');dates.textContent=[['Start',item.payload.start_date],['Closure',item.payload.end_date],['Customer Delivery',item.payload.delivery_date],['Final Payment',item.payload.final_payment_date]].filter(x=>x[1]).map(x=>x.join(': ')).join(' · ');if(dates.textContent)row.append(dates);}
     if(item.payload.cost_category){const category=document.createElement('p');category.textContent='Budget Cost / Project Category: '+item.payload.cost_category;row.append(category);}
