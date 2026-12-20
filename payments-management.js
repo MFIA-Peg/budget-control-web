@@ -562,6 +562,11 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   async function loadWorkspace(targetPage = 0) {
     const id = generation;
     const requestId = ++workspaceRequest;
+    const initialDraftData = !adminFrame ? Promise.allSettled([
+        rpc('native_filing_origins'),
+        archivedDrafts ? rpc('creator_workspace',{p_page:targetPage,p_view:creatorView}) :
+          rpc('native_bank_workspace',{p_page:targetPage,p_view:creatorView})
+    ]) : null;
     const result=await rpc('native_bootstrap');
     if (id !== generation || requestId !== workspaceRequest) return false;
     if (result?.state==='ready' && result.administrator && !adminFrame) {
@@ -583,11 +588,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       $('#pras-stages').hidden=false;
     }
     if (!adminFrame) {
-      const native = await Promise.allSettled([
-        rpc('native_filing_origins'),
-        archivedDrafts ? rpc('creator_workspace',{p_page:targetPage,p_view:creatorView}) :
-          rpc('native_bank_workspace',{p_page:targetPage,p_view:creatorView})
-      ]);
+      const native = await initialDraftData;
       if (id !== generation || requestId !== workspaceRequest) return false;
       result.nativeOrigins=native[0].status==='fulfilled' && Array.isArray(native[0].value) ? native[0].value : [];
       result.drafts=archivedDrafts && native[1].status==='fulfilled' ? native[1].value?.drafts??[] : [];
@@ -645,10 +646,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       }
       return false;
     };
-    const definitions=await retry(()=>masterData.configureTreasury());
-    const opened=centralOpening?await retry(()=>centralOpening.open()):true;
-    const adjusted=balanceAdjustments?await retry(()=>balanceAdjustments.open()):true;
-    const funded=cashFunding?await retry(async()=>{
+    const loadFunding=()=>cashFunding?retry(async()=>{
       const companies=await cashFunding.open();
       if(!valid()||!Array.isArray(companies))return false;
       fiscal.configure({companies:companies.filter(c=>c.can_finance)});
@@ -656,7 +654,11 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       if(banks.length)void interbank?.open({companies:banks});else interbank?.reset();
       bankCollections?.open(companies);
       return true;
-    }):true;
+    }):Promise.resolve(true);
+    const [[definitions,opened],[adjusted,funded]]=await Promise.all([
+      (async()=>[await retry(()=>masterData.configureTreasury()),centralOpening?await retry(()=>centralOpening.open()):true])(),
+      (async()=>[balanceAdjustments?await retry(()=>balanceAdjustments.open()):true,await loadFunding()])()
+    ]);
     if(!valid())return;
     const ok=definitions&&opened&&adjusted&&funded;
     bankRetry.hidden=ok;
