@@ -6,7 +6,7 @@
   budget:{entry:'Initiator',reviewer:'Department Manager',procurement_manager:'Procurement Manager',approver:'Finance Manager',actuals:'Actual Cost Entry',report:'Reports'},
   pricing:{entry:'Procurement Officer',reviewer:'Department Manager',project_manager:'Project Manager',approver:'Finance Manager',issuer:'Vendor PO Issuer',report:'Reports'}
  };
- const common={add:'Add',edit:'Edit',delete:'Delete',submit:'Send for review',issue:'Issue Vendor PO',read:'View Reports',export:'Export Reports',review:'Review',review_second:'Second review',technical_review:'Technical review',return:'Return',approve:'Approve',upload:'Upload bank transfers',proof:'Attach proof',post:'Post accounting entry',enter:'Enter actual costs'};
+ const common={request_comparison:'Request Comparison',department_comparison:'Department Comparison',customer_comparison:'Customer Comparison',project_comparison:'Project Comparison',company_comparison:'Company Comparison',add:'Add',edit:'Edit',delete:'Delete',submit:'Send for review',issue:'Issue Vendor PO',read:'View Reports',export:'Export Reports',review:'Review',review_second:'Second review',technical_review:'Technical review',return:'Return',approve:'Approve',upload:'Upload bank transfers',proof:'Attach proof',post:'Post accounting entry',enter:'Enter actual costs'};
  function title(code){return String(code||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());}
  function permission(portal,role,code){
   if(code==='add'&&portal==='pricing')return 'Create comparison';

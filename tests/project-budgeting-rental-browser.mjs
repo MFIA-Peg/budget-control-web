@@ -8,7 +8,8 @@ const assets=Object.fromEntries(await Promise.all(['project-budgeting.html','pro
 const id='20000000-0000-0000-0000-000000000001';
 const p={startMode:'Set up then operate',setupStart:'2027-01-01',plannedStart:'2027-02-01',end:'2027-04-30',revenueMode:'Fixed + production',fixed:'20000',rate:'0.75',forecast:'50000',days:'30'};
 const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type,apikey','access-control-allow-methods':'POST,OPTIONS'};
-const fixture={id,ref:'EST-AABBCCDDEE',version:1,workflow:'draft',mayEdit:true,customer:'Example',project:'Water Treatment',department:'Operations',type:'Build & Operate / Monthly Rental',orderStatus:'Preliminary — awaiting purchase order',po:'',poDate:'',projectStart:'2027-01-01',projectEnd:'2027-04-30',rentalPlan:p,data:{plan:{materials:[{mode:'Monthly',department:'Operations',class:'CAPEX / investment',date:'2027-01',amount:'90000',rentalPhase:'Setup'}]},actual:{billing:[{kind:'Issued invoice',invoice:'INV-01',date:'2027-02-28',gross:57500},{kind:'Actual receipt',invoice:'REC-01',link:'INV-01',date:'2027-03-15',gross:57500}]}}};
+const reports=['request','department','customer','project','company'];
+const fixture={mayViewReportKinds:reports,mayExportReports:true,id,ref:'EST-AABBCCDDEE',version:1,workflow:'draft',mayEdit:true,customer:'Example',project:'Water Treatment',department:'Operations',type:'Build & Operate / Monthly Rental',orderStatus:'Preliminary — awaiting purchase order',po:'',poDate:'',projectStart:'2027-01-01',projectEnd:'2027-04-30',rentalPlan:p,data:{plan:{materials:[{mode:'Monthly',department:'Operations',class:'CAPEX / investment',date:'2027-01',amount:'90000',rentalPhase:'Setup'}]},actual:{billing:[{kind:'Issued invoice',invoice:'INV-01',date:'2027-02-28',gross:57500},{kind:'Actual receipt',invoice:'REC-01',link:'INV-01',date:'2027-03-15',gross:57500}]}}};
 try {
  for(const width of [1440,390]){
   let current=structuredClone(fixture), writes=0;
@@ -20,8 +21,8 @@ try {
    if(r.request().method()==='OPTIONS')return r.fulfill({status:204,headers});
    const rpc=r.request().url().split('/').at(-1), params=r.request().postDataJSON();
    let json;
-   if(rpc==='project_budget_action'){writes++;current={...params.p_payload,version:current.version+1,workflow:current.workflow,mayEdit:true};json=current;}
-   if(rpc==='project_budget_catalog')json={access:{can_view:true,can_input:true},departments:[{name:'Operations'}],orders:[]};
+   if(rpc==='project_budget_action'){writes++;current={...params.p_payload,version:current.version+1,workflow:current.workflow,mayViewReportKinds:reports,mayExportReports:true,mayEdit:true};json=current;}
+   if(rpc==='project_budget_catalog')json={access:{can_view:true,can_input:true,report_scopes:reports},departments:[{name:'Operations'}],orders:[]};
    if(rpc==='project_budget_list')json={records:[current]};
    return r.fulfill({status:200,headers,json:json||{}});
   });

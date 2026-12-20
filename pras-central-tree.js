@@ -16,7 +16,13 @@
   issue:'إصدار أمر شراء للمورّد',submit:'إرسال للمراجعة',technical_review:'مراجعة فنية',export:'تصدير التقارير',read:'عرض التقارير'};
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
  const budgetRoles={entry:['المنشئ','Initiator'],reviewer:['مدير القسم','Department Manager'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
- const budgetDirect={report:{read:['عرض التقارير','View Reports'],export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
+ const budgetDirect={report:{
+ request_comparison:['مقارنة الطلب','Request Comparison'],
+ department_comparison:['مقارنة الأقسام','Department Comparison'],
+ customer_comparison:['مقارنة العملاء','Customer Comparison'],
+ project_comparison:['مقارنة المشاريع','Project Comparison'],
+ company_comparison:['مقارنة الشركات','Company Comparison'],
+ export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
  const reportChoices={budget:budgetDirect.report,pras:{read:['عرض التقارير','Read Reports'],export:['تصدير التقارير','Export Reports']}};
  const budgetActions={add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit to Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
  const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'&&k==='creator'?tr('المنشئ','Initiator'):p==='pras'?(language()==='en'?(k==='finance'?'Finance Manager':rolesEn[k]||label):label):language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
@@ -408,8 +414,12 @@
  }
  const items=branch(sub,key,roleLabel(portalKey,role,label),false);
  for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
+ if(portalKey==='budget'){
+  el('small',items,role==='approver'?tr('المدير المالي يرى التقارير الخمسة تلقائياً ضمن شركته؛ التصدير مستقل.','Finance Manager sees all five reports automatically within the assigned company; export is independent.'):tr('عرض التقارير (اختيارات مستقلة)','View Reports (individual choices)'));
+ }
  const reports=reportChoices[portalKey]?appendReportChoices(items,sub,pk,meta,portalKey):[];
- rolePresets.set(key,[...visible.map(a=>key+'/'+a),...reports]);
+ // Checking a Budget workflow role must not automatically select any report.
+ rolePresets.set(key,[...visible.map(a=>key+'/'+a),...(portalKey==='budget'?[]:reports)]);
  }
  }}
  status.textContent=canSave?help:tr('عرض فقط. جلسة التحقق غير نشطة. سجّل الدخول من الرئيسية من جديد.','Read only. Your verified session is not active. Sign in again from Workspace Home.');sync()
