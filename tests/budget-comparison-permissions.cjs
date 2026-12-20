@@ -20,7 +20,9 @@ const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/2026
    create view pras_private.central_effective as
     select n.member,n.path,split_part(n.path,'/',1)::uuid company_id,split_part(n.path,'/',2) department_id,split_part(n.path,'/',3) portal
     from pras_private.central_nodes n join pras_private.central_paths p using(path) where p.depth=5 and not exists(select from generate_series(1,4) i where not exists(select from pras_private.central_nodes a where a.member=n.member and a.path=array_to_string((string_to_array(n.path,'/'))[1:i],'/')));
-   create function project_budget_live.workflow_role_allowed(c uuid,d bigint,r text,p text) returns boolean language sql stable as $$select exists(select from pras_private.central_effective where member=auth.uid() and company_id=c and department_id=d::text and path=concat_ws('/',c,d,'budget',r,p))$$;
+   create table pras_private.departments(id bigint,shared_id bigint);
+   insert into pras_private.departments values (1,1),(2,2),(3,3);
+   create function project_budget_live.workflow_role_allowed(p_company uuid,p_shared_department bigint,p_role text,p_permission text) returns boolean language sql stable as $$select exists(select from pras_private.central_effective e join pras_private.departments d on d.id::text=e.department_id join workspace_org_private.company_departments s on s.company_id=e.company_id and s.shared_department_id=d.shared_id where e.member=auth.uid() and e.company_id=p_company and e.portal='budget' and d.shared_id=p_shared_department and split_part(e.path,'/',4)=p_role and split_part(e.path,'/',5)=p_permission)$$;
    create function project_budget_live.workflow_allowed_for_all(c uuid,ds bigint[],r text,p text) returns boolean language sql stable as $$select c is not null and cardinality(ds)>0 and not exists(select from unnest(ds) d where not project_budget_live.workflow_role_allowed(c,d,r,p))$$;
    create function project_budget_live.workflow_company_department(c uuid,p text) returns bigint language sql stable as $$select case when c='${co}'::uuid then 2 else 3 end$$;
    create function project_budget_live.is_system_admin() returns boolean language sql as $$select false$$;
@@ -57,6 +59,31 @@ const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/2026
   await assert.rejects(db.query('select public.project_budget_merge_preview($1,false)',[[uid(101),uid(102)]]),/report-authorized/);
   assert.deepEqual((await db.query('select project_budget_live.available_report_kinds() kinds')).rows[0].kinds,['customer']);
   assert.equal((await db.query("select has_function_privilege('authenticated','project_budget_live.report_kinds(uuid,bigint[])','execute') v")).rows[0].v,false);
+  // Compare all old/new permission decisions for every fixture actor, company,
+  // department set, role and leaf, including invalid/empty inputs.
+  const snapshot=async()=>{
+   const out=[];
+   for(const n of [1,2,3,4]){
+    await actor(n);
+    out.push((await db.query(`select project_budget_live.available_report_kinds() available`)).rows);
+    for(const c of [co,other,null]){
+     for(const deps of [[1],[2],[3],[1,2],[1,1],[],[null],null]){
+      out.push((await db.query('select project_budget_live.report_kinds($1,$2) kinds',[c,deps])).rows);
+     }
+     out.push((await db.query(`select d,r,p,project_budget_live.workflow_role_allowed($1,d,r,p) ok from unnest(array[1,2,3,null]::bigint[]) d cross join (values ('entry','edit'),('approver','approve'),('report','customer_comparison'),('report','company_comparison'),('report','read'),('report','export'),('bogus','invalid')) v(r,p) order by d,r,p`,[c])).rows);
+    }
+    out.push(await states());
+   }
+   return out;
+  };
+  const old=await snapshot();
+  await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261220194500_budget_permission_read_timeout.sql'),'utf8'));
+  assert.deepEqual(await snapshot(),old);
+  for(const signature of ['workflow_role_allowed(uuid,bigint,text,text)','report_kinds(uuid,bigint[])','available_report_kinds()']){
+    for(const role of ['anon','authenticated']){
+      assert.equal((await db.query("select has_function_privilege($1,$2,'execute') v",[role,'project_budget_live.'+signature])).rows[0].v,false);
+    }
+  }
   console.log('PASS: legacy grants, independently selectable scopes, scoped finance exception, operational isolation, and refused unauthorized consolidation');
  }finally{await db.close()}
 })().catch(e=>{console.error(e);process.exit(1)});
