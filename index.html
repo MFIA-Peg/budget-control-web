@@ -788,23 +788,22 @@ async function openSession(){
   await openCentralAdministration();
   return;
  }
- const pricing=await rpc('pricing_access',{}).catch(()=>({can_enter:false}));
- const assigned=await rpc('my_pricing_assignments',{}).catch(()=>[]);
- currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
- byId('assigned-workspace-entry').hidden=true;
- const [legacyShared,scopedShared]=await Promise.all([
-  rpc('shared_history_access',{}).catch(()=>false),rpc('scoped_shared_data',{p_register:'access'}).catch(()=>false)
- ]);
- currentScopedSharedData=scopedShared===true;
- const sharedHistory=legacyShared===true||currentScopedSharedData;
- // The Budget catalog is already gated by the signed-in account's effective Budget tree leaves.
- // The pricing assignment endpoint only describes Pricing, not Budget.
- const [projectManager,poIssuer,pras,scopedBudget,monitorAvailable]=await Promise.all([
-  rpc('pricing_project_manager_access',{}).catch(()=>false),rpc('pricing_line_inbox_access',{}).catch(()=>false),
+ // Independent, authenticated workspace discovery: wait once before painting any card.
+ const [pricing,assigned,legacyShared,scopedShared,projectManager,poIssuer,pras,scopedBudget,monitorAvailable]=await Promise.all([
+  rpc('pricing_access',{}).catch(()=>({can_enter:false})),
+  rpc('my_pricing_assignments',{}).catch(()=>[]),
+  rpc('shared_history_access',{}).catch(()=>false),
+  rpc('scoped_shared_data',{p_register:'access'}).catch(()=>false),
+  rpc('pricing_project_manager_access',{}).catch(()=>false),
+  rpc('pricing_line_inbox_access',{}).catch(()=>false),
   rpc('pras_access',{}).then(value=>value===true).catch(()=>false),
   access.can_view ? Promise.resolve(false) : request(session,'/rest/v1/rpc/project_budget_catalog',{}).then(value=>value?.access?.can_view===true).catch(()=>false),
   rpc('workflow_monitoring_access',{}).then(value=>value===true).catch(()=>false)
  ]);
+ currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
+ byId('assigned-workspace-entry').hidden=true;
+ currentScopedSharedData=scopedShared===true;
+ const sharedHistory=legacyShared===true||currentScopedSharedData;
  const budgetAvailable=access.can_view||scopedBudget||hasAssignedWorkspace('budget');
  if(!access.finance_admin&&!access.system_admin&&!budgetAvailable&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras&&!monitorAvailable&&!currentWorkspaceEntries.length){
   const error=new Error('This account has no active workspace permission.');
@@ -821,7 +820,7 @@ async function openSession(){
   e.role_code==='approver'&&['approve','return'].includes(e.permission_code) ||
   e.role_code==='actuals'&&e.permission_code==='enter' || e.role_code==='report'&&['read','export'].includes(e.permission_code)
  ));
- budgetCard.href=access.can_view||scopedBudget||budgetAssignedAction?'./project-budgeting.html?v=scoped-budget-flow':assignedWorkspaceUrl('budget');
+ budgetCard.href=access.can_view||scopedBudget||budgetAssignedAction?'./project-budgeting.html?v=scoped-budget-flow-2':assignedWorkspaceUrl('budget');
  currentPricingDestination=supplierPricingHomeDestination(pricing,hasAssignedWorkspace('pricing'),projectManager,poIssuer);
  byId('pricing-module').hidden=!currentPricingDestination;
  byId('shared-history-module').hidden=!sharedHistory;
@@ -847,7 +846,7 @@ async function openSession(){
  }
  const retired=new Set(['budget','dashboard','order-analysis','project-plans','project-actuals','planned-invoices','planned-receipts','actual-invoices','actual-receipts','cash','costs','members']);
  if(retired.has(requestedView)||requested.searchParams.get('module')==='budget'){
-   if(access.can_view){location.replace('./project-budgeting.html?v=scoped-budget-flow');return;}
+   if(access.can_view){location.replace('./project-budgeting.html?v=scoped-budget-flow-2');return;}
    requested.searchParams.delete('view');requested.searchParams.delete('module');history.replaceState(null,'',requested);
  }
 }

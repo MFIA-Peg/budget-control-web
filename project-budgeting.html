@@ -1337,10 +1337,10 @@ async function fetchBudgets(){
 }
 async function bootLive(){
   try{
-    if((await liveRpc('access',{}))?.system_admin===true){location.replace('./?view=system-administration');return;}
-    liveCatalog=await liveRpc('project_budget_catalog',{});
-    if(!liveCatalog?.access?.can_view)throw Error('This account does not have Budget access.');
-    saved=await fetchBudgets();liveReady=true;work=structuredClone(saved[0]||fresh());render();
+    if((await liveRpc('budget_v2_access',{}))?.system_admin===true){location.replace('./?view=system-administration');return;}
+    const [catalog,register]=await Promise.all([liveRpc('project_budget_catalog',{}),fetchBudgets()]);
+    if(!catalog?.access?.can_view)throw Error('This account does not have Budget access.');
+    liveCatalog=catalog;saved=register;liveReady=true;work=structuredClone(saved[0]||fresh());render();
   }catch(e){E('nav').hidden=true;E('workspace').innerHTML='<section class="panel"><h2>Project Budgeting sign-in</h2><p>'+esc(e.message)+'</p><a href="./">Open Workspace Home</a></section>';}
 }
 function liveStatus(o){return {draft:'Draft',submitted:'Submitted for review',reviewed:typeof o.mayReviewSecond==='boolean'?'Department review complete':'Reviewed · awaiting approval',procurement_reviewed:'Procurement review complete · awaiting finance',approved:'Approved',archived:'Archived'}[o.workflow]||'Draft';}
