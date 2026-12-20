@@ -495,15 +495,15 @@ const origin='https://mock-budget.test';
     await page.locator('[data-key="retentionPct"]').fill('5');await page.locator('[data-key="projectDelivery"]').fill('2027-06-30');await page.locator('[data-key="retentionDays"]').fill('30');await page.locator('[data-key="paymentDays"]').fill('30');
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Direct Labor',exact:true}).click();
-    for(const [i,basis,rate,hours,expected] of [[0,'Monthly',4500,'','50,227.50 SAR'],[1,'Daily',100,'','33,485.00 SAR'],[2,'Hourly',30,'100','5,550.00 SAR']]){
+    for(const [i,basis,rate,hours,workers,expected] of [[0,'Monthly',4500,'',3,'150,682.50 SAR'],[1,'Daily',100,'',2,'66,970.00 SAR'],[2,'Hourly',30,'100',4,'22,200.00 SAR']]){
       await page.getByRole('button',{name:'Add Detailed',exact:true}).click();
       const f=k=>page.locator('[data-row="'+i+'"][data-key="'+k+'"]');
-      await f('job').fill('Labor '+i);await f('class').selectOption('Variable OPEX');
+      assert.equal(await f('workers').inputValue(),'1');await f('workers').fill(String(workers));await f('job').fill('Labor '+i);await f('class').selectOption('Variable OPEX');
       await f('start').fill('2027-01-01');await f('end').fill('2027-06-30');
       await f('laborBasis').selectOption(basis);await f('laborRate').fill(String(rate));
       if(hours)await f('laborHours').fill(hours);
       await f('benefits').fill('85');assert((await page.locator('#value'+i).innerText()).includes(expected),basis);
-      assert.equal(await f('divisor').count(),0);
+      assert.equal(await f('divisor').count(),0);await f('workers').fill('1.5');assert.match(await page.locator('#value'+i).innerText(),/positive whole number/);await f('workers').fill(String(workers));
     }
     for(let i=3;i>=1;i--)await page.getByRole('button',{name:'Remove line '+i,exact:true}).click();
     await page.getByRole('button',{name:'Project Assets',exact:true}).click();
@@ -518,9 +518,10 @@ const origin='https://mock-budget.test';
     assert.match(await page.locator('#value1').innerText(),/8,333\.33 SAR/);
     assert.match(await page.locator('#total').innerText(),/15,000\.00 SAR/);
     await page.setViewportSize({width:1440,height:1000});
-    assert.equal(await page.locator('.erp-record-card').count(),2);
-    assert.equal(await page.locator('.erp-record-card').first().locator('.erp-form-group').count(),3);
-    assert.equal(await page.evaluate(()=>document.querySelector('.erp-entry-list').scrollWidth>document.querySelector('.erp-entry-list').clientWidth+2),false);
+    assert.equal(await page.locator('.erp-cost-grid tbody tr').count(),2);
+    assert.equal(await page.locator('.erp-cost-grid table').count(),1);
+    assert.equal(await page.locator('.erp-record-card').count(),0);
+    assert.equal(await page.evaluate(()=>document.documentElement.scrollWidth>window.innerWidth+2),false);
     if(process.env.BUDGET_FORM_SCREENSHOTS)await page.screenshot({path:process.env.BUDGET_FORM_SCREENSHOTS+'/budget-assets-desktop.png',fullPage:true});
 
     assert.deepEqual(await page.evaluate(()=>work.data.plan.assets.map(r=>r.life)),['60','120']);
@@ -539,7 +540,7 @@ const origin='https://mock-budget.test';
       const ref=w.getWorksheet('Budget Information').getCell('B2').value;w.getWorksheet('Budget Information').getCell('B8').value='2027-01-01';
       const sample={
        'Materials':{'Description':'Steel bolts','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30,'Payment Terms':'30 days','Supplier Due Date':'2027-02-02'},
-       'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Benefits (%)':10},
+       'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Benefits (%)':10,'Number of Workers':3},
        'Rented Equipment':{'Description':'Crane','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Monthly Rate (SAR)':6000,'Days per Monthly Rate':30},
        'Logistics & Services':{'Description':'Delivery','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':3,'Unit Price (SAR)':50},
        'Subcontractors':{'Description':'Installation','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250,'Payment Terms':'Upon completion','Supplier Due Date':'2027-01-10'},
@@ -578,7 +579,7 @@ const origin='https://mock-budget.test';
     await upload.setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
     await page.getByText('9 validated row(s): 9 budget, 0 actual.',{exact:true}).waitFor();
     const preview=await page.locator('#excel-preview').innerText();
-    for(const amount of ['60.00 SAR','550.00 SAR','600.00 SAR','150.00 SAR','250.00 SAR','1,000.00 SAR','300.00 SAR'])assert(preview.includes(amount),amount);
+    for(const amount of ['60.00 SAR','1,650.00 SAR','600.00 SAR','150.00 SAR','250.00 SAR','1,000.00 SAR','300.00 SAR'])assert(preview.includes(amount),amount);
     await page.locator('#excel-clear').click();
     assert.equal(await upload.inputValue(),'');assert.equal(await page.locator('#excel-import').count(),0);
     await upload.setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
@@ -590,7 +591,7 @@ const origin='https://mock-budget.test';
     await page.getByText('9 row(s) need correction. No costs were added.',{exact:true}).waitFor();
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.equal(draft.data.plan.materials[0].qty,'2');assert.equal(draft.data.plan.materials[0].rate,'30');assert.equal(draft.data.plan.materials[0].amount,undefined);
-    assert.equal(draft.data.plan.contract[0].amount,'250');assert.equal(draft.data.plan.labor[0].date,'2027-01-03');
+    assert.equal(draft.data.plan.contract[0].amount,'250');assert.equal(draft.data.plan.labor[0].date,'2027-01-03');assert.equal(draft.data.plan.labor[0].workers,'3');
     assert.equal(draft.data.plan.materials.length,1);
     assert.equal(draft.data.plan.materials[0].terms,'30 days');assert.equal(draft.data.plan.materials[0].due,'2027-02-02');
     assert.equal(draft.data.plan.contract[0].terms,'Upon completion');assert.equal(draft.data.plan.contract[0].due,'2027-01-10');
@@ -655,6 +656,12 @@ const origin='https://mock-budget.test';
     const actualFixtures=await page.evaluate(async ({bytes,ref})=>{
       const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
       const s=w.getWorksheet('Materials'),index=new Map();s.getRow(1).eachCell((c,i)=>index.set(c.value,i));
+      const labor=w.getWorksheet('Direct Labor'),ix=new Map();labor.getRow(1).eachCell((c,i)=>ix.set(c.value,i));if(!ix.has('Number of Workers'))throw Error('Actual headcount header missing');
+      const laborRow={'Budget Reference':ref,'Entry Type':'Actual','Line Reference':'ACT-LABOR','Date':'2027-01-05','Description':'Welder','Department':'Fabrication','Cost Class':'Variable OPEX','Start Date':'2027-01-01','End Date':'2027-01-05','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Number of Workers':3,'Benefits (%)':10,'Amount (SAR)':1650};
+      for(const [k,v] of Object.entries(laborRow))labor.getCell(2,ix.get(k)).value=v;
+      const laborInput=await readExcel(new File([await w.xlsx.writeBuffer()],'labor-fixture.xlsx',{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
+      const checked=checkUpload(laborInput,work,saved);if(checked.errors.length||Math.round(checked.good[0].amount*100)!==165000||checked.good[0].row.workers!=='3')throw Error('Actual labor headcount import did not calculate 1650: '+JSON.stringify(checked.errors));
+      labor.getRow(2).values=[];
       const row={'Budget Reference':ref,'Entry Type':'Actual','Line Reference':'ACT-001','Date':'2027-01-05','Description':'Posted bolts','Department':'Fabrication','Cost Class':'Variable OPEX','Quantity':2,'Unit Price (SAR)':30};
       for(const [k,v] of Object.entries(row))s.getCell(2,index.get(k)).value=v;
       s.getCell(2,index.get('Amount (SAR)')).value={formula:'2*30',result:60};

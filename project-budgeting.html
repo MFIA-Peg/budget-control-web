@@ -36,7 +36,7 @@
 .dashboard-chart-metrics dt{font-size:.74rem;color:#37536d}
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
 .chart-axis-labels{font-size:.76rem;margin:.35rem 0}
-</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=2">
+</style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=3">
 <script defer src="./workspace-user-name.js?v=1"></script>
 </head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
@@ -430,6 +430,7 @@ function record(workspace){
       if(new Set(rows.map(r=>r.mode==='Detailed'?'Detailed':'Summary')).size>1)throw Error(groups[key]+': use either summary or detailed entries for the whole category, not both.');
       for(const r of rows){
         const [a,b]=ranges(key,r), days=period(a,b);
+        if(key==='labor'&&r.mode==='Detailed'&&!validLaborWorkers(r))throw Error('Direct Labor: Number of Workers must be a positive whole number.');
         if(!r.department?.trim()||!r.class||!days||days>36600||result(key,r,lane)[0]<=0)throw Error(groups[key]+': enter the department, cost class, dates and positive cost for every row.');
         if(r.mode==='Detailed'&&!String(r.item||r.job||'').trim())throw Error(groups[key]+': enter the description for each detailed row.');
         if(key==='assets'&&r.mode==='Detailed'&&(n(r.allocation)>100||n(r.residual)>n(r.cost)))throw Error('Project Assets: allocation cannot exceed 100% and residual value cannot exceed purchase cost.');
@@ -573,14 +574,18 @@ function formGroup(title,content){return '<section class="erp-form-group"><h3>'+
 function formGroups(groups){return '<div class="erp-form-groups'+(groups.length===2?' erp-two-groups':'')+'">'+groups.join('')+'</div>';}
 function entryTable(rows,billing){
   if(!rows.length)return '<p class="erp-empty muted repeat">No lines yet. Choose an entry type above to add the first line.</p>';
-  const identity=new Set(['department','class','rentalPhase','item','job','vendor','source','lineRef','unit']);
-  const dates=new Set(['start','end','date','updated','terms','due']);
-  return '<div class="erp-entry-list cost-scroll" aria-label="'+esc(groups[section])+' rows">'+rows.map((r,i)=>{
-    const fieldsForRow=fields(section,r),renderField=f=>label(f,f[0]==='life'&&section==='assets'&&r.life!==''&&r.life!=null?Number(r.life)/12:f[0]==='laborBasis'&&!r.laborBasis?'Legacy monthly':r[f[0]],'data-row="'+i+'"'+(f[0]==='department'?' list="cost-department-options"':''));
-    const categories=[['Line details',fieldsForRow.filter(f=>identity.has(f[0]))],['Cost basis',fieldsForRow.filter(f=>!identity.has(f[0])&&!dates.has(f[0]))],['Dates & terms',fieldsForRow.filter(f=>dates.has(f[0]))]].filter(([,fs])=>fs.length);
-    if(r.mode!=='Detailed'&&categories.length===3){categories[1][1].push(...categories[2][1]);categories.pop();}
-    return '<article class="erp-record-card" aria-label="Line '+(i+1)+'"><div class="erp-record-header"><div><strong>Line '+(i+1)+'</strong><span class="erp-record-mode">'+esc(billing?'Billing':r.mode)+'</span></div><button type="button" class="danger erp-remove" data-remove="'+i+'" aria-label="Remove line '+(i+1)+'">Remove</button></div>'+formGroups(categories.map(([title,fs])=>formGroup(title,fs.map(renderField).join(''))))+'<div class="erp-record-total"><span>Calculated amount</span><strong id="value'+i+'" class="amount" aria-live="polite"></strong></div></article>';
-  }).join('')+'</div>';
+  const rowFields=rows.map(r=>new Map(fields(section,r).map(f=>[f[0],f])));
+  const all=[...new Map(rowFields.flatMap(m=>[...m])).values()];
+  const head=all.map(f=>'<th scope="col" data-col="'+esc(f[0])+'">'+esc(f[1])+'</th>').join('');
+  return '<div class="cost-scroll erp-cost-grid" tabindex="0" aria-label="'+esc(groups[section])+' rows"><table class="cost-entry"><thead><tr><th scope="col">Line</th>'+head+'<th scope="col" class="cost-grid-amount">Amount / calculation</th><th scope="col">Action</th></tr></thead><tbody>'+
+    rows.map((r,i)=>{
+      const cells=all.map(([key])=>{
+        const f=rowFields[i].get(key);
+        const value=key==='life'&&section==='assets'&&r.life!==''&&r.life!=null?Number(r.life)/12:key==='laborBasis'&&!r.laborBasis?'Legacy monthly':key==='workers'?(r.workers??1):r[key];
+        return '<td data-col="'+esc(key)+'">'+(f?label(f,value,'data-row="'+i+'"'+(key==='department'?' list="cost-department-options"':'')).replace('<label class="field">'+f[1],'<label class="field"><span class="sr-only">'+esc(f[1])+' · line '+(i+1)+'</span>'):'<span aria-label="Not applicable">—</span>')+'</td>';
+      }).join('');
+      return '<tr><th scope="row">'+(i+1)+'<small>'+esc(billing?'Billing':r.mode)+'</small></th>'+cells+'<td id="value'+i+'" class="amount cost-grid-amount" aria-live="polite"></td><td><button type="button" class="danger erp-remove" data-remove="'+i+'" aria-label="Remove line '+(i+1)+'">Remove</button></td></tr>';
+    }).join('')+'</tbody></table></div>';
 }
 
 
@@ -710,13 +715,13 @@ const isPlanInvoice=r=>r.kind==='Invoice'||r.kind===PLAN_ADV;
 const isCash=r=>['Actual receipt','Advance received','Retention collected'].includes(r.kind);
 const grossC=r=>money(n(r.gross));
 function holdC(r){return r.retentionAmount!==''&&r.retentionAmount!==undefined?money(n(r.retentionAmount)):Math.round(grossC(r)*n(r.hold)/100);}
-const EXCEL_HEADERS=[["ref", "Budget Reference"], ["lane", "Entry Type"], ["key", "Cost Category / Group"], ["lineRef", "Line Reference"], ["department", "Department"], ["class", "Cost Class"], ["item", "Description"], ["vendor", "Supplier"], ["unit", "Unit of Measure"], ["qty", "Quantity"], ["rate", "Unit Price (SAR)"], ["amount", "Amount (SAR)"], ["date", "Date"], ["updated", "Price Last Updated"], ["start", "Start Date"], ["end", "End Date"], ["pattern", "Work Calendar"], ["days", "Workday Override"], ["hours", "Hours per Workday"], ["monthly", "Monthly Rate (SAR)"], ["divisor", "Days per Monthly Rate"], ["benefits", "Benefits (%)"], ["daily", "Daily Rent (SAR)"], ["laborBasis", "Labor Pay Basis"], ["laborRate", "Labor Rate (SAR)"], ["laborHours", "Total Hours"], ["cost", "Historical Cost (SAR)"], ["life", "Useful Life (Months)"], ["residual", "Residual Value (SAR)"], ["allocation", "Project Allocation (%)"], ["terms", "Payment Terms"], ["due", "Supplier Due Date"]];
-const EXCEL_CATEGORY_TABS=[["materials", "Materials", ["vendor", "unit", "qty", "rate", "updated", "terms", "due"]], ["labor", "Direct Labor", ["start", "end", "laborBasis", "laborRate", "pattern", "days", "laborHours", "benefits"]], ["equipment", "Rented Equipment", ["vendor", "start", "end", "daily", "monthly", "divisor", "terms", "due"]], ["services", "Logistics & Services", ["unit", "qty", "rate"]], ["contract", "Subcontractors", ["start", "end", "terms", "due"]], ["assets", "Project Assets", ["start", "end", "cost", "life", "residual", "allocation"]], ["supplies", "Tools & Safety", ["vendor", "unit", "qty", "rate", "terms", "due"]], ["administrative", "Administrative & General", []]];
+const EXCEL_HEADERS=[["ref", "Budget Reference"], ["lane", "Entry Type"], ["key", "Cost Category / Group"], ["lineRef", "Line Reference"], ["department", "Department"], ["class", "Cost Class"], ["item", "Description"], ["vendor", "Supplier"], ["unit", "Unit of Measure"], ["qty", "Quantity"], ["rate", "Unit Price (SAR)"], ["amount", "Amount (SAR)"], ["date", "Date"], ["updated", "Price Last Updated"], ["start", "Start Date"], ["end", "End Date"], ["pattern", "Work Calendar"], ["days", "Workday Override"], ["hours", "Hours per Workday"], ["monthly", "Monthly Rate (SAR)"], ["divisor", "Days per Monthly Rate"], ["benefits", "Benefits (%)"], ["daily", "Daily Rent (SAR)"], ["laborBasis", "Labor Pay Basis"], ["laborRate", "Labor Rate (SAR)"], ["laborHours", "Total Hours"], ["workers", "Number of Workers"], ["cost", "Historical Cost (SAR)"], ["life", "Useful Life (Months)"], ["residual", "Residual Value (SAR)"], ["allocation", "Project Allocation (%)"], ["terms", "Payment Terms"], ["due", "Supplier Due Date"]];
+const EXCEL_CATEGORY_TABS=[["materials", "Materials", ["vendor", "unit", "qty", "rate", "updated", "terms", "due"]], ["labor", "Direct Labor", ["start", "end", "laborBasis", "laborRate", "pattern", "days", "laborHours", "benefits", "workers"]], ["equipment", "Rented Equipment", ["vendor", "start", "end", "daily", "monthly", "divisor", "terms", "due"]], ["services", "Logistics & Services", ["unit", "qty", "rate"]], ["contract", "Subcontractors", ["start", "end", "terms", "due"]], ["assets", "Project Assets", ["start", "end", "cost", "life", "residual", "allocation"]], ["supplies", "Tools & Safety", ["vendor", "unit", "qty", "rate", "terms", "due"]], ["administrative", "Administrative & General", []]];
 const CATEGORY_COMMON=["ref", "lane", "lineRef", "date", "item", "department", "class"];
 // Input-only estimate workbook: category comes from the sheet, owner and entry lane from the open budget.
 const ESTIMATE_TABS=[
  ['materials','Materials',['item','class','date','unit','qty','rate','vendor','terms','due','lineRef']],
- ['labor','Direct Labor',['item','class','start','end','laborBasis','laborRate','pattern','days','laborHours','benefits','lineRef']],
+ ['labor','Direct Labor',['item','class','start','end','laborBasis','laborRate','pattern','days','laborHours','benefits','workers','lineRef']],
  ['equipment','Rented Equipment',['item','class','start','end','monthly','divisor','vendor','terms','due','lineRef']],
  ['services','Logistics & Services',['item','class','date','unit','qty','rate','lineRef']],
  ['contract','Subcontractors',['item','class','start','end','amount','terms','due','lineRef']],
@@ -792,7 +797,7 @@ async function readExcel(file){
   const legacy=sheets.has('Data'),simpleEstimate=sheets.has('Budget Information');
   if(legacy&&simpleEstimate)badXlsx('Use only one workbook format.');
   if(legacy&&EXCEL_CATEGORY_TABS.some(([,name])=>sheets.has(name)))badXlsx('Use either the older Data sheet or the category template, not both.');
-  const tabs=simpleEstimate?ESTIMATE_TABS.filter(([key,name])=>key!=='billing'||sheets.has(name)):legacy?[[null,'Data',EXCEL_HEADERS.map(x=>x[0]).filter(k=>!['laborBasis','laborRate','laborHours'].includes(k))]]:EXCEL_CATEGORY_TABS.filter(([key,name])=>key!=='administrative'||sheets.has(name)).map(([key,name,fields])=>[key,name,[...CATEGORY_COMMON,...fields,'amount']]);
+  const tabs=simpleEstimate?ESTIMATE_TABS.filter(([key,name])=>key!=='billing'||sheets.has(name)):legacy?[[null,'Data',EXCEL_HEADERS.map(x=>x[0]).filter(k=>!['laborBasis','laborRate','laborHours','workers'].includes(k))]]:EXCEL_CATEGORY_TABS.filter(([key,name])=>key!=='administrative'||sheets.has(name)).map(([key,name,fields])=>[key,name,[...CATEGORY_COMMON,...fields,'amount']]);
   if(!simpleEstimate&&!legacy&&sheets.has('Billing & Collections'))tabs.push(['actual-billing','Billing & Collections',ACTUAL_BILL_HEADERS.map(([k])=>k)]);
   const missing=tabs.filter(([,name])=>!sheets.has(name)).map(([,name])=>name);
   if(missing.length)badXlsx('Keep the original sheet names. Missing: '+missing.join(', ')+'.');
@@ -838,8 +843,8 @@ async function readExcel(file){
     if(!h||h.bad.length||h.formulas.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
     // Support downloads from before payment terms, monthly-only rental and billing were added.
     const optional=simpleEstimate&&category==='billing'?new Set(['billingPercent','milestone']):simpleEstimate&&['materials','equipment','contract'].includes(category)?new Set(['terms','due',...(category==='equipment'?['vendor','monthly','divisor']:[])]):new Set();
-    if(category==='labor'){for(const k of ['laborBasis','laborRate','laborHours','monthly','divisor','hours'])optional.add(k);}
-    const allowedHeaders=[...expected,...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours']:[]),...(simpleEstimate&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
+    if(category==='labor'){for(const k of ['laborBasis','laborRate','laborHours','monthly','divisor','hours','workers'])optional.add(k);}
+    const allowedHeaders=[...expected,...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simpleEstimate&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
     const names=category==='actual-billing'?new Map(ACTUAL_BILL_HEADERS):headerByKey;
     const keys=new Map(allowedHeaders.map(k=>[norm(names.get(k)),k])),mapped=new Map();
     let lifeInYears=false;
@@ -884,7 +889,7 @@ async function readExcel(file){
 
 const EXCEL_ALLOWED={
  materials:['item','vendor','unit','qty','rate','updated','terms','due'],
- labor:['item','start','end','pattern','days','hours','monthly','divisor','benefits','laborBasis','laborRate','laborHours'],
+ labor:['item','start','end','pattern','days','hours','monthly','divisor','benefits','laborBasis','laborRate','laborHours','workers'],
  equipment:['item','vendor','start','end','daily','monthly','divisor','terms','due'],
  services:['item','unit','qty','rate'],
  contract:['item','start','end','amount','terms','due'],
@@ -893,7 +898,7 @@ const EXCEL_ALLOWED={
  supplies:['item','vendor','unit','qty','rate','terms','due']
 };
 const EXCEL_REQ={materials:['qty','rate'],labor:['start','end'],equipment:['start','end'],services:['qty','rate'],contract:['start','end','amount'],assets:['start','end','cost','life'],supplies:['qty','rate'],administrative:['amount']};
-const EXCEL_NUM=new Set(['gross','billingPercent','qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation','laborRate','laborHours']);
+const EXCEL_NUM=new Set(['gross','billingPercent','qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation','laborRate','laborHours','workers']);
 const EXCEL_DATES=new Set(['date','updated','start','end','due','collectionDate','retentionDue','milestone']);
 const EXCEL_NAMES=new Map([...ESTIMATE_NAMES,...EXCEL_HEADERS,...ACTUAL_BILL_HEADERS.filter(([k])=>!['ref','invoice','date','gross','billingPercent','milestone'].includes(k))]);
 const costReference=(r,l)=>norm(l==='actual'?r.source:r.lineRef);
@@ -920,7 +925,7 @@ function isoExcel(x,is1904){
   return s;
 }
 function costSignature(r,key){
-  const fields=['department','class',...(['labor','equipment','contract','assets'].includes(key)?[]:['date']),...EXCEL_ALLOWED[key].map(k=>k==='item'&&key==='labor'?'job':k)];
+  const fields=['department','class',...(['labor','equipment','contract','assets'].includes(key)?[]:['date']),...EXCEL_ALLOWED[key].filter(k=>k!=='workers'||laborWorkers(r)!==1).map(k=>k==='item'&&key==='labor'?'job':k)];
   return JSON.stringify(fields.map(k=>EXCEL_NUM.has(k)?(r[k]===undefined||r[k]===''?'':String(Number(r[k]))):norm(r[k])));
 }
 function calculateExcelBilling(workspace,invoices,advanceInput,prior){
@@ -1050,9 +1055,10 @@ function checkUpload(raw,workspace=work,orders=saved){
       if(monthlyOnly&&key==='equipment'&&!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Monthly Rate and Days per Monthly Rate.');
       else if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
       if(key==='labor'){
+        if(!validLaborWorkers(row))problems.push('Number of Workers must be a positive whole number.');
         if(row.laborBasis){
           if(!['Monthly','Daily','Hourly'].includes(row.laborBasis)||!(n(row.laborRate)>0))problems.push('Choose Monthly, Daily or Hourly and enter a positive Labor Rate.');
-          if(row.laborBasis==='Hourly'&&!(n(row.laborHours)>0))problems.push('Enter Total Hours for hourly labor.');
+          if(row.laborBasis==='Hourly'&&!(n(row.laborHours)>0))problems.push('Enter Total Hours per worker for hourly labor.');
           if(row.monthly!==undefined||row.divisor!==undefined||row.hours!==undefined)problems.push('Do not mix legacy monthly fields with the new pay basis.');
         }else if(row.laborRate!==undefined||row.laborHours!==undefined||!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter a valid labor pay basis and rate.');
       }
@@ -1118,8 +1124,8 @@ function excelPanel(){
 }
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan';
-  if(!estimate){link.href='./Project-Budget-Detail-By-Category.xlsx?v=3';link.download='Project-Budget-Detail-By-Category.xlsx';link.click();return;}
-  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=5';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
+  if(!estimate){link.href='./Project-Budget-Detail-By-Category.xlsx?v=4';link.download='Project-Budget-Detail-By-Category.xlsx';link.click();return;}
+  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=6';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
   if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
   try{
@@ -1132,7 +1138,7 @@ async function downloadExcel(){
     info.addRow(['Expected Advance Receipt Date (reference only)',ProjectBudgetCommercial.enabled(work)&&work.advanceEnabled==='Yes'?ProjectBudgetCommercial.dayOffset(work.advanceInvoiceDate,work.advancePaymentDays):(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due||'']);
     info.getCell('B8').numFmt='yyyy-mm-dd';
     info.addRow(['Billing & Collections','Enter invoice value before VAT OR progress percentage. Enter milestone date only if required in Budget Information. Collection, retention and advance dates are calculated from project terms.']);
-    info.addRow(['Labor pay basis','Monthly: salary ÷ 30 × calendar days; Daily: wage × workdays; Hourly: rate × Total Hours. Other labor costs (%) are added. Equipment uses rental rate and rental days.']);
+    info.addRow(['Labor pay basis','For each job, enter Number of Workers (blank = 1) and rate per worker. Monthly: salary ÷ 30 × calendar days; Daily: wage × workdays; Hourly: rate × Total Hours per worker. Multiply by headcount and add other labor costs (%).']);
     info.getColumn(1).width=34;info.getColumn(2).width=100;info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};info.getCell('B9').alignment={wrapText:true};info.getRow(9).height=36;info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
     info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};
     for(const [,name,columns] of ESTIMATE_TABS){
@@ -1141,6 +1147,7 @@ async function downloadExcel(){
       columns.forEach((k,i)=>{
         const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,ESTIMATE_NAMES.get(k).length+4);
         if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(k==='invoice'||k==='lineRef')c.numFmt='@';
+        if(k==='workers'){c.numFmt='0';for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'whole',operator:'between',formulae:[1,1000000000000],allowBlank:true,showErrorMessage:true};}
         if(k==='class'||k==='pattern'||k==='laborBasis'){const list=k==='class'?classes:k==='laborBasis'?['Monthly','Daily','Hourly']:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
       });
     }
@@ -1527,7 +1534,7 @@ const spec=(key,label,type='text')=>[key,label,type];
 const label=([key,title,type], value, props='')=>{
   const v=esc(value);
   if(Array.isArray(type))return '<label class="field">'+title+'<select '+props+' data-key="'+key+'"><option value="">Select…</option>'+type.map(t=>'<option'+(t===value?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
-  return '<label class="field">'+title+'<input type="'+type+'" '+(type==='number'?'min="0" step="any" ':'')+props+' data-key="'+key+'" value="'+v+'" autocomplete="off"></label>';
+  return '<label class="field">'+title+'<input type="'+type+'" '+(type==='number'?(key==='workers'?'min="1" step="1" required ':'min="0" step="any" '):'')+props+' data-key="'+key+'" value="'+v+'" autocomplete="off"></label>';
 };
 const F=(...fields)=>fields.map(f=>spec(...f));
 const supplier=F(['terms','Supplier payment terms'],['due','Supplier due date','date']);
@@ -1543,7 +1550,7 @@ function fields(key,row){
   if(row.mode!=='Detailed')return [d,c,...stage,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
   const cols={
     materials:[spec('item','Item / code'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,rate,...F(['date','Purchase date','date'],['updated','Price last updated','date']),...supplier],
-    labor:[spec('job','Job description'),...span,spec('laborBasis','Labor pay basis',row.laborBasis?['Monthly','Daily','Hourly']:['Legacy monthly','Monthly','Daily','Hourly']),...(row.laborBasis?F(['laborRate','Labor rate (SAR)','number'],...(row.laborBasis==='Daily'?[['pattern','Work calendar',['All days','Sun–Thu','Mon–Fri']],['days','Workday override (optional)','number']]:[]),...(row.laborBasis==='Hourly'?[['laborHours','Total hours','number']]:[])):F(['pattern','Work calendar',['Sun–Thu','Mon–Fri','All days']],['days','Workday override (optional)','number'],['hours','Hours per workday','number'],['monthly','Legacy monthly pay (SAR)','number'],['divisor','Legacy payroll days per month','number'])),spec('benefits','Other labor costs (%)','number')],
+    labor:[spec('job','Job title'),spec('workers','Number of Workers','number'),...span,spec('laborBasis','Labor pay basis',row.laborBasis?['Monthly','Daily','Hourly']:['Legacy monthly','Monthly','Daily','Hourly']),...(row.laborBasis?F(['laborRate','Rate per worker (SAR)','number'],...(row.laborBasis==='Daily'?[['pattern','Work calendar',['All days','Sun–Thu','Mon–Fri']],['days','Workday override (optional)','number']]:[]),...(row.laborBasis==='Hourly'?[['laborHours','Total hours per worker','number']]:[])):F(['pattern','Work calendar',['Sun–Thu','Mon–Fri','All days']],['days','Workday override (optional)','number'],['hours','Hours per workday','number'],['monthly','Legacy monthly pay (SAR)','number'],['divisor','Legacy payroll days per month','number'])),spec('benefits','Other labor costs (%)','number')],
     equipment:[spec('item','Equipment'),spec('vendor','Supplier'),...span,...F(['monthly','Monthly rent (SAR)','number'],['divisor','Days per monthly rental rate','number'],...(page==='actual'||n(row.daily)>0?[['daily','Legacy daily rate (optional)','number']]:[])),...supplier],
     services:[spec('item','Service description'),spec('date','Service start date','date'),spec('unit','Unit of measure'),qty,rate],
     contract:[spec('item','Subcontractor / work package'),...span,amount,...supplier],
@@ -1553,6 +1560,8 @@ function fields(key,row){
   };
   return [d,c,...stage,...cols[key],...(['labor','equipment','contract','assets'].includes(key)?[spec('date','Document Date','date')]:[]),...br,...(page==='plan'?[spec('lineRef','Line Reference')]:[])];
 }
+function laborWorkers(r){return r.workers==null?1:Number(r.workers);}
+function validLaborWorkers(r){const count=laborWorkers(r);return Number.isSafeInteger(count)&&count>=1&&count<=1e12;}
 function result(k,r,lane=page){
   if(k==='billing'){
     if(lane==='actual')return [n(r.gross),'Recorded separately as '+(r.kind||'invoice or receipt')];
@@ -1562,16 +1571,18 @@ function result(k,r,lane=page){
   }
   if(r.mode!=='Detailed')return [n(r.amount),'Summary amount'];
   if(k==='labor'){
+    if(!validLaborWorkers(r))return [0,'Enter a positive whole number of workers'];
+    const workers=laborWorkers(r),headcount=' × '+workers+' worker'+(workers===1?'':'s');
     if(r.laborBasis){
       const rate=n(r.laborRate),calendarDays=period(r.start,r.end),benefits=1+n(r.benefits)/100;
       const days=r.days!==undefined&&r.days!==''?n(r.days):workDays(r.start,r.end,r.pattern||'All days');
-      if(r.laborBasis==='Monthly')return [rate/30*calendarDays*benefits,sar(rate)+' monthly ÷ 30 × '+calendarDays+' calendar days · costs +'+fmt(n(r.benefits))+'%'];
-      if(r.laborBasis==='Daily')return [rate*days*benefits,sar(rate)+' per day × '+days+' workdays · costs +'+fmt(n(r.benefits))+'%'];
-      if(r.laborBasis==='Hourly')return [rate*n(r.laborHours)*benefits,sar(rate)+' per hour × '+fmt(n(r.laborHours))+' hours · costs +'+fmt(n(r.benefits))+'%'];
+      if(r.laborBasis==='Monthly')return [rate/30*calendarDays*benefits*workers,sar(rate)+' monthly ÷ 30 × '+calendarDays+' calendar days'+headcount+' · costs +'+fmt(n(r.benefits))+'%'];
+      if(r.laborBasis==='Daily')return [rate*days*benefits*workers,sar(rate)+' per day × '+days+' workdays'+headcount+' · costs +'+fmt(n(r.benefits))+'%'];
+      if(r.laborBasis==='Hourly')return [rate*n(r.laborHours)*benefits*workers,sar(rate)+' per hour × '+fmt(n(r.laborHours))+' hours per worker'+headcount+' · costs +'+fmt(n(r.benefits))+'%'];
       return [0,'Choose a valid labor pay basis'];
     }
     const day=n(r.divisor)?n(r.monthly)/n(r.divisor):0;
-    const days=r.days!==undefined&&r.days!==''?n(r.days):workDays(r.start,r.end,r.pattern||'Sun–Thu');return [day*days*(1+n(r.benefits)/100),days+' workdays · '+fmt(days*n(r.hours))+' work hours · '+sar(day)+' per day'];
+    const days=r.days!==undefined&&r.days!==''?n(r.days):workDays(r.start,r.end,r.pattern||'Sun–Thu');return [day*days*(1+n(r.benefits)/100)*workers,days+' workdays · '+fmt(days*n(r.hours))+' work hours per worker · '+sar(day)+' per day'+headcount];
   }
   if(k==='equipment'){
     const days=period(r.start,r.end), daily=n(r.daily)||(n(r.divisor)?n(r.monthly)/n(r.divisor):0);
@@ -1691,7 +1702,7 @@ function header(){
 
 function totals(){
   let rows=work.data[page][section]||[];
-  const byType={};rows.forEach((r,i)=>{const [v,msg]=result(section,r);let e=E('value'+i);if(e)e.textContent=sar(v)+' · '+msg;const key=section==='billing'?(page==='actual'?(r.kind||'Unclassified'):'Expected collections'):'Total';byType[key]=(byType[key]||0)+money(v);});
+  const byType={};rows.forEach((r,i)=>{const [v,msg]=result(section,r);let e=E('value'+i);if(e){if(e.classList.contains('cost-grid-amount')){e.innerHTML='<strong>'+esc(sar(v))+'</strong><small title="'+esc(msg)+'">'+esc(msg)+'</small>';e.title=msg;}else e.textContent=sar(v)+' · '+msg;}const key=section==='billing'?(page==='actual'?(r.kind||'Unclassified'):'Expected collections'):'Total';byType[key]=(byType[key]||0)+money(v);});
   E('total').textContent=Object.entries(byType).map(([k,v])=>k+': '+sar(v/100)).join('  |  ')||'No rows yet';
 }
 function entries(){
@@ -1700,7 +1711,7 @@ function entries(){
   const mode=(m)=>m==='Detailed'?'Detailed':'Summary';
   const modes=new Set(rows.map(r=>mode(r.mode)));
   const canAdd=m=>!rows.length||modes.size===1&&modes.has(mode(m));
-  const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Complete each cost line using the grouped fields below.'+(section==='assets'?' Enter useful life in years (e.g. 5), not months. Depreciation = (historical cost − residual value) ÷ useful life in years ÷ 12 × months of use × project allocation.':'')+(section==='labor'?' Monthly: salary ÷ 30 × calendar days. Daily: wage × workdays. Hourly: rate × total hours. Other labor costs apply to each calculation. Previously saved legacy rows retain their original basis until you choose a new one.':'');
+  const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Enter each cost item on its own row. Scroll the table to see additional columns.'+(section==='assets'?' Enter useful life in years (e.g. 5), not months. Depreciation = (historical cost − residual value) ÷ useful life in years ÷ 12 × months of use × project allocation.':'')+(section==='labor'?' Enter one line per job title and the number of workers. Rates and hours are per worker. Monthly: salary ÷ 30 × calendar days × workers. Daily: wage × workdays × workers. Hourly: rate × hours per worker × workers. Other labor costs apply to each calculation. Previously saved legacy rows retain their original basis until you choose a new one.':'');
   return '<section class="panel"><h2>'+groups[section]+'</h2><p class="muted">'+msg+'</p>'+(modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':['Monthly','Weekly','Detailed'].map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>Add '+m+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
 }
 function budgetGuideView(){
@@ -1859,7 +1870,7 @@ function renderWorkspace(){
   }else{
     w.innerHTML=recordPanel()+entries();bindRecord();bindSchedule();
     const rows=work.data[page][section]||[];
-    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly'}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
+    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{const r=rows[x.dataset.row],key=x.dataset.key;
       if(section==='labor'&&key==='laborBasis'){
@@ -1867,9 +1878,9 @@ function renderWorkspace(){
         if(!r.laborBasis){r.laborRate=r.monthly||'';delete r.monthly;delete r.divisor;delete r.hours;}
         r.laborBasis=x.value;delete r.days;delete r.pattern;delete r.laborHours;
         if(x.value==='Daily')r.pattern='All days';
-        render();return;
+        const left=x.closest('.cost-scroll')?.scrollLeft||0;render();const table=w.querySelector('.erp-cost-grid');if(table)table.scrollLeft=left;return;
       }
-      r[key]=section==='assets'&&key==='life'&&x.value!==''?String(Number(x.value)*12):x.value;totals();});totals();
+      r[key]=section==='assets'&&key==='life'&&x.value!==''?String(Number(x.value)*12):section==='labor'&&key==='workers'&&validLaborWorkers({workers:x.value})?String(Number(x.value)):x.value;totals();});totals();
   }
   if(page==='plan'){const actions=w.querySelector('.record-bar');if(actions){actions.classList.add('budget-editor-actions');w.append(actions);}}
   if(page==='plan'&&section!=='header'&&!work.department?.trim()&&!budgetEditorLocked()){

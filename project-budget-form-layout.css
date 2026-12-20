@@ -95,3 +95,18 @@ button:disabled{opacity:.52}
 }
 
 @media screen{body:has(#budget-detail-editor:not([hidden]))>.portal-brand-watermark{opacity:0}#budget-actual-shell[open]::after,.budget-intake-dialog[open]::after{display:none}}
+
+/* Cost entry uses a shared column header and one editable row per item. */
+.erp-cost-grid{max-width:100%;overflow:auto;border:1px solid var(--erp-line);border-radius:5px}
+.erp-cost-grid .cost-entry th,.erp-cost-grid .cost-entry td{padding:6px 7px;vertical-align:middle}
+.erp-cost-grid .cost-entry thead th{background:#e9eef3;color:#263f55;font-size:12px}
+.erp-cost-grid .cost-entry td .field{min-width:104px;margin:0}
+.erp-cost-grid td[data-col=workers] .field,.erp-cost-grid td[data-col=allocation] .field,.erp-cost-grid td[data-col=benefits] .field{min-width:84px}
+.erp-cost-grid td[data-col=item] .field,.erp-cost-grid td[data-col=job] .field{min-width:190px}
+.erp-cost-grid td[data-col=class] .field,.erp-cost-grid td[data-col=department] .field{min-width:138px}
+.erp-cost-grid td[data-col=source] .field,.erp-cost-grid td[data-col=lineRef] .field,.erp-cost-grid td[data-col=vendor] .field{min-width:140px}
+.erp-cost-grid .cost-entry td .field input,.erp-cost-grid .cost-entry td .field select{min-width:0;min-height:34px;font-size:12px;padding:5px 7px;width:100%}
+.erp-cost-grid .cost-grid-amount{min-width:200px;max-width:255px;white-space:normal;text-align:right;font-variant-numeric:tabular-nums;line-height:1.4}
+
+.erp-cost-grid .cost-grid-amount strong,.erp-cost-grid .cost-grid-amount small{display:block}
+.erp-cost-grid .cost-grid-amount small{max-width:240px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;font-size:11px;color:var(--erp-muted);font-weight:400}

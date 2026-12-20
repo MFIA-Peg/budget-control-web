@@ -19,6 +19,14 @@ const {PGlite}=require('@electric-sql/pglite');
   await assert.rejects(amount('labor',{...base,laborBasis:'Hourly',laborRate:'30'}),/positive total labor hours/);
   await assert.rejects(amount('labor',{...base,laborBasis:'Daily',laborRate:'100',days:'182'}),/Workday override exceeds/);
   await assert.rejects(amount('labor',{...base,laborBasis:'invalid',laborRate:'30'}),/Choose Monthly/);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220214400_budget_labor_worker_count.sql'),'utf8'));
+  assert.equal(await amount('labor',{...base,laborBasis:'Monthly',laborRate:'4500',workers:'3'}),150682.50);
+  assert.equal(await amount('labor',{...base,laborBasis:'Daily',laborRate:'100',workers:2}),66970);
+  assert.equal(await amount('labor',{...base,laborBasis:'Hourly',laborRate:'30',laborHours:'100',workers:4}),22200);
+  assert.equal(await amount('labor',{...base,laborBasis:'Monthly',laborRate:'4500'}),50227.50);
+  assert.equal(await amount('labor',{...base,monthly:'4500',divisor:'26',pattern:'All days'}),57954.81);
+  assert.equal(await amount('labor',{...base,laborBasis:'Monthly',laborRate:'4500',workers:'1.0'}),50227.50);
+  for(const workers of [0,-1,1.5,'','bad',1000000000001])await assert.rejects(amount('labor',{...base,laborBasis:'Monthly',laborRate:'4500',workers}),/positive whole number/);
   console.log('PASS: database labor pay bases, legacy behavior and asset depreciation match intended amounts');
  }finally{await db.close();}
 })().catch(e=>{console.error(e);process.exitCode=1});
