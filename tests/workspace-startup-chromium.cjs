@@ -33,7 +33,7 @@ const origin='https://mock-budget.test';
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
       budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode==='budget'},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:draft?[draft]:[],after:null},
-      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',department:'Fabrication',department_id:5,customers,projects,requests:masterRequests},
+      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',department:'Fabrication',department_id:5,customers,projects,requests:masterRequests},
       project_budget_master_pm_workspace:{orders:[],managers:[]}
 
      };
@@ -79,41 +79,47 @@ const origin='https://mock-budget.test';
     await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
     await setup.getByRole('button',{name:'Add New Project',exact:true}).click();
     const project=page.getByRole('dialog',{name:'Add New Project Details',exact:true});
+    assert.equal(await project.getByLabel('Company',{exact:true}).inputValue(),'Power Energy Fixture');
+    assert.equal(await project.getByLabel('Department',{exact:true}).inputValue(),'Fabrication');
+    assert.equal(await project.getByLabel('Department',{exact:true}).getAttribute('readonly'),'');
     await project.getByLabel('Project Name').fill('New Test Project');
-    await project.getByLabel('Project Billing Type').selectOption('mixed');
+    await project.getByLabel('Budget Cost / Project Category').selectOption({label:'Technical Services'});
+    assert.equal(await project.getByLabel('Project Billing Type').count(),0);
+    await project.getByLabel('Project Start Date').fill('2027-01-01');await project.getByLabel('Project Closure Date').fill('2027-12-31');
+    await project.getByLabel('Customer Delivery Date').fill('2027-11-30');await project.getByLabel('Expected Final Payment Date').fill('2028-02-01');
     await project.getByRole('button',{name:'Submit for Review'}).click();
     await setup.getByText('New Test Project · Pending approval').waitFor();
-    assert.equal(masterRequests[1].payload.customer_id,2);assert.equal(masterRequests[1].payload.billing_type,'mixed');
-    projects.push({id:20,name:'New Test Project',customer_id:2,billing_type:'mixed'});
+    assert.equal(masterRequests[1].payload.customer_id,2);assert.equal(masterRequests[1].payload.cost_category,'Technical Services');assert.equal(masterRequests[1].payload.billing_type,undefined);assert.equal(masterRequests[1].payload.delivery_date,'2027-11-30');assert.equal(masterRequests[1].payload.final_payment_date,'2028-02-01');
+    projects.push({id:20,name:'New Test Project',customer_id:2,cost_category:'Technical Services',start_date:'2027-01-01',end_date:'2027-12-31',delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});
     Object.assign(masterRequests[1],{state:'approved',canonical_id:20});
     await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
     await setup.getByLabel('Purchase Order Status').selectOption('estimate');
     const ref=await setup.getByLabel('Temporary Estimate Reference').inputValue();
     assert.match(ref,/^EST-[0-9A-F]{10}$/);
     await setup.getByRole('button',{name:'Use in Budget',exact:true}).click();
-    await page.locator('[data-key=type]').selectOption({label:'Technical Services'});
+    assert.equal(await page.locator('[data-key=type]').inputValue(),'Technical Services');assert.equal(await page.locator('[data-key=type]').isEnabled(),false);
     await page.getByRole('button',{name:'Save to Supabase',exact:true}).click();
     await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
     assert.equal(draft.ref,ref);assert.equal(draft.po,'');assert.equal(draft.customer,'New Test Customer');
-    assert.equal(draft.project,'New Test Project');assert.equal(draft.projectBillingType,'mixed');const draftId=draft.id;
+    assert.equal(draft.project,'New Test Project');assert.equal(draft.type,'Technical Services');assert.equal(draft.projectCategory,'Technical Services');assert.equal(draft.projectDelivery,'2027-11-30');assert.equal(draft.projectFinalPayment,'2028-02-01');const draftId=draft.id;
     await page.getByRole('button',{name:'Add New Project',exact:true}).click();
     await setup.getByLabel('Purchase Order Status').selectOption('received');
     await setup.getByLabel('New Client PO Number').fill('PO-200');
     await setup.getByRole('button',{name:'Add Client Purchase Order',exact:true}).click();
     const cpr=page.getByRole('dialog',{name:'Add Client Purchase Order',exact:true});
     assert.equal(await cpr.getByLabel('Client Purchase Order Number').inputValue(),'PO-200');
-    await cpr.getByLabel('ERP Code').fill('ERP-200');assert.equal(await cpr.getByLabel('Billing Type').inputValue(),'mixed');
+    await cpr.getByLabel('ERP Code').fill('ERP-200');assert.equal(await cpr.getByLabel('Billing Type').inputValue(),'milestones');await cpr.getByLabel('Billing Type').selectOption('mixed');
     await cpr.getByRole('button',{name:'Submit for Review'}).click();
     await setup.getByText('PO-200 · Pending approval').waitFor();
     assert.equal(masterRequests[2].payload.project_id,20);
-    orders.push({id:200,po:'PO-200',erp_code:'ERP-200',customer:'New Test Customer',customer_id:2,project:'New Test Project',project_id:20,project_billing_type:'mixed',billing_type:'mixed',department:'Fabrication',department_id:5});
+    orders.push({id:200,po:'PO-200',erp_code:'ERP-200',customer:'New Test Customer',customer_id:2,project:'New Test Project',project_id:20,project_category:'Technical Services',billing_type:'mixed',delivery_date:'2027-11-30',final_payment_date:'2028-02-01',department:'Fabrication',department_id:5});
     Object.assign(masterRequests[2],{state:'approved',canonical_id:200});
     await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
     await setup.waitFor({state:'hidden'});
     await page.locator('[data-key=poDate]').fill('2026-12-20');
     await page.getByRole('button',{name:'Save to Supabase',exact:true}).click();
     await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
-    assert.equal(draft.id,draftId);assert.equal(draft.ref,ref);assert.equal(draft.sharedOrderId,200);assert.equal(draft.po,'PO-200');
+    assert.equal(draft.id,draftId);assert.equal(draft.ref,ref);assert.equal(draft.sharedOrderId,200);assert.equal(draft.po,'PO-200');assert.equal(draft.projectFinalPayment,'2028-02-01');
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();

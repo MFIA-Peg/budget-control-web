@@ -9,7 +9,7 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   await db.exec(`
    create role anon; create role authenticated;
    create schema auth; create schema workspace_org_private; create schema budget_v2;
-   create schema pras_private; create schema project_budget_live; create schema workspace_operations_impl;
+   create schema pras_private; create table pras_private.companies(id uuid,name text); create schema project_budget_live; create schema workspace_operations_impl;
    create function auth.uid() returns uuid language sql stable as $$select current_setting('test.actor')::uuid$$;
    create table workspace_org_private.employee_home_org(user_id uuid,company_id uuid,shared_department_id bigint);
    create table workspace_org_private.company_departments(company_id uuid,shared_department_id bigint);
@@ -37,6 +37,7 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
    create function public.project_budget_master_workspace() returns jsonb language sql as $$ select '{}'::jsonb $$;
    revoke all on function public.project_budget_master_workspace() from public,anon;
    grant execute on function public.project_budget_master_workspace() to authenticated;
+   insert into pras_private.companies values ('00000000-0000-0000-0000-000000000011','Fixture company'),('00000000-0000-0000-0000-000000000012','Other company');
    insert into workspace_org_private.employee_home_org values
     ('00000000-0000-0000-0000-000000000001','00000000-0000-0000-0000-000000000011',1),
     ('00000000-0000-0000-0000-000000000002','00000000-0000-0000-0000-000000000011',1);
@@ -49,39 +50,44 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
    insert into budget_v2.orders values (12,'PO-A','ERP-A',11,10,1,null,null,'milestones',100),(22,'PO-B','ERP-B',21,20,2,null,null,'monthly_rental',100);
   `);
   await db.exec(migration);
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220144500_budget_project_organization_display.sql'),'utf8'));
   const results=async actor=>{
    await db.exec(`set test.actor='${actor}'`);
    const {rows:[r]}=await db.query('select public.project_budget_master_workspace() as master,workspace_operations_impl.project_budget_catalog() as catalog');
    return r;
   };
   const allowed=await results('00000000-0000-0000-0000-000000000001');
-  assert.equal(allowed.master.department,'Fabrication');
+  assert.equal(allowed.master.department,'Fabrication');assert.equal(allowed.master.company,'Fixture company');
   assert.deepEqual(allowed.master.customers.map(x=>x.id),[10]);
   assert.deepEqual(allowed.master.projects.map(x=>[x.id,x.customer_id]),[[11,10]]);
   assert.deepEqual(allowed.catalog.orders.map(x=>[x.id,x.customer_id,x.project_id,x.erp_code]),[[12,10,11,'ERP-A']]);
   const denied=await results('00000000-0000-0000-0000-000000000002');
-  assert.deepEqual(denied.master.projects,[]);assert.deepEqual(denied.catalog.orders,[]);assert.equal(denied.master.department,null);
+  assert.deepEqual(denied.master.projects,[]);assert.deepEqual(denied.catalog.orders,[]);assert.equal(denied.master.department,null);assert.equal(denied.master.company,null);
   const {rows:[acl]}=await db.query("select has_function_privilege('anon','public.project_budget_master_workspace()','execute') anon_exec,has_function_privilege('authenticated','public.project_budget_master_workspace()','execute') user_exec");
   assert.deepEqual(acl,{anon_exec:false,user_exec:true});
   const company='00000000-0000-0000-0000-000000000011',creator='00000000-0000-0000-0000-000000000001',finance='00000000-0000-0000-0000-000000000002',reviewer='00000000-0000-0000-0000-000000000003';
-  const {rows:[checked]}=await db.query("select project_budget_live.master_payload($1,1,'project',$2) payload",[company,JSON.stringify({name:'Mixed Project',customer_id:10,billing_type:'mixed'})]);
-  assert.equal(checked.payload.billing_type,'mixed');
-  await assert.rejects(db.query("select project_budget_live.master_payload($1,1,'project',$2)",[company,JSON.stringify({name:'Invalid',customer_id:10,billing_type:'not_valid'})]));
+  const {rows:[checked]}=await db.query("select project_budget_live.master_payload($1,1,'project',$2) payload",[company,JSON.stringify({name:'Mixed Project',customer_id:10,cost_category:'Technical Services',start_date:'2027-01-01',end_date:'2027-12-31',delivery_date:'2027-11-30',final_payment_date:'2028-02-01'})]);
+  assert.equal(checked.payload.cost_category,'Technical Services');
+  const {rows:[rev]}=await db.query("select project_budget_live.master_revision_payload('project',$1) as payload",[JSON.stringify({name:'Mixed Project',start_date:'2027-01-01',end_date:'2027-12-31',delivery_date:'2027-12-01',final_payment_date:'2028-02-15'})]);
+  assert.equal(rev.payload.final_payment_date,'2028-02-15');
+  await assert.rejects(db.query("select project_budget_live.master_payload($1,1,'project',$2)",[company,JSON.stringify({name:'Invalid',customer_id:10,cost_category:'not_valid'})]));
   const req='00000000-0000-0000-0000-000000000101';
   await db.query("insert into project_budget_live.master_requests(id,company_id,department_id,state,created_by,department_reviewer,kind,payload,version) values($1,$2,1,'finance',$3,$4,'project',$5,2)",[req,company,creator,reviewer,JSON.stringify(checked.payload)]);
   await db.exec("set test.actor='"+creator+"'");
   await assert.rejects(db.query("select public.project_budget_master_action($1,2,'approve',null)",[req]));
   await db.exec("set test.actor='"+finance+"'");
+  const {rows:[inbox]}=await db.query('select public.project_budget_master_workspace() as data');
+  assert.equal(inbox.data.requests[0].company_name,'Fixture company');assert.equal(inbox.data.requests[0].department_name,'Fabrication');
   const {rows:[approved]}=await db.query("select public.project_budget_master_action($1,2,'approve',null) result",[req]);
   assert.equal(approved.result.state,'approved');
-  const {rows:[canonical]}=await db.query("select billing_type from budget_v2.projects where id=$1",[approved.result.canonical_id]);assert.equal(canonical.billing_type,'mixed');
+  const {rows:[canonical]}=await db.query("select cost_category,delivery_date::text,final_payment_date::text from budget_v2.projects where id=$1",[approved.result.canonical_id]);assert.equal(canonical.cost_category,'Technical Services');assert.equal(canonical.delivery_date,'2027-11-30');assert.equal(canonical.final_payment_date,'2028-02-01');
   const {rows:[order]}=await db.query("select project_budget_live.master_payload($1,1,'cpr',$2) payload",[company,JSON.stringify({project_id:approved.result.canonical_id,code:'ERP-MIXED',order_number:'PO-MIXED',billing_type:'mixed',contract_value:500})]);
   assert.equal(order.payload.billing_type,'mixed');
   const orderReq='00000000-0000-0000-0000-000000000102';
   await db.query("insert into project_budget_live.master_requests(id,company_id,department_id,state,created_by,department_reviewer,kind,payload,version) values($1,$2,1,'finance',$3,$4,'cpr',$5,2)",[orderReq,company,creator,reviewer,JSON.stringify(order.payload)]);
   const {rows:[approvedOrder]}=await db.query("select public.project_budget_master_action($1,2,'approve',null) result",[orderReq]);
   const {rows:[canonicalOrder]}=await db.query("select billing_type from budget_v2.orders where id=$1",[approvedOrder.result.canonical_id]);assert.equal(canonicalOrder.billing_type,'mixed');
-  console.log('PASS: project and order mixed billing type persisted after independent approval; invalid types and self-approval rejected');
+  console.log('PASS: project category, planned dates and mixed order billing persisted after independent approval; invalid types and self-approval rejected');
   console.log('PASS: catalog selection metadata is restricted to the existing company, department and initiator scope; unchanged RPC grants');
  }finally{await db.close();}
 })().catch(e=>{console.error(e);process.exit(1)});

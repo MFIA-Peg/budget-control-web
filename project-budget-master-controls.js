@@ -34,7 +34,8 @@
     title.textContent=kind==='project'?'Request a project revision':'Request a CPR date revision';form.append(title);draft.append(form);
     const target=field(form,'Existing record','target','select');opt(target,'Choose a record','');for(const r of records) opt(target,r.name,r.id);
     const name=kind==='project'?field(form,'Project name','name'):null,start=field(form,'Start date','start_date','date',false),end=field(form,'End date','end_date','date',false);
-    target.onchange=()=>{const r=records.find(v=>String(v.id)===target.value);if(name)name.value=r?.name||'';start.value=r?.start_date||'';end.value=r?.end_date||'';};
+    const delivery=kind==='project'?field(form,'Customer delivery date','delivery_date','date',false):null, finalPayment=kind==='project'?field(form,'Expected final payment date','final_payment_date','date',false):null;
+    target.onchange=()=>{const r=records.find(v=>String(v.id)===target.value);if(name)name.value=r?.name||'';start.value=r?.start_date||'';end.value=r?.end_date||'';if(delivery)delivery.value=r?.delivery_date||'';if(finalPayment)finalPayment.value=r?.final_payment_date||'';};
     const b=document.createElement('button');b.textContent='Submit revision';form.append(b);
     form.onsubmit=async e=>{e.preventDefault();b.disabled=true;const p_data=Object.fromEntries(new FormData(form));const p_target=p_data.target;delete p_data.target;
      const key=JSON.stringify([p_target,p_data]);if(form.dataset.payload!==key){form.dataset.payload=key;form.dataset.request=crypto.randomUUID();}
@@ -43,14 +44,17 @@
    }
    for(const item of model.requests){
     const row=document.createElement('article');row.textContent=(item.payload.name||item.payload.order_number||'Record revision')+' · '+item.state+(item.canonical_id?' · Record '+item.canonical_id:'');queue.append(row);
-    if(item.payload.billing_type){const billing=document.createElement('p');billing.textContent='Billing type: '+({milestones:'Milestones',monthly_rental:'Monthly Rental',mixed:'Mixed'}[item.payload.billing_type]||item.payload.billing_type);row.append(billing);}
+    if(item.company_name||item.department_name){const org=document.createElement('p');org.textContent='Company: '+(item.company_name||'—')+' · Department: '+(item.department_name||'—');row.append(org);}
+    if(item.kind==='project'){const dates=document.createElement('p');dates.textContent=[['Start',item.payload.start_date],['Closure',item.payload.end_date],['Customer Delivery',item.payload.delivery_date],['Final Payment',item.payload.final_payment_date]].filter(x=>x[1]).map(x=>x.join(': ')).join(' · ');if(dates.textContent)row.append(dates);}
+    if(item.payload.cost_category){const category=document.createElement('p');category.textContent='Budget Cost / Project Category: '+item.payload.cost_category;row.append(category);}
+    if(item.kind!=='project'&&item.payload.billing_type){const billing=document.createElement('p');billing.textContent='Billing type: '+({milestones:'Milestones',monthly_rental:'Monthly Rental',mixed:'Mixed'}[item.payload.billing_type]||item.payload.billing_type);row.append(billing);}
     if(item.kind==='project'&&item.state==='approved'&&item.pras_linked===false){const warning=document.createElement('small');warning.textContent='PRAS Link Missing';row.append(warning);}
     if(item.return_reason){const note=document.createElement('p');note.textContent='Returned: '+item.return_reason;row.append(note);}
     if(item.can_resubmit){
      const f=document.createElement('form');row.append(f);
      for(const [key,value] of Object.entries(item.payload)){
       if(key==='customer_id'||key==='project_id')continue;
-      const control=field(f,key.replaceAll('_',' '),key,key==='billing_type'?'select':(key.endsWith('_date')||key.endsWith('_on'))?'date':'text',false);if(key==='billing_type'){opt(control,'Milestones','milestones');opt(control,'Monthly Rental','monthly_rental');opt(control,'Mixed','mixed');}control.value=value??'';
+      const control=field(f,key.replaceAll('_',' '),key,['billing_type','cost_category'].includes(key)?'select':(key.endsWith('_date')||key.endsWith('_on'))?'date':'text',false);if(key==='cost_category'){opt(control,'Choose project category','');for(const v of projects)opt(control,v,v);control.required=true;}if(key==='billing_type'){opt(control,'Milestones','milestones');opt(control,'Monthly Rental','monthly_rental');opt(control,'Mixed','mixed');}control.value=value??'';
      }
      const b=document.createElement('button');b.textContent='Correct and resubmit';f.append(b);
      f.onsubmit=async e=>{e.preventDefault();b.disabled=true;const p_data={...item.payload,...Object.fromEntries(new FormData(f))};
