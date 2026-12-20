@@ -91,6 +91,11 @@ const origin='https://mock-budget.test';
        assert.equal(draft.workflow,'approved');
        assert.deepEqual(Object.keys(write.p_payload).sort(),['administrative','assets','contract','equipment','labor','materials','services','supplies']);
        draft={...draft,version:draft.version+1,data:{...draft.data,actual:{...draft.data.actual,...write.p_payload}}};
+      }else if(write.p_action==='save_actual_excel'){
+       assert.equal(draft.mayEnterActualCosts,true);assert.equal(draft.mayEditOtherActuals,true);assert.deepEqual(Object.keys(write.p_payload).sort(),['billing','costs']);
+       draft={...draft,version:draft.version+1,data:{...draft.data,actual:{...draft.data.actual,...write.p_payload.costs,billing:write.p_payload.billing}}};
+      }else if(write.p_action==='save_billing_actuals'){
+       assert.equal(draft.mayEditOtherActuals,true);draft={...draft,version:draft.version+1,data:{...draft.data,actual:{...draft.data.actual,billing:write.p_payload}}};
       }else throw Error('Unexpected budget write '+write.p_action);
       model[name]=draft;
      }
@@ -356,19 +361,19 @@ const origin='https://mock-budget.test';
       const months=financingMonths(o),calc=costLines(o,'plan'),by=k=>calc.lines.filter(x=>x.key===k).reduce((n,x)=>n+x.cents,0);
       return [months,by('finance'),by('admin'),by('reserve'),financingMonths({...o,projectEnd:'2027-09-01'}),financingMonths({...o,projectStart:'2027-01-15',projectEnd:'2027-02-14'}),financingMonths({...o,projectEnd:''})];
     });
-    assert.deepEqual(finance,[8,800000,2400000,1200000,9,1,null]);
+    assert.deepEqual(finance,[8,988470,2400000,1200000,9,1,null]);
     const reducing=await page.evaluate(()=>{
       const o={projectStart:'2027-01-01',projectEnd:'2027-03-31',rates:{plan:{finance:12},actual:{finance:12}},data:{plan:{materials:[{mode:'Monthly',date:'2027-01',amount:120000,department:'Financial',class:'Variable OPEX'}],billing:[{kind:'Invoice',date:'2027-01-15',basis:'Fixed date',due:'2027-02-01',gross:20000},{kind:'Invoice',date:'2027-02-15',basis:'Fixed date',due:'2027-03-01',gross:100000}]},actual:{billing:[{kind:'Actual receipt',date:'2027-02-01',gross:20000},{kind:'Issued invoice',date:'2027-03-01',gross:100000}]} }};
       const p=financingSchedule(o,'plan',12000000),a=financingSchedule(o,'actual',12000000,'2027-03-31'),charges=costLines(o,'plan').lines.filter(x=>x.key==='finance').map(x=>[x.month,x.cents]);
       return {plan:p.total,actual:a.total,remaining:p.remaining,principal:p.rows.map(x=>x.opening),charges};
     });
-    assert.deepEqual(reducing,{plan:220000,actual:320000,remaining:0,principal:[12000000,10000000,0],charges:[['2027-01',120000],['2027-02',100000]]});
+    assert.deepEqual(reducing,{plan:223412,actual:323412,remaining:223412,principal:[12000000,10120000,221200],charges:[['2027-01',120000],['2027-02',101200],['2027-03',2212]]});
     const overdue=await page.evaluate(()=>{
-      const o={projectStart:'2027-01-01',projectEnd:'2027-03-31',rates:{plan:{finance:12},actual:{}},data:{plan:{billing:[{kind:'Invoice',date:'2027-01-01',basis:'Fixed date',due:'2027-02-01',gross:120000}]},actual:{billing:[{kind:'Issued invoice',date:'2027-03-01',gross:120000},{kind:'Actual receipt',date:'2027-05-01',gross:120000}]}}};
+      const o={projectStart:'2027-01-01',projectEnd:'2027-03-31',rates:{plan:{finance:12},actual:{}},data:{plan:{billing:[{kind:'Invoice',date:'2027-01-01',basis:'Fixed date',due:'2027-02-01',gross:125000}]},actual:{billing:[{kind:'Issued invoice',date:'2027-03-01',gross:125000},{kind:'Actual receipt',date:'2027-05-01',gross:125000}]}}};
       const base=12000000;
       return [financingSchedule(o,'plan',base).total,financingSchedule(o,'actual',base,'2027-04-15').total,financingTimingImpact(o,base,'2027-04-15').delay,financingSchedule(o,'actual',base,'2027-06-15').total,financingSchedule(o,'actual',base,'2026-12-31').total];
     });
-    assert.deepEqual(overdue,[120000,480000,360000,480000,0]);
+    assert.deepEqual(overdue,[120000,487248,367248,487248,0]);
 
 
 
@@ -614,6 +619,30 @@ const origin='https://mock-budget.test';
     await page.getByText('1 validated row(s): 0 budget, 1 actual.',{exact:true}).waitFor();
     await page.locator('#excel-import').click();await page.locator('#save-record').click();await page.getByText('Actuals saved.',{exact:true}).waitFor();
     assert.equal(draft.data.actual.materials[0].amount,'60');assert.equal(draft.data.plan.materials.length,2);
+    const mixed=await page.evaluate(async ({bytes,ref})=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
+      const s=w.getWorksheet('Materials'),ix=new Map();s.getRow(1).eachCell((c,i)=>ix.set(c.value,i));
+      s.getCell(2,ix.get('Line Reference')).value='ACT-002';s.getCell(2,ix.get('Description')).value='More posted bolts';
+      const billing=w.getWorksheet('Billing & Collections');
+      billing.getRow(2).values=[ref,'Issued invoice','ACT-INV-1','','2027-02-01',1000];
+      billing.getRow(3).values=[ref,'Actual receipt','ACT-RECEIPT-1','ACT-INV-1','2027-04-15',800];
+      return Array.from(new Uint8Array(await w.xlsx.writeBuffer()));
+    },{bytes:actualFixtures.valid,ref:fixture.ref});
+    await page.locator('#excel-file').setInputFiles({name:'actual-with-billing.xlsx',mimeType:contentType,buffer:Buffer.from(mixed)});
+    await page.getByText(/Actual billing and collection entry is not assigned/).first().waitFor();
+    assert.equal(await page.locator('#excel-import').count(),0);
+    await page.locator('#budget-detail-close').click();draft={...draft,mayEditOtherActuals:true};
+    await page.locator('#register-reload').click();await page.locator('[data-actual-budget]').click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    await page.locator('#excel-file').setInputFiles({name:'actual-with-billing.xlsx',mimeType:contentType,buffer:Buffer.from(mixed)});
+    await page.getByText('3 validated row(s): 0 budget, 3 actual.',{exact:true}).waitFor();
+    await page.locator('#excel-import').click();await page.locator('#save-record').click();await page.getByText('Actuals saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.actual.materials.length,2);assert.equal(draft.data.actual.billing.length,2);
+    assert.equal(draft.data.actual.billing[0].due,'2027-03-03');assert.equal(draft.data.actual.billing[0].hold,5);assert.equal(draft.data.actual.billing[1].link,'ACT-INV-1');
+    assert.equal(draft.data.plan.materials.length,2);
+    await page.locator('#excel-file').setInputFiles({name:'duplicate.xlsx',mimeType:contentType,buffer:Buffer.from(mixed)});
+    await page.getByText(/Document reference already exists/).first().waitFor();
+    assert.equal(await page.locator('#excel-import').count(),0);
+
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();
