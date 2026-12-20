@@ -79,6 +79,12 @@ const origin='https://mock-budget.test';
     assert(await page.getByRole('heading',{name:'Budget Information',exact:true}).isVisible());
     assert.equal(await page.locator('.erp-user-guide').count(),0);
     assert.equal(await page.locator('#budget-detail-editor').evaluate(el=>el.tagName),'SECTION');
+    // Cost navigation is available even before the header is filled in.
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('heading',{name:'Materials Used',exact:true}).waitFor();
+    assert(await page.getByRole('button',{name:'Add Monthly',exact:true}).isDisabled());
+    await page.getByText('Select your company and department in Budget Information before entering estimated cost rows.',{exact:false}).waitFor();
+    await page.getByRole('button',{name:'Budget Information',exact:true}).click();
     const company=page.locator('#budget-company'),department=page.locator('#budget-department');
     await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
     await company.selectOption(companyB);

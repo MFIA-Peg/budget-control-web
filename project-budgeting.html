@@ -1195,10 +1195,6 @@ function nav(){
     +(section!=='header'?'<div class="sub" aria-label="Cost items">'+items.map(item=>button(item)).join('')+'</div>':'')
     +'<div class="budget-advanced-controls">'+advanced.map(item=>button(item)).join('')+'</div>';
   tabs.querySelectorAll('button').forEach(b=>b.onclick=()=>{
-    if(page==='plan'&&!work.version&&b.dataset.sec!=='header'&&b.dataset.sec!=='budget-dashboard'){
-      const valueError=!work.customer||!work.project||!work.department||!work.type||(!work.sharedOrderId&&documentStatus(work)!==STATUS_PRE);
-      if(valueError){const error=E('save-status');if(error)error.textContent='Complete the customer, project, category and purchase reference in Budget Information first.';return;}
-    }
     go(page,b.dataset.sec);
   });
   E('budget-detail-title').textContent=page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
@@ -1336,6 +1332,10 @@ function renderWorkspace(){
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{rows[x.dataset.row][x.dataset.key]=x.value;totals();});totals();
   }
   if(page==='plan'){const actions=w.querySelector('.record-bar');if(actions){actions.classList.add('budget-editor-actions');w.append(actions);}}
+  if(page==='plan'&&section!=='header'&&!work.department?.trim()&&!budgetEditorLocked()){
+    w.insertAdjacentHTML('afterbegin','<p class="panel muted" role="status">Select your company and department in Budget Information before entering estimated cost rows. You can browse all cost tabs now.</p>');
+    w.querySelectorAll('input,select,button[data-add],button[data-bill-add],#excel-import,#generate-rental,#rental-payment-add').forEach(el=>{el.disabled=true;});
+  }
   if(budgetEditorLocked()){
     w.querySelectorAll('input,select,button[data-add],button[data-bill-add],button[data-remove],#allocation-add,button[data-allocation-remove],#save-record,#save-budget-on-behalf,#excel-import,#generate-rental,#rental-payment-add,button[data-rental-remove]').forEach(el=>{if(el.id!=='record-select')el.disabled=true;});
     E('save-status').textContent='This budget is read-only in this view. Check the status and available actions in Budget Register.';
