@@ -71,7 +71,8 @@ button:disabled{opacity:.52}
 #workspace .register thead th,.budget-summary-table thead th{background:#e9eef3;color:#263f55;font-size:12px}
 #workspace .register tbody tr:nth-child(even){background:#f8fafc}
 #workspace .register .row-actions button{font-size:12px;padding:4px 8px;min-height:30px}
-.budget-summary-dialog{border-radius:8px;box-shadow:0 10px 35px #172e4930}
+.budget-summary-page{border-top:0;border-radius:0 0 7px 7px;margin-top:0;width:100%;min-width:0}
+.budget-summary-page .budget-summary-table{margin-bottom:18px}
 .budget-summary-table td,.budget-summary-table th{padding:7px 10px;font-size:13px}
 .budget-summary-table .summary-subtotal{background:#f1f5f9;font-weight:700;border-top:2px solid #9cb0c3}
 .budget-summary-meta{background:var(--erp-soft);padding:9px;border:1px solid var(--erp-line);border-radius:5px}
