@@ -38,6 +38,8 @@ const origin='https://mock-budget.test';
    if(mode==='finance-workflow'){assert(calls.includes('budget_v2_pricing_line_inbox_stages'),JSON.stringify({calls,errors}));assert(calls.includes('budget_v2_pricing_access'));assert(await page.getByRole('link',{name:'Financial Manager',exact:true}).isVisible());}
    if(mode==='creator-pricing'){assert(calls.includes('budget_v2_pricing_master_data'),JSON.stringify({calls,errors}));assert(calls.includes('budget_v2_pricing_workspace_list'));assert(await page.getByRole('link',{name:'Vendor Purchase Order Issuance',exact:true}).isVisible());}
    if(mode==='budget'){assert(calls.includes('budget_v2_access'));assert(!calls.includes('access'));assert(calls.includes('project_budget_catalog')&&calls.includes('project_budget_list'));}
+   assert.equal(await page.locator('main .erp-user-guide:not(#tender-dialog *)').count(),0,mode+' page-level guide');
+   if(mode==='creator-pricing')assert.equal(await page.locator('#tender-dialog .erp-user-guide').count(),1,'Keep contextual guidance inside the comparison form');
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();
   }

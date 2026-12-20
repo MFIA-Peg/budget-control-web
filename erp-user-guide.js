@@ -188,30 +188,6 @@
   return {details,render};
  };
  const start=()=>{
-  const main=document.querySelector('main');
-  if(!main)return;
-  const kind=document.documentElement.dataset.erpGuide;
-  const pageKey=()=>{
-   const view=main.dataset.guideView||main.dataset.view||'';
-   if(kind==='home'){
-    if(!view||view==='module-hub')return 'home';
-    if(view==='shared-data')return 'shared';
-    return 'home';
-   }
-   if(kind==='projectBudget')return view||'budgetSignIn';
-   if(kind==='preliminary')return view||'preliminaryList';
-   if(kind==='pricing')return ({'sent-comparisons':'sent',intake:'entry',offers:'entry',approval:'entry',
-    report:'report','completed-comparisons':'archive','po-materials':'materials',history:'approvedHistory',
-    'po-issuance':'issue','review-queue':'purchasing','final-queue':'finance','system-administration':'admin'})[view]||'comparisons';
-   if(kind==='history')return ({'reports-panel':'historyReports','manage-panel':'historyGroups'})[view]||'historyImport';
-   if(kind==='workflow')return ({creator:'revision',project:'project',purchasing:'purchasing',finance:'finance',issue:'issue',completed:'movements',restricted:'workflowAccess','issuer-permissions':'admin'})[view]||'comparisons';
-   return kind;
-  };
-  const pageBox=buildBox(pageKey);
-  const nav=main.querySelector(':scope > #pricing-workflow-navigation, :scope > #nav, :scope > nav.nav');
-  if(nav)nav.after(pageBox.details);else main.prepend(pageBox.details);
-  new MutationObserver(pageBox.render).observe(main,{attributes:true,attributeFilter:['data-guide-view','data-view']});
-  pageBox.render();
   const tender=document.getElementById('tender-dialog');
   if(tender){
    const formBox=buildBox(()=>tender.classList.contains('revision-mode')?'revisionEntry':'entry');
