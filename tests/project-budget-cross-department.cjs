@@ -269,6 +269,28 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   assert.equal((await merge([id1,id2])).rows[0].result.records.length,2);
   const aclMerge=(await db.query("select has_function_privilege('anon','public.project_budget_merge_preview(uuid[],boolean)','execute') anon,has_function_privilege('authenticated','public.project_budget_merge_preview(uuid[],boolean)','execute') authenticated")).rows[0];
   assert.deepEqual(aclMerge,{anon:false,authenticated:true});
+  // Definition is globally shared with no owning department; department is only the audit context.
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220174500_budget_global_project_definition.sql'),'utf8'));
+  await db.exec("set test.actor='"+creator+"'");
+  const newGlobal=(await db.query("select public.project_budget_master_submit($1,'project',$2) result",['00000000-0000-0000-0000-000000000240',JSON.stringify({company_id:company,department_id:3,customer_id:40,name:'Global Project Without Owner',shared_global:true,cost_category:'Technical Services',start_date:'2027-01-01',end_date:'2027-12-31'})])).rows[0].result;
+  const globalId=newGlobal.canonical_id;
+  assert.equal(newGlobal.registered_directly,true);assert.equal(newGlobal.pras_linked,null);
+  const globalProject=(await db.query("select department_id,budget_shared_global from budget_v2.projects where id=$1",[globalId])).rows[0];
+  assert.deepEqual(globalProject,{department_id:null,budget_shared_global:true});
+  assert.equal((await db.query("select count(*)::int n from budget_v2.project_departments where project_id=$1",[globalId])).rows[0].n,0);
+  const currentDirectory=await results(creator);
+  assert(currentDirectory.master.shared_projects.some(p=>p.id===globalId&&p.department_id===null&&p.shared_global===true));
+  await assert.rejects(db.query("select public.project_budget_master_submit($1,'project',$2)",['00000000-0000-0000-0000-000000000241',JSON.stringify({company_id:other.id,department_id:2,customer_id:40,name:'Global Project Without Owner',shared_global:true})]),/Project already exists/);
+  const ownGlobal=(await call('00000000-0000-0000-0000-000000000242',0,'save',{...explicit,ref:'EST-GLOBAL0001',companyId:company,departmentId:3,department:'Operations',sourceCustomerId:40,sourceProjectId:globalId,independentReference:true,orderStatus:'Preliminary — awaiting purchase order',po:'',poDate:'',data:{plan:{},actual:{}}})).rows[0].result;
+  assert.equal(ownGlobal.project,'Global Project Without Owner');assert.equal(ownGlobal.department,'Operations');assert.equal(ownGlobal.sourceProjectId,globalId);
+  const newGlobalPO=(await db.query("select public.project_budget_master_submit($1,'cpr',$2) result",['00000000-0000-0000-0000-000000000243',JSON.stringify({company_id:other.id,department_id:2,project_id:globalId,code:'GLOBAL-ERP',order_number:'GLOBAL-PO',billing_type:'milestones'})])).rows[0].result;
+  assert.equal(newGlobalPO.registered_directly,true);
+  const orderDirectory=await results(creator);assert(orderDirectory.catalog.shared_orders.some(o=>o.id===newGlobalPO.canonical_id&&o.project_id===globalId));
+  assert.equal((await db.query("select department_id from budget_v2.projects where id=$1",[globalId])).rows[0].department_id,null);
+  assert.equal((await db.query("select count(*)::int n from budget_v2.project_departments where project_id=$1 and department_id=2",[globalId])).rows[0].n,1);
+  const linkedGlobal=(await call('00000000-0000-0000-0000-000000000244',0,'save',{...independent,ref:'EST-GLOBAL0002',sourceCustomerId:40,sourceProjectId:globalId,sharedReferenceOrderId:newGlobalPO.canonical_id,sharedOrderId:newGlobalPO.canonical_id,projectValueBeforeVat:'200',projectValueAfterVat:'230'})).rows[0].result;
+  assert.equal(linkedGlobal.department,'Operations');assert.equal(linkedGlobal.project,'Global Project Without Owner');
+  console.log('PASS: global project definition has no company/department ownership or PRAS link; existing scope, separate budgets and later order participation preserved');
   console.log('PASS: merge preview requires independent current approvals and report rights for every budget; returned budgets excluded and original documents unchanged');
   console.log('PASS: three separate owners can link one shared PO with independent values and immutable scope; unauthorized owners and mismatched references denied; shared identifiers redact finance data');
   console.log('PASS: received order draft may save blank PO date/VAT-inclusive value, submission requires completed date and values; scope retained');

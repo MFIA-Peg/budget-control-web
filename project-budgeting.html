@@ -1324,7 +1324,6 @@ function renderWorkspace(){
     if(page==='plan'&&sharedBudgetReference(work)){
       const note=document.createElement('small');note.className='muted';note.textContent='Enter this budget owner’s allocated share, not the full client contract repeated in other departments.';
       w.querySelector('[data-key="projectValueBeforeVat"]').closest('label').append(note);
-      if(work.referenceCompanyName||work.referenceDepartmentName){const origin=document.createElement('p');origin.className='muted';origin.textContent='Shared reference origin: '+[work.referenceCompanyName,work.referenceDepartmentName].filter(Boolean).join(' / ');w.querySelector('[data-key="requestRef"]').closest('section').append(origin);}
     }
     if(!sharedBudgetReference(work)&&Number(linkedOrder?.contract_value)>0){
       const value=w.querySelector('[data-key="projectValueBeforeVat"]');value.readOnly=true;
@@ -1632,5 +1631,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=12"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=8"></script><script src="./project-budget-intake.js?v=13"></script></body></html>
 
