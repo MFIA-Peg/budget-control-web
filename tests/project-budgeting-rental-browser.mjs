@@ -4,7 +4,7 @@ import { chromium } from 'playwright';
 import chromiumBinary from '@sparticuz/chromium';
 const browser=await chromium.launch({executablePath:process.env.CHROMIUM_PATH||await chromiumBinary.executablePath(),headless:true,args:chromiumBinary.args.filter(x=>x!=='--single-process')});
 const root=new URL('../',import.meta.url);
-const assets=Object.fromEntries(await Promise.all(['project-budgeting.html','project-budgeting-rental.js','project-budgeting-rental-ui.js','power-energy-brand.css','project-budget-register.css','erp-user-guide.css'].map(async f=>[f,await readFile(new URL(f,root),'utf8')])));
+const assets=Object.fromEntries(await Promise.all(['project-budgeting.html','project-budget-commercial.js','project-budgeting-rental.js','project-budgeting-rental-ui.js','power-energy-brand.css','project-budget-register.css','erp-user-guide.css'].map(async f=>[f,await readFile(new URL(f,root),'utf8')])));
 const id='20000000-0000-0000-0000-000000000001';
 const p={startMode:'Set up then operate',setupStart:'2027-01-01',plannedStart:'2027-02-01',end:'2027-04-30',revenueMode:'Fixed + production',fixed:'20000',rate:'0.75',forecast:'50000',days:'30'};
 const headers={'access-control-allow-origin':'*','access-control-allow-headers':'authorization,content-type,apikey','access-control-allow-methods':'POST,OPTIONS'};

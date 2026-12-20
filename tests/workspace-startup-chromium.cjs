@@ -5,7 +5,7 @@ const origin='https://mock-budget.test';
 (async()=>{
  const browser=await chromium.launch({executablePath:await serverless.executablePath(),args:serverless.args.filter(x=>x!=='--single-process'),headless:true});
  try{
-  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared','budget-excel','budget-report-permissions']){
+  for(const mode of ['finance-workflow','creator-pricing','budget','budget-shared','budget-excel','budget-report-permissions','budget-commercial']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
    const page=await ctx.newPage();page.setDefaultTimeout(9000);const calls=[],errors=[];
    const masterRequests=[],customers=[{id:68,name:'عميل تجريبي',department_id:5},{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
@@ -56,7 +56,7 @@ const origin='https://mock-budget.test';
 
      };
      const write=route.request().postDataJSON();
-     if(mode==='budget-shared'||mode==='budget-excel'){
+     if(mode==='budget-shared'||mode==='budget-excel'||mode==='budget-commercial'){
       model.project_budget_catalog.shared_orders=[sharedOrder];
       model.project_budget_master_workspace.shared_customers=[sharedCustomer];
       model.project_budget_master_workspace.shared_projects=sharedProjects;
@@ -184,7 +184,7 @@ const origin='https://mock-budget.test';
     await page.locator('[data-key=orderStatus]').selectOption({label:'Preliminary — awaiting purchase order'});
     const ref=await page.locator('[data-key=requestRef]').inputValue();assert.match(ref,/^EST-[0-9A-F]{10}$/);
     await page.locator('[data-key=projectValueBeforeVat]').fill('10000');
-    await page.locator('[data-key=projectValueAfterVat]').fill('11500');
+    await page.locator('[data-key=projectVatRate]').fill('15');
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('heading',{name:'Materials Used',exact:true}).waitFor();
     await page.getByRole('button',{name:'Budget Information',exact:true}).click();
@@ -271,7 +271,7 @@ const origin='https://mock-budget.test';
     assert.equal(await page.locator('[data-key=requestRef]').inputValue(),'EXT-ERP-502');
     assert.equal(await page.locator('[data-key=projectValueBeforeVat]').inputValue(),'');
     await page.locator('[data-key=projectValueBeforeVat]').fill('200');
-    await page.locator('[data-key=projectValueAfterVat]').fill('230');
+    await page.locator('[data-key=projectVatRate]').fill('15');
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Add Monthly',exact:true}).click();
     assert.equal(await page.locator('[data-key=department][data-row="0"]').inputValue(),'Fabrication');
@@ -322,6 +322,38 @@ const origin='https://mock-budget.test';
     await page.getByText('Shared records refreshed.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Reports',exact:true}).count(),0);
    }
+   if(mode==='budget-commercial'){
+    await page.getByRole('button',{name:'New Budget',exact:true}).click();
+    const company=page.locator('#budget-company'),department=page.locator('#budget-department');await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
+    await company.selectOption(companyA);await department.selectOption('5');
+    await page.getByLabel('Customer results',{exact:true}).selectOption('500');await page.getByLabel('Project results',{exact:true}).selectOption('501');
+    await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('502');
+    const q=k=>page.locator('[data-key="'+k+'"]');
+    await q('projectValueBeforeVat').fill('100000');await q('projectVatRate').fill('15');
+    assert.equal(await q('projectVatAmount').inputValue(),'15000');assert.equal(await q('projectValueAfterVat').inputValue(),'115000');
+    assert.equal(await q('projectValueAfterVat').evaluate(x=>x.readOnly),true);
+    await q('projectDelivery').fill('2027-06-30');await q('advanceEnabled').selectOption('Yes');
+    await q('advancePct').fill('20');await q('advanceRecoveryPct').fill('20');await q('advanceInvoiceDate').fill('2027-01-01');await q('advancePaymentDays').fill('5');
+    await q('retentionPct').fill('10');await q('retentionBasis').selectOption('Customer delivery');await q('retentionDays').fill('90');
+    await q('paymentBasis').selectOption('Invoice date');await q('paymentDays').fill('30');
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Billing & Collections',exact:true}).click();
+    assert.equal(await page.locator('#gross-vat-0').textContent(),'23,000.00 SAR');
+    await page.getByRole('button',{name:'Add regular invoice',exact:true}).click();
+    const i=k=>page.locator('[data-row="0"][data-key="'+k+'"]');
+    await i('invoice').fill('INV-1');await i('date').fill('2027-02-01');await i('invoiceInputMode').selectOption('Percentage');await i('billingPercent').fill('50');
+    assert.equal(await i('gross').inputValue(),'50000');assert.equal(await i('due').inputValue(),'2027-03-03');
+    assert.equal(await page.locator('#retention-date-0').textContent(),'2027-09-28');
+    assert.equal(await page.locator('#net-vat-0').textContent(),'41,000.00 SAR');
+    await page.getByRole('button',{name:'Add regular invoice',exact:true}).click();
+    const j=k=>page.locator('[data-row="1"][data-key="'+k+'"]');
+    await j('invoice').fill('INV-2');await j('date').fill('2027-03-01');await j('gross').fill('50000');
+    assert.equal(await j('due').inputValue(),'2027-03-31');
+    await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.projectVatAmount,15000);assert.equal(draft.projectValueAfterVat,115000);
+    assert.equal(draft.data.plan.billing.length,3);assert.deepEqual(draft.data.plan.billing.map(x=>x.netCollectibleWithVat),[41000,41000,23000]);
+    assert.equal(draft.data.plan.billing.reduce((a,x)=>a+x.vatAmount-(x.advanceVatApplied||0),0),15000);
+    assert.equal(draft.data.plan.billing.reduce((a,x)=>a+x.netCollectibleWithVat+(x.kind==='Invoice'?Number(x.gross)*x.hold/100:0),0),115000);
+   }
    if(mode==='budget-excel'){
     await page.getByRole('button',{name:'New Budget',exact:true}).click();
     const company=page.locator('#budget-company'),department=page.locator('#budget-department');
@@ -330,8 +362,11 @@ const origin='https://mock-budget.test';
     await page.getByLabel('Customer results',{exact:true}).selectOption('500');
     await page.getByLabel('Project results',{exact:true}).selectOption('501');
     await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('502');
-    await page.getByText('Advanced billing terms',{exact:true}).click();
-    await page.locator('[data-key="advancePct"]').fill('10');await page.locator('[data-key="retentionPct"]').fill('5');
+    await page.locator('[data-key=projectValueBeforeVat]').fill('2000');await page.locator('[data-key=projectVatRate]').fill('15');
+    await page.locator('[data-key="advanceEnabled"]').selectOption('Yes');
+    await page.locator('[data-key="advancePct"]').fill('10');await page.locator('[data-key="advanceRecoveryPct"]').fill('10');
+    await page.locator('[data-key="advanceInvoiceDate"]').fill('2027-01-01');
+    await page.locator('[data-key="retentionPct"]').fill('5');await page.locator('[data-key="projectDelivery"]').fill('2027-06-30');await page.locator('[data-key="retentionDays"]').fill('30');await page.locator('[data-key="paymentDays"]').fill('30');
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Excel Import',exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download estimated cost template'}).click()]);
@@ -392,7 +427,7 @@ const origin='https://mock-budget.test';
     assert.equal(draft.data.plan.equipment[0].monthly,'6000');assert.equal(draft.data.plan.equipment[0].daily,undefined);
     const billing=draft.data.plan.billing;assert.equal(billing.length,2);
     assert.equal(billing[0].gross,'1000');assert.equal(billing[0].due,'2027-03-01');assert.equal(billing[0].hold,5);assert.equal(billing[0].advance,100);
-    assert.equal(billing[1].gross,100);assert.equal(billing[1].due,'2027-01-01');
+    assert.equal(billing[1].gross,200);assert.equal(billing[1].due,'2027-01-01');
     await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Billing & Collections',exact:true}).click();
     assert.equal(await page.locator('[data-row="0"][data-key="due"]').inputValue(),'2027-03-01');
@@ -420,13 +455,13 @@ const origin='https://mock-budget.test';
     await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
     const second=await page.evaluate(async ({bytes,ref})=>{
       const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));w.getWorksheet('Budget Information').getCell('B2').value=ref;
-      const sheet=w.getWorksheet('Billing & Collections');sheet.addRow(['CLIENT-INV-2','2027-03-01',500,'2027-04-01','2027-05-01']);
+      const sheet=w.getWorksheet('Billing & Collections');sheet.addRow(['CLIENT-INV-2','2027-03-01',500]);
       return Array.from(new Uint8Array(await w.xlsx.writeBuffer()));
     },{bytes:Array.from(downloaded),ref:fixture.ref});
     await page.locator('#excel-file').setInputFiles({name:'billing-only.xlsx',mimeType:contentType,buffer:Buffer.from(second)});
     await page.getByText('1 validated row(s): 1 budget, 0 actual.',{exact:true}).waitFor();
     await page.locator('#excel-import').click();await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
-    assert.equal(draft.data.plan.billing.length,3);assert.equal(draft.data.plan.billing[2].gross,150);
+    assert.equal(draft.data.plan.billing.length,3);assert.equal(draft.data.plan.billing[2].gross,200);assert.equal(draft.data.plan.billing[1].due,'2027-03-31');assert.equal(draft.data.plan.billing[1].retentionDue,'2027-07-30');
     // Reopen a saved draft and remove exactly one workbook; preserve the other workbook and manual rows.
     await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Materials Used',exact:true}).click();
@@ -443,7 +478,7 @@ const origin='https://mock-budget.test';
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.deepEqual(draft.data.plan.materials.map(r=>r.item),['New steel plate','Manual materials']);
     for(const key of ['labor','equipment','services','contract','assets','supplies','administrative'])assert.equal(draft.data.plan[key].length,0,key);
-    assert.equal(draft.data.plan.billing.length,2);assert.equal(draft.data.plan.billing[0].invoice,'CLIENT-INV-2');assert.equal(draft.data.plan.billing[0].advance,50);assert.equal(draft.data.plan.billing[1].gross,50);assert.equal(draft.data.plan.materials[0].excelImportName,'legacy.xlsx');assert.equal(draft.data.plan.materials[1].excelImportId,undefined);
+    assert.equal(draft.data.plan.billing.length,2);assert.equal(draft.data.plan.billing[0].invoice,'CLIENT-INV-2');assert.equal(draft.data.plan.billing[0].advance,50);assert.equal(draft.data.plan.billing[1].gross,200);assert.equal(draft.data.plan.materials[0].excelImportName,'legacy.xlsx');assert.equal(draft.data.plan.materials[1].excelImportId,undefined);
     // Actual posting template still requires explicit amount and rejects formulas.
     draft={...draft,workflow:'approved',mayEdit:false,mayEnterActualCosts:true,mayEditOtherActuals:false};
     await page.locator('#register-reload').click();await page.locator('[data-actual-budget]').click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();

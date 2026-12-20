@@ -1,0 +1,117 @@
+/* Budget forecast calculations. Values are SAR cents; percentages use two decimals.
+   No tax invoice is issued by this planning module. Actual receipts remain recorded separately. */
+((root)=>{
+ 'use strict';
+ const VERSION=1, ADV='Advance expected', INV='Invoice';
+ const money=v=>Math.round((Number(v)+Number.EPSILON)*100);
+ const num=(v,label,nullable=false)=>{
+   if(v===undefined||v===null||String(v).trim()===''){if(nullable)return null;throw Error('Enter '+label+'.');}
+   if(!/^\d{1,12}(\.\d{1,2})?$/.test(String(v)))throw Error(label+' must be non-negative with up to two decimal places.');
+   return money(v);
+ };
+ const percent=(v,label,nullable=false)=>{
+   const x=num(v,label,nullable);if(x!==null&&x>10000)throw Error(label+' must be 0–100%.');return x;
+ };
+ const mul=(c,bp)=>Number((BigInt(c)*BigInt(bp)+5000n)/10000n);
+ const date=v=>typeof v==='string'&&/^\d{4}-\d{2}-\d{2}$/.test(v)&&Number.isFinite(Date.parse(v))&&new Date(v+'T00:00:00Z').toISOString().slice(0,10)===v;
+ const dayOffset=(base,days)=>{
+   if(!date(base))return '';
+   if(days===''||days==null)days=0;
+   if(!/^\d{1,4}$/.test(String(days))||Number(days)>3650)throw Error('Enter payment or retention days between 0 and 3650.');
+   const result=new Date(Date.parse(base)+Number(days)*86400000).toISOString().slice(0,10);if(!date(result))throw Error('Due date exceeds supported dates.');return result;
+ };
+ const bases=['Invoice date','Milestone date','Customer delivery','Project closure','Fixed date'];
+ const enabled=o=>o.commercialTermsVersion===VERSION;
+ function defaults(o){
+   const before=o.projectValueBeforeVat,after=o.projectValueAfterVat;
+   let rate='';
+   if(before!==''&&before!=null&&after!==''&&after!=null&&Number(before)>0&&Number(after)>=Number(before)){
+     const b=Math.round((Number(after)/Number(before)-1)*10000);
+     if(b>=0&&b<=10000&&money(after)===money(before)+mul(money(before),b))rate=String(b/100);
+   }
+   const legacyAdvance=(o.data?.plan?.billing||[]).find(r=>r.kind===ADV);
+   return {commercialTermsVersion:VERSION,projectVatRate:rate,advanceEnabled:Number(o.advancePct)>0?'Yes':'No',
+    advancePct:o.advancePct||0,advanceRecoveryPct:o.advancePct||0,advanceInvoiceDate:legacyAdvance?.date||'',
+    advancePaymentDays:legacyAdvance?.date&&legacyAdvance?.due?Math.max(0,Math.round((Date.parse(legacyAdvance.due)-Date.parse(legacyAdvance.date))/86400000)):0,
+    retentionPct:o.retentionPct||0,retentionBasis:'Customer delivery',retentionDays:0,retentionTerms:'',
+    paymentBasis:'Invoice date',paymentDays:0,paymentTerms:''};
+ }
+ function contract(o){
+   const before=num(o.projectValueBeforeVat,'project value before VAT',true),rate=percent(o.projectVatRate,'VAT rate',true);
+   const tax=before===null||rate===null?null:mul(before,rate);
+   return {before,rate,tax,total:tax===null?null:before+tax};
+ }
+ function terms(o){
+   const c=contract(o),advance=o.advanceEnabled==='Yes'?percent(o.advancePct,'advance invoice percentage'):0;
+   if(!['Yes','No'].includes(o.advanceEnabled))throw Error('Choose whether the contract has an advance payment.');
+   const recovery=advance?percent(o.advanceRecoveryPct,'advance recovery percentage'):0;
+   if(o.advanceEnabled==='Yes'&&advance===0)throw Error('Enter a positive advance invoice percentage, or select No.');
+   const retention=percent(o.retentionPct??0,'retention percentage');
+   if(!bases.includes(o.paymentBasis)||!bases.includes(o.retentionBasis))throw Error('Choose payment and retention date bases.');
+   for(const [v,l] of [[o.paymentDays,'payment days'],[o.retentionDays,'retention days'],[o.advancePaymentDays,'advance payment days']])if(!/^\d{1,4}$/.test(String(v??0))||Number(v??0)>3650)throw Error('Enter '+l+' from 0 to 3650.');
+   if(advance&&recovery===0)throw Error('Enter a positive advance recovery percentage.');
+   return {...c,advance,recovery,retention};
+ }
+ function basisDate(o,r,basis,fixed){
+   if(basis==='Invoice date')return r.date;
+   if(basis==='Milestone date')return r.milestone;
+   if(basis==='Customer delivery')return o.projectDelivery;
+   if(basis==='Project closure')return o.projectEnd;
+   if(basis==='Fixed date')return fixed;
+   return '';
+ }
+ function dateTerms(o,r,advance=false){
+   if(advance)return {due:dayOffset(r.date,o.advancePaymentDays),retentionDue:''};
+   const basis=r.paymentBasis||o.paymentBasis,days=r.paymentDays===''||r.paymentDays==null?o.paymentDays:r.paymentDays;
+   const collection=r.collectionOverride||dayOffset(basisDate(o,r,basis,o.paymentFixedDate),basis==='Fixed date'?0:days);
+   const retention=Number(o.retentionPct)>0?(r.retentionOverride||dayOffset(basisDate(o,r,o.retentionBasis,o.retentionFixedDate),o.retentionBasis==='Fixed date'?0:o.retentionDays)):'';
+   return {due:collection,retentionDue:retention};
+ }
+ function invoiceValue(o,r,rate,applied,held,appliedTax=mul(applied,rate)){
+   const booked=num(r.gross,'invoice amount'),vat=mul(booked,rate),total=booked+vat;
+   return {booked,vat,total,held,applied,appliedTax,adjustment:applied+appliedTax,net:total-held-applied-appliedTax};
+ }
+ function prepare(o,rows,{strict=true}={}){
+   const t=terms(o), regular=rows.filter(x=>x.kind===INV),advances=rows.filter(x=>x.kind===ADV);
+   if(advances.length>1||rows.some(x=>![INV,ADV].includes(x.kind)))throw Error('Reconcile the older advance or separate retention release before using contract billing terms.');
+   if(t.before===null||t.rate===null){
+     if(rows.length&&strict)throw Error('Enter the project value before VAT and VAT rate in Budget Information.');
+     return {rows:rows.map(x=>({...x})),terms:t,unrecovered:0};
+   }
+   if(t.advance&&t.before===0)throw Error('An advance requires a positive project value.');
+   const target=mul(t.before,t.advance), prior=advances[0], prefix=o.po?.trim()||o.ref;
+   const advanceDate=o.advanceInvoiceDate||'';
+   const advanceDue=dayOffset(advanceDate,o.advancePaymentDays);
+   if(target&&!date(advanceDate)&&strict&&(regular.length||prior))throw Error('Enter the advance invoice date in Budget Information.');
+   const sorted=regular.map((r,i)=>({...r,_seq:i})).sort((a,b)=>String(a.date).localeCompare(String(b.date))||a._seq-b._seq);
+   let recovered=0,recoveredVat=0;const seen=new Set();
+   for(const r of sorted){
+     if(r.invoiceInputMode==='Percentage'){
+       const p=percent(r.billingPercent,'invoice percentage',!strict);if(p!==null)r.gross=mul(t.before,p)/100;
+     }
+     const amount=num(r.gross,'regular invoice value',!strict);
+     if(!r.invoice?.trim()||!date(r.date)||!amount){if(strict)throw Error('Enter an invoice reference, date and positive value.');for(const key of ['vatAmount','totalWithVat','advanceVatApplied','netCollectibleWithVat','advance','due','retentionDue'])delete r[key];continue;}
+     const key=r.invoice.trim().toLowerCase();if(seen.has(key))throw Error('Invoice references must be unique.');seen.add(key);
+     const dates=dateTerms(o,r);
+     if(!date(dates.due)||dates.due<r.date){if(strict)throw Error('A regular invoice needs a valid collection date on or after the invoice date.');}
+     if(t.retention&&(!date(dates.retentionDue)||dates.retentionDue<r.date)){if(strict)throw Error('Enter a valid retention release condition/date on or after the invoice date.');}
+     const hold=mul(amount,t.retention),recovery=Math.min(target-recovered,mul(amount,t.recovery),amount-hold);
+     if(recovery&&(!advanceDue||advanceDue>dates.due)){if(strict)throw Error('The advance must be expected before the invoice collection that consumes it.');}
+     recovered+=recovery;const advanceVat=mul(recovered,t.rate)-recoveredVat;recoveredVat+=advanceVat;
+     const v=invoiceValue(o,r,t.rate,recovery,hold,advanceVat);
+     Object.assign(r,{hold:t.retention/100,advance:recovery/100,vatRate:t.rate/100,vatAmount:v.vat/100,totalWithVat:v.total/100,
+       advanceVatApplied:v.appliedTax/100,netCollectibleWithVat:v.net/100,due:dates.due,retentionDue:dates.retentionDue,
+       basis:'Fixed date',creditDays:r.paymentDays===''||r.paymentDays==null?o.paymentDays:r.paymentDays});
+     delete r.retentionAmount;
+   }
+   const final=sorted.sort((a,b)=>a._seq-b._seq).map(({_seq,...r})=>r);
+   if(target&&date(advanceDate)){
+     const invoice=prior?.invoice?.trim()||prefix+'-ADV';if(seen.has(invoice.toLowerCase()))throw Error('Advance invoice reference duplicates a regular invoice.');
+     const row={...prior,mode:'Detailed',kind:ADV,invoice,date:advanceDate,due:advanceDue,gross:target/100,vatRate:t.rate/100};
+     const v=invoiceValue(o,row,t.rate,0,0);Object.assign(row,{vatAmount:v.vat/100,totalWithVat:v.total/100,advanceVatApplied:0,netCollectibleWithVat:v.total/100});final.push(row);
+   }
+   return {rows:final,terms:t,unrecovered:target-recovered};
+ }
+ root.ProjectBudgetCommercial={VERSION,bases,enabled,defaults,contract,terms,prepare,invoiceValue,dateTerms,dayOffset,mul,money,percent};
+ if(typeof module==='object'&&module.exports)module.exports=root.ProjectBudgetCommercial;
+})(typeof window==='object'?window:globalThis);
