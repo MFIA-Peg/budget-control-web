@@ -6,3 +6,8 @@
 .budget-intake-dialog .field{display:grid;gap:.25rem;margin:.5rem 0}
 .budget-intake-dialog [data-queue] article,.budget-intake-dialog [data-draft] form{border:1px solid #dae4ef;border-radius:.45rem;padding:.75rem;margin:.55rem 0}
 .budget-intake-dialog [data-queue] button{margin:.35rem .35rem 0 0}
+.budget-home-button{display:inline-flex;align-items:center;padding:7px 12px;border-radius:7px;background:#f6faff;color:#14314d;text-decoration:none;border:1px solid #c5d4e4;font-weight:600}
+.budget-intake-dialog header.actions{background:#f3f7fc;color:#17314b;padding:.65rem .8rem;border-radius:.5rem;margin-bottom:.9rem}
+.budget-intake-fields select[aria-label$="results"]{width:100%;margin:.1rem 0 .6rem}
+.budget-intake-fields>div{min-width:0}
+.budget-intake-dialog form .field>input,.budget-intake-dialog form .field>select{width:100%}

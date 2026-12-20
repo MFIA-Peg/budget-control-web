@@ -24,29 +24,35 @@
  const selectedOrder=id=>(liveCatalog?.orders||[]).find(o=>same(o.id,id));
  const selectedProject=id=>(model?.projects||[]).find(o=>same(o.id,id));
  const selectedCustomer=id=>(model?.customers||[]).find(o=>same(o.id,id));
+ const billingTypes=[['milestones','Milestones'],['monthly_rental','Monthly Rental'],['mixed','Mixed']];
+ const billingLabel=v=>billingTypes.find(x=>x[0]===v)?.[1]||'Not specified';
+ function billingSelect(form,title,value,required=true){
+  const label=el('label',title),type=el('select');label.className='field';type.name='billing_type';type.required=required;
+  type.add(new Option('Choose billing type',''));
+  for(const [id,name] of billingTypes)type.add(new Option(name,id));
+  type.value=value||'';label.append(type);form.append(label);return type;
+ }
  function lookup(host,title,choices,selected,onSelect,{required=false,help=''}={}){
-  const label=el('label',title), inp=el('input'), list=el('datalist');
-  label.className='field';inp.type='search';inp.autocomplete='off';inp.required=required;
-  list.id='budget-project-options-'+(++serial);inp.setAttribute('list',list.id);
+  const wrap=el('div'),label=el('label',title),inp=el('input'),list=el('select');
+  label.className='field';inp.type='search';inp.autocomplete='off';inp.required=required;inp.placeholder='Type to search…';
   const counts=new Map();for(const o of choices)counts.set(o.label,(counts.get(o.label)||0)+1);
-  const values=new Map();
-  for(const o of choices){
-   const value=counts.get(o.label)>1?o.label+' · #'+o.id:o.label;
-   const opt=el('option');opt.value=value;list.append(opt);values.set(value,o);
-   if(same(o.id,selected))inp.value=value;
-  }
-  const check=()=>{
-   const o=values.get(inp.value.trim());
-   inp.setCustomValidity(inp.value&&!o?'Select a record from the list.':'');
-   return o;
+  const values=new Map();for(const o of choices){const name=counts.get(o.label)>1?o.label+' · #'+o.id:o.label;values.set(name,o);if(same(o.id,selected))inp.value=name;}
+  let chosen=selected==null?null:[...values.values()].find(o=>same(o.id,selected));
+  const key=txt=>String(txt||'').trim().toLowerCase();
+  const exact=()=>{const matches=[...values].filter(([name,o])=>key(name)===key(inp.value)||(o.aliases||[]).some(a=>key(a)===key(inp.value)));return matches.length===1?matches[0]:null;};
+  const paint=()=>{
+   const query=key(inp.value),matches=[...values].filter(([name,o])=>!query||key(name).includes(query)||(o.aliases||[]).some(a=>key(a).includes(query)));
+   list.replaceChildren(new Option(matches.length?'Select from matching records':'No matching records',''));
+   for(const [name,o] of matches)list.add(new Option(name,String(o.id)));
+   list.value=chosen?String(chosen.id):'';
   };
-  inp.addEventListener('input',()=>{
-   const o=check();
-   if(o||!inp.value.trim())onSelect(o,{typing:true,control:inp});
-  });
-  inp.addEventListener('change',()=>{check();});
-  label.append(inp,list);if(help){const small=el('small',help);label.append(small);}host.append(label);
-  return ()=>check();
+  const select=(o,name)=>{chosen=o||null;inp.value=o?name:'';inp.setCustomValidity('');onSelect(o);};
+  inp.oninput=()=>{chosen=null;inp.setCustomValidity(inp.value?'Select a record from the list.':'');paint();};
+  inp.onchange=()=>{const match=exact();if(match)inp.setCustomValidity('');};
+  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const match=exact();if(match)select(match[1],match[0]);else list.focus();}};
+  list.onchange=()=>{const match=[...values].find(([name,o])=>same(o.id,list.value));if(match)select(match[1],match[0]);else if(!list.value)select(null,'');};
+  list.setAttribute('aria-label',title+' results');label.append(inp);wrap.append(label,list);if(help)wrap.append(el('small',help));host.append(wrap);paint();
+  return ()=>chosen&&key([...values].find(([name,o])=>same(o.id,chosen.id))?.[0])===key(inp.value)?chosen:exact()?.[1];
  }
  const customerOptions=()=>[...(model?.customers||[]),
   ...(liveCatalog?.orders||[]).filter(o=>o.customer_id&&!(model?.customers||[]).some(c=>same(c.id,o.customer_id))).map(o=>({id:o.customer_id,name:o.customer}))]
@@ -55,7 +61,7 @@
   ...(liveCatalog?.orders||[]).filter(o=>o.project_id&&!(model?.projects||[]).some(p=>same(p.id,o.project_id))).map(o=>({id:o.project_id,name:o.project,customer_id:o.customer_id}))]
   .filter((p,i,a)=>same(p.customer_id,cid)&&a.findIndex(x=>same(x.id,p.id))===i).map(p=>({id:p.id,label:p.name}));
  const orderOptions=(cid,pid)=>(liveCatalog?.orders||[]).filter(o=>(!cid||same(o.customer_id,cid))&&(!pid||same(o.project_id,pid)))
-    .map(o=>({id:o.id,label:o.po+(o.erp_code?' · '+o.erp_code:'')+(pid?'':' · '+o.project)}));
+    .map(o=>({id:o.id,label:o.po+(o.erp_code?' · '+o.erp_code:'')+(pid?'':' · '+o.project),aliases:[o.po,o.erp_code].filter(Boolean)}));
  function populate(s){
   const found=selectedOrder(work.sharedOrderId);
   if(found){
@@ -68,13 +74,13 @@
  function applyOrder(o){
   Object.assign(work,{sharedOrderId:o.id,po:o.po,customer:o.customer,project:o.project,department:o.department,orderStatus:STATUS_PO,
    poDate:same(work.sharedOrderId,o.id)?work.poDate:'',
-   projectStart:work.projectStart||o.project_start||'',projectEnd:work.projectEnd||o.project_end||''});
+   projectStart:work.projectStart||o.project_start||'',projectEnd:work.projectEnd||o.project_end||'',projectBillingType:o.project_billing_type||o.billing_type||work.projectBillingType||''});
  }
  function applyEstimate(s){
   const p=selectedProject(s.project),c=selectedCustomer(s.customer);
   if(!p||!c||!same(p.customer_id,c.id)||!model?.department)return false;
   Object.assign(work,{sharedOrderId:null,po:'',poDate:'',customer:c.name,project:p.name,department:model.department,orderStatus:STATUS_PRE,
-   projectStart:work.projectStart||p.start_date||'',projectEnd:work.projectEnd||p.end_date||''});
+   projectStart:work.projectStart||p.start_date||'',projectEnd:work.projectEnd||p.end_date||'',projectBillingType:p.billing_type||''});
   return true;
  }
  function reconcile(s){
@@ -97,7 +103,7 @@
   return applied;
  }
  function load(force=false){
-  if(modelLoad)return modelLoad;
+  if(modelLoad)return force?modelLoad.then(()=>load(true)):modelLoad;
   if(model&&!force)return Promise.resolve(model);
   modelLoad=Promise.all([rpc('workspace'),force?liveRpc('project_budget_catalog',{}):Promise.resolve(liveCatalog)]).then(([next,cat])=>{
    model=next;if(cat?.access)liveCatalog=cat;return next;
@@ -133,14 +139,14 @@
    formField(form,'Relationship Start Date','relationship_started_on','date');
   }else if(isProject){
    form.prepend(el('p','Customer: '+selectedCustomer(s.customer)?.name));
+   billingSelect(form,'Project Billing Type','');
    formField(form,'Project Start Date','start_date','date');
    formField(form,'Project End Date','end_date','date');
   }else{
    form.prepend(el('p','Project: '+selectedProject(s.project)?.name));
    const no=formField(form,'Client Purchase Order Number','order_number','text',true);no.maxLength=120;no.value=poValue;
    formField(form,'ERP Code','code','text',true).maxLength=120;
-   const label=el('label','Billing Type'),type=el('select');label.className='field';type.name='billing_type';
-   type.add(new Option('Milestones','milestones'));type.add(new Option('Monthly rental','monthly_rental'));label.append(type);form.append(label);
+   billingSelect(form,'Billing Type',selectedProject(s.project)?.billing_type||'milestones');
    const value=formField(form,'Contract Value','contract_value','number');value.min='0';value.step='0.01';
   }
   const submit=el('button','Submit for Review');submit.type='submit';submit.className='primary';form.append(submit,note);
@@ -169,12 +175,13 @@
   if(!intake.d.open)return;
   intake.body.replaceChildren();
   const picker=el('form');picker.onsubmit=e=>e.preventDefault();
-  const grid=el('div');grid.className='budget-intake-fields';picker.append(grid);
+  const grid=el('div');grid.className='budget-intake-fields';picker.append(el('p','1. Select or add customer → 2. Select or add project → 3. Choose purchase reference.'),grid);
   const cGroup=el('div'),pGroup=el('div'),rGroup=el('div');grid.append(cGroup,pGroup,rGroup);
-  const c=lookup(cGroup,'Customer Name',customerOptions(),s.customer,o=>{setCustomer(s,o);if(o)renderIntake(s);},{required:true});
+  const c=lookup(cGroup,'Customer Name',customerOptions(),s.customer,o=>{setCustomer(s,o);renderIntake(s);},{required:true});
   const newCustomer=button('Add New Customer',()=>openDetail('customer',s));newCustomer.disabled=!model?.can_start||!!s.customerRequest;cGroup.append(newCustomer);
-  const p=lookup(pGroup,'Project Name',projectOptions(s.customer),s.project,o=>{setProject(s,o);if(o)renderIntake(s);},{required:true});
+  const p=lookup(pGroup,'Project Name',projectOptions(s.customer),s.project,o=>{setProject(s,o);renderIntake(s);},{required:true});
   const newProject=button('Add New Project',()=>openDetail('project',s));newProject.disabled=!model?.can_start||!selectedCustomer(s.customer)||!!s.projectRequest;pGroup.append(newProject);
+  if(selectedProject(s.project))pGroup.append(el('p','Project Billing Type: '+billingLabel(selectedProject(s.project).billing_type)));
   const ml=el('label','Purchase Order Status'),m=el('select');ml.className='field';m.add(new Option('Purchase Order Received','received'));m.add(new Option('Trial Pricing','estimate'));
   m.value=s.mode||'received';m.onchange=()=>{s.mode=m.value;s.order=null;renderIntake(s);};ml.append(m);rGroup.append(ml);
   let r=()=>null;
@@ -187,8 +194,8 @@
    const add=button('Add Client Purchase Order',()=>openDetail('cpr',s,number.value.trim()));add.disabled=!model?.can_start||!selectedProject(s.project)||!!s.cprRequest;rGroup.append(add);
   }
   const note=feedback(el('p'));
-  const status=()=>['customer','project','cpr'].filter(k=>s[k+'Pending']).map(k=>s[k+'Pending']+' · Pending approval').join(' · ');
-  note.textContent=status()||'Only approved records can be used. Refresh after approval.';
+  const status=()=>['customer','project','cpr'].filter(k=>s[k+'Pending']).map(k=>{const item=model?.requests?.find(r=>r.id===s[k+'Request']);return s[k+'Pending']+(item?.state==='returned'?' · Returned for correction':item?.state==='finance'?' · Pending finance approval':' · Pending approval');}).join(' · ');
+  note.textContent=status()||'Select the customer and project first. Missing records require approval before use.';
   const use=button('Use in Budget',()=>{
    const customer=c(),project=p();
    if(!customer||!project){picker.reportValidity();note.textContent='Select an approved customer and a project.';return;}
@@ -228,21 +235,24 @@
    const header=el('div');header.className='actions';
    header.append(el('h3','Customer, Project & Purchase Reference'));
    const editable=!budgetEditorLocked()&&!work.sharedOrderId;
-   if(editable)header.append(button('Add New Project',openIntake));
+   if(!work.sharedOrderId){const add=button('Add New Project',openIntake);add.disabled=!editable;header.append(add);}
+   header.append(button('Project Requests',()=>window.openBudgetProjectRequests?.()));
+   if(editable)header.append(button('Refresh Records',async()=>{try{await load(true);if(work.id!==id)return;reconcile(s);render();}catch(e){if(host.isConnected)host.append(feedback(el('p',e.message)));}}));
    host.append(header);
-   if(!editable){host.append(el('p',[work.customer,work.project,primaryRef(work)].filter(Boolean).join(' · ')||'No purchase reference selected.'));return;}
+   if(!editable){host.append(el('p',[work.customer,work.project,primaryRef(work)].filter(Boolean).join(' · ')||'No purchase reference selected.'));if(!work.sharedOrderId)host.append(el('p','Budget Initiator access is required to add projects.'));return;}
    const controls=el('div');controls.className='budget-intake-fields';host.append(controls);
-   const chooseCustomer=o=>{setCustomer(s,o);if(o)paint();};
-   const chooseProject=o=>{setProject(s,o);if(o)paint();};
+   const chooseCustomer=o=>{setCustomer(s,o);paint();};
+   const chooseProject=o=>{setProject(s,o);paint();};
    lookup(controls,'Search Customer',customerOptions(),s.customer,chooseCustomer);
    lookup(controls,'Search Project',projectOptions(s.customer),s.project,chooseProject);
    lookup(controls,'Search Client PO / ERP Code',orderOptions(s.customer,s.project),s.order,o=>{
     if(!o)return;
-    const order=selectedOrder(o.id);s.customer=order.customer_id;s.project=order.project_id;s.order=o.id;s.mode='received';applyOrder(order);render();
+    const order=selectedOrder(o.id);if(!order||(s.customer&&!same(s.customer,order.customer_id))||(s.project&&!same(s.project,order.project_id)))return;s.customer=order.customer_id;s.project=order.project_id;s.order=o.id;s.mode='received';applyOrder(order);render();
    });
    if(selectedCustomer(s.customer)&&selectedProject(s.project)){
     host.append(button('Use Trial Pricing',()=>{s.mode='estimate';if(applyEstimate(s))render();}));
    }
+   if(work.projectBillingType)host.append(el('p','Project Billing Type: '+billingLabel(work.projectBillingType)));
    const pending=['customer','project','cpr'].filter(k=>s[k+'Pending']);
    if(pending.length)host.append(feedback(el('p',pending.map(k=>s[k+'Pending']+' · Pending approval').join(' · '))));
   };
