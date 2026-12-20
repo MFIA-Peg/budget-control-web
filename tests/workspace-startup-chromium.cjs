@@ -27,6 +27,16 @@ const origin='https://mock-budget.test';
    let reportScopes=mode==='budget-report-permissions'?['request','customer']:scopes;
    if(mode==='budget-report-permissions'){
     refRows[0].mayViewReportKinds=['request'];refRows[0].mayExportReports=false;
+    // Full-scope summary fixture; actual regular invoices are distinct from advance and cash.
+    const summary=refRows[0];
+    summary.projectValueBeforeVat=10000;summary.projectValueAfterVat=11500;
+    summary.rates={plan:{admin:10},actual:{admin:5}};
+    summary.data.plan.labor=[{mode:'Monthly',department:'Financial',class:'Variable OPEX',date:'2027-01',amount:'2000'}];
+    summary.data.plan.billing=[{kind:'Invoice',date:'2027-01-15',gross:10000,invoice:'EST-1',due:'2027-02-15'}];
+    summary.data.actual.materials=[{mode:'Monthly',department:'Financial',class:'Variable OPEX',date:'2027-01',amount:'750',source:'A1'}];
+    summary.data.actual.labor=[{mode:'Monthly',department:'Financial',class:'Variable OPEX',date:'2027-01',amount:'1250',source:'A2'}];
+    summary.data.actual.billing=[{kind:'Issued invoice',date:'2027-02-01',invoice:'I1',gross:4000},{kind:'Issued advance invoice',date:'2027-01-01',invoice:'ADV1',gross:1500},{kind:'Actual receipt',date:'2027-02-10',invoice:'R1',link:'I1',gross:1000}];
+
     refRows[1].mayViewReportKinds=['customer'];refRows[1].mayExportReports=true;refRows[1].customer='Customer authorized only';refRows[1].po='AUTHORIZED-CUSTOMER-PO';
     refRows[2].mayViewReportKinds=[];refRows[2].customer='Operational only customer';refRows[2].po='OPERATIONAL-ONLY-PO';
    }
@@ -305,6 +315,36 @@ const origin='https://mock-budget.test';
     await dialog.locator('#budget-merge-close').click();
    }
    if(mode==='budget-report-permissions'){
+    assert.deepEqual(await page.locator('[data-summary-budget]').evaluateAll(els=>els.map(e=>e.dataset.summaryBudget)),['b1']);
+    const beforeCalls=calls.length;
+    await page.locator('[data-summary-budget="b1"]').click();
+    const summary=page.locator('#budget-summary-dialog');
+    await summary.waitFor({state:'visible'});
+    const row=label=>summary.getByRole('row').filter({has:page.getByRole('rowheader',{name:label,exact:true})});
+    const cells=async label=>row(label).getByRole('cell').allTextContents();
+    assert.deepEqual(await cells('Materials Used'),['1,000.00 SAR','750.00 SAR','-250.00 SAR','-25.0%']);
+    assert.deepEqual(await cells('Total Project Costs'),['3,300.00 SAR','2,100.00 SAR','-1,200.00 SAR','-36.4%']);
+    assert.deepEqual(await cells('Sales / regular invoices excl. VAT'),['10,000.00 SAR','4,000.00 SAR']);
+    assert.deepEqual(await cells('Project profit / (loss)'),['6,700.00 SAR','1,900.00 SAR']);
+    assert.deepEqual(await cells('Profit margin on sales (%)'),['67.0%','47.5%']);
+    assert.deepEqual(await cells('Markup on costs (%)'),['203.03%','90.48%']);
+    assert.deepEqual(await cells('Contract value less costs incurred'),['7,900.00 SAR']);
+    assert.deepEqual(await cells('Advance invoices excl. VAT'),['0.00 SAR','1,500.00 SAR']);
+    assert.equal(calls.slice(beforeCalls).filter(x=>x==='project_budget_action').length,0);
+    await summary.getByRole('button',{name:'Close',exact:true}).click();
+    await summary.locator('#budget-summary-content > section').waitFor({state:'detached'});
+    const edges=await page.evaluate(()=>{
+      const o=structuredClone(saved.find(x=>x.id==='b1'));
+      o.data={plan:{},actual:{}};o.rates={};o.projectValueBeforeVat='';const missing=budgetSummaryModel(o);
+      o.projectValueBeforeVat=100;const zeroCost=budgetSummaryModel(o);
+      o.data.actual.materials=[{mode:'Monthly',department:'Financial',class:'Variable OPEX',date:'2027-01',amount:'120'}];const loss=budgetSummaryModel(o);
+      return [missing.estimated.profit,missing.actual.profit,zeroCost.estimated.markup,loss.actual.profit,loss.actual.margin,loss.actual.markup,loss.remaining.profit];
+    });
+    assert.deepEqual(edges,[null,null,null,-12000,null,-100,-2000]);
+    await page.locator('[data-open-budget="b1"]').click();
+    await page.locator('#budget-detail-tabs').getByRole('button',{name:'Budget Summary',exact:true}).click();
+    assert.match(await page.locator('#workspace').innerText(),/6,700.00 SAR/);
+    await page.locator('#budget-detail-close').click();
     await page.getByRole('button',{name:'Reports',exact:true}).click();
     assert.deepEqual(await page.locator('[data-scope]').allTextContents(),['Request Comparison','Customer Comparison']);
     assert.equal(await page.locator('#print-report').count(),0);
@@ -321,6 +361,7 @@ const origin='https://mock-budget.test';
     reportScopes=[];await page.locator('#register-reload').click();
     await page.getByText('Shared records refreshed.',{exact:true}).waitFor();
     assert.equal(await page.getByRole('button',{name:'Reports',exact:true}).count(),0);
+    assert.equal(await page.locator('[data-summary-budget]').count(),0);
    }
    if(mode==='budget-commercial'){
     await page.getByRole('button',{name:'New Budget',exact:true}).click();
