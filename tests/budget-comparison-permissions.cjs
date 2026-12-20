@@ -76,6 +76,7 @@ const migration=fs.readFileSync(path.join(__dirname,'../supabase/migrations/2026
    }
    return out;
   };
+  await db.exec('revoke all on function project_budget_live.workflow_role_allowed(uuid,bigint,text,text) from public,anon,authenticated');
   const old=await snapshot();
   await db.exec(fs.readFileSync(path.join(__dirname,'../supabase/migrations/20261220194500_budget_permission_read_timeout.sql'),'utf8'));
   assert.deepEqual(await snapshot(),old);

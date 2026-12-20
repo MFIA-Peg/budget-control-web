@@ -55,6 +55,3 @@ returns text[] language sql stable set search_path='' as $$
  where exists(select from finance_companies)
     or exists(select from allowed a where a.role_code='report' and a.permission_code=k.kind||'_comparison')
 $$;
-revoke all on function project_budget_live.workflow_role_allowed(uuid,bigint,text,text) from public,anon,authenticated;
-revoke all on function project_budget_live.report_kinds(uuid,bigint[]) from public,anon,authenticated;
-revoke all on function project_budget_live.available_report_kinds() from public,anon,authenticated;
