@@ -1,8 +1,8 @@
 (()=>{
- const panel=document.createElement('section');panel.className='panel';panel.hidden=true;
- panel.innerHTML='<h2>Projects &amp; Client Purchase Requests</h2><button type="button" data-reload>Refresh</button><p role="status"></p><div data-draft></div><div data-queue></div>';
- const toggle=document.createElement('button');toggle.type='button';toggle.textContent='Project & CPR Requests';
- document.querySelector('main').prepend(panel);panel.before(toggle);
+ const panel=document.createElement('dialog');panel.className='budget-intake-dialog';panel.setAttribute('aria-labelledby','budget-request-queue-title');
+ panel.innerHTML='<header class="actions"><h2 id="budget-request-queue-title">Project &amp; Customer Requests</h2><button type="button" data-reload>Refresh</button><button type="button" data-close>Close</button></header><p role="status"></p><div data-draft></div><div data-queue></div>';
+ document.body.append(panel);
+ panel.querySelector('[data-close]').onclick=()=>panel.close();
  const status=panel.querySelector('[role=status]'),draft=panel.querySelector('[data-draft]'),queue=panel.querySelector('[data-queue]');
  const request=(rpc,body={})=>liveRpc('project_budget_master_'+rpc,body);
  const field=(form,label,name,type='text',needed=true)=>{
@@ -28,39 +28,6 @@
     };
    }
 
-   if(model.can_start){
-    const form=document.createElement('form'),heading=document.createElement('h3');heading.textContent='Request a customer';form.append(heading);draft.append(form);
-    const hint=document.createElement('p');hint.textContent='Enter the exact customer name to request linking an existing customer. Customer details already on file are not overwritten.';form.append(hint);
-    field(form,'Customer name','name');field(form,'Phone','phone','tel',false);
-    field(form,'Approved email','approved_email','email',false);field(form,'Relationship start date','relationship_started_on','date',false);
-    const send=document.createElement('button');send.textContent='Submit customer for department review';form.append(send);
-    form.onsubmit=async e=>{e.preventDefault();send.disabled=true;const p_data=Object.fromEntries(new FormData(form));const key=JSON.stringify(p_data);
-     if(form.dataset.payload!==key){form.dataset.payload=key;form.dataset.request=crypto.randomUUID();}
-     try{await request('submit',{p_id:form.dataset.request,p_kind:'customer',p_data});await render();}catch(e){status.textContent=e.message;send.disabled=false;}
-    };
-
-    if(!model.customers.length){const empty=document.createElement('p');empty.textContent='No customer is approved for this department yet. Submit a customer request above.';draft.append(empty);}
-    else for(const kind of ['project','cpr']){
-     const form=document.createElement('form'),heading=document.createElement('h3');heading.textContent=kind==='project'?'Request a project':'Request a Client Purchase Request';form.append(heading);draft.append(form);
-     if(kind==='project'){
-      field(form,'Project name','name');const c=field(form,'Customer','customer_id','select');opt(c,'Choose an authorized customer','');for(const x of model.customers)opt(c,x.name,x.id);
-     }else{
-      if(!model.projects.length){form.append('An approved project is needed first.');continue;}
-      const p=field(form,'Project','project_id','select');opt(p,'Choose an approved project','');for(const x of model.projects)opt(p,x.name,x.id);
-      field(form,'Client Purchase Order Number','order_number');field(form,'ERP Code','code');const b=field(form,'Billing type','billing_type','select');opt(b,'Milestones','milestones');opt(b,'Monthly rental','monthly_rental');
-      const v=field(form,'Contract value','contract_value','number',false);v.min=0;v.step='0.01';
-     }
-     field(form,'Start date','start_date','date',false);field(form,'End date','end_date','date',false);
-     const submit=document.createElement('button');submit.textContent='Submit for department review';form.append(submit);
-     form.addEventListener('submit',async e=>{
-      e.preventDefault();submit.disabled=true;
-      const p_data=Object.fromEntries(new FormData(form));const encoded=JSON.stringify(p_data);
-      if(form.dataset.payload!==encoded){form.dataset.payload=encoded;form.dataset.request=crypto.randomUUID();}
-      try{await request('submit',{p_id:form.dataset.request,p_kind:kind,p_data});await render();}
-      catch(e){status.textContent=e.message;submit.disabled=false;}
-     });
-    }
-   }
    if(model.can_edit)for(const [kind,records] of [['project',model.revisable_projects||[]],['cpr',model.revisable_cprs||[]]]){
     if(!records.length)continue;
     const form=document.createElement('form'), title=document.createElement('h3');
@@ -100,6 +67,6 @@
    status.textContent=model.requests.length?'':'No pending requests.';
   }catch(e){status.textContent=e.message;}
  }
- toggle.onclick=()=>{panel.hidden=!panel.hidden;if(!panel.hidden)render();};
+ window.openBudgetProjectRequests=()=>{if(!panel.open)panel.showModal();render();};
  panel.querySelector('[data-reload]').onclick=render;
 })();

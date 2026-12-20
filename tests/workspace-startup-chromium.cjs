@@ -8,6 +8,11 @@ const origin='https://mock-budget.test';
   for(const mode of ['finance-workflow','creator-pricing','budget']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
    const page=await ctx.newPage();const calls=[],errors=[];
+   const masterRequests=[],customers=[{id:1,name:'Existing Customer'},{id:9,name:'Another Customer'}];
+   const projects=[{id:10,name:'Existing Project',customer_id:1},{id:90,name:'Unrelated Project',customer_id:9}];
+   const orders=[{id:100,po:'PO-100',erp_code:'ERP-100',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5}];
+   let draft;
+
    page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Refused to execute inline script'))errors.push(m.text());});
    await page.route('**/*',async route=>{
     const u=new URL(route.request().url());
@@ -27,8 +32,20 @@ const origin='https://mock-budget.test';
       budget_v2_current_user_name:{display_name:'Synthetic user'},budget_v2_pricing_finance_role_mode_access:false,budget_v2_pricing_finance_delete_access:false,
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
-      budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:false},departments:[],orders:[]},project_budget_list:{records:[],after:null}
+      budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode==='budget'},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:draft?[draft]:[],after:null},
+      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',department:'Fabrication',department_id:5,customers,projects,requests:masterRequests},
+      project_budget_master_pm_workspace:{orders:[],managers:[]}
+
      };
+     const write=route.request().postDataJSON();
+     if(name==='project_budget_master_submit'){
+      const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,state:'department'};masterRequests.push(row);model[name]=row;
+     }
+     if(name==='project_budget_action'){
+      assert.equal(write.p_action,'save');
+      draft={...write.p_payload,id:write.p_id,version:(draft?.version||0)+1,workflow:'draft',mayEdit:true};
+      model[name]=draft;
+     }
      return route.fulfill({json:Object.hasOwn(model,name)?model[name]:[],headers:{'access-control-allow-origin':'*'}});
     }
     return route.abort();
@@ -38,6 +55,59 @@ const origin='https://mock-budget.test';
    if(mode==='finance-workflow'){assert(calls.includes('budget_v2_pricing_line_inbox_stages'),JSON.stringify({calls,errors}));assert(calls.includes('budget_v2_pricing_access'));assert(await page.getByRole('link',{name:'Financial Manager',exact:true}).isVisible());}
    if(mode==='creator-pricing'){assert(calls.includes('budget_v2_pricing_master_data'),JSON.stringify({calls,errors}));assert(calls.includes('budget_v2_pricing_workspace_list'));assert(await page.getByRole('link',{name:'Vendor Purchase Order Issuance',exact:true}).isVisible());}
    if(mode==='budget'){assert(calls.includes('budget_v2_access'));assert(!calls.includes('access'));assert(calls.includes('project_budget_catalog')&&calls.includes('project_budget_list'));}
+   if(mode==='budget'){
+    assert.equal(await page.getByRole('button',{name:'Project & CPR Requests',exact:true}).count(),0);
+    await page.getByRole('button',{name:'New Budget',exact:true}).click();
+    await page.getByRole('button',{name:'Add New Budget',exact:true}).click();
+    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
+    const setup=page.getByRole('dialog',{name:'Add New Project',exact:true});
+    await setup.getByRole('button',{name:'Add New Customer',exact:true}).click();
+    const creation=page.getByRole('dialog',{name:'Add New Customer',exact:true});
+    await creation.getByLabel('Customer Name').fill('New Test Customer');
+    await creation.getByRole('button',{name:'Submit for Review'}).click();
+    await setup.getByText('New Test Customer · Pending approval').waitFor();
+    assert.equal(masterRequests[0].kind,'customer');
+    assert.equal(await setup.getByRole('button',{name:'Add New Project',exact:true}).isEnabled(),false);
+    customers.push({id:2,name:'New Test Customer'});
+    Object.assign(masterRequests[0],{state:'approved',canonical_id:2});
+    await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
+    await setup.getByRole('button',{name:'Add New Project',exact:true}).click();
+    const project=page.getByRole('dialog',{name:'Add New Project Details',exact:true});
+    await project.getByLabel('Project Name').fill('New Test Project');
+    await project.getByRole('button',{name:'Submit for Review'}).click();
+    await setup.getByText('New Test Project · Pending approval').waitFor();
+    assert.equal(masterRequests[1].payload.customer_id,2);
+    projects.push({id:20,name:'New Test Project',customer_id:2});
+    Object.assign(masterRequests[1],{state:'approved',canonical_id:20});
+    await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
+    await setup.getByLabel('Purchase Order Status').selectOption('estimate');
+    const ref=await setup.getByLabel('Temporary Estimate Reference').inputValue();
+    assert.match(ref,/^EST-[0-9A-F]{10}$/);
+    await setup.getByRole('button',{name:'Use in Budget',exact:true}).click();
+    await page.locator('[data-key=type]').selectOption({label:'Technical Services'});
+    await page.getByRole('button',{name:'Save to Supabase',exact:true}).click();
+    await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
+    assert.equal(draft.ref,ref);assert.equal(draft.po,'');assert.equal(draft.customer,'New Test Customer');
+    assert.equal(draft.project,'New Test Project');const draftId=draft.id;
+    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
+    await setup.getByLabel('Purchase Order Status').selectOption('received');
+    await setup.getByLabel('New Client PO Number').fill('PO-200');
+    await setup.getByRole('button',{name:'Add Client Purchase Order',exact:true}).click();
+    const cpr=page.getByRole('dialog',{name:'Add Client Purchase Order',exact:true});
+    assert.equal(await cpr.getByLabel('Client Purchase Order Number').inputValue(),'PO-200');
+    await cpr.getByLabel('ERP Code').fill('ERP-200');
+    await cpr.getByRole('button',{name:'Submit for Review'}).click();
+    await setup.getByText('PO-200 · Pending approval').waitFor();
+    assert.equal(masterRequests[2].payload.project_id,20);
+    orders.push({id:200,po:'PO-200',erp_code:'ERP-200',customer:'New Test Customer',customer_id:2,project:'New Test Project',project_id:20,department:'Fabrication',department_id:5});
+    Object.assign(masterRequests[2],{state:'approved',canonical_id:200});
+    await setup.getByRole('button',{name:'Refresh Approved Records'}).click();
+    await setup.waitFor({state:'hidden'});
+    await page.locator('[data-key=poDate]').fill('2026-12-20');
+    await page.getByRole('button',{name:'Save to Supabase',exact:true}).click();
+    await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
+    assert.equal(draft.id,draftId);assert.equal(draft.ref,ref);assert.equal(draft.sharedOrderId,200);assert.equal(draft.po,'PO-200');
+   }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();
   }

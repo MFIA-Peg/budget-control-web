@@ -2,6 +2,7 @@
 <html lang="en" data-erp-guide="projectBudget"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; img-src 'self'; connect-src https://intacxurcibujhozrxoq.supabase.co; style-src 'self' 'unsafe-inline'; script-src 'self' 'unsafe-inline'; form-action 'none'; base-uri 'none'">
 <title>Project Budgeting</title>
+<link rel="stylesheet" href="./project-budget-intake.css?v=1">
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=4"></script>
@@ -1158,8 +1159,8 @@ function departmentChoices(){
   return [...new Map(list.filter(Boolean).map(v=>[norm(v),v.trim()])).values()].sort((a,b)=>a.localeCompare(b));
 }
 function header(){
-  const legend=page==='plan'?'A preliminary estimate does not require a purchase request number.':'Open the same request used for the budget, then choose a cost category or record issued invoices and actual receipts.';
-  return '<section class="panel"><h2>'+(page==='plan'?'New Budget':'Enter Actuals')+' · Request Details</h2><p class="muted">'+legend+'</p><div class="grid">'+F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['poDate','Client Purchase Order Date','date'],['type','Project type',projects],['projectStart','Project Start Date','date'],['projectEnd','Project End Date','date'],['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']).map(f=>label(f,f[0]==='orderStatus'?documentStatus(work):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'')).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist></div><div class="totals"><span id="reference-label"></span> <strong id="display-reference"></strong><p id="order-reference-help" class="muted order-reference-help">Once received, enter both the client purchase order number and date. The date starts the budget period. Customer, project and department are for context and filtering only.</p><p id="billing-terms-help" class="muted">Advance and retention are calculated on planned invoice values before VAT. Actual receipts are not recalculated.</p></div></section>';
+  const legend=page==='plan'?'Use the customer, project and purchase reference above. Trial pricing uses an automatic estimate reference.':'Open the same request used for the budget, then choose a cost category or record issued invoices and actual receipts.';
+  return '<section class="panel"><h2>'+(page==='plan'?'New Budget':'Enter Actuals')+' · Request Details</h2><p class="muted">'+legend+'</p><div class="grid">'+F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['poDate','Client Purchase Order Date','date'],['type','Project type',projects],['projectStart','Project Start Date','date'],['projectEnd','Project End Date','date'],['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']).map(f=>label(f,f[0]==='orderStatus'?documentStatus(work):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'')).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist></div><div class="totals"><span id="reference-label"></span> <strong id="display-reference"></strong><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, select it above and enter its date here. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are calculated on planned invoice values before VAT. Actual receipts are not recalculated.</p></div></section>';
 }
 function totals(){
   let rows=work.data[page][section]||[];
@@ -1218,27 +1219,21 @@ function renderWorkspace(){
     return;
   }
   if(section==='register'){
-    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>Add New Budget</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>Add New Budget</button><button id="budget-project-requests" type="button">Project Requests</button><button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
     E('register-new').onclick=()=>{readOnly=false;switchRecord('');};
-    bindLiveRegister();return;
+    E('budget-project-requests').onclick=()=>window.openBudgetProjectRequests?.();bindLiveRegister();return;
   }
   if(section==='header'){
-    w.innerHTML=recordPanel()+selectSharedOrder()+header()+(page==='plan'?'<div id="allocation-panel">'+allocationPanel()+'</div>':'');bindRecord();bindSharedOrder();if(page==='plan')bindAllocation();
+    w.innerHTML=recordPanel()+(page==='plan'?'<section id="budget-project-intake" class="panel"></section>':'')+header()+(page==='plan'?'<div id="allocation-panel">'+allocationPanel()+'</div>':'');
+    bindRecord();if(page==='plan'){bindAllocation();window.mountBudgetProjectIntake?.(E('budget-project-intake'));}
     w.querySelectorAll('[data-key]').forEach(x=>x.oninput=()=>{work[x.dataset.key]=x.value;});
-    const orderStatus=w.querySelector('[data-key="orderStatus"]'), po=w.querySelector('[data-key="po"]'), poDate=w.querySelector('[data-key="poDate"]');
-    const syncOrder=()=>{
-      const preliminary=orderStatus.value===STATUS_PRE;po.required=!preliminary;poDate.required=!preliminary;
-      E('reference-label').textContent=preliminary?'Temporary estimate reference:':'Client purchase order reference:';
-      E('display-reference').textContent=preliminary?work.ref:(po.value.trim()||'Not entered');
-    };
-    orderStatus.addEventListener('change',()=>{
-      if(orderStatus.value===STATUS_PRE&&!saved.some(x=>x.id===work.id&&x.sharedOrderId)){
-        work.sharedOrderId=null;work.po='';work.poDate='';render();
-      }else syncOrder();
-    });po.addEventListener('input',syncOrder);syncOrder();
-    po.readOnly=true;
-    if(work.sharedOrderId||page==='actual')for(const k of ['customer','project','department'])w.querySelector('[data-key="'+k+'"]').readOnly=true;
-    if(work.version&&work.sharedOrderId)orderStatus.disabled=true;
+    const preliminary=documentStatus(work)===STATUS_PRE;
+    const poDate=w.querySelector('[data-key="poDate"]');
+    poDate.required=!preliminary;poDate.disabled=preliminary;
+    E('reference-label').textContent=preliminary?'Temporary estimate reference:':'Client purchase order reference:';
+    E('display-reference').textContent=primaryRef(work)||'Not entered';
+    for(const k of ['customer','project','department','po'])w.querySelector('[data-key="'+k+'"]').readOnly=true;
+    w.querySelector('[data-key="orderStatus"]').disabled=true;
     w.querySelector('[data-key="type"]')?.addEventListener('change',()=>nav());
     if(page==='actual')w.querySelectorAll('[data-key]').forEach(x=>x.disabled=true);
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
@@ -1467,22 +1462,7 @@ function bindLiveRegister(){
     }catch(e){E('register-status').textContent=e.message;}finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
   });
 }
-function selectSharedOrder(){
-  const orders=liveCatalog?.orders||[];
-  return '<section class="panel"><h3>Shared client purchase order</h3><p class="muted">Choose an existing order from Shared Data. Customer, project and owning department will be copied from that order. Use Preliminary if the order has not arrived.</p><label class="field">Client purchase order<select id="live-po"'+(work.version&&work.sharedOrderId||page==='actual'?' disabled':'')+'><option value="">Choose a purchase order…</option>'+
-    orders.map(o=>option(String(o.id),o.po+' · '+o.project,String(work.sharedOrderId||''))).join('')+'</select></label></section>';
-}
-function bindSharedOrder(){
-  E('live-po')?.addEventListener('change',e=>{
-    const order=liveCatalog.orders.find(o=>String(o.id)===e.target.value);
-    if(!order)return;
-    Object.assign(work,{sharedOrderId:order.id,po:order.po,customer:order.customer,project:order.project,department:order.department,orderStatus:STATUS_PO,
-      projectStart:work.projectStart||order.project_start||'',projectEnd:work.projectEnd||order.project_end||''});render();
-  });
-}
-
-
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=2"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-master-controls.js?v=3"></script><script src="./project-budget-intake.js?v=1"></script></body></html>
 
