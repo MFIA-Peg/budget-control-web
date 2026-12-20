@@ -196,6 +196,16 @@ const migration=fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/2
   await assert.rejects(call('00000000-0000-0000-0000-000000000224',0,'save',{...explicit,departmentId:4}));
   await assert.rejects(call('00000000-0000-0000-0000-000000000225',0,'save',{...explicit,companyId:company}));
   await assert.rejects(call('00000000-0000-0000-0000-000000000223',1,'save',{...explicit,companyId:company,departmentId:1}));
+  await db.exec(fs.readFileSync(path.resolve(__dirname,'../supabase/migrations/20261220165800_budget_draft_po_date.sql'),'utf8'));
+  const receivedId='00000000-0000-0000-0000-000000000226';
+  const received={...explicit,ref:'EST-RECEIVED01',orderStatus:'Purchase order received',sharedOrderId:22,po:'PO-B',poDate:'',projectValueBeforeVat:'100',projectValueAfterVat:'',data:{plan:{administrative:[{mode:'Detailed',item:'Estimate',date:'2026-12-20',amount:'5',department:'Other Company',class:'Fixed OPEX',lineRef:'A'}]},actual:{}}};
+  const partial=(await call(receivedId,0,'save',received)).rows[0].result;
+  assert.equal(partial.stage,'draft');assert.equal(partial.document.clientPurchaseRequestNumber,'ERP-B');
+  await assert.rejects(call(receivedId,1,'submit',null),/purchase order date before submitting/);
+  const corrected=(await call(receivedId,1,'save',{...received,poDate:'2026-12-20',projectValueAfterVat:'115'})).rows[0].result;
+  assert.equal(corrected.document.poDate,'2026-12-20');
+  const confirmed=(await call(receivedId,2,'submit',null)).rows[0].result;assert.equal(confirmed.stage,'submitted');
+  console.log('PASS: received order draft may save blank PO date/VAT-inclusive value, submission requires completed date and values; scope retained');
   console.log('PASS: company selector exposes only explicit assignment companies; inaccessible departments remain disabled, cross-company data and mutations denied');
   console.log('PASS: VAT values and direct administrative expenses validated; approved budget actual-only path respects roles, scope, and preserves plan');
   console.log('PASS: new CPR registered directly and date exposed in scoped catalog; duplicate rejected');

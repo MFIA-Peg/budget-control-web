@@ -131,19 +131,20 @@
   s.mode??=documentStatus(work)===STATUS_PRE?'estimate':'received';
  }
  function applyOrder(o){
-  const previousOrder=work.sharedOrderId;
+  const previousOrder=work.sharedOrderId,sameProject=work.project===o.project&&work.customer===o.customer&&work.department===o.department;
   if(previousOrder&&!same(previousOrder,o.id)){delete work.projectValueBeforeVat;delete work.projectValueAfterVat;}
   if(Number(o.contract_value)>0&&Number.isFinite(Number(o.contract_value)))work.projectValueBeforeVat=Number(o.contract_value);
-  Object.assign(work,{companyId:o.company_id||work.companyId,departmentId:o.department_id||work.departmentId,sharedOrderId:o.id,po:o.po,customer:o.customer,project:o.project,department:o.department,orderStatus:STATUS_PO,
+  Object.assign(work,{companyId:o.company_id||work.companyId,departmentId:o.department_id||work.departmentId,sharedOrderId:o.id,clientPurchaseRequestNumber:o.erp_code||'',po:o.po,customer:o.customer,project:o.project,department:o.department,orderStatus:STATUS_PO,
    poDate:same(previousOrder,o.id)?(work.poDate||o.client_po_date||''):(o.client_po_date||''),
-   projectStart:work.version&&work.projectStart?work.projectStart:(o.project_definition_start||o.project_start||work.projectStart||''),projectEnd:work.version&&work.projectEnd?work.projectEnd:(o.project_definition_end||o.project_end||work.projectEnd||''),projectDelivery:work.projectDelivery||o.delivery_date||'',projectFinalPayment:work.projectFinalPayment||o.final_payment_date||'',projectCategory:o.project_category||'',type:work.version&&work.type?work.type:(o.project_category||work.type||'')});
+   projectStart:work.version&&work.projectStart?work.projectStart:(o.project_definition_start||o.project_start||work.projectStart||''),projectEnd:work.version&&work.projectEnd?work.projectEnd:(o.project_definition_end||o.project_end||work.projectEnd||''),projectDelivery:work.projectDelivery||o.delivery_date||'',projectFinalPayment:work.projectFinalPayment||o.final_payment_date||'',projectCategory:sameProject&&work.type?work.type:(o.project_category||''),type:sameProject&&work.type?work.type:(o.project_category||work.type||'')});
  }
  function hydrateProject(s){
   const p=selectedProject(s.project),c=selectedCustomer(s.customer);
   if(!p||!c||!same(p.customer_id,c.id)||!deptFor(s)||!scoped(p,s)||!customerOptions(s).some(x=>same(x.id,c.id)))return false;
   if(work.version&&(work.project!==p.name||work.customer!==c.name||work.department!==deptFor(s).name))return false;
   if(!work.version){
-   Object.assign(work,{customer:c.name,project:p.name,department:deptFor(s).name,projectCategory:p.cost_category||'',type:p.cost_category||'',projectStart:p.start_date||'',projectEnd:p.end_date||'',projectDelivery:p.delivery_date||'',projectFinalPayment:p.final_payment_date||''});
+   const sameProject=work.customer===c.name&&work.project===p.name&&work.department===deptFor(s).name;
+   Object.assign(work,{customer:c.name,project:p.name,department:deptFor(s).name,projectCategory:sameProject&&work.type?work.type:(p.cost_category||''),type:sameProject&&work.type?work.type:(p.cost_category||''),projectStart:sameProject&&work.projectStart?work.projectStart:(p.start_date||''),projectEnd:sameProject&&work.projectEnd?work.projectEnd:(p.end_date||''),projectDelivery:sameProject&&work.projectDelivery?work.projectDelivery:(p.delivery_date||''),projectFinalPayment:sameProject&&work.projectFinalPayment?work.projectFinalPayment:(p.final_payment_date||'')});
    if(!work.sharedOrderId)work.orderStatus=s.mode==='estimate'?STATUS_PRE:STATUS_PO;
   }else{
    for(const [k,v] of Object.entries({projectCategory:p.cost_category,type:p.cost_category,projectStart:p.start_date,projectEnd:p.end_date,projectDelivery:p.delivery_date,projectFinalPayment:p.final_payment_date}))if(!work[k]&&v)work[k]=v;
@@ -237,7 +238,14 @@
    const p_data=Object.fromEntries(new FormData(form));p_data.department_id=s.department;if(s.company)p_data.company_id=s.company;
    if(isProject)p_data.customer_id=s.customer;
    if(kind==='cpr')p_data.project_id=s.project;
-   if(kind==='cpr'){const norm=v=>String(v||'').trim().toLowerCase();const match=(liveCatalog?.orders||[]).find(o=>scoped(o,s)&&same(o.project_id,s.project)&&(norm(o.po)===norm(p_data.order_number)||norm(o.erp_code)===norm(p_data.code)));if(match){s.order=match.id;s.mode='received';applyOrder(match);detail.d.close();closeAndRender();return;}}
+   if(kind==='cpr'){
+    const norm=v=>String(v||'').trim().toLowerCase(),choices=(liveCatalog?.orders||[]).filter(o=>scoped(o,s)&&same(o.project_id,s.project));
+    const poMatches=choices.filter(o=>norm(o.po)===norm(p_data.order_number)),erpMatches=choices.filter(o=>norm(o.erp_code)===norm(p_data.code));
+    if(poMatches.length||erpMatches.length){
+     if(poMatches.length!==1||erpMatches.length!==1||!same(poMatches[0].id,erpMatches[0].id)){note.textContent='The purchase order number and ERP code do not match the same registered order. Correct both references or select the existing order from the search list.';return;}
+     const match=poMatches[0];s.order=match.id;s.mode='received';applyOrder(match);detail.d.close();closeAndRender();return;
+    }
+   }
    const label=(p_data.name||p_data.order_number||'').trim();if(!label){note.textContent='Enter a name or order number.';return;}
    if(isProject&&(model.projects||[]).some(p=>scoped(p,s)&&same(p.customer_id,s.customer)&&p.name.trim().toLowerCase()===label.toLowerCase())){note.textContent='This project already exists for the customer. Select it from the list.';return;}
    const key=JSON.stringify(p_data);if(key!==prior){prior=key;requestId=crypto.randomUUID();}
@@ -356,8 +364,11 @@
  }
  window.mountBudgetProjectIntake=mount;
  window.setBudgetOrderStatus=value=>{
-  if(work.sharedOrderId||budgetEditorLocked())return;
-  const s=state(work.id);s.mode=value===STATUS_PRE?'estimate':'received';s.order=null;
+  if(budgetEditorLocked()||(work.version&&work.sharedOrderId))return;
+  const s=state(work.id);populate(s);
+  if(value===documentStatus(work))return;
+  s.mode=value===STATUS_PRE?'estimate':'received';s.order=null;
+  work.sharedOrderId=null;work.clientPurchaseRequestNumber=work.ref;
   if(s.mode==='estimate'){work.orderStatus=STATUS_PRE;work.po='';work.poDate='';if(s.project)applyEstimate(s);}
   else{work.orderStatus=STATUS_PO;work.po='';work.poDate='';if(s.project)hydrateProject(s);}
   render();
