@@ -603,16 +603,17 @@ const EXCEL_CATEGORY_TABS=[["materials", "Materials", ["vendor", "unit", "qty", 
 const CATEGORY_COMMON=["ref", "lane", "lineRef", "date", "item", "department", "class"];
 // Input-only estimate workbook: category comes from the sheet, owner and entry lane from the open budget.
 const ESTIMATE_TABS=[
- ['materials','Materials',['item','class','date','unit','qty','rate','vendor','lineRef']],
+ ['materials','Materials',['item','class','date','unit','qty','rate','vendor','terms','due','lineRef']],
  ['labor','Direct Labor',['item','class','start','end','monthly','divisor','pattern','days','hours','benefits','lineRef']],
- ['equipment','Rented Equipment',['item','class','start','end','daily','monthly','divisor','vendor','lineRef']],
+ ['equipment','Rented Equipment',['item','class','start','end','monthly','divisor','vendor','terms','due','lineRef']],
  ['services','Logistics & Services',['item','class','date','unit','qty','rate','lineRef']],
- ['contract','Subcontractors',['item','class','start','end','amount','lineRef']],
+ ['contract','Subcontractors',['item','class','start','end','amount','terms','due','lineRef']],
  ['assets','Project Assets',['item','class','start','end','cost','life','residual','allocation','lineRef']],
  ['supplies','Tools & Safety',['item','class','date','unit','qty','rate','vendor','lineRef']],
- ['administrative','Administrative & General',['item','class','date','amount','lineRef']]
+ ['administrative','Administrative & General',['item','class','date','amount','lineRef']],
+ ['billing','Billing & Collections',['invoice','date','gross','collectionDate','retentionDue']]
 ];
-const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');
+const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');
 const INPUT_TOTAL_GROUPS=new Set(['contract','administrative']);
 const INTERVAL_GROUPS=new Set(['labor','equipment','contract','assets']);
 const ESTIMATE_COMPUTED=k=>k&&!INPUT_TOTAL_GROUPS.has(k);
@@ -677,7 +678,7 @@ async function readExcel(file){
   const legacy=sheets.has('Data'),simpleEstimate=sheets.has('Budget Information');
   if(legacy&&simpleEstimate)badXlsx('Use only one workbook format.');
   if(legacy&&EXCEL_CATEGORY_TABS.some(([,name])=>sheets.has(name)))badXlsx('Use either the older Data sheet or the category template, not both.');
-  const tabs=simpleEstimate?ESTIMATE_TABS:legacy?[[null,'Data',EXCEL_HEADERS.map(x=>x[0])]]:EXCEL_CATEGORY_TABS.filter(([key,name])=>key!=='administrative'||sheets.has(name)).map(([key,name,fields])=>[key,name,[...CATEGORY_COMMON,...fields,'amount']]);
+  const tabs=simpleEstimate?ESTIMATE_TABS.filter(([key,name])=>key!=='billing'||sheets.has(name)):legacy?[[null,'Data',EXCEL_HEADERS.map(x=>x[0])]]:EXCEL_CATEGORY_TABS.filter(([key,name])=>key!=='administrative'||sheets.has(name)).map(([key,name,fields])=>[key,name,[...CATEGORY_COMMON,...fields,'amount']]);
   const missing=tabs.filter(([,name])=>!sheets.has(name)).map(([,name])=>name);
   if(missing.length)badXlsx('Keep the original sheet names. Missing: '+missing.join(', ')+'.');
   const allowed=new Set([...tabs.map(([,name])=>name),'Instructions','Example','Lists',...(simpleEstimate?['Budget Information']:[])]);
@@ -707,23 +708,31 @@ async function readExcel(file){
     if(!rel||rel.getAttribute('TargetMode')==='External'||!/^xl\/worksheets\/[A-Za-z0-9_\-.]+\.xml$/.test(path||'')||path.includes('..')||visitedPaths.has(path))badXlsx('Could not read sheet '+name+'.');
     visitedPaths.add(path);return entry(path);
   };
-  let workbookRef='';
+  let workbookRef='',advanceReceiptInput=null;
   if(simpleEstimate){
     const info=await sheetXml('Budget Information'),row=xmlns(info,'row').find(x=>x.getAttribute('r')==='2'),v=row&&cells(row);
     if(!v||v.bad.length||v.formulas.length||norm(v.values.get(0)?.value)!==norm('Budget Reference'))badXlsx('Keep the Budget Information sheet and its Budget Reference field.');
     workbookRef=v.values.get(1)?.value||'';
     if(!workbookRef)badXlsx('Enter the open budget reference once in Budget Information, cell B2.');
+    const advanceRow=xmlns(info,'row').find(x=>x.getAttribute('r')==='8');
+    if(advanceRow){const parsed=cells(advanceRow);if(parsed.bad.length||parsed.formulas.length)badXlsx('Budget Information · row 8: Enter an expected advance receipt date as a value.');advanceReceiptInput=parsed.values.get(1)||null;}
   }
   const metadata=new Set(['ref','lane','key','lineRef','department','class']);
   for(const [category,name,expected] of tabs){
     const xml=await sheetXml(name),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
-    if(!h||h.bad.length||h.formulas.length||h.values.size!==expected.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
-    const keys=new Map(expected.map(k=>[norm(headerByKey.get(k)),k])),mapped=new Map();
+    if(!h||h.bad.length||h.formulas.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
+    // Support downloads from before payment terms, monthly-only rental and billing were added.
+    const optional=simpleEstimate&&['materials','equipment','contract'].includes(category)?new Set(['terms','due',...(category==='equipment'?['vendor','monthly','divisor']:[])]):new Set();
+    const allowedHeaders=[...expected,...(simpleEstimate&&category==='equipment'?['daily']:[])];
+    const keys=new Map(allowedHeaders.map(k=>[norm(headerByKey.get(k)),k])),mapped=new Map();
     for(const [c,x] of h.values){
       const k=keys.get(norm(x.value));
       if(!k||[...mapped.values()].includes(k))badXlsx(name+' · row 1: Keep each original column exactly once.');
       mapped.set(c,k);
     }
+    if(expected.some(k=>!optional.has(k)&&![...mapped.values()].includes(k))||
+       (simpleEstimate&&category==='equipment'&&![...mapped.values()].includes('daily')&&(![...mapped.values()].includes('monthly')||![...mapped.values()].includes('divisor'))))badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
+    const monthlyOnly=simpleEstimate&&category==='equipment'&&![...mapped.values()].includes('daily');
     for(const row of all){
       const number=Number(row.getAttribute('r'));if(number===1)continue;
       const {values,bad,formulas}=cells(row);
@@ -743,7 +752,7 @@ async function readExcel(file){
       // Ignore formatted/template rows and rows with only repeated metadata or a computed-total formula.
       if(!bad.length&&!Object.keys(r).some(k=>!metadata.has(k)))continue;
       if(output.length>=ROW_LIMIT)badXlsx('Use at most 500 detail rows across the entire workbook.');
-      output.push({number,sheet:name,r,bad,date1904,simpleEstimate});
+      output.push({number,sheet:name,r,bad,date1904,simpleEstimate,monthlyOnly,advanceReceiptInput});
     }
   }
   if(!output.length)badXlsx('No data rows were found in the cost sheets.');
@@ -762,9 +771,9 @@ const EXCEL_ALLOWED={
  supplies:['item','vendor','unit','qty','rate','terms','due']
 };
 const EXCEL_REQ={materials:['qty','rate'],labor:['start','end','hours','monthly','divisor'],equipment:['start','end'],services:['qty','rate'],contract:['start','end','amount'],assets:['start','end','cost','life'],supplies:['qty','rate'],administrative:['amount']};
-const EXCEL_NUM=new Set(['qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation']);
-const EXCEL_DATES=new Set(['date','updated','start','end','due']);
-const EXCEL_NAMES=new Map(EXCEL_HEADERS);
+const EXCEL_NUM=new Set(['gross','qty','rate','amount','days','hours','monthly','divisor','benefits','daily','cost','life','residual','allocation']);
+const EXCEL_DATES=new Set(['date','updated','start','end','due','collectionDate','retentionDue']);
+const EXCEL_NAMES=new Map([...ESTIMATE_NAMES,...EXCEL_HEADERS]);
 const costReference=(r,l)=>norm(l==='actual'?r.source:r.lineRef);
 const detailKey=(r,l,k)=>JSON.stringify([l,costReference(r,l),r.date||r.start||'',norm(r.item||r.job),k,money(result(k,r,l)[0])]);
 function recordedRefs(workspace,orders){
@@ -792,13 +801,37 @@ function costSignature(r,key){
   const fields=['department','class',...(['labor','equipment','contract','assets'].includes(key)?[]:['date']),...EXCEL_ALLOWED[key].map(k=>k==='item'&&key==='labor'?'job':k)];
   return JSON.stringify(fields.map(k=>EXCEL_NUM.has(k)?(r[k]===undefined||r[k]===''?'':String(Number(r[k]))):norm(r[k])));
 }
+function calculateExcelBilling(workspace,invoices,advanceInput,prior){
+  const advances=prior.filter(r=>r.kind===PLAN_ADV);
+  if(prior.some(r=>!['Invoice',PLAN_ADV].includes(r.kind))||advances.length>1)
+    throw Error('Reconcile the existing advance or separate retention schedule in Billing & Collections before importing invoice lines.');
+  if(!invoices.length)return [];
+  if(advances.length&&!prior.some(r=>r.kind==='Invoice'))throw Error('Reconcile the standalone advance invoice in Billing & Collections first.');
+  const seen=new Set();
+  for(const r of invoices){
+    const ref=norm(r.invoice), due=plannedDate(r);
+    if(!ref||seen.has(ref)||!r.date||money(n(r.gross))<=0)throw Error('Use unique invoice references, invoice dates and positive invoice values.');
+    seen.add(ref);
+    if(due&&due<r.date||r.retentionDue&&r.retentionDue<r.date)throw Error('Collection and retention dates cannot precede the invoice date.');
+  }
+  const advanceDate=advanceInput||advances[0]?.due||advances[0]?.date||'';
+  if(advanceInput&&advances.length&&advanceDate!==(advances[0].due||advances[0].date))throw Error('The expected advance date differs from the existing schedule. Update it in Billing & Collections first.');
+  const {inv,advance}=combineTerms(workspace,invoices,advanceDate,'');
+  if(advance){
+    const ref=advances[0]?.invoice||(workspace.po?.trim()||workspace.ref)+'-ADV';
+    if(seen.has(norm(ref)))throw Error('The advance invoice reference duplicates a regular invoice.');
+    inv.push({...advances[0],mode:'Detailed',invoice:ref,kind:PLAN_ADV,date:advances[0]?.date||advanceDate,due:advanceDate,gross:advance/100});
+  }
+  if(inv.length>500)throw Error('The billing schedule is limited to 500 entries.');
+  return inv;
+}
 function checkUpload(raw,workspace=work,orders=saved){
-  const good=[],errors=[],lookup=recordedRefs(workspace,orders),batch=new Map();
+  const good=[],errors=[],lookup=recordedRefs(workspace,orders),batch=new Map();let billingSchedule=null;
   const validRef=norm(budgetUploadReference(workspace));
   if(!validRef)throw Error('Open a budget with its client PO number or temporary estimate reference first.');
   const groupBy=new Map(costKeys.map(k=>[norm(groups[k]),k]));
   for(const item of raw){
-    const {r,bad,date1904,number,sheet,simpleEstimate}=item, problems=[...bad], values={};
+    const {r,bad,date1904,number,sheet,simpleEstimate,monthlyOnly}=item, problems=[...bad], values={};
     for(const [k,v] of Object.entries(r)){
       try{
         if(EXCEL_DATES.has(k))values[k]=isoExcel(v,date1904);
@@ -809,6 +842,17 @@ function checkUpload(raw,workspace=work,orders=saved){
       }catch(e){problems.push(EXCEL_NAMES.get(k)+': '+e.message+'.');}
     }
     const lane=norm(values.lane)==='budget'?'plan':norm(values.lane)==='actual'?'actual':'';
+    if(simpleEstimate&&norm(values.key)===norm(groups.billing)){
+      if(norm(values.ref)!==validRef)problems.push('Budget Reference does not match the open budget.');
+      if(staged(workspace))problems.push('This plan is locked.');
+      for(const k of ['invoice','date','gross','collectionDate'])if(!values[k])problems.push(EXCEL_NAMES.get(k)+' is required.');
+      if(money(n(values.gross))<=0)problems.push('Invoice value must be positive.');
+      if(values.collectionDate&&values.collectionDate<values.date||values.retentionDue&&values.retentionDue<values.date)problems.push('Collection and retention dates cannot precede the invoice date.');
+      if((workspace.data.plan.billing||[]).some(row=>norm(row.invoice)===norm(values.invoice))||good.some(x=>x.key==='billing'&&norm(x.row.invoice)===norm(values.invoice)))problems.push('Invoice reference already exists in this budget or workbook.');
+      if(problems.length)errors.push([sheet,number,[...new Set(problems)].join(' ')]);
+      else good.push({sheet,number,lane:'plan',key:'billing',row:{mode:'Detailed',kind:'Invoice',invoice:values.invoice,date:values.date,gross:values.gross,basis:'Fixed date',due:values.collectionDate,retentionDue:values.retentionDue||''},amount:n(values.gross)});
+      continue;
+    }
     const key=groupBy.get(norm(values.key));
     if(simpleEstimate){values.department=workspace.department||'';}
     if(lane==='plan'&&key&&INTERVAL_GROUPS.has(key)&&!values.date)values.date=values.start||'';
@@ -831,7 +875,8 @@ function checkUpload(raw,workspace=work,orders=saved){
       for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date'].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
       for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
       for(const k of EXCEL_REQ[key])if(!values[k]&&!(simpleEstimate&&key==='labor'&&k==='hours'))problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
-      if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
+      if(monthlyOnly&&key==='equipment'&&!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Monthly Rate and Days per Monthly Rate.');
+      else if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
       if(key==='labor'&&row.pattern&&!['Sun–Thu','Mon–Fri','All days'].includes(row.pattern))problems.push('Work Calendar must be Sun–Thu, Mon–Fri or All days.');
       if(row.start&&row.end&&(!period(row.start,row.end)||period(row.start,row.end)>36600))problems.push('End Date must not precede Start Date; use a range within 100 years.');
       if(key==='labor'&&row.days&&n(row.days)>period(row.start,row.end))problems.push('Workday Override exceeds the date range.');
@@ -857,11 +902,19 @@ function checkUpload(raw,workspace=work,orders=saved){
     }
     if(problems.length)errors.push([sheet,number,[...new Set(problems)].join(' ')]);
   }
-  return {good,errors};
+  const invoices=good.filter(x=>x.key==='billing');
+  if(invoices.length&&!errors.length){
+    try{
+      const entry=raw.find(x=>x.sheet==='Billing & Collections'),date=entry.advanceReceiptInput?isoExcel(entry.advanceReceiptInput,entry.date1904):'';
+      const prior=workspace.data.plan.billing||[];
+      billingSchedule=calculateExcelBilling(workspace,[...prior.filter(r=>r.kind==='Invoice'),...invoices.map(x=>x.row)],date,prior);
+    }catch(e){errors.push(['Billing & Collections',invoices[0].number,e.message]);}
+  }
+  return {good,errors,billingSchedule};
 }
 function estimateExcelImports(){
   const batches=new Map();
-  for(const key of costKeys)for(const row of work.data.plan[key]||[]){
+  for(const key of [...costKeys,'billing'])for(const row of work.data.plan[key]||[]){
     if(typeof row.excelImportId!=='string'||!row.excelImportId)continue;
     const batch=batches.get(row.excelImportId)||{id:row.excelImportId,name:row.excelImportName||'Excel workbook',count:0};
     batch.count++;batches.set(batch.id,batch);
@@ -870,8 +923,8 @@ function estimateExcelImports(){
 }
 function excelPanel(){
   const ref=budgetUploadReference(work),estimate=page==='plan', batches=estimate?estimateExcelImports():[];
-  const imports=batches.length?'<div class="repeat"><h3>Imported estimated cost files</h3><p class="muted">Remove a file to remove only its imported cost rows from this editable budget. Save &amp; Close to keep the change. Other files and manual rows remain.</p>'+batches.map(batch=>'<div class="row actions"><strong style="overflow-wrap:anywhere">'+esc(batch.name)+'</strong><span class="muted">'+batch.count+' cost row(s)</span><button class="danger" type="button" data-excel-remove="'+esc(batch.id)+'"'+(budgetEditorLocked()?' disabled':'')+'>Remove imported file</button></div>').join('')+'</div>':'';
-  return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter only quantities, rates, dates and other source inputs. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'One workbook with a separate sheet for each cost category. Use Actual in Entry Type and enter the posted amount.')+'</p>'+
+  const imports=batches.length?'<div class="repeat"><h3>Imported estimated cost files</h3><p class="muted">Remove a file to remove only its imported cost and invoice rows from this editable budget. Save &amp; Close to keep the change. Other files and manual rows remain.</p>'+batches.map(batch=>'<div class="row actions"><strong style="overflow-wrap:anywhere">'+esc(batch.name)+'</strong><span class="muted">'+batch.count+' imported row(s)</span><button class="danger" type="button" data-excel-remove="'+esc(batch.id)+'"'+(budgetEditorLocked()?' disabled':'')+'>Remove imported file</button></div>').join('')+'</div>':'';
+  return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter quantities, monthly rates, payment terms, dates and invoice values before VAT. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'One workbook with a separate sheet for each cost category. Use Actual in Entry Type and enter the posted amount.')+'</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label><button type="button" id="excel-clear" class="danger" hidden>Remove Excel file</button></div>'+
     '<p class="muted repeat">Leave unused sheets blank. No rows are added if any entered row is invalid or repeated. Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
@@ -879,7 +932,7 @@ function excelPanel(){
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan';
   if(!estimate){link.href='./Project-Budget-Detail-By-Category.xlsx';link.download='Project-Budget-Detail-By-Category.xlsx';link.click();return;}
-  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=1';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
+  const fallback=()=>{link.href='./Project-Budget-Estimated-Costs.xlsx?v=2';link.download='Project-Budget-Estimated-Costs.xlsx';link.click();};
   if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
   try{
@@ -889,14 +942,18 @@ async function downloadExcel(){
     info.addRow(['Lump sums','Subcontractors and administrative expenses use the agreed estimate as a direct input. Other costs are calculated.']);
     info.addRow(['Line Reference','Optional. A stable reference is generated if omitted.']);
     info.addRow(['Labor calendar','Sun–Thu by default; optional override or Mon–Fri / All days.']);
-    info.getColumn(1).width=25;info.getColumn(2).width=100;info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
+    info.addRow(['Expected Advance Receipt Date',(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due||'']);
+    info.getCell('B8').numFmt='yyyy-mm-dd';
+    info.addRow(['Billing & Collections','Enter regular invoice values before VAT, invoice and collection dates. The system applies budget advance and retention rates. B8 is required when advance is applicable.']);
+    info.addRow(['Monthly rates','Enter monthly labor and equipment rates, dates, and days per monthly rate. The system calculates the prorated costs.']);
+    info.getColumn(1).width=34;info.getColumn(2).width=100;info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};info.getCell('B9').alignment={wrapText:true};info.getRow(9).height=36;info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
     info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};
     for(const [,name,columns] of ESTIMATE_TABS){
       const ws=wb.addWorksheet(name);ws.views=[{state:'frozen',ySplit:1}];
       ws.addRow(columns.map(k=>ESTIMATE_NAMES.get(k)));ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
       columns.forEach((k,i)=>{
         const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,ESTIMATE_NAMES.get(k).length+4);
-        if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';
+        if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(k==='invoice'||k==='lineRef')c.numFmt='@';
         if(k==='class'||k==='pattern'){const list=k==='class'?classes:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
       });
     }
@@ -915,8 +972,13 @@ function bindExcel(){
   E('workspace').querySelectorAll('[data-excel-remove]').forEach(button=>button.onclick=()=>{
     if(work!==target||page!=='plan'||budgetEditorLocked()||liveBusy)return;
     const batch=estimateExcelImports().find(x=>x.id===button.dataset.excelRemove);
-    if(!batch||!confirm('Remove '+batch.count+' imported estimated cost row(s) from "'+batch.name+'"? Other files and manual costs will remain. Save & Close to keep the change.'))return;
+    if(!batch||!confirm('Remove '+batch.count+' imported estimated cost or invoice row(s) from "'+batch.name+'"? Other files and manual entries will remain. Calculated advance and retention will be adjusted if invoice rows are removed. Save & Close to keep the change.'))return;
+    const prior=work.data.plan.billing||[],removedInvoice=prior.some(r=>r.kind==='Invoice'&&r.excelImportId===batch.id);
+    let billing;
+    if(removedInvoice)try{billing=calculateExcelBilling(work,prior.filter(r=>r.kind==='Invoice'&&r.excelImportId!==batch.id),'',prior);}
+    catch(e){E('excel-preview').textContent=e.message;return;}
     nextSelection();
+    if(removedInvoice)work.data.plan.billing=billing;
     for(const key of costKeys)if(work.data.plan[key])work.data.plan[key]=work.data.plan[key].filter(row=>row.excelImportId!==batch.id);
     saveNotice=batch.count+' imported Excel row(s) removed from the draft. Save to keep the change.';
     render();E('excel-preview').textContent=saveNotice;
@@ -932,16 +994,17 @@ function bindExcel(){
     catch(err){if(active())box.textContent=err.message;}
     function laneOnly(result){
       const opposite=result.good.filter(x=>x.lane!==page);
-      return {good:result.good.filter(x=>x.lane===page),errors:[...result.errors,...opposite.map(x=>[x.sheet,x.number,'This tab accepts only '+(page==='actual'?'Actual':'Budget')+' entries.'])]};
+      return {billingSchedule:result.billingSchedule,good:result.good.filter(x=>x.lane===page),errors:[...result.errors,...opposite.map(x=>[x.sheet,x.number,'This tab accepts only '+(page==='actual'?'Actual':'Budget')+' entries.'])]};
     }
     function show(result){
-      const {good,errors}=laneOnly(result);
+      const {good,errors,billingSchedule}=laneOnly(result);
       if(errors.length){
         box.innerHTML='<p class="danger"><strong>'+errors.length+' row(s) need correction. No costs were added.</strong></p><div class="import-preview">'+table(['Sheet','Excel row','Issue'],errors)+'</div>';
         return;
       }
       const planned=good.filter(i=>i.lane==='plan');
-      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p><div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||row.source,row.date,groups[key],row.item||row.job,sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      const billingSummary=billingSchedule?'<p class="muted"><strong>Billing &amp; Collections:</strong> invoice values are revenue, not costs. After applying the budget rates: regular invoices '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r),0)/100)+' · Expected advance '+sar(billingSchedule.filter(r=>r.kind===PLAN_ADV).reduce((a,r)=>a+grossC(r),0)/100)+' · Retention '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+holdC(r),0)/100)+' · Net regular collections '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r)-holdC(r)-money(n(r.advance)),0)/100)+'</p>':'';
+      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+billingSummary+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||row.source||row.invoice,row.date,groups[key],row.item||row.job||('Invoice · collection '+row.due),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
       E('excel-import').onclick=()=>{
         if(!active()||budgetEditorLocked()||liveBusy)return;
         const check=laneOnly(checkUpload(raw));if(check.errors.length){show(checkUpload(raw));return;}
@@ -949,7 +1012,12 @@ function bindExcel(){
         for(const {lane,key,row} of check.good){
           // Keep provenance only for editable estimated rows; never offer batch deletion of posted actual costs.
           if(lane==='plan'){row.excelImportId=importId;row.excelImportName=file.name.slice(0,180);}
-          (work.data[lane][key]??=[]).push(row);
+          if(key!=='billing')(work.data[lane][key]??=[]).push(row);
+        }
+        if(check.billingSchedule){
+          const newInvoices=new Map(check.good.filter(x=>x.key==='billing').map(x=>[norm(x.row.invoice),x.row]));
+          work.data.plan.billing=check.billingSchedule.map(row=>newInvoices.has(norm(row.invoice))?{...row,excelImportId:importId,excelImportName:file.name.slice(0,180)}:row);
+          work.budgetTermsLinked=true;
         }
         saveNotice=check.good.length+' Excel row(s) added to the draft. Save to keep them.';
         render();E('excel-preview').textContent=saveNotice;
@@ -1029,10 +1097,10 @@ function billingDisplay(){
     const advance=r.kind===PLAN_ADV||r.kind===ADV, badge=advance?'Advance invoice':'Regular invoice';
     const retenDate=advance?'—':planned&&legacy.length?(plannedRetentionDate(r,legacy)||'Not scheduled'):f('retentionDue','Retention due date','date',i,r.retentionDue);
     const plannedDateField=f('date','Invoice date','date',i,r.date||(advance?r.due:''));
-    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+f('gross','Invoice total excluding VAT','number',i,r.gross)+'</td><td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td>'+retenDate+'</td><td id="net-'+i+'" class="amount"></td><td>'+rem(i)+'</td></tr>';
+    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+f('gross','Invoice total excluding VAT','number',i,r.gross)+'</td>'+(planned?'<td>'+f('due','Expected collection date','date',i,plannedDate(r))+'</td>':'')+'<td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td>'+retenDate+'</td><td id="net-'+i+'" class="amount"></td><td>'+rem(i)+'</td></tr>';
   });
   const cashBody=cash.map(({r,i})=>'<tr><th scope="row">'+(i+1)+'<small>'+esc(r.kind)+'</small></th><td>'+f('invoice','Collection reference','text',i,r.invoice)+'</td><td>'+f('link','Linked invoice reference','text',i,r.link,'list="issued-invoice-references"')+'</td><td>'+f('date','Collection date','date',i,r.date)+'</td><td>'+(r.kind==='Apply advance'?'—':f('gross','Received amount excluding VAT','number',i,r.gross))+'</td><td>'+rem(i)+'</td></tr>');
-  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)','Advance Applied','Retention Amount','Retention Due Date','Net Collectible','Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
+  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)',...(planned?['Expected Collection Date']:[]),'Advance Applied','Retention Amount','Retention Due Date','Net Collectible','Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
   const secondary=planned?
     (legacy.length?'<p class="muted repeat">Saved retention schedule is preserved. Use Apply budget rates to move its due date into the invoice lines.</p>':'') :
     '<section class="panel"><h3>Collections and advance applications</h3><p class="muted">Record the cash received against its invoice. Only cash received against an advance invoice can be applied to a regular invoice. Use Apply advance without cash if a regular invoice is fully settled with the advance.</p><div class="actions">'+btn('Actual receipt','Add collection')+btn('Retention collected','Add retention collection')+btn('Apply advance','Apply advance without cash')+'</div><datalist id="issued-invoice-references">'+inv.filter(({r})=>r.invoice).map(({r})=>'<option value="'+esc(r.invoice)+'"></option>').join('')+'</datalist>'+
@@ -1232,7 +1300,7 @@ function fields(key,row){
   const cols={
     materials:[spec('item','Item / code'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,rate,...F(['date','Purchase date','date'],['updated','Price last updated','date']),...supplier],
     labor:[spec('job','Job description'),...span,...F(['pattern','Work calendar',['Sun–Thu','Mon–Fri','All days']],['days','Workday override (optional)','number'],['hours','Hours per workday','number'],['monthly','Monthly pay (SAR)','number'],['divisor','Payroll days per month','number'],['benefits','Employee benefits (%)','number'])],
-    equipment:[spec('item','Equipment'),spec('vendor','Supplier'),...span,...F(['daily','Contract daily rate (optional)','number'],['monthly','Monthly rent (SAR)','number'],['divisor','Days per monthly rental rate','number']),...supplier],
+    equipment:[spec('item','Equipment'),spec('vendor','Supplier'),...span,...F(['monthly','Monthly rent (SAR)','number'],['divisor','Days per monthly rental rate','number'],...(page==='actual'||n(row.daily)>0?[['daily','Legacy daily rate (optional)','number']]:[])),...supplier],
     services:[spec('item','Service description'),spec('date','Service start date','date'),spec('unit','Unit of measure'),qty,rate],
     contract:[spec('item','Subcontractor / work package'),...span,amount,...supplier],
     assets:[spec('item','Asset reference'),...span,...F(['cost','Historical cost (SAR)','number'],['life','Useful life (months)','number'],['residual','Residual value (SAR)','number'],['allocation','Project allocation (%, blank = 100)','number'])],

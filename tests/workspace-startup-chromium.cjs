@@ -305,6 +305,8 @@ const origin='https://mock-budget.test';
     await page.getByLabel('Customer results',{exact:true}).selectOption('500');
     await page.getByLabel('Project results',{exact:true}).selectOption('501');
     await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('502');
+    await page.getByText('Advanced billing terms',{exact:true}).click();
+    await page.locator('[data-key="advancePct"]').fill('10');await page.locator('[data-key="retentionPct"]').fill('5');
     await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Excel Import',exact:true}).click();
     const [download]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download estimated cost template'}).click()]);
@@ -312,16 +314,17 @@ const origin='https://mock-budget.test';
     const downloaded=await fs.readFile(await download.path());
     const fixture=await page.evaluate(async bytes=>{
       const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
-      const ref=w.getWorksheet('Budget Information').getCell('B2').value;
+      const ref=w.getWorksheet('Budget Information').getCell('B2').value;w.getWorksheet('Budget Information').getCell('B8').value='2027-01-01';
       const sample={
-       'Materials':{'Description':'Steel bolts','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30},
+       'Materials':{'Description':'Steel bolts','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30,'Payment Terms':'30 days','Supplier Due Date':'2027-02-02'},
        'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Monthly Rate (SAR)':3000,'Days per Monthly Rate':30,'Benefits (%)':10},
-       'Rented Equipment':{'Description':'Crane','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Daily Rent (SAR)':200},
+       'Rented Equipment':{'Description':'Crane','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Monthly Rate (SAR)':6000,'Days per Monthly Rate':30},
        'Logistics & Services':{'Description':'Delivery','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':3,'Unit Price (SAR)':50},
-       'Subcontractors':{'Description':'Installation','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250},
+       'Subcontractors':{'Description':'Installation','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250,'Payment Terms':'Upon completion','Supplier Due Date':'2027-01-10'},
        'Project Assets':{'Description':'Machine','Cost Class':'CAPEX / investment','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Months)':12},
        'Tools & Safety':{'Description':'Safety gloves','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':4,'Unit Price (SAR)':15},
-       'Administrative & General':{'Description':'Site permit','Cost Class':'Fixed OPEX','Date':'2027-01-03','Lump Sum (SAR)':300}
+       'Administrative & General':{'Description':'Site permit','Cost Class':'Fixed OPEX','Date':'2027-01-03','Lump Sum (SAR)':300},
+       'Billing & Collections':{'Invoice Reference':'CLIENT-INV-1','Date':'2027-02-01','Invoice Value Excl. VAT (SAR)':1000,'Expected Collection Date':'2027-03-01','Retention Due Date':'2027-04-01'}
       };
       let formulaCount=0,headers={};
       for(const [name,fields] of Object.entries(sample)){
@@ -335,7 +338,7 @@ const origin='https://mock-budget.test';
       return {ref,formulaCount,headers,bytes:Array.from(new Uint8Array(await w.xlsx.writeBuffer()))};
     },Array.from(downloaded));
     assert.match(fixture.ref,/^EST-/);assert.equal(fixture.formulaCount,0);
-    assert(!fixture.headers.Materials.includes('Amount (SAR)'));assert(!fixture.headers.Materials.includes('Department'));assert(!fixture.headers.Materials.includes('Budget Reference'));
+    assert(!fixture.headers['Rented Equipment'].includes('Daily Rent (SAR)'));assert(fixture.headers.Materials.includes('Payment Terms'));assert(fixture.headers.Subcontractors.includes('Supplier Due Date'));assert(!fixture.headers.Materials.includes('Amount (SAR)'));assert(!fixture.headers.Materials.includes('Department'));assert(!fixture.headers.Materials.includes('Budget Reference'));
     const upload=page.locator('#excel-file'),contentType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     await upload.setInputFiles(path.join(root,'Project-Budget-Estimated-Costs.xlsx'));
     await page.getByText('Enter the open budget reference once in Budget Information, cell B2.',{exact:true}).waitFor();
@@ -343,23 +346,33 @@ const origin='https://mock-budget.test';
     assert.equal(await upload.inputValue(),'');assert(await page.locator('#excel-clear').isHidden());
     await page.getByText('File removed. Choose another Excel workbook.',{exact:true}).waitFor();
     await upload.setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
-    await page.getByText('8 validated row(s): 8 budget, 0 actual.',{exact:true}).waitFor();
+    await page.getByText('9 validated row(s): 9 budget, 0 actual.',{exact:true}).waitFor();
     const preview=await page.locator('#excel-preview').innerText();
     for(const amount of ['60.00 SAR','550.00 SAR','600.00 SAR','150.00 SAR','250.00 SAR','1,000.00 SAR','300.00 SAR'])assert(preview.includes(amount),amount);
     await page.locator('#excel-clear').click();
     assert.equal(await upload.inputValue(),'');assert.equal(await page.locator('#excel-import').count(),0);
     await upload.setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
-    await page.getByText('8 validated row(s): 8 budget, 0 actual.',{exact:true}).waitFor();
-    await page.locator('#excel-import').click();await page.getByText('8 Excel row(s) added to the draft. Save to keep them.',{exact:true}).last().waitFor();
+    await page.getByText('9 validated row(s): 9 budget, 0 actual.',{exact:true}).waitFor();
+    await page.locator('#excel-import').click();await page.getByText('9 Excel row(s) added to the draft. Save to keep them.',{exact:true}).last().waitFor();
     assert.equal(await page.locator('[data-excel-remove]').count(),1);
     // Importing identical inputs again is rejected before a second save.
     await page.locator('#excel-file').setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
-    await page.getByText('8 row(s) need correction. No costs were added.',{exact:true}).waitFor();
+    await page.getByText('9 row(s) need correction. No costs were added.',{exact:true}).waitFor();
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.equal(draft.data.plan.materials[0].qty,'2');assert.equal(draft.data.plan.materials[0].rate,'30');assert.equal(draft.data.plan.materials[0].amount,undefined);
     assert.equal(draft.data.plan.contract[0].amount,'250');assert.equal(draft.data.plan.labor[0].date,'2027-01-03');
     assert.equal(draft.data.plan.materials.length,1);
-    await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    assert.equal(draft.data.plan.materials[0].terms,'30 days');assert.equal(draft.data.plan.materials[0].due,'2027-02-02');
+    assert.equal(draft.data.plan.contract[0].terms,'Upon completion');assert.equal(draft.data.plan.contract[0].due,'2027-01-10');
+    assert.equal(draft.data.plan.equipment[0].monthly,'6000');assert.equal(draft.data.plan.equipment[0].daily,undefined);
+    const billing=draft.data.plan.billing;assert.equal(billing.length,2);
+    assert.equal(billing[0].gross,'1000');assert.equal(billing[0].due,'2027-03-01');assert.equal(billing[0].hold,5);assert.equal(billing[0].advance,100);
+    assert.equal(billing[1].gross,100);assert.equal(billing[1].due,'2027-01-01');
+    await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('button',{name:'Billing & Collections',exact:true}).click();
+    assert.equal(await page.locator('[data-row="0"][data-key="due"]').inputValue(),'2027-03-01');
+    assert.match(await page.locator('#billing-total').innerText(),/850.00 SAR/);
+    await page.getByRole('button',{name:'Excel Import',exact:true}).click();
     // Old workbook: user-supplied Amount formulas are ignored for computed estimates; blank formula rows ignored.
     const legacyBytes=await fs.readFile(path.join(root,'Project-Budget-Detail-By-Category.xlsx'));
     const legacy=await page.evaluate(async ({bytes,ref})=>{
@@ -378,6 +391,17 @@ const origin='https://mock-budget.test';
     await page.locator('#excel-import').click();
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.equal(draft.data.plan.materials.length,2);
+    // Import a second invoice-only workbook. Recalculate the single advance and retain each invoice's source.
+    await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    const second=await page.evaluate(async ({bytes,ref})=>{
+      const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));w.getWorksheet('Budget Information').getCell('B2').value=ref;
+      const sheet=w.getWorksheet('Billing & Collections');sheet.addRow(['CLIENT-INV-2','2027-03-01',500,'2027-04-01','2027-05-01']);
+      return Array.from(new Uint8Array(await w.xlsx.writeBuffer()));
+    },{bytes:Array.from(downloaded),ref:fixture.ref});
+    await page.locator('#excel-file').setInputFiles({name:'billing-only.xlsx',mimeType:contentType,buffer:Buffer.from(second)});
+    await page.getByText('1 validated row(s): 1 budget, 0 actual.',{exact:true}).waitFor();
+    await page.locator('#excel-import').click();await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.plan.billing.length,3);assert.equal(draft.data.plan.billing[2].gross,150);
     // Reopen a saved draft and remove exactly one workbook; preserve the other workbook and manual rows.
     await page.locator('[data-open-budget]').click();await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     await page.getByRole('button',{name:'Materials Used',exact:true}).click();
@@ -385,16 +409,16 @@ const origin='https://mock-budget.test';
     for(const [key,value] of Object.entries({item:'Manual materials',qty:'3',rate:'10',date:'2027-01-07'}))await page.locator('[data-row="2"][data-key="'+key+'"]').fill(value);
     await page.locator('[data-row="2"][data-key="class"]').selectOption('Variable OPEX');
     await page.getByRole('button',{name:'Excel Import',exact:true}).click();
-    assert.equal(await page.locator('[data-excel-remove]').count(),2);
+    assert.equal(await page.locator('[data-excel-remove]').count(),3);
     const oldBatch=page.locator('.row').filter({has:page.getByText('estimate.xlsx',{exact:true})}).locator('[data-excel-remove]');
-    page.once('dialog',d=>d.dismiss());await oldBatch.click();assert.equal(await page.locator('[data-excel-remove]').count(),2);
+    page.once('dialog',d=>d.dismiss());await oldBatch.click();assert.equal(await page.locator('[data-excel-remove]').count(),3);
     page.once('dialog',d=>d.accept());await oldBatch.click();
-    await page.getByText('8 imported Excel row(s) removed from the draft. Save to keep the change.',{exact:true}).last().waitFor();
-    assert.equal(await page.locator('[data-excel-remove]').count(),1);
+    await page.getByText('9 imported Excel row(s) removed from the draft. Save to keep the change.',{exact:true}).last().waitFor();
+    assert.equal(await page.locator('[data-excel-remove]').count(),2);
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.deepEqual(draft.data.plan.materials.map(r=>r.item),['New steel plate','Manual materials']);
     for(const key of ['labor','equipment','services','contract','assets','supplies','administrative'])assert.equal(draft.data.plan[key].length,0,key);
-    assert.equal(draft.data.plan.materials[0].excelImportName,'legacy.xlsx');assert.equal(draft.data.plan.materials[1].excelImportId,undefined);
+    assert.equal(draft.data.plan.billing.length,2);assert.equal(draft.data.plan.billing[0].invoice,'CLIENT-INV-2');assert.equal(draft.data.plan.billing[0].advance,50);assert.equal(draft.data.plan.billing[1].gross,50);assert.equal(draft.data.plan.materials[0].excelImportName,'legacy.xlsx');assert.equal(draft.data.plan.materials[1].excelImportId,undefined);
     // Actual posting template still requires explicit amount and rejects formulas.
     draft={...draft,workflow:'approved',mayEdit:false,mayEnterActualCosts:true,mayEditOtherActuals:false};
     await page.locator('#register-reload').click();await page.locator('[data-actual-budget]').click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
