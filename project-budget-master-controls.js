@@ -43,13 +43,14 @@
    }
    for(const item of model.requests){
     const row=document.createElement('article');row.textContent=(item.payload.name||item.payload.order_number||'Record revision')+' · '+item.state+(item.canonical_id?' · Record '+item.canonical_id:'');queue.append(row);
+    if(item.payload.billing_type){const billing=document.createElement('p');billing.textContent='Billing type: '+({milestones:'Milestones',monthly_rental:'Monthly Rental',mixed:'Mixed'}[item.payload.billing_type]||item.payload.billing_type);row.append(billing);}
     if(item.kind==='project'&&item.state==='approved'&&item.pras_linked===false){const warning=document.createElement('small');warning.textContent='PRAS Link Missing';row.append(warning);}
     if(item.return_reason){const note=document.createElement('p');note.textContent='Returned: '+item.return_reason;row.append(note);}
     if(item.can_resubmit){
      const f=document.createElement('form');row.append(f);
      for(const [key,value] of Object.entries(item.payload)){
       if(key==='customer_id'||key==='project_id')continue;
-      const control=field(f,key.replaceAll('_',' '),key,(key.endsWith('_date')||key.endsWith('_on'))?'date':'text',false);control.value=value??'';
+      const control=field(f,key.replaceAll('_',' '),key,key==='billing_type'?'select':(key.endsWith('_date')||key.endsWith('_on'))?'date':'text',false);if(key==='billing_type'){opt(control,'Milestones','milestones');opt(control,'Monthly Rental','monthly_rental');opt(control,'Mixed','mixed');}control.value=value??'';
      }
      const b=document.createElement('button');b.textContent='Correct and resubmit';f.append(b);
      f.onsubmit=async e=>{e.preventDefault();b.disabled=true;const p_data={...item.payload,...Object.fromEntries(new FormData(f))};

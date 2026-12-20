@@ -428,7 +428,7 @@ function showSharedEditor(key,directory,record){
   customers:directory.customers,departments:directory.departments,projects:directory.projects,projectManagers:[],
   mainGroups:directory.groups.filter(group=>group.parent_group_id==null),subGroups:[],
   statuses:[{id:'planned',name:'Planned'},{id:'active',name:'Active'},{id:'on_hold',name:'On hold'},{id:'completed',name:'Completed'},{id:'cancelled',name:'Cancelled'}],
-  billingTypes:[{id:'milestones',name:'Milestones'},{id:'monthly_rental',name:'Monthly rental'}]
+  billingTypes:[{id:'milestones',name:'Milestones'},{id:'monthly_rental',name:'Monthly rental'},{id:'mixed',name:'Mixed'}]
  };
  for(const [name,text,type='text',required] of sharedRecordFields[key]){
   if(record&&key==='projects'&&['department_id','customer_id'].includes(name))continue;
