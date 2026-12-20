@@ -7,10 +7,13 @@ const origin='https://mock-budget.test';
  try{
   for(const mode of ['finance-workflow','creator-pricing','budget']){
    const ctx=await browser.newContext();await ctx.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'synthetic-fixture-token',refresh:'synthetic-fixture-refresh',expires:Date.now()+120000})));
-   const page=await ctx.newPage();const calls=[],errors=[];
+   const page=await ctx.newPage();page.setDefaultTimeout(9000);const calls=[],errors=[];
    const masterRequests=[],customers=[{id:68,name:'عميل تجريبي',department_id:5},{id:1,name:'Existing Customer',department_id:5},{id:9,name:'Another Customer',department_id:6}];
    const projects=[{id:23,name:'مشروع تجريبي',customer_id:68,department_id:5,cost_category:'Industrial Construction & Fabrication',start_date:'2026-12-01',end_date:'2027-04-30'},{id:10,name:'Existing Project',customer_id:1,department_id:5,cost_category:'Industrial Construction & Fabrication',start_date:'2026-12-01',end_date:'2027-04-30',delivery_date:'2027-03-31',final_payment_date:'2027-05-31'},{id:11,name:'Additional Project',customer_id:1,department_id:5},{id:90,name:'Unrelated Project',customer_id:9,department_id:6}];
    const orders=[{id:100,po:'PO-100',erp_code:'ERP-100',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5},{id:101,po:'PO-101',erp_code:'ERP-101',customer:'Existing Customer',customer_id:1,project:'Existing Project',project_id:10,department:'Fabrication',department_id:5},{id:110,po:'PO-110',customer:'Existing Customer',customer_id:1,project:'Additional Project',project_id:11,department:'Fabrication',department_id:5}];
+   const companyA='00000000-0000-0000-0000-000000000011',companyB='00000000-0000-0000-0000-000000000012';
+   const companies=[{id:companyA,name:'Power Energy Fixture',departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true,can_create_budget:true},{id:6,name:'Financial',can_start:true,can_edit:true,can_create_budget:true},{id:7,name:'Restricted Department',can_start:false,can_edit:false,can_create_budget:false}]},{id:companyB,name:'Secondary Company Fixture',departments:[{id:8,name:'Secondary Operations',can_start:true,can_edit:true,can_create_budget:true}]}];
+   for(const row of [...customers,...projects,...orders])row.company_id=companyA;
    let draft;
 
    page.on('pageerror',e=>errors.push(e.message));page.on('console',m=>{if(m.type()==='error'&&m.text().includes('Refused to execute inline script'))errors.push(m.text());});
@@ -33,16 +36,16 @@ const origin='https://mock-budget.test';
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},
       budget_v2_pricing_workspace_list:[],project_budget_catalog:{access:{can_view:true,can_input:mode==='budget'},departments:[{name:'Fabrication'}],orders},project_budget_list:{records:draft?[draft]:[],after:null},
-      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',department:'Financial',department_id:6,departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true},{id:6,name:'Financial',can_start:true,can_edit:true}],customers,projects,requests:masterRequests},
+      project_budget_master_workspace:{can_start:mode==='budget',can_edit:mode==='budget',company:'Power Energy Fixture',company_id:companyA,companies,department:'Financial',department_id:6,departments:[{id:5,name:'Fabrication',can_start:true,can_edit:true},{id:6,name:'Financial',can_start:true,can_edit:true}],customers,projects,requests:masterRequests},
       project_budget_master_pm_workspace:{orders:[],managers:[]}
 
      };
      const write=route.request().postDataJSON();
      if(name==='project_budget_master_submit'){
-      const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,department_id:write.p_data.department_id,state:'department'};
-      if(row.kind==='customer'){Object.assign(row,{state:'approved',canonical_id:2,registered_directly:true});customers.push({id:2,name:row.payload.name,department_id:Number(row.department_id)});}
+      const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,department_id:write.p_data.department_id,company_id:write.p_data.company_id,state:'department'};
+      if(row.kind==='customer'){Object.assign(row,{state:'approved',canonical_id:2,registered_directly:true});customers.push({id:2,name:row.payload.name,department_id:Number(row.department_id),company_id:row.company_id});}
       if(row.kind==='project'){Object.assign(row,{state:'approved',canonical_id:20,registered_directly:true});projects.push({id:20,...row.payload,department_id:Number(row.department_id)});}
-      if(row.kind==='cpr'){Object.assign(row,{state:'approved',canonical_id:200,registered_directly:true});orders.push({id:200,po:row.payload.order_number,erp_code:row.payload.code,client_po_date:row.payload.client_po_date,contract_value:row.payload.contract_value,customer:'New Test Customer',customer_id:2,project:'New Test Project',project_id:20,project_category:'Technical Services',billing_type:row.payload.billing_type,department:'Fabrication',department_id:5,delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});}
+      if(row.kind==='cpr'){Object.assign(row,{state:'approved',canonical_id:200,registered_directly:true});orders.push({id:200,po:row.payload.order_number,erp_code:row.payload.code,client_po_date:row.payload.client_po_date,contract_value:row.payload.contract_value,customer:'New Test Customer',customer_id:2,company_id:row.company_id,project:'New Test Project',project_id:20,project_category:'Technical Services',billing_type:row.payload.billing_type,department:'Fabrication',department_id:5,delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});}
       masterRequests.push(row);model[name]=row;
      }
      if(name==='project_budget_action'){
@@ -71,83 +74,75 @@ const origin='https://mock-budget.test';
     await page.locator('#budget-demo').click();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).waitFor();await page.getByRole('dialog',{name:'Project Budgeting Demo'}).getByRole('button',{name:'Close'}).click();
     await page.getByRole('button',{name:'New Budget',exact:true}).click();
     assert(await page.locator('#budget-detail-editor').isVisible());
-    assert(await page.getByRole('heading',{name:'New Budget · Request Details'}).isVisible());
+    assert(await page.getByRole('heading',{name:'Budget Information',exact:true}).isVisible());
     assert.equal(await page.locator('.erp-user-guide').count(),0);
-    await page.getByLabel('Search Project results').locator('option',{hasText:'مشروع تجريبي'}).waitFor({state:'attached'});
-    await page.getByLabel('Search Project',{exact:true}).fill('مشروع');
-    await page.getByLabel('Search Project results').selectOption('23');
-    assert.equal(await page.locator('[data-key=customer]').inputValue(),'عميل تجريبي');
-    assert.equal(await page.locator('[data-key=project]').inputValue(),'مشروع تجريبي');
-    assert.equal(await page.locator('[data-key=department]').inputValue(),'Fabrication');
+    assert.equal(await page.locator('#budget-detail-editor').evaluate(el=>el.tagName),'SECTION');
+    const company=page.locator('#budget-company'),department=page.locator('#budget-department');
+    await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
+    await company.selectOption(companyB);
+    assert.equal(await department.locator('option',{hasText:'Secondary Operations'}).count(),1);
+    assert.equal(await department.locator('option',{hasText:'Fabrication'}).count(),0);
+    await company.selectOption(companyA);
+    assert.equal(await department.locator('option',{hasText:'Restricted Department'}).evaluate(el=>el.disabled),true);
+    await department.selectOption('5');
+    await page.getByLabel('Project results',{exact:true}).locator('option',{hasText:'مشروع تجريبي'}).waitFor({state:'attached'});
+    await page.locator('#budget-project-intake').getByLabel('Project',{exact:true}).fill('مشروع');
+    await page.getByLabel('Project results',{exact:true}).selectOption('23');
     assert.equal(await page.locator('[data-key=projectStart]').inputValue(),'2026-12-01');
-    await page.getByRole('button',{name:'Clear search filters'}).click();
-    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
-    const setup=page.getByRole('dialog',{name:'Add New Project',exact:true});
-    await setup.getByLabel('Department',{exact:true}).selectOption('5');
-    await setup.getByLabel('Customer Name',{exact:true}).fill('Existing Customer');
-    await setup.getByLabel('Customer Name',{exact:true}).press('Tab');
-    await setup.getByLabel('Project Name results').locator('option',{hasText:'Existing Project'}).waitFor({state:'attached'});
-    assert(await setup.getByLabel('Project Name results').locator('option',{hasText:'Existing Project'}).count());
-    assert.equal(await setup.getByLabel('Project Name results').locator('option',{hasText:'Unrelated Project'}).count(),0);
-    assert(await setup.getByLabel('Project Name results').locator('option',{hasText:'Additional Project'}).count());
-    await setup.getByLabel('Project Name results').selectOption('10');
-    assert.equal(await setup.getByLabel('Client Purchase Order Number / ERP Code results').locator('option',{hasText:'PO-101'}).count(),1);
-    assert.equal(await setup.getByLabel('Client Purchase Order Number / ERP Code results').locator('option',{hasText:'PO-110'}).count(),0);
-    await setup.getByRole('button',{name:'Close',exact:true}).click();
-    await page.waitForFunction(()=>document.querySelector('[data-key=projectStart]').value==='2026-12-01');
-    assert.equal(await page.locator('[data-key=type]').inputValue(),'Industrial Construction & Fabrication');assert.equal(await page.locator('[data-key=projectDelivery]').inputValue(),'2027-03-31');
-    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
-    await setup.getByRole('button',{name:'Add New Customer',exact:true}).click();
+    assert.equal(await page.locator('[data-key=customer]').isVisible(),false);
+    assert.equal(await page.locator('[data-key=project]').isVisible(),false);
+    // Direct new master registration from the information page, no extra selector page.
+    await page.getByRole('button',{name:'Add New Customer',exact:true}).click();
     const creation=page.getByRole('dialog',{name:'Add New Customer',exact:true});
     await creation.getByLabel('Customer Name').fill('New Test Customer');
     await creation.getByRole('button',{name:'Save Customer'}).click();
     await creation.waitFor({state:'hidden'});
-    assert.equal(masterRequests[0].kind,'customer');
-    assert.equal(masterRequests[0].state,'approved');assert.equal(String(masterRequests[0].department_id),'5');
-    assert.equal(await setup.getByRole('button',{name:'Add New Project',exact:true}).isEnabled(),true);
-    await setup.getByRole('button',{name:'Add New Project',exact:true}).click();
+    assert.equal(masterRequests[0].kind,'customer');assert.equal(masterRequests[0].state,'approved');assert.equal(String(masterRequests[0].department_id),'5');
+    assert.equal(masterRequests[0].company_id,companyA);
+    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
     const project=page.getByRole('dialog',{name:'Add New Project Details',exact:true});
-    assert.equal(await project.getByLabel('Company',{exact:true}).inputValue(),'Power Energy Fixture');
-    assert.equal(await project.getByLabel('Department',{exact:true}).inputValue(),'Fabrication');
-    assert.equal(await project.getByLabel('Department',{exact:true}).getAttribute('readonly'),'');
     await project.getByLabel('Project Name').fill('New Test Project');
     await project.getByLabel('Budget Cost / Project Category').selectOption({label:'Technical Services'});
-    assert.equal(await project.getByLabel('Project Billing Type').count(),0);
     await project.getByLabel('Project Start Date').fill('2027-01-01');await project.getByLabel('Project Closure Date').fill('2027-12-31');
     await project.getByLabel('Customer Delivery Date').fill('2027-11-30');await project.getByLabel('Expected Final Payment Date').fill('2028-02-01');
     await project.getByRole('button',{name:'Save Project'}).click();await project.waitFor({state:'hidden'});
-    assert.equal(String(masterRequests[1].payload.customer_id),'2');assert.equal(masterRequests[1].payload.cost_category,'Technical Services');assert.equal(masterRequests[1].payload.billing_type,undefined);assert.equal(masterRequests[1].payload.delivery_date,'2027-11-30');assert.equal(masterRequests[1].payload.final_payment_date,'2028-02-01');
-    assert.equal(masterRequests[1].state,'approved');assert.equal(String(masterRequests[1].department_id),'5');
-    await setup.getByLabel('Purchase Order Status').selectOption('estimate');
-    const ref=await setup.getByLabel('Temporary Estimate Reference').inputValue();
-    assert.match(ref,/^EST-[0-9A-F]{10}$/);
-    await setup.getByRole('button',{name:'Use in Budget',exact:true}).click();
+    assert.equal(String(masterRequests[1].payload.customer_id),'2');assert.equal(masterRequests[1].payload.cost_category,'Technical Services');assert.equal(masterRequests[1].payload.delivery_date,'2027-11-30');
+    await page.locator('[data-key=orderStatus]').selectOption({label:'Preliminary — awaiting purchase order'});
+    const ref=await page.locator('[data-key=requestRef]').inputValue();assert.match(ref,/^EST-[0-9A-F]{10}$/);
     await page.locator('[data-key=projectValueBeforeVat]').fill('10000');
     await page.locator('[data-key=projectValueAfterVat]').fill('11500');
-    assert.equal(await page.locator('[data-key=type]').inputValue(),'Technical Services');assert.equal(await page.locator('[data-key=type]').isEnabled(),false);
-    await page.locator('#save-record').click();
-    await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
-    assert.equal(draft.projectValueBeforeVat,10000);assert.equal(draft.projectValueAfterVat,11500);
-    assert.equal(draft.ref,ref);assert.equal(draft.po,'');assert.equal(draft.customer,'New Test Customer');
-    assert.equal(draft.project,'New Test Project');assert.equal(draft.type,'Technical Services');assert.equal(draft.projectCategory,'Technical Services');assert.equal(draft.projectDelivery,'2027-11-30');assert.equal(draft.projectFinalPayment,'2028-02-01');const draftId=draft.id;
-    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
-    await setup.getByLabel('Purchase Order Status').selectOption('received');
-    await setup.getByLabel('New Client PO Number').fill('PO-200');
-    await setup.getByRole('button',{name:'Add Client Purchase Order',exact:true}).click();
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('heading',{name:'Materials Used',exact:true}).waitFor();
+    await page.getByRole('button',{name:'Budget Information',exact:true}).click();
+    assert.equal(await page.locator('[data-key=projectValueAfterVat]').inputValue(),'11500');
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    await page.getByRole('button',{name:'Add Monthly',exact:true}).click();
+    await page.locator('[data-key=class][data-row="0"]').selectOption('Variable OPEX');
+    await page.locator('[data-key=date][data-row="0"]').fill('2027-01');
+    await page.locator('[data-key=amount][data-row="0"]').fill('450');
+    await page.getByRole('button',{name:'Budget Information',exact:true}).click();
+    assert(await page.locator('#budget-company').isDisabled());
+    await page.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
+    assert.equal(await page.locator('[data-key=amount][data-row="0"]').inputValue(),'450');
+    await page.locator('#save-close-record').click();
+    await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(await page.locator('#budget-detail-editor').isVisible(),false);
+    assert.equal(draft.projectValueBeforeVat,10000);assert.equal(draft.projectValueAfterVat,11500);assert.equal(draft.data.plan.materials[0].amount,'450');
+    assert.equal(draft.ref,ref);assert.equal(draft.po,'');assert.equal(draft.customer,'New Test Customer');assert.equal(draft.project,'New Test Project');assert.equal(draft.projectFinalPayment,'2028-02-01');assert.equal(draft.companyId,companyA);assert.equal(draft.departmentId,5);const draftId=draft.id;
+    await page.locator('[data-open-budget]').click();
+    await page.locator('[data-key=orderStatus]').selectOption({label:'Purchase order received'});
+    await page.getByRole('button',{name:'Add New Client Purchase Order',exact:true}).click();
     const cpr=page.getByRole('dialog',{name:'Add Client Purchase Order',exact:true});
-    assert.equal(await cpr.getByLabel('Client Purchase Order Number').inputValue(),'PO-200');
-    await cpr.getByLabel('ERP Code').fill('ERP-200');assert.equal(await cpr.getByLabel('Billing Type').inputValue(),'milestones');await cpr.getByLabel('Billing Type').selectOption('mixed');
-    await cpr.getByLabel('Client Purchase Order Date').fill('2026-12-20');
-    await cpr.getByLabel('Contract Value Before VAT').fill('10000');
-    await cpr.getByRole('button',{name:'Save Client Purchase Order'}).click();
-    await setup.waitFor({state:'hidden'});
+    await cpr.getByLabel('Client Purchase Order Number').fill('PO-200');
+    await cpr.getByLabel('ERP Code').fill('ERP-200');await cpr.getByLabel('Billing Type').selectOption('mixed');
+    await cpr.getByLabel('Client Purchase Order Date').fill('2026-12-20');await cpr.getByLabel('Contract Value Before VAT').fill('10000');
+    await cpr.getByRole('button',{name:'Save Client Purchase Order'}).click();await cpr.waitFor({state:'hidden'});
     assert.equal(masterRequests[2].state,'approved');
     assert.equal(masterRequests[2].payload.project_id,20);
     assert.equal(await page.locator('[data-key=poDate]').inputValue(),'2026-12-20');
-    await page.locator('#save-record').click();
-    await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
+    await page.locator('#save-close-record').click();
+    await page.getByText('Budget draft saved.',{exact:true}).waitFor();
     assert.equal(draft.id,draftId);assert.equal(draft.ref,ref);assert.equal(draft.sharedOrderId,200);assert.equal(draft.po,'PO-200');assert.equal(draft.projectFinalPayment,'2028-02-01');
-    await page.locator('#budget-detail-close').click();
     const budgetRow=page.locator('[data-budget-keywords]');
     assert(await budgetRow.isVisible());assert((await budgetRow.innerText()).includes('10,000.00'));
     await page.locator('#register-search').fill('not-a-real-budget');assert.equal(await budgetRow.isVisible(),false);
@@ -155,6 +150,7 @@ const origin='https://mock-budget.test';
     await budgetRow.getByRole('button',{name:'Open',exact:true}).click();
     assert(await page.locator('#budget-detail-editor').isVisible());
     const tabs=page.locator('#budget-detail-tabs');
+    await tabs.getByRole('button',{name:'Budget Cost Items',exact:true}).click();
     for(const label of ['Materials Used','Direct Labor','Rented Machinery & Equipment','Logistics & Other Services','Subcontractors','Project Assets','Tools, Safety & Consumables','Administrative & General Costs','Billing & Collections','Excel Import','Budget Dashboard'])assert(await tabs.getByRole('button',{name:label,exact:true}).isVisible(),label);
     await tabs.getByRole('button',{name:'Budget Dashboard',exact:true}).click();
     assert(await page.getByRole('heading',{name:'Budget Dashboard',exact:true}).isVisible());
@@ -170,7 +166,7 @@ const origin='https://mock-budget.test';
     await page.locator('[data-key=amount][data-row="0"]').fill('250');
     await page.locator('[data-key=source][data-row="0"]').fill('ACT-ADMIN-001');
     await page.locator('#save-record').click();
-    await page.getByText('Saved to the shared Supabase workspace.',{exact:true}).waitFor();
+    await page.getByText('Actuals saved.',{exact:true}).waitFor();
     assert.equal(draft.data.actual.administrative[0].amount,'250');assert.equal(draft.data.plan.administrative,undefined);
     await tabs.getByRole('button',{name:'Excel Import',exact:true}).click();
     assert(await page.locator('#excel-file').isEnabled());

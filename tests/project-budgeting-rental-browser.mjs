@@ -51,8 +51,8 @@ try {
   await page.locator('#generate-rental').click();
   await page.getByText('Forecast generated. Save to Supabase to keep it.').waitFor();
   assert.equal(writes,0);
-  await page.locator('#save-record').click();
-  await page.getByText('Saved to the shared Supabase workspace.').waitFor();
+  await page.locator('#save-close-record').click();
+  await page.getByText('Budget draft saved.').waitFor();
   assert.equal(writes,1);assert.equal(current.data.plan.billing.length,3);
   assert.equal(current.data.plan.billing[0].gross,57500);assert.equal(current.data.actual.billing.length,2);
   current.workflow='approved';
@@ -67,7 +67,7 @@ try {
   await page.getByLabel('Cost stage · payment 1').selectOption('Setup');
   await page.getByLabel('Cash paid excl. VAT (SAR) · payment 1').fill('85000');
   await page.locator('#save-record').click();
-  await page.getByText('Saved to the shared Supabase workspace.').waitFor();
+  await page.getByText('Actuals saved.').waitFor();
   assert.equal(current.rentalActual.output['2027-02'],'49000');
   assert.equal(current.rentalActual.payments[0].amount,'85000');
   await page.locator('#budget-detail-close').click();

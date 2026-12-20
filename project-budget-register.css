@@ -15,3 +15,17 @@
 #budget-detail-tabs .sub>button{margin:0;width:auto}
 #workspace .register .register-value{text-align:end}
 @media print{#budget-detail-editor[open]{position:static;width:auto;max-height:none;border:0;overflow:visible;background:#fff}#budget-detail-editor::backdrop{background:none}}
+#budget-detail-editor:not([hidden]){display:block;width:100%;max-height:none;grid-column:1/-1;border:0;padding:0}
+#budget-editor-body{width:100%;min-width:0}
+.budget-top-tabs,.budget-advanced-controls{display:flex;gap:8px;flex-wrap:wrap;margin-block:8px}
+.budget-top-tabs button,.budget-advanced-controls button{width:auto}
+.budget-top-tabs button{padding:.75rem 1.15rem}
+.budget-advanced-controls{justify-content:flex-end}
+.budget-advanced-controls button{font-size:.88rem;padding:.3rem .6rem}
+#budget-detail-editor #save-close-record{font-weight:750}
+#budget-actual-shell{width:min(96vw,90rem);max-height:94dvh;background:#f1f5f9;border:1px solid #b9cfdf;border-radius:14px;padding:clamp(12px,2.4vw,24px);color:#132742}
+#budget-actual-shell::backdrop{background:rgb(17 43 71/.58)}
+#budget-detail-anchor:empty{display:none}
+.budget-editor-actions{position:sticky;bottom:0;z-index:2;border-top:2px solid #aec9e2}
+#budget-detail-editor details>summary{font-weight:650;cursor:pointer}
+#budget-detail-editor details>.field{display:inline-grid;margin:8px 14px 0 0}
