@@ -10,7 +10,7 @@ window.createPrasNativeFilingAdmin = ({rpc,feedback,fillSelect}) => {
   const tableBody=$('#pras-filing-admin-rows');
   let companies=[],directory=null,revision=0,saving=false,state='';
   const copy={
-    en:{title:'Cross-department Filing',intro:'Authorize one employee to create their own requests for a specific department or project in the same company. This does not grant access to other requests or approval rights.',
+    en:{title:'Cross-department Filing',intro:'Procurement Officers with existing PRAS Initiator access can already file direct payment requests for any department in their company. Use this screen for specific filing grants to other employees. Filing does not grant access to other requests or approval rights.',
       company:'Company',origin:'Originating Department',member:'Employee',department:'Charged Department',project:'Project (optional)',state:'Status',actions:'Actions',
       chooseCompany:'Select company',chooseOrigin:'Select originating department',chooseMember:'Select employee',chooseDepartment:'Select charged department',noProject:'Department only, no project',
       grant:'Grant Filing Only',revoke:'Revoke Filing',reload:'Reload',active:'Active',expired:'Unavailable',loading:'Loading authorized scopes…',
@@ -19,7 +19,7 @@ window.createPrasNativeFilingAdmin = ({rpc,feedback,fillSelect}) => {
       duplicate:'This employee already has this exact filing permission.',stale:'Filing authority changed. Reload before saving.',
       invalid:'Choose an eligible employee, department and project in the same company.',denied:'Verified administrator or employee creator access is required.',
       failed:'Could not load or save filing permission.',confirm:'Revoke this exact filing permission? Existing requests will be kept.'},
-    ar:{title:'صلاحية الإنشاء لأقسام أخرى',intro:'خوّل موظفًا محددًا بإنشاء طلباته لقسم أو مشروع محدد في نفس الشركة. لا تمنحه هذه الصلاحية الاطلاع على طلبات الآخرين أو الاعتماد.',
+    ar:{title:'صلاحية الإنشاء لأقسام أخرى',intro:'يستطيع مسؤول المشتريات المعيّن كمنشئ في PRAS رفع طلبات دفع مباشرة لجميع أقسام شركته. استخدم هذه الشاشة لمنح الموظفين الآخرين صلاحية إنشاء محددة. لا تمنح صلاحية الإنشاء الاطلاع على طلبات الآخرين أو الاعتماد.',
       company:'الشركة',origin:'القسم المنشئ',member:'الموظف',department:'القسم المتحمّل للتكلفة',project:'المشروع (اختياري)',state:'الحالة',actions:'الإجراءات',
       chooseCompany:'اختر الشركة',chooseOrigin:'اختر القسم المنشئ',chooseMember:'اختر الموظف',chooseDepartment:'اختر القسم المتحمّل',noProject:'القسم فقط، بلا مشروع',
       grant:'منح صلاحية الإنشاء فقط',revoke:'إلغاء صلاحية الإنشاء',reload:'إعادة التحميل',active:'فعّالة',expired:'غير متاحة',loading:'جارٍ تحميل النطاقات المصرّح بها…',
