@@ -19,6 +19,7 @@ const origin='https://mock-budget.test';
    const sharedCustomer={id:500,name:'External Shared Customer',company_id:companyC,company_name:'Origin Company',department_id:9,department_name:'Source Department'};
    const sharedProject={id:501,name:'External Shared Project',customer_id:500,company_id:companyC,company_name:'Origin Company',department_id:9,department_name:'Source Department',cost_category:'Technical Services'};
    const sharedOrder={id:502,po:'EXT-PO-502',erp_code:'EXT-ERP-502',customer_id:500,customer:sharedCustomer.name,project_id:501,project:sharedProject.name,company_id:companyC,company_name:'Origin Company',department_id:9,department_name:'Source Department',project_category:'Technical Services'};
+   const sharedProjects=[sharedProject];
    const refBudget=(id,ref,co,coName,dep,depName,amount,workflow='approved',mayViewReports=true)=>({id,ref,companyId:co,companyName:coName,departmentId:dep,department:depName,customer:sharedCustomer.name,project:sharedProject.name,sourceCustomerId:500,sourceProjectId:501,sharedReferenceOrderId:502,sharedOrderId:502,independentReference:true,referenceCompanyName:'Origin Company',referenceDepartmentName:'Source Department',po:sharedOrder.po,clientPurchaseRequestNumber:sharedOrder.erp_code,poDate:'2026-12-20',orderStatus:'Purchase order received',projectValueBeforeVat:1000,projectValueAfterVat:1150,type:'Technical Services',version:1,workflow,mayViewReports,mayEdit:workflow==='draft',mayEnterActualCosts:false,mayEditOtherActuals:false,data:{plan:{materials:[{mode:'Monthly',department:depName,class:'Variable OPEX',date:'2027-01',amount:String(amount)}]},actual:{}}});
    const refRows=[refBudget('b1','EST-REFOWN0001',companyA,'Power Energy Fixture',6,'Financial',1000),refBudget('b2','EST-REFOWN0002',companyB,'Secondary Company Fixture',8,'Secondary Operations',1500),refBudget('b3','EST-REFOWN0003',companyB,'Secondary Company Fixture',10,'Draft department',300,'draft'),refBudget('b4','EST-REFOWN0004',companyB,'Secondary Company Fixture',11,'Restricted report',999,'approved',false)];
    let draft,failNextSave=false,mergeCalls=[];
@@ -51,7 +52,7 @@ const origin='https://mock-budget.test';
      if(mode==='budget-shared'){
       model.project_budget_catalog.shared_orders=[sharedOrder];
       model.project_budget_master_workspace.shared_customers=[sharedCustomer];
-      model.project_budget_master_workspace.shared_projects=[sharedProject];
+      model.project_budget_master_workspace.shared_projects=sharedProjects;
       if(name==='project_budget_merge_preview'){
        mergeCalls.push(write);
        const chosen=refRows.filter(o=>write.p_ids.includes(o.id)&&o.mayViewReports&&(!write.p_approved_only||o.workflow==='approved'));
@@ -61,7 +62,7 @@ const origin='https://mock-budget.test';
      if(name==='project_budget_master_submit'){
       const row={id:write.p_id,kind:write.p_kind,payload:write.p_data,department_id:write.p_data.department_id,company_id:write.p_data.company_id,state:'department'};
       if(row.kind==='customer'){Object.assign(row,{state:'approved',canonical_id:2,registered_directly:true});customers.push({id:2,name:row.payload.name,department_id:Number(row.department_id),company_id:row.company_id});}
-      if(row.kind==='project'){Object.assign(row,{state:'approved',canonical_id:20,registered_directly:true});projects.push({id:20,...row.payload,department_id:Number(row.department_id)});}
+      if(row.kind==='project'){Object.assign(row,{state:'approved',canonical_id:20,registered_directly:true});if(row.payload.shared_global){sharedProjects.push({id:20,...row.payload,department_id:null,company_id:null,shared_global:true});}else projects.push({id:20,...row.payload,department_id:Number(row.department_id)});}
       if(row.kind==='cpr'){Object.assign(row,{state:'approved',canonical_id:200,registered_directly:true});orders.push({id:200,po:row.payload.order_number,erp_code:row.payload.code,client_po_date:row.payload.client_po_date,contract_value:row.payload.contract_value,customer:'New Test Customer',customer_id:2,company_id:row.company_id,project:'New Test Project',project_id:20,project_category:'Technical Services',billing_type:row.payload.billing_type,department:'Fabrication',department_id:5,delivery_date:'2027-11-30',final_payment_date:'2028-02-01'});}
       masterRequests.push(row);model[name]=row;
      }
@@ -245,7 +246,19 @@ const origin='https://mock-budget.test';
     await company.locator('option',{hasText:'Power Energy Fixture'}).waitFor({state:'attached'});
     await company.selectOption(companyA);await department.selectOption('5');
     await page.getByLabel('Customer results',{exact:true}).selectOption('500');
+    assert.equal(await page.locator('#budget-project-intake').getByLabel('Customer',{exact:true}).inputValue(),'External Shared Customer');
+    await page.getByRole('button',{name:'Add New Project',exact:true}).click();
+    const globalDialog=page.getByRole('dialog',{name:'Add New Project Details',exact:true});
+    assert.equal(await globalDialog.getByLabel('Company',{exact:true}).count(),0);assert.equal(await globalDialog.getByLabel('Department',{exact:true}).count(),0);
+    await globalDialog.getByLabel('Project Name').fill('Shared Project No Department');
+    await globalDialog.getByLabel('Budget Cost / Project Category').selectOption({label:'Technical Services'});
+    await globalDialog.getByRole('button',{name:'Save Project'}).click();await globalDialog.waitFor({state:'hidden'});
+    assert.equal(masterRequests[0].payload.shared_global,true);assert.equal(masterRequests[0].payload.customer_id,500);
+    await page.getByLabel('Project results',{exact:true}).locator('option',{hasText:'Shared Project No Department'}).waitFor({state:'attached'});
+    assert(await page.getByRole('button',{name:'Add New Client Purchase Order',exact:true}).isEnabled());
+    await page.locator('#budget-project-intake').getByLabel('Project',{exact:true}).fill('External Shared Project');
     await page.getByLabel('Project results',{exact:true}).selectOption('501');
+    assert.equal(await page.locator('#budget-project-intake').getByLabel('Project',{exact:true}).inputValue(),'External Shared Project');
     await page.getByLabel('Client Purchase Order Number results',{exact:true}).selectOption('502');
     assert.equal(await company.inputValue(),companyA);assert.equal(await department.inputValue(),'5');
     assert.equal(await page.locator('[data-key=requestRef]').inputValue(),'EXT-ERP-502');
