@@ -124,9 +124,9 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=4"></script>
-<link rel="stylesheet" href="./workflow-monitoring.css?v=1"><script src="./workflow-monitoring.js?v=workspace-load-1"></script>
+<link rel="stylesheet" href="./workflow-monitoring.css?v=1"><script src="./workflow-monitoring.js?v=on-demand-1"></script>
 
-<script defer src="./workspace-user-name.js?v=1"></script>
+<script defer src="./workspace-user-name.js?v=2"></script>
 <script src="./procurement-report-print.js?v=5"></script>
 <link rel="stylesheet" href="./power-energy-brand.css?v=2">
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
@@ -208,7 +208,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 const byId = id => document.getElementById(id);
 const status = byId('status');
 const login = byId('login');
-let currentAccess=null,currentPricingAccess=null,currentPricingDestination=null,currentSharedHistory=false,currentWorkspaceEntries=[],currentScopedSharedData=false,currentMonitorAccess=false,monitorInstance=null,pendingBadgeInstance=null;
+let currentAccess=null,currentPricingAccess=null,currentPricingDestination=null,currentSharedHistory=false,currentWorkspaceEntries=[],currentScopedSharedData=false,currentMonitorAccess=false,monitorInstance=null;
 const assignedWorkspaceNames={pras:'Payments Management (PRAS)',pricing:'Supplier Pricing',budget:'Project Budgeting'};
 function hasAssignedWorkspace(portal){return currentWorkspaceEntries.some(x=>x.portal===portal);}
 function assignedWorkspaceUrl(portal){return './?view=workspace-entry&workspace='+encodeURIComponent(portal);}
@@ -744,12 +744,10 @@ async function openSharedHistory(){
 byId('shared-history-module').onclick=()=>run(byId('shared-history-module'),openSharedHistory);
 function monitorControls(){
  if(!monitorInstance)monitorInstance=window.WorkspaceWorkflowMonitor.build({root:byId('workflow-monitoring'),rpc});
- if(!pendingBadgeInstance)pendingBadgeInstance=window.WorkspaceWorkflowMonitor.badges({hub:byId('module-hub'),rpc});
 }
 function resetMonitorControls(){
  currentMonitorAccess=false;byId('workflow-monitor-module').hidden=true;
  if(monitorInstance)monitorInstance.close();else byId('workflow-monitoring').hidden=true;
- if(pendingBadgeInstance)pendingBadgeInstance.stop();
 }
 async function openWorkflowMonitor(){
  if(!currentMonitorAccess||currentAccess?.system_admin===true)return;
@@ -832,7 +830,7 @@ async function openSession(){
  login.hidden=true;byId('sign-in-label').hidden=true;
  byId('logout').hidden=false;byId('workspace-home').hidden=false;
  status.textContent='Signed in. Choose a workspace.';
- monitorControls();pendingBadgeInstance.start();
+ monitorControls();
  const requested=new URL(location.href);
  const requestedView=requested.searchParams.get('view');
  const registers=new Set(['customers','departments','projects','orders','closed-orders']);
@@ -857,7 +855,7 @@ function showWorkspaceHub(){
  const url=new URL(location.href);url.searchParams.delete('view');url.searchParams.delete('register');url.searchParams.delete('workspace');history.replaceState(null,'',url);
  byId('assigned-workspace-entry').hidden=true;
  byId('module-hub').hidden=false;byId('shared-history').hidden=true;byId('workspace').dataset.view='module-hub';
- status.textContent='Choose a workspace.';if(pendingBadgeInstance)void pendingBadgeInstance.refresh();
+ status.textContent='Choose a workspace.';
 }
 byId('pricing-module').onclick=()=>{
  if(currentPricingDestination==='assigned')openAssignedWorkspace('pricing');

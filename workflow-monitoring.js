@@ -66,14 +66,6 @@ function build({root,rpc}){
  function resetFilters(){for(const select of [portal,company,stage,owner])select.replaceChildren(new Option('All',''));search.value='';only.checked=false;threshold=48;hours.value='48';}
  return {open(){resetFilters();rows=[];loaded=false;offset=0;metrics.replaceChildren();tableHost.replaceChildren();count.textContent='';root.hidden=false;return load();},close(){++generation;root.hidden=true;rows=[];loaded=false;resetFilters();metrics.replaceChildren();tableHost.replaceChildren();info.textContent='';count.textContent='';refresh.disabled=false;}};
 }
-function badges({hub,rpc}){
- const targets={pras:'pras-module',pricing:'pricing-module',budget:'project-budgeting-live-module'};
- const nodes={};let enabled=false,timer=null,generation=0,busyGeneration=null;
- for(const [portal,id] of Object.entries(targets)){const card=document.getElementById(id);if(!card)continue;const badge=make('span','',card);badge.className='workspace-pending-badge';badge.hidden=true;badge.setAttribute('aria-live','polite');nodes[portal]=badge;}
- function clear(){for(const b of Object.values(nodes)){b.hidden=true;b.classList.remove('workspace-pending-unknown');b.textContent='';b.removeAttribute('aria-label');b.removeAttribute('title');}}
- async function refresh(){if(!enabled||document.hidden||hub.hidden||busyGeneration!==null)return;const id=++generation;busyGeneration=id;try{const data=await rpc('my_workflow_pending_counts',{});if(id!==generation||!enabled)return;for(const [k,b] of Object.entries(nodes)){const n=data?.[k];if(typeof n!=='number'||!Number.isInteger(n)||n<0){b.hidden=b.parentElement.hidden;b.textContent='?';b.classList.add('workspace-pending-unknown');b.title='Pending count unavailable; open workspace to check';b.setAttribute('aria-label',b.title);continue;}b.classList.remove('workspace-pending-unknown');if(n===0){b.hidden=true;b.textContent='';b.removeAttribute('title');b.removeAttribute('aria-label');continue;}b.textContent=n>99?'99+':String(n);b.title=n+' work items awaiting your action';b.setAttribute('aria-label',b.title);b.hidden=false;}}catch{if(id===generation){for(const b of Object.values(nodes)){b.hidden=b.parentElement.hidden;b.textContent='?';b.classList.add('workspace-pending-unknown');b.title='Pending count unavailable; open workspace to check';b.setAttribute('aria-label',b.title);}}}finally{if(busyGeneration===id)busyGeneration=null;}}
- document.addEventListener('visibilitychange',()=>{if(!document.hidden)void refresh();});window.addEventListener('pageshow',()=>void refresh());
- return {start(){enabled=true;clear();if(timer)clearInterval(timer);timer=setInterval(refresh,45000);void refresh();},stop(){enabled=false;++generation;busyGeneration=null;if(timer)clearInterval(timer);timer=null;clear();},refresh};
-}
-window.WorkspaceWorkflowMonitor={build,badges};
+// Workflow monitoring is loaded only when explicitly opened. No portal badge polling.
+window.WorkspaceWorkflowMonitor={build};
 })();
