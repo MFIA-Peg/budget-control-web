@@ -1,7 +1,7 @@
 (() => {
   let controlId=0;
   function enhance(select) {
-    if (select.dataset.portalDropdown || select.disabled || select.multiple || !HTMLElement.prototype.showPopover) return;
+    if (select.dataset.portalDropdown || select.multiple || !HTMLElement.prototype.showPopover) return;
     select.dataset.portalDropdown='true';
     const wrapper=document.createElement('div');
     wrapper.className='portal-dropdown';
@@ -79,7 +79,7 @@
     }
     function open() {
       search.value='';
-      search.hidden=!select.dataset.alwaysSearch && select.options.length<9;
+      search.hidden=false;
       renderOptions();
       const box=button.getBoundingClientRect();
       const width=Math.min(window.innerWidth-16,Math.max(box.width,225));

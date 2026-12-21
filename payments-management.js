@@ -37,7 +37,6 @@
   const adminFrame = window.parent!==window && ['system-administration','shared-assignments'].includes(frameMode);
   const adminUrl = './?view=system-administration&register=pras-settings';
 
-  registryDialog.append($('#bank-queue'),$('#beneficiary-payment-holds'));
   let overviewRun = 0;
   let cashPrepared = false;
   let savingDraft = false;
@@ -63,7 +62,7 @@
     refreshTreasury: assignment => treasury.open(assignment, 0, 0, '', false) });
   const workflow = window.createPrasCashBatches({rpc,feedback,fillSelect,
     documents,readProof:execution.readProof,loadWorkspace,editCash:openCashDraft,
-    registerCashBeneficiary:(companyId,field) => openRegistration(null,false,companyId,name=>{field.value=name;})});
+    registerCashBeneficiary:null});
   const handoff = window.createPrasPaymentHandoff({rpc,feedback,documents,refreshExecution:execution.open,proofButton:execution.proofButton,readProof:execution.readProof});
   const payrollProcessing=window.installPrasNativePayrollProcessing?.({rpc,overview,readProof:execution.readProof});
   const payrollReviewRegion=$('#pras-native-payroll-review-panel');
@@ -790,6 +789,21 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       return;
     }
     try {
+      if(sharedRegistryMode){
+        $('#pras-heading').textContent='Shared Data · Other Beneficiaries';
+        document.title='Shared Data · Other Beneficiaries';
+        $('#pras-demo-open').hidden=true;
+        $('#pras-back').hidden=true;
+        await initializeRegistry(id);
+        if(id!==generation)return;
+        if(registry.hidden){status.textContent='Your account does not have beneficiary registration access.';return;}
+        const selected=pageParams.get('company');
+        if(registryCompanies.some(company=>company.id===selected))registrySearch.elements.company.value=selected;
+        status.hidden=true;
+        registryDialog.showModal();
+        void loadRegistry();
+        return;
+      }
       if(!adminFrame){
         const access=await request('/rest/v1/rpc/budget_v2_access',{},await accessToken());
         if(id!==generation)return;
@@ -803,21 +817,6 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         return;
       }
       if (sessionState === 'mfa_required') { location.replace('./'); return; }
-      if(sharedRegistryMode){
-        $('#pras-heading').textContent='Shared Beneficiary Register';
-        document.title='Shared Beneficiary Register';
-        $('#pras-demo-open').hidden=true;
-        $('#pras-back').hidden=true;
-        await initializeRegistry(id);
-        if(id!==generation)return;
-        if(registry.hidden){status.textContent='Your account does not have beneficiary registration access.';return;}
-        const selected=pageParams.get('company');
-        if(registryCompanies.some(company=>company.id===selected))registrySearch.elements.company.value=selected;
-        status.hidden=true;
-        registryDialog.showModal();
-        void loadRegistry();
-        return;
-      }
       const state = await loadWorkspace();
       if (id !== generation) return;
       if (state === 'denied') {
@@ -853,7 +852,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         const bankFirst=location.hash.startsWith('#accounts/');
         if(bankFirst)await loadBankSections();
         if(id!==generation)return;
-        await Promise.allSettled([initializeRegistry(id),reloadFinanceBudgetAccess(id)]);
+        await reloadFinanceBudgetAccess(id);
         if(id!==generation)return;
         await Promise.allSettled([paymentBackup.initialize(),masterReviewBackup.initialize()]);
         if(id!==generation)return;
@@ -904,7 +903,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     for (const record of records.slice(0, 25)) {
       const row = rows.insertRow();
       const expiry = (record.document_expiry ?? '—') + (record.expired ? ' (Expired)' : '');
-      const kinds={local_individual:'Local individual supplier',local_company:'Local company supplier',international:'International supplier',government:'Government agency',approved_biller:'Approved biller'};
+      const kinds={local_individual:'Local individual',local_company:'Local company',international:'International beneficiary',government:'Government agency',approved_biller:'Approved biller'};
       const special=['government','approved_biller'].includes(record.registration_kind);
       const values = [record.reference, record.name, kinds[record.registration_kind] || (record.beneficiary_type === 'company' ? 'Company' : 'Individual'), expiry,
         (special?'Registered · Biller':record.accounts?.some(a=>a.registration_proof_pending)?'Registered · Bank proof pending':record.payment_hold ? 'Payment Hold' : beneficiaryStatus[record.status]) || record.status];
@@ -954,12 +953,12 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   async function loadRegistry(targetPage = 0, message = '') {
     const id = ++registryRequest;
     const { company, query } = registrySearch.elements;
-    $('#new-beneficiary').disabled = !company.value;
+    $('#new-beneficiary').disabled = !registryCompanies.some(c=>c.id===company.value&&c.can_add===true);
     clearRegistryResults();
     feedback('#beneficiary-feedback', company.value ? 'Loading beneficiaries…' : 'Select a company to view its beneficiaries.');
     if (!company.value) return;
     try {
-      const records = await rpc('payee_registry', {
+      const records = await rpc('shared_payee_registry', {
         p_company: company.value, p_query: query.value, p_page: targetPage
       });
       if (id !== registryRequest) return;
@@ -973,13 +972,13 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
 
   async function initializeRegistry(id) {
     try {
-      const companies = await rpc('payee_companies');
+      const companies = await rpc('shared_payee_companies');
       if (id !== generation || !companies.length) return;
       registryCompanies = companies;
       const company = registrySearch.elements.company;
       fillSelect(company, companies.map(item => [item.id, item.code + ' · ' + item.name]), 'Select company',
         companies.length === 1 ? companies[0].id : '');
-      $('#new-beneficiary').disabled = !company.value;
+      $('#new-beneficiary').disabled = !registryCompanies.some(c=>c.id===company.value&&c.can_add===true);
       registry.dataset.bankAccess = companies.some(item => item.bank_access) ? 'yes' : 'no';
       registry.hidden = false;
       $('#browse-payment-beneficiaries').disabled = false;
@@ -1141,7 +1140,8 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   }
   beneficiaryForm.elements.type.onchange=applyBeneficiaryPolicy;
   $('#registration-add-bank').onclick = () => addRegistrationBank();
-  $('#draft-add-beneficiary').onclick = () => openRegistration(null,true);
+  $('#draft-add-beneficiary').hidden=true;
+  $('#draft-add-beneficiary').disabled=true;
   beneficiaryDialog.addEventListener('close',() => {
     registrationBanks.replaceChildren();
     $('#registration-existing-banks').replaceChildren();
@@ -1152,7 +1152,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   function openRegistration(record,fromDraft = false,cashCompany = null,afterSave = null) {
     const companyId = cashCompany ?? (fromDraft ? draftForm : registrySearch).elements.company.value;
     const company = (fromDraft ? data?.companies : registryCompanies)?.find(item => item.id === companyId);
-    if (!company) return;
+    if (!sharedRegistryMode||!company||!(record?company.can_edit:company.can_add)) return;
     registration = {id:record?.id ?? crypto.randomUUID(),version:record?.version ?? null,company:company.id,
       fromDraft,afterSave,accounts:record?.accounts ?? [],needsBank:!(record?.accounts?.length)};
     beneficiaryForm.reset();
@@ -1180,20 +1180,14 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   }
 
   $('#browse-payment-beneficiaries').onclick = () => {
-    if (registry.hidden) return;
-    if(sharedRegistryMode){beneficiaryDialog.close();return;}
-    const selected=registration?.company;
-    beneficiaryDialog.close();
-    if(registryCompanies.some(company=>company.id===selected))registrySearch.elements.company.value=selected;
-    registryDialog.showModal();
-    void loadRegistry();
+    if(sharedRegistryMode&&!registry.hidden)beneficiaryDialog.close();
   };
   $('#close-beneficiary-register').onclick = () => {
-    if(sharedRegistryMode){location.assign('./');return;}
+    if(sharedRegistryMode){location.assign('./?view=shared-data&register=beneficiaries');return;}
     registryDialog.close();
   };
   registryDialog.addEventListener('cancel',event=>{
-    if(sharedRegistryMode){event.preventDefault();location.assign('./');}
+    if(sharedRegistryMode){event.preventDefault();location.assign('./?view=shared-data&register=beneficiaries');}
   });
   registrySearch.onsubmit = event => { event.preventDefault(); void loadRegistry(); };
   registrySearch.elements.company.onchange = () => {
@@ -1202,13 +1196,13 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   };
   $('#beneficiary-prev').onclick = () => loadRegistry(registryPage - 1);
   $('#beneficiary-next').onclick = () => loadRegistry(registryPage + 1);
-  $('#new-beneficiary').onclick = () => openRegistration();
+  $('#new-beneficiary').onclick = () => {if(sharedRegistryMode&&registryCompanies.some(c=>c.id===registrySearch.elements.company.value&&c.can_add===true))openRegistration();};
   $('#close-beneficiary').onclick = () => beneficiaryDialog.close();
   beneficiaryDialog.addEventListener('cancel', event => { if (savingRegistration) event.preventDefault(); });
 
   beneficiaryForm.onsubmit = async event => {
     event.preventDefault();
-    if (!registration || savingRegistration) return;
+    if (!sharedRegistryMode || !registration || savingRegistration) return;
     const id = generation;
     const button = event.submitter;
     const close = $('#close-beneficiary');
@@ -1282,7 +1276,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     const canSearch=!!(company.value&&origin.value)&&!nativeFiling.payrollMode();
     beneficiary.disabled=!canSearch;
     beneficiary_query.disabled=!canSearch;
-    $('#draft-add-beneficiary').disabled=!canSearch||draftForm.elements.beneficiary_source.value==='vendor';
+    $('#draft-add-beneficiary').disabled=true;
     feedback('#draft-beneficiary-feedback',canSearch?'Loading eligible registrations…':'');
     if (!canSearch) return;
     try {

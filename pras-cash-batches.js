@@ -96,7 +96,7 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
         }
       },250);
     };
-    if (!paidCorrection) movement.append(button('+ Add Beneficiary',()=>{
+    if (!paidCorrection && typeof registerCashBeneficiary==='function') movement.append(button('+ Add Beneficiary',()=>{
       if (company()) registerCashBeneficiary(company(),beneficiary);
       else feedback('#pras-cash-create-status','Select a company first.',true);
     }));

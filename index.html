@@ -1,7 +1,8 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="home"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Workspace Home</title>
-<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=2"></script>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=4"></script>
+<link rel="stylesheet" href="./supplier-vendor-registry.css?v=2"><script src="./supplier-vendor-registry.js?v=central-shared-1"></script><link rel="stylesheet" href="./shared-data-management.css?v=1"><script src="./shared-data-management.js?v=1"></script>
 <style>
 #shared-register-nav{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,135px),1fr));gap:8px}
 #shared-register-nav button[aria-pressed="true"]{background:#0e3459}
@@ -162,7 +163,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=shared-catalog-1" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage shared registers, user access, departments, and projects.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="workflow-monitor-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">WM</span><strong>Workflow Monitoring</strong><small>Pending work, responsible employees and waiting times across authorized workspaces.</small><span class="module-access">Finance Manager · Read only</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=shared-catalog-1" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage customer, project, client purchase order and beneficiary master data.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="workflow-monitor-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">WM</span><strong>Workflow Monitoring</strong><small>Pending work, responsible employees and waiting times across authorized workspaces.</small><span class="module-access">Finance Manager · Read only</span></button></div></section>
 <section id="workflow-monitoring" hidden aria-label="Workflow Monitoring"></section>
 <section id="assigned-workspace-entry" hidden aria-labelledby="assigned-workspace-title">
  <h2 id="assigned-workspace-title" tabindex="-1">Workspace</h2>
@@ -547,6 +548,7 @@ function openCentralPrasSettings(companiesOnly){
  if(frame.src!==url.href)frame.src=url.href;
 }
 async function openCentralAdministration(){
+ byId('shared-register-nav').hidden=false;
  if(currentAccess?.system_admin!==true)return;
  const url=new URL(location.href);
  url.searchParams.set('view','system-administration');
@@ -731,6 +733,15 @@ async function openSharedHistory(){
  for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||['item-costs','beneficiaries'].includes(button.dataset.sharedRegister);
  byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
  const register=url.searchParams.get('register');
+ const centralAccess=await rpc('shared_data_access',{}).catch(()=>[]);
+ if(Array.isArray(centralAccess)&&centralAccess.length&&window.SharedDataManagement){
+  byId('shared-register-nav').hidden=true;
+  setSharedView(null,'shared-register-results',null,'central');
+  await window.SharedDataManagement.open({host:byId('shared-register-results'),rpc,access:centralAccess,reportTable,
+   openLegacy:()=>{byId('shared-register-nav').hidden=false;void openSharedRegister('item-costs');}});
+  return;
+ }
+ byId('shared-register-nav').hidden=false;
  if(currentScopedSharedData){
   for(const button of byId('shared-register-nav').querySelectorAll('button'))button.hidden=!scopedSharedRegisters.has(button.dataset.sharedRegister);
   await openSharedRegister(register==='suppliers'?'beneficiaries':scopedSharedRegisters.has(register)?register:'beneficiaries');return;
