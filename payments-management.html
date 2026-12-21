@@ -13,7 +13,7 @@
 <script defer src="./pras-native-budget-admin.js?v=finance-budget-1"></script>
 <script defer src="./pras-budget-advisory.js?v=1"></script>
 <script defer src="./pras-project-budget-alerts.js?v=1"></script>
-<script defer src="./pras-payment-requests.js?v=native-final-bank-modes"></script>
+<script defer src="./pras-payment-requests.js?v=classified-counterparty-1"></script>
 <script defer src="./pras-treasury.js?v=native-operating-access-1"></script>
 <script defer src="./pras-payment-execution.js?v=pras-department-project-views"></script>
 <script defer src="./pras-payment-reports.js?v=pras-department-project-views"></script>
@@ -35,7 +35,7 @@
 <script defer src="./pras-session.js?v=1"></script>
 <script defer src="./pras-payment-documents.js?v=20261213-verified-payee"></script>
 <script defer src="./pras-payment-provenance.js?v=pras-department-project-views"></script>
-<script defer src="./pras-payment-handoff.js?v=native-operating-access-1"></script>
+<script defer src="./pras-payment-handoff.js?v=classified-counterparty-1"></script>
 <script defer src="./pras-cash-batches.js?v=funding-five-routes"></script>
 <script defer src="./pras-master-data.js?v=treasury-definition-1"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
@@ -47,7 +47,7 @@
 <script defer src="./pras-central-opening.js?v=treasury-definition-1"></script>
 <script defer src="./pras-funding-workspace.js?v=canonical-1"></script>
 <script defer src="./pras-balance-adjustments.js?v=effective-date"></script>
-<script defer src="./payments-management.js?v=parallel-workspace-1"></script>
+<script defer src="./payments-management.js?v=classified-counterparty-1"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script defer src="./pras-stage-nav.js?v=shared-project-links-1"></script>
 <style>
@@ -812,7 +812,7 @@
       <div class="pras-actions"><button id="browse-payment-beneficiaries" type="button" disabled>Open Shared Beneficiary Register</button></div>
       <label>Beneficiary Name <input name="name" maxlength="150" required></label>
       <div class="pras-form-row">
-        <label>Type <select name="type" required><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>
+        <label>Beneficiary Type <select name="type" required><option value="">Select type</option><option value="local_individual">Local individual supplier</option><option value="local_company">Local company supplier</option><option value="international">International supplier</option><option value="government">Government agency</option><option value="approved_biller">Approved biller</option></select></label>
         <label>Document Expiry (Optional) <input name="expiry" type="date"></label>
       </div>
       <div class="pras-form-row">
@@ -820,6 +820,21 @@
         <label>Alternate Phone <input type="tel" name="alternate" maxlength="31" dir="ltr"></label>
       </div>
       <label>Email Address <input type="email" name="email" maxlength="254" dir="ltr"></label>
+      <fieldset id="registration-policy-fields" class="pras-form">
+        <label data-beneficiary-policy="international">Entity Type <select name="entity_type"><option value="">Select type</option><option value="company">Company</option><option value="individual">Individual</option></select></label>
+        <label data-beneficiary-policy="local">Commercial Registration Number <input name="commercial_registration" maxlength="40"></label>
+        <label data-beneficiary-policy="local">Commercial Registration Certificate (optional) <input name="commercial_document" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
+        <label data-beneficiary-policy="local">National Address <input name="national_address" maxlength="500"></label>
+        <label data-beneficiary-policy="local">National Address Document (optional) <input name="address_document" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
+        <label data-beneficiary-policy="local">Tax Registration Status <select name="tax_status"><option value="">Not specified</option><option value="registered">Registered</option><option value="not_registered">Not registered</option><option value="not_applicable">Not applicable</option></select></label>
+        <label data-beneficiary-policy="local">Tax Registration Number <input name="tax_number" maxlength="40"></label>
+        <label data-beneficiary-policy="local">Tax Registration Certificate (optional) <input name="vat_document" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
+        <label data-beneficiary-policy="international">Bank Address <input name="bank_address" maxlength="500"></label>
+        <label data-beneficiary-policy="international">Beneficiary Address <input name="beneficiary_address" maxlength="500"></label>
+        <label data-beneficiary-policy="government">Government Service Type <input name="service_type" maxlength="150"></label>
+        <label data-beneficiary-policy="approved_biller">Approved Biller Number <input name="biller_number" maxlength="30" inputmode="numeric" pattern="[0-9]{1,30}"></label>
+      </fieldset>
+      <p id="registration-policy-note" class="muted"></p>
       <ul id="registration-existing-banks" hidden></ul>
       <div id="registration-banks"></div>
       <button id="registration-add-bank" type="button">+ Add Alternative Bank Account</button>
@@ -842,7 +857,7 @@
           </div>
           <label>Account Number <input name="account" maxlength="48" spellcheck="false" dir="ltr"></label>
           <label>IBAN <input name="iban" maxlength="48" spellcheck="false" dir="ltr"></label>
-          <label>Proof of Account Ownership <input name="proof" type="file" accept=".pdf,.png,.jpg,.jpeg" required></label>
+          <label>Proof of Account Ownership (optional at registration) <input name="proof" type="file" accept=".pdf,.png,.jpg,.jpeg"></label>
           <button type="button">Remove Account</button>
         </fieldset>
       </template>
