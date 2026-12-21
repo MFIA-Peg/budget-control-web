@@ -31,12 +31,16 @@ window.SupplierVendorRegistry={
   async function paint(c, correction=null,preselected=null){
    const generation=++seq;
    root.replaceChildren();
-   n('h2','Vendor Registry',root);const status=n('p','Loading…',root);
-   const select=n('select','',n('label','Company ',root));select.setAttribute('aria-label','Company');
+   const header=n('header','',root);header.className='vr-header';
+   const heading=n('h2','Vendor Registry',header);heading.id='vr-title';
+   const tools=n('div','',header);tools.className='vr-tools';
+   const select=n('select','',n('label','Company ',tools));select.setAttribute('aria-label','Company');
    for(const entry of companies){const o=n('option',entry.name,select);o.value=entry.id;}
    select.value=c;select.disabled=!!openOptions.requestId||!!preselected;select.onchange=()=>void paint(select.value);
-   const close=n('button','Close',root);close.type='button';close.onclick=()=>dialog.close();
-   n('p','Bank account details are submitted securely. Registration documents and bank certificate are optional at intake; the payment cannot be uploaded to the bank until the creator supplies its ownership certificate.',root);
+   const close=n('button','Close',tools);close.type='button';close.className='secondary';close.onclick=()=>dialog.close();
+   const status=n('p','Loading…',root);status.className='vr-status';status.setAttribute('role','status');status.setAttribute('aria-live','polite');
+   const body=n('div','',root);body.className='vr-body';
+   const queue=n('section','',body);queue.className='vr-queue';n('h3','Registration requests',queue);
    const rows=await rpc('vendor_request_queue',{p_company:c,...(openOptions.requestId?{p_request:openOptions.requestId}:{})});
    if(generation!==seq||!dialog.open)return;
    status.textContent='';
@@ -56,7 +60,7 @@ window.SupplierVendorRegistry={
    };
    if(dept&&(!openOptions.requestId||correction||rows.some(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected?.id)))){
     if(!correction&&preselected?.status==='returned')correction=rows.find(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected.id))||null;
-    const form=n('form','',root),mode=n('select','',n('label','Existing vendor (optional) ',form));
+    const form=n('form','',body),mode=n('select','',n('label','Existing vendor (optional) ',form));form.className='vr-wizard';form.noValidate=true;form.hidden=true;
     mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
     const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
     const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
@@ -173,10 +177,96 @@ window.SupplierVendorRegistry={
       mode.disabled=history.disabled=history.hidden=true;setPolicy(correction);name.readOnly=true;commercial.value=correction.commercial_registration||'';legal.value=correction.legal_registration_country||'';taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
       name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
       bank.hidden=bank.disabled=correction.expected_version>0;bankRequirements();
-      n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);
+      const correctionNote=n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);correctionNote.className='vr-correction';
     }
-    const submit=n('button',correction?'Resubmit to Procurement review':'Send to Procurement review',form);
-    form.onsubmit=e=>{e.preventDefault();const x=current.get(mode.value);const initial=correction?!(correction.expected_version>0):!x;void mutate(submit,async()=>{
+    const banner=n('div','',form);banner.className='vr-step-header';
+    const progress=n('ol','',banner);progress.className='vr-progress';progress.setAttribute('aria-label','Registration steps');
+    const stepNames=['Vendor identity','Contact & registration','Bank details','Documents & submission'];
+    const stepHints=['Choose an existing supplier or enter a new supplier.','Enter contact, commercial and tax information. Required fields depend on supplier type.','Enter the account information required for this supplier. Existing verified accounts are not changed here.','Attach available registration records and review before sending.'];
+    const steps=stepNames.map((title,i)=>{
+      const indicator=n('li','',progress);n('span',String(i+1),indicator);n('span',title,indicator);
+      const section=n('section','',form);section.className='vr-step';section.setAttribute('aria-label',title);
+      const stepTitle=n('h3',(i+1)+'. '+title,section);stepTitle.tabIndex=-1;
+      n('p',stepHints[i],section).className='vr-step-hint';
+      const grid=n('div','',section);grid.className='vr-fields';
+      return {indicator,section,stepTitle,grid};
+    });
+    const place=(step,...elements)=>{for(const element of elements)steps[step].grid.append(element);};
+    const historyPanel=n('details','',steps[0].grid);historyPanel.className='vr-history';
+    n('summary','Find an existing historical supplier',historyPanel);historyPanel.append(history);
+    history.querySelector('legend').hidden=true;
+    historyPanel.hidden=history.hidden;
+    mode.addEventListener('change',()=>{historyPanel.hidden=history.hidden;});
+    place(0,mode.parentElement,historyPanel,name.parentElement,kindSelect.parentElement,entityType.parentElement,legal.parentElement);
+    place(1,phone.parentElement,email.parentElement,currency.parentElement,nationalAddress.parentElement,beneficiaryAddress.parentElement,commercial.parentElement,taxStatus.parentElement,tax.parentElement);
+    place(2,bank,bankAddress.parentElement);
+    // Account format first; retain the original inputs, existing disabled state and policy.
+    bank.insertBefore(kind.parentElement,bankName.parentElement);
+    const bankHint=n('p','Bank account details are submitted securely. A bank ownership certificate is optional at intake, but payment upload is blocked until the creator supplies it.',steps[2].section);bankHint.className='vr-notice';
+    const existingHint=n('p','Existing account details are maintained in the authorized payment workflow.',steps[2].section);existingHint.className='vr-notice';
+    place(3,evidence);
+    const summary=n('p','',steps[3].section);summary.className='vr-notice';
+    const correctionNote=form.querySelector('.vr-correction');if(correctionNote)form.prepend(correctionNote);
+    form.prepend(banner);
+    const nav=n('div','',form);nav.className='vr-nav';
+    const previous=n('button','Previous',nav);previous.type='button';previous.className='secondary';
+    const position=n('span','',nav);position.className='vr-position';position.setAttribute('aria-live','polite');
+    const next=n('button','Next',nav);next.type='button';
+    const submit=n('button',correction?'Resubmit to Procurement review':'Send to Procurement review',nav);submit.type='submit';
+    let stepIndex=0,submitting=false;
+    function showStep(index,focus=true){
+      stepIndex=Math.max(0,Math.min(steps.length-1,index));
+      for(let i=0;i<steps.length;i++){
+       steps[i].section.hidden=i!==stepIndex;
+       steps[i].indicator.classList.toggle('is-current',i===stepIndex);
+       steps[i].indicator.classList.toggle('is-complete',i<stepIndex);
+       if(i===stepIndex)steps[i].indicator.setAttribute('aria-current','step');else steps[i].indicator.removeAttribute('aria-current');
+      }
+      previous.disabled=stepIndex===0||submitting;next.hidden=stepIndex===steps.length-1;
+      submit.hidden=stepIndex!==steps.length-1;position.textContent='Step '+(stepIndex+1)+' of '+steps.length;
+      existingHint.hidden=!bank.disabled;bankHint.hidden=bank.disabled;
+      summary.textContent='Supplier: '+(name.value.trim()||'—')+' · '+(kindSelect.selectedOptions[0]?.textContent||'—')+' · '+(currency.value.trim()||'Currency not specified')+'. Only submission sends the request for review.';
+      if(focus)steps[stepIndex].stepTitle.focus({preventScroll:true});
+      if(focus)dialog.scrollTop=0;
+    }
+    function invalidAt(index){
+      // The step itself may be hidden. Ignore only policy-hidden/disabled descendants.
+      return [...steps[index].section.querySelectorAll('input,select,textarea')].find(control=>{
+       if(!control.willValidate)return false;
+       for(let e=control;e&&e!==steps[index].section;e=e.parentElement)if(e.hidden)return false;
+       if(control.type==='file'&&control.files[0]&&(control.files[0].size>2097152||!['application/pdf','image/jpeg','image/png'].includes(control.files[0].type)))return true;
+       return !control.validity.valid;
+      });
+    }
+    function revealInvalid(index,control){
+      showStep(index,false);
+      status.textContent='Check '+(control.getAttribute('aria-label')||'the highlighted field')+'.';
+      if(control.type==='file'&&control.files[0]&&(control.files[0].size>2097152||!['application/pdf','image/jpeg','image/png'].includes(control.files[0].type)))status.textContent+=' Attach a PDF, JPEG or PNG up to 2 MiB.';
+      else control.reportValidity();
+      control.focus();
+    }
+    function forward(){
+      if(submitting)return;
+      const invalid=invalidAt(stepIndex);
+      if(invalid){revealInvalid(stepIndex,invalid);return;}
+      status.textContent='';showStep(stepIndex+1);
+    }
+    form.addEventListener('input',()=>{if(status.textContent.startsWith('Check '))status.textContent='';});
+    previous.onclick=()=>{if(!submitting){status.textContent='';showStep(stepIndex-1);}};
+    next.onclick=forward;showStep(0,false);
+    // Requests and registration remain separate views; toggling never rebuilds the form.
+    const sectionToggle=n('div','',header);sectionToggle.className='vr-view-toggle';
+    const registerTab=n('button',correction?'Correct registration':'Register / update vendor',sectionToggle);registerTab.type='button';registerTab.className='secondary';registerTab.setAttribute('aria-pressed','true');
+    const requestTab=n('button','Registration requests ('+rows.length+')',sectionToggle);requestTab.type='button';requestTab.className='secondary';requestTab.setAttribute('aria-pressed','false');
+    function showView(registration){
+      if(submitting)return;form.hidden=!registration;queue.hidden=registration;
+      registerTab.setAttribute('aria-pressed',String(registration));requestTab.setAttribute('aria-pressed',String(!registration));
+    }
+    registerTab.onclick=()=>showView(true);requestTab.onclick=()=>showView(false);showView(true);
+    form.onsubmit=e=>{e.preventDefault();if(submitting)return;if(stepIndex!==steps.length-1){forward();return;}
+     for(let i=0;i<steps.length;i++){const invalid=invalidAt(i);if(invalid){revealInvalid(i,invalid);return;}}
+     submitting=true;previous.disabled=next.disabled=true;registerTab.disabled=requestTab.disabled=true;close.disabled=true;select.disabled=true;
+     const x=current.get(mode.value);const initial=correction?!(correction.expected_version>0):!x;void mutate(submit,async()=>{
       let sealedPayload=null;
       try{
         const registration=await registrationDocuments();
@@ -198,10 +288,11 @@ window.SupplierVendorRegistry={
         });
         return {registered:true,id:x?.id||hits.get(result.value)?.id||null,name:name.value};
       }finally{sealedPayload=null;resetSensitive();}
-    },submit);};
+    },submit).finally(()=>{if(generation===seq&&dialog.open){submitting=false;previous.disabled=stepIndex===0;next.disabled=false;registerTab.disabled=requestTab.disabled=close.disabled=false;select.disabled=!!openOptions.requestId||!!preselected;}});};
    }
+   if(!rows.length)n('p','No registration requests are awaiting action in this view.',queue).className='vr-empty';
    for(const x of rows){
-    const row=n('article','',root);n('h3',x.vendor_name,row);
+    const row=n('article','',queue);row.className='vr-request-card';n('h4',x.vendor_name,row);
     n('p',[x.phone,x.email,x.currency,x.commercial_registration?'Commercial Registration: '+x.commercial_registration:null,x.legal_registration_country?'Legal registration country: '+x.legal_registration_country:null,x.tax_registration_status?'Tax status: '+x.tax_registration_status.replaceAll('_',' '):null,x.tax_registration?'Tax Registration / VAT: '+x.tax_registration:null,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
     if(dept&&x.state==='returned'&&x.request_revision!=null){
       const correctionButton=n('button','Correct and resubmit',row);correctionButton.type='button';
@@ -254,7 +345,7 @@ window.SupplierVendorRegistry={
   }
   const registry={async open(options={}){
    preserveComparison=options.preserveComparison===true;openOptions=options;
-   if(!dialog){dialog=n('dialog','',document.body);root=n('div','',dialog);}
+   if(!dialog){dialog=n('dialog','',document.body);dialog.className='vendor-registry-dialog';dialog.setAttribute('aria-labelledby','vr-title');root=n('div','',dialog);root.className='vr-root';}
    dialog.showModal();if(options.onClosed)dialog.addEventListener('close',()=>void options.onClosed(),{once:true});root.replaceChildren();const t=n('p','Loading…',root);
    const bailout=n('button','Close',root);bailout.onclick=()=>dialog.close();
    try{
