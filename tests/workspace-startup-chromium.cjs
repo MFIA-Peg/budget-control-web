@@ -754,7 +754,8 @@ const origin='https://mock-budget.test';
     assert.equal(draft.data.actual.billing[0].due,'2027-03-03');assert.equal(draft.data.actual.billing[0].hold,5);assert.equal(draft.data.actual.billing[1].link,'ACT-INV-1');
     assert.equal(draft.data.plan.materials.length,2);
     await page.locator('#excel-file').setInputFiles({name:'duplicate.xlsx',mimeType:contentType,buffer:Buffer.from(mixed)});
-    await page.getByText(/Document reference already exists/).first().waitFor();
+    await page.getByText('No new rows to import.',{exact:true}).waitFor();
+    await page.getByText('3 duplicate row(s) skipped.',{exact:true}).waitFor();
     assert.equal(await page.locator('#excel-import').count(),0);
     await page.locator('#excel-file').setInputFiles({name:'simple-mixed.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.mixed)});
     await page.getByText('10 validated row(s): 0 budget, 10 actual.',{exact:true}).waitFor();
@@ -764,6 +765,48 @@ const origin='https://mock-budget.test';
     assert.equal(draft.data.actual.labor[0].source,'SIMPLE-2');assert.equal(draft.data.actual.labor[0].amount,undefined);
     assert.equal(draft.data.actual.labor[0].excelImportId,undefined);assert.equal(draft.data.actual.billing.length,4);
     assert.equal(await page.locator('[data-excel-remove]').count(),0);
+    // Re-upload the entire saved workbook and verify no new data or save action.
+    const beforeRepeat=JSON.stringify(draft.data.actual);
+    await page.locator('#excel-file').setInputFiles({name:'renamed-repeat.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.mixed)});
+    await page.getByText('No new rows to import.',{exact:true}).waitFor();
+    await page.getByText('10 duplicate row(s) skipped.',{exact:true}).waitFor();
+    assert.equal(await page.locator('#excel-import').count(),0);
+    assert.equal(JSON.stringify(draft.data.actual),beforeRepeat);
+    // Cumulative workbook: previous rows, one legitimate new line sharing a posting reference,
+    // and a repeated copy of that new line. Only the legitimate new cost may be imported.
+    const cumulative=await page.evaluate(async bytes=>{
+      const wb=new ExcelJS.Workbook();await wb.xlsx.load(new Uint8Array(bytes));
+      const sheet=wb.getWorksheet('Materials'),ix=new Map();sheet.getRow(1).eachCell((c,i)=>ix.set(c.value,i));
+      sheet.getRow(3).values=sheet.getRow(2).values;
+      sheet.getCell(3,ix.get('Description')).value='New fitting from same document';
+      sheet.getCell(3,ix.get('Quantity')).value=1;sheet.getCell(3,ix.get('Unit Price (SAR)')).value=42;
+      sheet.getRow(4).values=sheet.getRow(3).values;
+      const valid=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      // Same posting identity and amount, changed detail: require review, not silent overwrite.
+      sheet.getCell(2,ix.get('Quantity')).value=5;sheet.getCell(2,ix.get('Unit Price (SAR)')).value=20;
+      const conflict=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      sheet.getCell(2,ix.get('Quantity')).value=4;sheet.getCell(2,ix.get('Unit Price (SAR)')).value=25;
+      wb.getWorksheet('Billing & Collections').getCell('E2').value=999;
+      const billingConflict=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      return {valid,conflict,billingConflict};
+    },simplified.mixed);
+    await page.locator('#excel-file').setInputFiles({name:'conflict.xlsx',mimeType:contentType,buffer:Buffer.from(cumulative.conflict)});
+    await page.getByText(/already match a saved detail/).first().waitFor();assert.equal(await page.locator('#excel-import').count(),0);
+    await page.locator('#excel-file').setInputFiles({name:'invoice-conflict.xlsx',mimeType:contentType,buffer:Buffer.from(cumulative.billingConflict)});
+    await page.getByText(/Document reference already exists with different details/).first().waitFor();assert.equal(await page.locator('#excel-import').count(),0);
+    await page.locator('#excel-file').setInputFiles({name:'cumulative.xlsx',mimeType:contentType,buffer:Buffer.from(cumulative.valid)});
+    await page.getByText('1 validated row(s): 0 budget, 1 actual.',{exact:true}).waitFor();
+    await page.getByText('11 duplicate row(s) skipped.',{exact:true}).waitFor();
+    assert.match(await page.locator('#excel-preview').innerText(),/42.00 SAR/);
+    await page.locator('#excel-import').click();
+    await page.locator('#save-record').click();await page.getByText('Actuals saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.actual.materials.length,4);
+    assert.equal(draft.data.actual.materials.at(-1).source,'SIMPLE-1');
+    assert.equal(draft.data.actual.materials.at(-1).item,'New fitting from same document');
+    assert.equal(draft.data.actual.billing.length,4);
+    await page.locator('#excel-file').setInputFiles({name:'cumulative-repeat.xlsx',mimeType:contentType,buffer:Buffer.from(cumulative.valid)});
+    await page.getByText('No new rows to import.',{exact:true}).waitFor();
+    await page.getByText('12 duplicate row(s) skipped.',{exact:true}).waitFor();
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();
