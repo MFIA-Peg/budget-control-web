@@ -86,6 +86,13 @@ const migration=name=>fs.readFileSync(path.join(__dirname,'../supabase/migration
  await db.exec(migration('20261221131800_classified_vendor_registry.sql'));
  await db.exec(`create function public.budget_v2_pras_save_verified_payee(uuid,integer,uuid,text,text,date,jsonb,jsonb) returns text language sql as $$select 'legacy'$$;grant execute on function public.budget_v2_pras_save_verified_payee(uuid,integer,uuid,text,text,date,jsonb,jsonb) to authenticated;`);
  await db.exec(migration('20261221131900_counterparty_policy_enforcement.sql'));
+ await actor(creator);
+ const beforeOptions=(await q('select public.budget_v2_vendor_pricing_options($1) v',[co]))[0].v;
+ await db.exec(migration('20261221140500_optimize_company_vendor_options.sql'));
+ assert.deepEqual((await q('select public.budget_v2_vendor_pricing_options($1) v',[co]))[0].v,beforeOptions);
+ assert.equal(beforeOptions.length,2);
+ await assert.rejects(q('select public.budget_v2_vendor_pricing_options($1) v',[foreign]),/entry access required/);
+
  assert.equal((await q("select has_function_privilege('authenticated','public.budget_v2_pras_save_verified_payee(uuid,integer,uuid,text,text,date,jsonb,jsonb)','EXECUTE') ok"))[0].ok,false);
  const bankBase='00000000000000000000';
  const check=String(98n-BigInt(bankBase+'281000')%97n).padStart(2,'0');
