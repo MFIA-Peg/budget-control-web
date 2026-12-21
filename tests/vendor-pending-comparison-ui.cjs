@@ -7,7 +7,7 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
  const failures=[];page.on('pageerror',e=>failures.push(e.message));
  await page.addInitScript(()=>sessionStorage.setItem('budget-v2-session',JSON.stringify({token:'fixture',refresh:'fixture',expires:Date.now()+600000})));
  const root=path.resolve(__dirname,'..'),company='00000000-0000-0000-0000-000000000011',fixtureId='71';
- let submitted=false,financeMode=false;const calls=[];
+ let submitted=false,financeMode=false,failedVendorLoad=false;const calls=[];
  await page.route('https://fixture.test/**',async route=>{
   const f=path.join(root,new URL(route.request().url()).pathname.replace(/^\//,''));
   try{return route.fulfill({body:await fs.readFile(f),contentType:{'.html':'text/html','.js':'application/javascript','.css':'text/css','.png':'image/png'}[path.extname(f)]||'application/octet-stream'});}catch{return route.fulfill({status:404,body:''});}
@@ -22,12 +22,13 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
    budget_v2_current_user_name:{display_name:'Fixture creator'},budget_v2_pricing_finance_role_mode_access:false,budget_v2_pricing_finance_delete_access:false,
    budget_v2_pricing_line_inbox_stages:['creator','issue'],
    budget_v2_pricing_master_data:master,budget_v2_pricing_tender_catalog:{items:[{item_code:'TEST',description:'Fixture item',unit:'PCS'}],suppliers:['Historical Fixture'],orders:master.orders,item_groups:[]},
-   budget_v2_my_pricing_assignments:financeMode?[{company_id:company,company:'Fixture company',department_id:4,department:'Procurement',role_code:'approver',permission_code:'approve'}]:[{company_id:company,company:'Fixture company',department_id:4,department:'Procurement',role_code:'entry',permission_code:'add'}],
+   budget_v2_my_pricing_assignments:financeMode?[{company_id:company,company:'Fixture company',department_id:4,department:'Procurement',role_code:'approver',permission_code:'approve'}]:[{company_id:company,company:'Fixture company',department_id:4,department:'Procurement',role_code:'entry',permission_code:'add'},...(process.env.MASTER_FIXTURE?[{company_id:company,company:'Fixture company',department_id:6,department:'Fabrication',role_code:'entry',permission_code:'add'},{company_id:company,company:'Fixture company',department_id:6,department:'Fabrication',role_code:'reviewer',permission_code:'review'}]:[])],
    budget_v2_vendor_pricing_options:[{id:fixtureId,name:'Historical Fixture',status:submitted?'pending_review':'needs_completion',selectable:submitted,request_id:submitted?'fixture-request':null}],
    budget_v2_vendor_company_catalog:[],budget_v2_vendor_request_queue:[],
    budget_v2_vendor_comparison_status:{company_id:company,vendors:[{id:fixtureId,name:'Historical Fixture',status:'pending_finance',request_id:'fixture-request',bank_proof_pending:true}]},
    budget_v2_pricing_workspace_list:[]
   };
+  if(fn==='budget_v2_vendor_pricing_options'&&!failedVendorLoad){failedVendorLoad=true;await new Promise(r=>setTimeout(r,750));return route.fulfill({status:500,json:{message:'Simulated temporary supplier list failure'},headers:{'access-control-allow-origin':'*'}});}
   if(fn==='budget_v2_vendor_request_submit_with_bank'){
     calls.push({fn,body});assert.equal(body.p_company,company);assert.equal(body.p_department,4);assert.equal(body.p_supplier,fixtureId);
     assert.equal(body.p_name,'Historical Fixture');assert.equal(body.p_commercial_registration,'FIXTURE-CR');assert.equal(body.p_documents.policy.kind,'local_company');assert.equal(Object.keys(body.p_documents).length,1);
@@ -44,6 +45,8 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
  await page.locator('#department-id').selectOption('6');
  await page.locator('#tender-continue').click();
  const picker=page.locator('#head select').first();
+ const retry=page.getByRole('button',{name:'Retry suppliers'}).first();
+ await retry.waitFor({state:'visible'});await retry.click();
  await picker.locator('option[value="71"]').waitFor({state:'attached'});
  assert.match(await picker.locator('option[value="71"]').textContent(),/Complete registration/);
  await picker.selectOption('71');
