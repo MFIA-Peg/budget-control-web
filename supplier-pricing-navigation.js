@@ -50,6 +50,10 @@
   const comparisons = makeLink('My Comparisons', pricingUrl('comparisons'), 'comparisons');
   comparisons.className = 'pricing-workflow-tab';
   row.append(comparisons);
+  const registryButton=element('button','Vendor Registry');registryButton.type='button';registryButton.className='pricing-workflow-tab';registryButton.hidden=true;
+  let registryAction=null,registryAllowed=false;
+  registryButton.onclick=()=>{reportOpen(false);registryAction?.();};
+  row.append(registryButton);
   const stageLinks = new Map(stages.map(([stage, label]) => {
    const link = makeLink(label, './supplier-workflow.html?stage=' + stage, stage);
    link.className = 'pricing-workflow-tab';
@@ -79,6 +83,8 @@
    update({ canRead, canCreate = false, canManageStages, canOverseeWorkflow = false, allowedStages }) {
     comparisons.textContent = canOverseeWorkflow ? 'All Comparisons' : 'My Comparisons';
     comparisons.hidden = !(canRead||canCreate);
+    registryAllowed=canCreate||allowedStages.includes('purchasing')||allowedStages.includes('finance');
+    registryButton.hidden=!registryAction||!registryAllowed;
     const canTrack=canRead||canOverseeWorkflow||allowedStages.length>0;
     reportButton.hidden = !canTrack;
     for(const [view,link] of reportLinks)link.hidden=view==='open-status'?!canTrack:!canRead;
@@ -88,6 +94,9 @@
      link.hidden = !allowedStages.includes(stage);
     }
     nav.hidden = !canRead && !canCreate && !canManageStages && !allowedStages.length;
+   },
+   setRegistryAction(action) {
+    registryAction=action;registryButton.hidden=!registryAction||!registryAllowed;
    },
    setReportAvailable(available) {
     reportLinks.get('report').hidden = !available;

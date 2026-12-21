@@ -1,18 +1,19 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6ekiSGXU1U9KRmzwJFBaKA2bJrB79pHTjdu5OgUaf8s='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-Wn1MoP3XAA14BoI0HNlXjUjBsgfKsISpBbSRmeYsT6E='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=8"></script>
+<script src="./supplier-pricing-navigation.js?v=9"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=5"></script>
 <script src="./supplier-price-note.js?v=3"></script>
 <script src="./supplier-comparison-report.js?v=17"></script>
 <script src="./supplier-pricing-new-master.js?v=1"></script>
-<script src="./supplier-vendor-registry.js?v=classified-counterparty-1"></script>
+<link rel="stylesheet" href="./supplier-vendor-registry.css?v=1">
+<script src="./supplier-vendor-registry.js?v=wizard-1"></script>
 <script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <script src="./pricing-excel-import.js?v=3"></script>
@@ -988,9 +989,7 @@ const chooseVendorScope=()=>void refreshCanonicalVendors().catch(()=>{});
 q('#retry-supplier-catalog').onclick=()=>{if(tenderDialog?.open)captureTenderOffers();void refreshCanonicalVendors({force:true}).catch(()=>{});};
 q('#department-id').addEventListener('change',()=>{if(q('#department-id').value)chooseVendorScope();else{++canonicalVendorLoad;canonicalVendorPending=null;canonicalVendorScope='';canonicalVendors=[];canonicalVendorError='';paintSupplierCatalogStatus();}});
 const vendorRegistryUi=SupplierVendorRegistry.boot({rpc,getCompany:()=>pricingMaster.departments.find(d=>String(d.id)===String(q('#department-id').value))?.company_id,onCatalogChanged:async()=>{if(tenderDialog?.open)captureTenderOffers();await refreshCanonicalVendors({force:true});}});
-const vendorButton=document.createElement('button');vendorButton.type='button';vendorButton.textContent='Vendor Registry';
-vendorButton.addEventListener('click',()=>void vendorRegistryUi.open());
-document.body.prepend(vendorButton);
+workflowNav.setRegistryAction(()=>void vendorRegistryUi.open());
 async function persistTenderDraft(creatorMode=null){try{validateTenderQuoteDiscounts();if((!tenderIsPreliminary()&&!q('#order-id').value)||!q('#date').value)throw Error(tenderIsPreliminary()?'Select a pricing date.':'Select a Client Purchase Request and pricing date.');if(!q('#title').value.trim())throw Error('Enter a comparison name.');if(!q('#department-id').value)throw Error('Select a department for this comparison.');if(!state.items.length)throw Error('Add or import items.');if(!state.suppliers.length||state.suppliers.some(s=>!s.name.trim()||!s.supplier_id))throw Error('Select a supplier for every offer column.');if(new Set(state.suppliers.map(s=>s.name)).size!==state.suppliers.length)throw Error('Select different suppliers for each offer column.');const payload={offer_variant_schema:2,comparison_id:savedId,order_id:q('#order-id').value,category_code:q('#category-code').value||'MAT',budget_date:q('#budget-date').value,department_id:q('#department-id').value||null,title:q('#title').value.trim(),date:q('#date').value||new Date().toISOString().slice(0,10),notes:q('#notes').value,suppliers:state.suppliers.map(s=>({name:s.name.trim(),supplier_id:String(s.supplier_id||''),payment_terms:s.payment_terms||null,...quoteDiscountPayload(s)})),items:state.items.map(item=>{const tr=tenderOriginalRows().find(row=>row.dataset.id===item.id);return{item_code:item.item_code||null,description:item.description,quantity:Number(item.quantity),unit:item.unit,confirm_master_new:item.confirm_master_new===true,...(item.confirm_master_new&&item.master_details?{master_details:item.master_details}:{}),offers:readSupplierQuotes(tr,true).map(({supplier_index,...offer})=>({...offer,supplier_id:String(state.suppliers[supplier_index].supplier_id||''),supplier_name:state.suppliers[supplier_index].name.trim()})),award_supplier_index:tr.querySelector('[data-award]').value===''?null:Number(tr.querySelector('[data-award]').value)}})};const method=tenderIsPreliminary()?'pricing_save_preliminary':tenderSavedPreliminary?'pricing_link_preliminary':'pricing_save_tender';const result=creatorMode?await rpc('pricing_finance_create_on_behalf',{p_creator:creatorMode.owner,p_reason:creatorMode.reason,p_payload:payload,
  p_terms:state.suppliers.map((supplier,index)=>({supplier_index:index,payment_terms:supplier.payment_terms||null,supply_terms:supplier.supply_terms||null,delivery_notes:supplier.delivery_notes||null}))})
  :await rpc(method,{p_payload:payload});savedId=result.id;
