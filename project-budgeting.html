@@ -437,8 +437,9 @@ function record(workspace){
         if(key==='labor'&&r.mode==='Detailed'&&r.laborBasis&&(!['Monthly','Daily','Hourly'].includes(r.laborBasis)||!n(r.laborRate)||r.laborBasis==='Hourly'&&!n(r.laborHours)))throw Error('Direct Labor: choose a pay basis and enter a positive rate and required hours.');
         if(key==='labor'&&r.mode==='Detailed'&&n(r.days)>days&&(!r.laborBasis||r.laborBasis==='Daily'))throw Error('Direct Labor: entered workdays exceed the date range.');
         if(lane==='actual'){
-          const source=norm(r.source);if(!source)throw Error('Actual costs: enter a posting reference for every cost.');
-          if(r.mode!=='Detailed'){if(actualSources.has(source))throw Error('Actual summary costs need unique posting references.');actualSources.add(source);}
+          const source=norm(r.source);if(!source)throw Error('Actual costs: enter a Movement Number for every cost.');
+          if(Object.hasOwn(r,'movementType')&&!movementType(r))throw Error('Actual costs: enter a Movement Type for every new cost.');
+          if(r.mode!=='Detailed'){const id=JSON.stringify([movementType(r),source]);if(actualSources.has(id))throw Error('Actual summary costs need unique movement references.');actualSources.add(id);}
         }
         for(const e of entries)if(e.d===norm(r.department)&&e.c===r.class&&a<=e.b&&e.a<=b&&(r.mode!=='Detailed'||e.mode!=='Detailed'))throw Error(groups[key]+': overlapping weekly/monthly summaries and detailed entries would double-count this department and cost class.');
         entries.push({a,b,d:norm(r.department),c:r.class,mode:r.mode});
@@ -732,11 +733,11 @@ const ESTIMATE_TABS=[
 ];
 const ACTUAL_BILL_HEADERS=[['ref','Budget Reference'],['kind','Transaction Type'],['invoice','Document Reference'],['link','Linked Invoice Reference'],['date','Date'],['gross','Amount Excl. VAT (SAR)'],['billingPercent','Progress (%)'],['milestone','Milestone Date'],['serviceMonth','Operating Service Month']];
 // Actual workbooks use the same input-only categories as estimates, with an explicit posting reference and date.
-const ACTUAL_TABS=ESTIMATE_TABS.filter(([key])=>key!=='billing').map(([key,name,fields])=>[key,name,fields.includes('date')?fields:[...fields.slice(0,2),'date',...fields.slice(2)]]);
+const ACTUAL_TABS=ESTIMATE_TABS.filter(([key])=>key!=='billing').map(([key,name,fields])=>[key,name,['movementType','lineRef',...(fields.includes('date')?fields:[...fields.slice(0,2),'date',...fields.slice(2)]).filter(k=>k!=='lineRef')]]);
 ACTUAL_TABS.push(['actual-billing','Billing & Collections',ACTUAL_BILL_HEADERS.map(([k])=>k).filter(k=>k!=='ref')]);
 const ACTUAL_BILL_KINDS=['Issued invoice','Issued advance invoice','Actual receipt','Advance received','Retention collected','Apply advance'];
 const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('life','Useful Life (Years)');ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');ESTIMATE_NAMES.set('billingPercent','Progress (%)');ESTIMATE_NAMES.set('milestone','Milestone Date');
-const ACTUAL_NAMES=new Map(ESTIMATE_NAMES);ACTUAL_NAMES.set('lineRef','Posting Document Reference');
+const ACTUAL_NAMES=new Map(ESTIMATE_NAMES);ACTUAL_NAMES.set('lineRef','Movement Number');ACTUAL_NAMES.set('movementType','Movement Type');
 const INPUT_TOTAL_GROUPS=new Set(['contract','administrative']);
 const INTERVAL_GROUPS=new Set(['labor','equipment','contract','assets']);
 const ESTIMATE_COMPUTED=k=>k&&!INPUT_TOTAL_GROUPS.has(k);
@@ -842,23 +843,26 @@ async function readExcel(file){
     const advanceRow=simpleEstimate&&xmlns(info,'row').find(x=>x.getAttribute('r')==='8');
     if(advanceRow){const parsed=cells(advanceRow);if(parsed.bad.length||parsed.formulas.length)badXlsx('Budget Information · row 8: Enter an expected advance receipt date as a value.');advanceReceiptInput=parsed.values.get(1)||null;}
   }
-  const metadata=new Set(['ref','lane','key','lineRef','department','class']);
+  const metadata=new Set(['ref','lane','key','lineRef','movementType','department','class']);
   for(const [category,name,expected] of tabs){
     const xml=await sheetXml(name),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
     if(!h||h.bad.length||h.formulas.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
     // Support downloads from before payment terms, monthly-only rental and billing were added.
     const optional=simpleEstimate&&category==='billing'?new Set(['billingPercent','milestone']):simpleEstimate&&['materials','equipment','contract'].includes(category)?new Set(['terms','due',...(category==='equipment'?['vendor','monthly','divisor']:[])]):new Set();
     if(category==='labor'){for(const k of ['laborBasis','laborRate','laborHours','monthly','divisor','hours','workers'])optional.add(k);}
+    if(simpleActual&&category!=='actual-billing')optional.add('movementType');
     const allowedHeaders=[...expected,...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
     const names=category==='actual-billing'?new Map(ACTUAL_BILL_HEADERS):headerByKey;
     const keys=new Map(allowedHeaders.map(k=>[norm(names.get(k)),k])),mapped=new Map();
     let lifeInYears=false;
+    if(simpleActual&&category!=='actual-billing'){keys.set(norm('Posting Document Reference'),'lineRef');keys.set(norm('رقم الحركة'),'lineRef');keys.set(norm('نوع الحركة'),'movementType');}
     if(allowedHeaders.includes('life')){keys.set(norm('Useful Life (Months)'),'life');keys.set(norm('Useful Life (Years)'),'life');}
     for(const [c,x] of h.values){
       const k=keys.get(norm(x.value));
       if(!k||[...mapped.values()].includes(k))badXlsx(name+' · row 1: Keep each original column exactly once.');
       mapped.set(c,k);if(k==='life')lifeInYears=norm(x.value)===norm('Useful Life (Years)');
     }
+    if(simpleActual&&category!=='actual-billing'&&[...h.values.values()].some(x=>['movement number','رقم الحركة'].includes(norm(x.value)))&&!mappedHas('movementType'))badXlsx(name+' · row 1: Movement Type is required with Movement Number.');
     if(expected.some(k=>!optional.has(k)&&![...mapped.values()].includes(k))||
        (simpleEstimate&&category==='equipment'&&![...mapped.values()].includes('daily')&&(![...mapped.values()].includes('monthly')||![...mapped.values()].includes('divisor'))))badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
     if(category==='labor'&&(!mappedHas('laborBasis')||!mappedHas('laborRate'))&&(!mappedHas('monthly')||!mappedHas('divisor')))badXlsx(name+' · row 1: Use Labor Pay Basis and Labor Rate or the legacy monthly columns.');
@@ -884,7 +888,7 @@ async function readExcel(file){
       // Ignore formatted/template rows and rows with only repeated metadata or a computed-total formula.
       if(!bad.length&&!Object.keys(r).some(k=>!metadata.has(k)))continue;
       if(output.length>=ROW_LIMIT)badXlsx('Use at most 500 detail rows across the entire workbook.');
-      output.push({number,sheet:name,r,bad,date1904,simpleEstimate,simpleActual,monthlyOnly,advanceReceiptInput,actualBilling:category==='actual-billing'});
+      output.push({number,sheet:name,r,bad,date1904,simpleEstimate,simpleActual,typedMovement:simpleActual&&category!=='actual-billing'&&mappedHas('movementType'),monthlyOnly,advanceReceiptInput,actualBilling:category==='actual-billing'});
     }
   }
   if(!output.length)badXlsx('No data rows were found in the cost sheets.');
@@ -907,7 +911,24 @@ const EXCEL_NUM=new Set(['gross','billingPercent','qty','rate','amount','days','
 const EXCEL_DATES=new Set(['date','updated','start','end','due','collectionDate','retentionDue','milestone']);
 const EXCEL_NAMES=new Map([...ESTIMATE_NAMES,...EXCEL_HEADERS,...ACTUAL_BILL_HEADERS.filter(([k])=>!['ref','invoice','date','gross','billingPercent','milestone'].includes(k))]);
 const costReference=(r,l)=>norm(l==='actual'?r.source:r.lineRef);
-const detailKey=(r,l,k)=>JSON.stringify([l,costReference(r,l),r.date||r.start||'',norm(r.item||r.job),k,money(result(k,r,l)[0])]);
+const movementType=r=>norm(r.movementType);
+const baseDetailKey=(r,l,k)=>JSON.stringify([l,costReference(r,l),r.date||r.start||'',norm(r.item||r.job),k,money(result(k,r,l)[0]),...(l==='actual'&&movementType(r)?[movementType(r)]:[])]);
+const validDuplicateReview=r=>r.movementReviewed===true&&typeof r.duplicateReviewId==='string'&&/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(r.duplicateReviewId);
+const detailKey=(r,l,k)=>JSON.stringify([...JSON.parse(baseDetailKey(r,l,k)),...(l==='actual'&&validDuplicateReview(r)?[{reviewed:r.duplicateReviewId}]:[])]);
+const movementReviewKey=(r,k)=>JSON.stringify([movementType(r),costReference(r,'actual'),money(result(k,r,'actual')[0])]);
+const actualCostEntries=workspace=>costKeys.flatMap(key=>(workspace.data.actual[key]||[]).filter(row=>row.mode==='Detailed'&&costReference(row,'actual')).map(row=>({key,row,amount:result(key,row,'actual')[0]})));
+const actualOtherKeys=(workspace,orders)=>new Map(orders.filter(o=>o.id!==workspace.id).flatMap(o=>actualCostEntries(o).map(({key,row})=>[baseDetailKey(row,'actual',key),budgetUploadReference(o)||o.ref])));
+
+const actualMovementBase=(r,k)=>JSON.stringify([costReference(r,'actual'),r.date||r.start||'',norm(r.item||r.job),k]);
+const compatibleMovementType=(a,b)=>!movementType(a)||!movementType(b)||movementType(a)===movementType(b);
+const sameMovementIdentity=(a,b,k)=>actualMovementBase(a,k)===actualMovementBase(b,k)&&compatibleMovementType(a,b);
+const actualMovementConflict='Movement number, type, date, description and category match an existing cost but the amount or posting details differ. Correct the saved line in Actual Costs; do not add it again. If this is a genuinely different item, give it a distinct description.';
+function actualLegacyMatch(lookup,row,key){
+ const tag=baseDetailKey(row,'actual',key),parts=JSON.parse(tag);
+ if(parts.length===7)return lookup.get(JSON.stringify(parts.slice(0,6)));
+ for(const [candidate,ref] of lookup)if(candidate.startsWith(tag.slice(0,-1)+','))return ref;
+ return undefined;
+}
 function recordedRefs(workspace,orders){
   const lookup=new Map();
   for(const w of orders.filter(o=>o.id!==workspace.id).concat(workspace)){
@@ -976,12 +997,12 @@ function calculateExcelBilling(workspace,invoices,advanceInput,prior){
   return inv;
 }
 function checkUpload(raw,workspace=work,orders=saved){
-  const good=[],errors=[],skipped=[],lookup=recordedRefs(workspace,orders),batch=new Map();let billingSchedule=null,actualBillingSchedule=null;
+  const good=[],errors=[],skipped=[],lookup=recordedRefs(workspace,orders),externalActual=actualOtherKeys(workspace,orders),batch=new Map();let billingSchedule=null,actualBillingSchedule=null;
   const validRef=norm(budgetUploadReference(workspace));
   if(!validRef)throw Error('Open a budget with its client PO number or temporary estimate reference first.');
   const groupBy=new Map(costKeys.map(k=>[norm(groups[k]),k]));
   for(const item of raw){
-    const {r,bad,date1904,number,sheet,simpleEstimate,simpleActual,monthlyOnly,actualBilling}=item, problems=[...bad], values={};
+    const {r,bad,date1904,number,sheet,simpleEstimate,simpleActual,typedMovement,monthlyOnly,actualBilling}=item, problems=[...bad], values={};
     for(const [k,v] of Object.entries(r)){
       try{
         if(EXCEL_DATES.has(k))values[k]=isoExcel(v,date1904);
@@ -1054,6 +1075,7 @@ function checkUpload(raw,workspace=work,orders=saved){
     for(const k of ['ref','lane','key',...(!simpleEstimate?['lineRef']:[]),'date','item','department','class',...((lane!=='plan'&&!simpleActual)||INPUT_TOTAL_GROUPS.has(key)?['amount']:[])]){
       if(!values[k])problems.push((simpleActual?ACTUAL_NAMES:EXCEL_NAMES).get(k)+' is required.');
     }
+    if(typedMovement&&!values.movementType)problems.push('Movement Type is required.');
     if(values.ref&&norm(values.ref)!==validRef)problems.push('Budget Reference does not match the open budget.');
     if(values.lane&&!lane)problems.push('Entry Type must be Budget or Actual.');
     if(lane==='actual'&&typeof workspace.mayEnterActualCosts==='boolean'&&!workspace.mayEnterActualCosts)problems.push('Actual cost entry is not assigned for this budget.');
@@ -1063,12 +1085,12 @@ function checkUpload(raw,workspace=work,orders=saved){
     if(values.class&&!cls)problems.push('Choose a Cost Class from the template.');
     const row={mode:'Detailed',department:values.department,class:cls,date:values.date};
     if(lane&&values.lineRef){
-      if(lane==='actual')row.source=values.lineRef;else row.lineRef=values.lineRef;
+      if(lane==='actual'){row.source=values.lineRef;if(values.movementType)row.movementType=values.movementType;}else row.lineRef=values.lineRef;
 
     }
     if(key){
       const allowed=[...new Set([...EXCEL_ALLOWED[key],'amount'])];
-      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date'].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
+      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date',...(lane==='actual'?['movementType']:[])].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
       for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
       for(const k of EXCEL_REQ[key])if(!values[k]&&!(simpleEstimate&&key==='labor'&&k==='hours'))problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
       if(monthlyOnly&&key==='equipment'&&!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Monthly Rate and Days per Monthly Rate.');
@@ -1097,20 +1119,17 @@ function checkUpload(raw,workspace=work,orders=saved){
         row.lineRef='EST-'+key.toUpperCase()+'-'+(hash>>>0).toString(16).toUpperCase().padStart(8,'0');
       }
       if(lane&&costReference(row,lane)&&values.date&&values.item&&Number.isFinite(amount)&&money(amount)>0){
-        const tag=detailKey(row,lane,key);
-        const matched=lane==='actual'&&old.find(x=>x.mode==='Detailed'&&detailKey(x,lane,key)===tag);
-        const earlier=batch.get(tag);
-        if(lane==='actual'&&!problems.length){
-          if(matched&&sameActualCost(matched,row,key)){
-            skipped.push({lane,sheet,number,ref:row.source,reason:'Already recorded in this budget; not added again.'});continue;
-          }
-          if(!lookup.has(tag)&&earlier&&sameActualCost(earlier.row,row,key)){
-            skipped.push({lane,sheet,number,ref:row.source,reason:'Identical cost already included in this workbook; not added again.'});continue;
-          }
+        const tag=baseDetailKey(row,lane,key),earlier=batch.get(tag);
+        if(lane==='actual'){
+          const related=[...old.filter(x=>x.mode==='Detailed'),...good.filter(x=>x.lane==='actual'&&x.key===key).map(x=>x.row)].filter(x=>sameMovementIdentity(x,row,key));
+          if(related.some(x=>money(result(key,x,'actual')[0])!==money(amount)))problems.push(actualMovementConflict);
+          if(related.some(x=>movementType(x)!==movementType(row)))problems.push('This movement matches an existing cost with a missing Movement Type. Complete the existing record first.');
+          if(externalActual.has(tag)||actualLegacyMatch(externalActual,row,key)!==undefined)problems.push('This exact cost is already recorded in another budget. Review the original budget; no duplicate allocation is made.');
+        }else{
+          if(lookup.has(tag))problems.push('Reference, date, description, group and calculated amount already match a saved detail in '+lookup.get(tag)+'. Review conflicting details; no overwrite is performed.');
+          if(earlier)problems.push('Reference, date, description, group and calculated amount duplicate '+earlier.label+'. Review conflicting details.');
+          else if(!problems.length)batch.set(tag,{row,label:sheet==='Data'?'workbook row '+number:sheet+' · row '+number});
         }
-        if(lookup.has(tag))problems.push('Reference, date, description, group and calculated amount already match a saved detail in '+lookup.get(tag)+'. Review conflicting details; no overwrite is performed.');
-        if(earlier)problems.push('Reference, date, description, group and calculated amount duplicate '+earlier.label+'. Review conflicting details.');
-        else if(!problems.length)batch.set(tag,{row,label:sheet==='Data'?'workbook row '+number:sheet+' · row '+number});
       }
       if(!problems.length)good.push({sheet,number,lane,key,row,amount});
     }
@@ -1132,7 +1151,16 @@ function checkUpload(raw,workspace=work,orders=saved){
       const ledger=actualInvoiceLedger(actualBillingSchedule);if(ledger.errors.length)throw Error(ledger.errors[0]);
     }catch(e){errors.push(['Billing & Collections',actualInvoices[0].number,e.message]);}
   }
-  return {good,errors,skipped,billingSchedule,actualBillingSchedule};
+  // Group actual movement collisions by the ERP's document type, number and amount, not by spreadsheet row number.
+  const incoming=new Map(),existing=new Map(),review=[];
+  for(const x of actualCostEntries(workspace)){const tag=movementReviewKey(x.row,x.key);if(!existing.has(tag))existing.set(tag,[]);existing.get(tag).push(x);}
+  for(const x of good.filter(x=>x.lane==='actual'&&x.key!=='billing')){const tag=movementReviewKey(x.row,x.key);if(!incoming.has(tag))incoming.set(tag,[]);incoming.get(tag).push(x);}
+  for(const [tag,entries] of incoming){
+    const savedRows=existing.get(tag)||[];
+    if(entries.length>1||savedRows.length){review.push({tag,savedRows,entries:entries.map(x=>({...x,selectionKey:JSON.stringify([x.sheet,x.number])}))});}
+  }
+  const held=new Set(review.flatMap(g=>g.entries.map(x=>JSON.stringify([x.sheet,x.number]))));
+  return {good:good.filter(x=>!held.has(JSON.stringify([x.sheet,x.number]))),review,errors,skipped,billingSchedule,actualBillingSchedule};
 }
 function budgetExcelImports(lane='plan'){
   const batches=new Map();
@@ -1150,7 +1178,7 @@ function excelPanel(){
   return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter quantities, monthly rates, payment terms, dates and invoice values before VAT. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'Enter actual quantities, rates, dates and posting document references only. The system calculates costs; enter direct lump sums only for subcontractors and administrative expenses. The budget reference is filled once in Actual Cost Information. Enter actual invoices and receipts before VAT in Billing & Collections, with unique document references and linked invoices for receipts. Project terms determine VAT, retention, advance recovery and due dates.')+'</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label><button type="button" id="excel-clear" class="danger" hidden>Remove Excel file</button></div>'+
-    '<p class="muted repeat">Leave unused sheets blank. '+(estimate?'No rows are added if any entered row is invalid or repeated.':'Identical actual rows in this budget or file are skipped. Only new rows can be added; conflicting rows and invalid inputs stop the import.')+' Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
+    '<p class="muted repeat">Leave unused sheets blank. '+(estimate?'No rows are added if any entered row is invalid or repeated.':'Enter Movement Type and Movement Number. Matching movement type, number and amount requires your selection before adding; saved rows remain unchanged. A changed amount on the same item requires correction of the saved line.')+' Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
 }
 function buildCostWorkbook(estimate,ref='',advanceDate=''){
   const wb=new window.ExcelJS.Workbook(),info=wb.addWorksheet(estimate?'Budget Information':'Actual Cost Information');
@@ -1158,7 +1186,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
   info.addRow(['Budget Reference',ref]);info.addRow(['Instructions','Use one budget per workbook. Leave unused sheets blank.']);
   info.addRow(['Dates',estimate?'Use Excel dates or YYYY-MM-DD.':'Enter the actual posting date and actual service period (Excel dates or YYYY-MM-DD).']);
   info.addRow(['Lump sums','Enter the agreed or posted amount for subcontractors and administrative expenses. Other costs are calculated.']);
-  info.addRow([estimate?'Line Reference':'Posting Document Reference',estimate?'Optional. A stable reference is generated if omitted.':'Required for each cost line. Re-upload identical rows safely; the application skips duplicates. A reference can repeat for different dates, descriptions, groups or calculated amounts.']);
+  info.addRow([estimate?'Line Reference':'Movement Type / Movement Number',estimate?'Optional. A stable reference is generated if omitted.':'Enter ERP movement type and number. When type, number and amount match, choose which incoming lines to add. Previously saved lines remain. Correct a changed amount on an existing item in Actual Costs instead of re-importing it.']);
   info.addRow(['Labor calendar','Daily basis defaults to All days; choose Sun–Thu, Mon–Fri or a day override.']);
   info.addRow(estimate?['Expected Advance Receipt Date (reference only)',advanceDate]:['Department','The department of the open budget is used for imported cost lines.']);
   info.addRow(['Billing & Collections',estimate?'Enter invoice value before VAT OR progress percentage. Enter milestone date only if required in Budget Information. Collection, retention and advance dates are calculated from project terms.':'Enter actual transaction type, document reference, linked invoice for collections/applications and date. Use amount before VAT or progress for normal invoices. Project terms calculate VAT, retention, recovery and due dates.']);
@@ -1174,7 +1202,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
     ws.addRow(columns.map(k=>names.get(k)));ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
     columns.forEach((k,i)=>{
       const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,names.get(k).length+4);
-      if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(['invoice','link','lineRef','serviceMonth'].includes(k))c.numFmt='@';
+      if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(['invoice','link','lineRef','movementType','serviceMonth'].includes(k))c.numFmt='@';
       if(k==='workers'){c.numFmt='0';for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'whole',operator:'between',formulae:[1,1000000000000],allowBlank:true,showErrorMessage:true};}
       if(['class','pattern','laborBasis','kind'].includes(k)){const list=k==='class'?classes:k==='laborBasis'?['Monthly','Daily','Hourly']:k==='kind'?ACTUAL_BILL_KINDS:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
     });
@@ -1183,7 +1211,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
 }
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan',filename=estimate?'Project-Budget-Estimated-Costs.xlsx':'Project-Budget-Actual-Costs.xlsx';
-  const fallback=()=>{link.href='./'+filename+'?v=7';link.download=filename;link.click();};
+  const fallback=()=>{link.href='./'+filename+'?v=8';link.download=filename;link.click();};
   if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
   try{
@@ -1233,25 +1261,54 @@ function bindExcel(){
     try{raw=await readExcel(file);if(!active())return;show(checkUpload(raw));}
     catch(err){if(active())box.textContent=err.message;}
     function laneOnly(result){
-      const opposite=[...result.good,...result.skipped].filter(x=>x.lane!==page);
-      return {billingSchedule:result.billingSchedule,actualBillingSchedule:result.actualBillingSchedule,good:result.good.filter(x=>x.lane===page),skipped:result.skipped.filter(x=>x.lane===page),errors:[...result.errors,...opposite.map(x=>[x.sheet,x.number,'This tab accepts only '+(page==='actual'?'Actual':'Budget')+' entries.'])]};
+      const opposite=[...result.good,...result.skipped,...result.review.flatMap(g=>g.entries)].filter(x=>x.lane!==page);
+      return {billingSchedule:result.billingSchedule,actualBillingSchedule:result.actualBillingSchedule,good:result.good.filter(x=>x.lane===page),review:page==='actual'?result.review:[],skipped:result.skipped.filter(x=>x.lane===page),errors:[...result.errors,...opposite.map(x=>[x.sheet,x.number,'This tab accepts only '+(page==='actual'?'Actual':'Budget')+' entries.'])]};
     }
     function show(result){
-      const {good,errors,skipped,billingSchedule,actualBillingSchedule}=laneOnly(result);
+      const {good,errors,skipped,review,billingSchedule,actualBillingSchedule}=laneOnly(result);
       const skippedSummary=skipped.length?'<p class="muted"><strong>'+skipped.length+' duplicate row(s) skipped.</strong> Existing records are unchanged.</p><details class="repeat"><summary>Show skipped rows</summary><div class="import-preview">'+table(['Sheet','Excel row','Document reference','Reason'],skipped.map(x=>[x.sheet,x.number,x.ref,x.reason]))+'</div></details>':'';
       if(errors.length){
         box.innerHTML='<p class="danger"><strong>'+errors.length+' row(s) need correction. No costs were added.</strong></p><div class="import-preview">'+table(['Sheet','Excel row','Issue'],errors)+'</div>'+skippedSummary;
         return;
       }
-      if(!good.length){box.innerHTML='<p><strong>No new rows to import.</strong></p>'+skippedSummary;return;}
+      if(!good.length&&!review.length){box.innerHTML='<p><strong>No new rows to import.</strong></p>'+skippedSummary;return;}
       const planned=good.filter(i=>i.lane==='plan');
       const billingSummary=billingSchedule?'<p class="muted"><strong>Billing &amp; Collections:</strong> invoice values are revenue, not costs. After applying the budget rates: regular invoices '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r),0)/100)+' · Expected advance '+sar(billingSchedule.filter(r=>r.kind===PLAN_ADV).reduce((a,r)=>a+grossC(r),0)/100)+' · Retention '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+holdC(r),0)/100)+' · Net regular collections '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r)-holdC(r)-money(n(r.advance)),0)/100)+'</p>':'';
-      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||row.source||row.invoice,row.date,groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      const selectGroup=document.createElement('section');selectGroup.id='movement-review';selectGroup.className='panel';selectGroup.hidden=!review.length;
+      if(review.length){
+        const heading=document.createElement('h3');heading.textContent='Review matching movements';selectGroup.append(heading);
+        const intro=document.createElement('p');intro.textContent='Movement type, movement number and amount match. Tick only the incoming rows you accept. Leave rejected rows unchecked. Saved rows are shown for comparison and will not be removed.';selectGroup.append(intro);
+        for(const group of review){
+          const label=document.createElement('h4'),first=group.entries[0];label.textContent=[first.row.movementType||'Legacy (no type)',first.row.source,sar(first.amount)].join(' · ');selectGroup.append(label);
+          const existingRows=group.savedRows.map(x=>['Saved — kept','—',x.row.date||x.row.start,groups[x.key],x.row.item||x.row.job,sar(x.amount)]);
+          const candidates=group.entries.map(x=>['',''+x.sheet+' · '+x.number,x.row.date||x.row.start,groups[x.key],x.row.item||x.row.job,sar(x.amount)]);
+          const wrap=document.createElement('div');wrap.className='import-preview';wrap.innerHTML=table(['Accept','Excel row','Date','Category','Description','Amount'],[...existingRows,...candidates]);
+          const list=[...wrap.querySelectorAll('tbody tr')];
+          group.entries.forEach((x,i)=>{const box=document.createElement('input');box.type='checkbox';box.dataset.movementReview=x.selectionKey;box.setAttribute('aria-label','Accept '+x.sheet+' row '+x.number);list[group.savedRows.length+i].cells[0].replaceChildren(box);});
+          selectGroup.append(wrap);
+        }
+        box.insertBefore(selectGroup,E('excel-import'));
+        const count=()=>{const chosen=selectGroup.querySelectorAll('input:checked').length;E('excel-import').disabled=!good.length&&!chosen;E('excel-import').textContent='Add '+(good.length+chosen)+' selected row(s)';};
+        selectGroup.addEventListener('change',count);count();
+      }
       E('excel-import').onclick=()=>{
         if(!active()||budgetEditorLocked()||liveBusy)return;
-        const check=laneOnly(checkUpload(raw));if(check.errors.length||!check.good.length){show(checkUpload(raw));return;}
+        const chosen=new Set([...selectGroup.querySelectorAll('[data-movement-review]:checked')].map(x=>x.dataset.movementReview));
+        const check=laneOnly(checkUpload(raw));if(check.errors.length){show(checkUpload(raw));return;}
+        const acceptedReview=check.review.flatMap(g=>g.entries.filter(x=>chosen.has(x.selectionKey)));
+        if(acceptedReview.length!==chosen.size){show(checkUpload(raw));return;}
+        const accepted=[...check.good,...acceptedReview];if(!accepted.length)return;
+        const actualBases=new Set(actualCostEntries(work).map(x=>baseDetailKey(x.row,'actual',x.key)));
+        for(const x of accepted){
+          if(x.lane==='actual'&&x.key!=='billing'){
+            const base=baseDetailKey(x.row,'actual',x.key);
+            if(x.selectionKey){x.row.movementReviewed=true;if(actualBases.has(base))x.row.duplicateReviewId=crypto.randomUUID();}
+            actualBases.add(base);
+          }
+        }
         const importId=uid();
-        for(const {lane,key,row} of check.good){
+        for(const {lane,key,row} of accepted){
           // Mark actual batches only until the save completes; posted rows are never offered for batch removal.
           row.excelImportId=importId;row.excelImportName=file.name.slice(0,180);
           if(key!=='billing')(work.data[lane][key]??=[]).push(row);
@@ -1266,7 +1323,7 @@ function bindExcel(){
           work.data.actual.billing=check.actualBillingSchedule.map(row=>newDocs.has(norm(row.invoice))?{...row,excelImportId:importId,excelImportName:file.name.slice(0,180)}:row);
         }
         if(page==='actual'){actualExcelPending=true;actualExcelBatchIds.add(importId);}
-        saveNotice=check.good.length+' Excel row(s) added to the draft. Save to keep them.';
+        saveNotice=accepted.length+' Excel row(s) added to the draft. Save to keep them.';
         render();E('excel-preview').textContent=saveNotice;
       };
     }
@@ -1274,11 +1331,19 @@ function bindExcel(){
 }
 
 function validateDetailReferences(workspace){
-  const lookup=recordedRefs({...workspace,data:{plan:{},actual:{}}},saved), inBudget=new Set();
+  const lookup=recordedRefs({...workspace,data:{plan:{},actual:{}}},saved), externalActual=actualOtherKeys(workspace,saved),inBudget=new Set(),actualRows=new Map();
   for(const lane of ['plan','actual'])for(const key of costKeys)for(const row of workspace.data[lane][key]||[]){
     if(row.mode!=='Detailed'||!costReference(row,lane))continue;
     const tag=detailKey(row,lane,key);
     if(lookup.has(tag)||inBudget.has(tag))throw Error('Duplicate detailed cost: reference, date, description, group and amount all match another row.');
+    if(lane==='actual'){
+      const base=actualMovementBase(row,key),prior=actualRows.get(base)||[];
+      const matching=prior.filter(x=>compatibleMovementType(x,row));
+      if(matching.some(x=>movementType(x)!==movementType(row)||money(result(key,x,'actual')[0])!==money(result(key,row,'actual')[0])))throw Error(actualMovementConflict);
+      if(row.duplicateReviewId&&!validDuplicateReview(row))throw Error('Invalid duplicate movement review.');
+      if(externalActual.has(baseDetailKey(row,lane,key))||actualLegacyMatch(externalActual,row,key)!==undefined)throw Error('This movement already matches a cost in another budget.');
+      prior.push(row);actualRows.set(base,prior);
+    }
     inBudget.add(tag);
   }
 }
@@ -1594,7 +1659,7 @@ const amount=spec('amount','Amount (SAR)','number');
 const qty=spec('qty','Quantity','number'), rate=spec('rate','Unit price (SAR)','number');
 function fields(key,row){
   const d=spec('department','Executing department'), c=spec('class','Cost class',classes);
-  const br=page==='actual'?[spec('source','Posting document reference')]:[];
+  const br=page==='actual'?[spec('movementType','Movement Type'),spec('source','Movement Number')]:[];
   const rental=work.type===ProjectBudgetRental.TYPE&&work.rentalPlan;
   const stage=rental?[spec('rentalPhase','Cost stage',work.rentalPlan.startMode===ProjectBudgetRental.starts[0]?['Operations']:ProjectBudgetRental.phases)]:[];
   if(key==='billing')return [];
@@ -1921,7 +1986,7 @@ function renderWorkspace(){
   }else{
     w.innerHTML=recordPanel()+entries();bindRecord();bindSchedule();
     const rows=work.data[page][section]||[];
-    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
+    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(page==='actual'?{movementType:''}:{}),...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{const r=rows[x.dataset.row],key=x.dataset.key;
       if(section==='labor'&&key==='laborBasis'){
