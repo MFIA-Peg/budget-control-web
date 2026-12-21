@@ -140,9 +140,13 @@ window.createPrasPaymentRequests = ({ rpc, feedback, fillSelect, loadWorkspace, 
             record.review_note ? 'Previous note: ' + record.review_note : '',
             record.destination_blocked ? 'Payment details require correction' : '']
           : [destination, record.funding_note];
-        line.textContent = [record.reference, record.beneficiary, record.purpose, record.department, record.project ?? record.project_name, record.due_date,
+        line.textContent=[record.reference,record.beneficiary].filter(Boolean).join(' · ')+' ';
+        if(!executive&&record.registration_proof_pending===true){
+          const warning=document.createElement('strong');warning.style.color='#b91c1c';warning.textContent='Beneficiary not approved for bank upload — ownership certificate missing';line.append(warning,' · ');
+        }else line.append('· ');
+        line.append([record.purpose, record.department, record.project ?? record.project_name, record.due_date,
           'SAR ' + record.amount_sar, record.currency !== 'SAR' ? record.currency + ' ' + record.original_amount + ' · Estimated fees SAR ' + record.fx_estimated_fee : '', ...detail,
-          !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ';
+          !executive && record.executive_approval_required === false ? 'Final Finance approval' : ''].filter(Boolean).join(' · ') + ' ');
         if (record.actionable && executive) {
           if (!record.destination_blocked && record.can_approve!==false) line.append(button('Approve', () => openDecision('exec_approve', record)));
           if (record.can_return!==false) line.append(button('Return to Finance', () => openDecision('exec_return', record)));

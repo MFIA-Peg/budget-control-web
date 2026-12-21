@@ -25,13 +25,13 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
    budget_v2_my_pricing_assignments:financeMode?[{company_id:company,company:'Fixture company',department_id:4,department:'Procurement',role_code:'approver',permission_code:'approve'}]:[{company_id:company,company:'Fixture company',department_id:4,department:'Procurement',role_code:'entry',permission_code:'add'}],
    budget_v2_vendor_pricing_options:[{id:fixtureId,name:'Historical Fixture',status:submitted?'pending_review':'needs_completion',selectable:submitted,request_id:submitted?'fixture-request':null}],
    budget_v2_vendor_company_catalog:[],budget_v2_vendor_request_queue:[],
-   budget_v2_vendor_comparison_status:{company_id:company,vendors:[{id:fixtureId,name:'Historical Fixture',status:'pending_finance',request_id:'fixture-request'}]},
+   budget_v2_vendor_comparison_status:{company_id:company,vendors:[{id:fixtureId,name:'Historical Fixture',status:'pending_finance',request_id:'fixture-request',bank_proof_pending:true}]},
    budget_v2_pricing_workspace_list:[]
   };
   if(fn==='budget_v2_vendor_request_submit_with_bank'){
     calls.push({fn,body});assert.equal(body.p_company,company);assert.equal(body.p_department,4);assert.equal(body.p_supplier,fixtureId);
-    assert.equal(body.p_name,'Historical Fixture');assert.equal(body.p_commercial_registration,'FIXTURE-CR');assert.equal(Object.keys(body.p_documents).length,3);
-    assert(body.p_bank.proof_base64);assert(body.p_bank.number);assert(body.p_bank.account_number);
+    assert.equal(body.p_name,'Historical Fixture');assert.equal(body.p_commercial_registration,'FIXTURE-CR');assert.equal(body.p_documents.policy.kind,'local_company');assert.equal(Object.keys(body.p_documents).length,1);
+    assert.equal(body.p_bank.proof_base64,null);assert(body.p_bank.number);assert(body.p_bank.account_number);
     submitted=true;return route.fulfill({json:null,headers:{'access-control-allow-origin':'*'}});
   }
   return route.fulfill({json:model[fn]??[],headers:{'access-control-allow-origin':'*'}});
@@ -53,9 +53,10 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
  assert.equal(await form.getByLabel('Vendor name',{exact:true}).getAttribute('readonly'),'');
  assert.equal(await picker.inputValue(),'');
  for(const [label,value] of Object.entries({'Phone':'0500000000','Email':'fixture@example.test','Currency':'SAR','Legal registration country code':'SA','Business / Commercial Registration number':'FIXTURE-CR','Bank name':'Fixture bank','Account holder':'Fixture supplier','IBAN or account number':'SA0000000000000000000000','Account number alongside IBAN':'123456'}))await form.getByLabel(label,{exact:true}).fill(value);
+ await form.getByLabel('Supplier type',{exact:true}).selectOption('local_company');
  await form.getByLabel('Tax registration status',{exact:true}).selectOption('not_registered');
  const pdf={name:'fixture.pdf',mimeType:'application/pdf',buffer:Buffer.from('%PDF-1.4\nfixture')};
- for(const label of ['Commercial Registration certificate','Zakat certificate','National Address','Bank proof'])await form.getByLabel(label,{exact:true}).setInputFiles(pdf);
+ assert.equal(await form.getByLabel('Bank proof (optional at registration)',{exact:true}).getAttribute('required'),null);
  await form.getByRole('button',{name:'Send to Procurement review',exact:true}).click();
  await form.waitFor({state:'hidden'});
  await page.waitForFunction(()=>document.querySelector('#head select').value==='71');
@@ -64,7 +65,7 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
  // Verify the Finance notice component and review button opens the scoped registry, without leaking evidence.
  financeMode=true;
  await page.evaluate(async()=>{const host=document.createElement('div');host.id='fixture-finance-notice';document.body.append(host);await SupplierVendorRegistry.notice({rpc,registry:vendorRegistryUi,comparisonId:99,host});});
- const warning=page.locator('#fixture-finance-notice');assert.match(await warning.innerText(),/Historical Fixture.*Awaiting Finance approval/);
+ const warning=page.locator('#fixture-finance-notice');assert.match(await warning.innerText(),/Historical Fixture.*Awaiting Finance approval/);assert.match(await warning.innerText(),/Beneficiary bank ownership proof missing/);
  await page.evaluate(()=>document.querySelector('#fixture-finance-notice button').click());
  await page.locator('dialog[open]').getByText('This request is not yet available for your review.',{exact:false}).waitFor();
  assert.deepEqual(failures,[]);

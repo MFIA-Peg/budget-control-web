@@ -302,8 +302,8 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         feedback('#draft-payment-feedback', '');
         return;
       }
-      const options = result.accounts.map(account => [account.id, account.bank_name + ' · Ending ' + account.last_four]);
-      fillSelect(bank, options, 'Select an approved account', currentBank);
+      const options = result.accounts.map(account => [account.id, (account.bank_name||'Registered account') + ' · Ending ' + account.last_four + (account.registration_proof_pending?' · Bank proof pending':'')]);
+      fillSelect(bank, options, 'Select a registered account', currentBank);
       bank.disabled = !options.length;
       if (!options.length) {
         const currencies = result.account_currencies ?? [];
@@ -319,6 +319,35 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     } catch (error) {
       if (id === paymentRequest) feedback('#draft-payment-feedback', error.message, true);
     }
+  }
+
+  async function completePaymentBeneficiary(record,button) {
+    button.disabled=true;
+    const card=document.createElement('dialog');
+    try{
+      const state=await rpc('registration_proof_status',{p_company:record.company_id,p_id:record.id});
+      if(!state.required){await loadWorkspace(page);return;}
+      const form=document.createElement('form');form.className='pras-form';
+      const title=document.createElement('h2');title.textContent='Complete beneficiary registration';form.append(title);
+      const text=document.createElement('p');text.textContent=record.beneficiary_name+' · Account ending '+(state.last_four||'—');form.append(text);
+      const bankLabel=document.createElement('label');bankLabel.textContent='Bank name as shown on certificate ';
+      const bank=document.createElement('input');bank.required=false;bank.maxLength=150;bank.value=state.bank_name||'';bank.readOnly=!!state.bank_name;bankLabel.append(bank);form.append(bankLabel);
+      const proofLabel=document.createElement('label');proofLabel.textContent='Bank ownership certificate ';
+      const proof=document.createElement('input');proof.type='file';proof.required=true;proof.accept='.pdf,.png,.jpg,.jpeg';proofLabel.append(proof);form.append(proofLabel);
+      const info=document.createElement('p');info.className='pras-feedback';info.setAttribute('role','status');form.append(info);
+      const save=document.createElement('button');save.type='submit';save.textContent='Save certificate';
+      const cancel=document.createElement('button');cancel.type='button';cancel.textContent='Close';cancel.onclick=()=>card.close();
+      form.append(save,' ',cancel);card.append(form);document.body.append(card);
+      card.addEventListener('close',()=>{card.remove();button.disabled=false;},{once:true});
+      form.onsubmit=async event=>{
+        event.preventDefault();save.disabled=true;cancel.disabled=true;
+        try{const {p_name,p_mime,p_base64}=await documents.encodeFile(proof.files[0]);
+          await rpc('attach_registration_proof',{p_company:record.company_id,p_id:record.id,p_version:record.version,p_name,p_mime,p_base64,p_bank_name:bank.value});
+          card.close();await loadWorkspace(page);feedback('#draft-feedback','Certificate saved. The approved payment is now available to the bank officer.');
+        }catch(e){info.textContent=e.message;save.disabled=false;cancel.disabled=false;}
+      };
+      card.showModal();
+    }catch(e){feedback('#draft-feedback',e.message,true);button.disabled=false;}
   }
 
   function renderDrafts() {
@@ -390,6 +419,9 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         row.cells[8].append(note);
       }
       const cell = row.insertCell();
+      if(record.native && record.registration_proof_pending===true && ['pending_manager','pending_finance','pending_treasury','approved'].includes(record.request_status)){
+        const complete=document.createElement('button');complete.type='button';complete.textContent='Complete Bank Certificate';complete.onclick=()=>void completePaymentBeneficiary(record,complete);cell.append(complete);
+      }
       if (record.native && record.editable) {
         const button = document.createElement('button');
         button.type = 'button';
@@ -861,8 +893,10 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     for (const record of records.slice(0, 25)) {
       const row = rows.insertRow();
       const expiry = (record.document_expiry ?? '—') + (record.expired ? ' (Expired)' : '');
-      const values = [record.reference, record.name, record.beneficiary_type === 'company' ? 'Company' : 'Individual', expiry,
-        (record.payment_hold ? 'Payment Hold' : beneficiaryStatus[record.status]) || record.status];
+      const kinds={local_individual:'Local individual supplier',local_company:'Local company supplier',international:'International supplier',government:'Government agency',approved_biller:'Approved biller'};
+      const special=['government','approved_biller'].includes(record.registration_kind);
+      const values = [record.reference, record.name, kinds[record.registration_kind] || (record.beneficiary_type === 'company' ? 'Company' : 'Individual'), expiry,
+        (special?'Registered · Biller':record.accounts?.some(a=>a.registration_proof_pending)?'Registered · Bank proof pending':record.payment_hold ? 'Payment Hold' : beneficiaryStatus[record.status]) || record.status];
       for (const value of values) row.insertCell().textContent = value;
       if (record.contact) {
         const contact = document.createElement('div');
@@ -878,7 +912,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         history.onclick = () => beneficiaryReview.history(record);
         actions.append(history);
       }
-      if (record.bank_access) {
+      if (record.bank_access && !special) {
         const details = document.createElement('button');
         details.type = 'button';
         details.textContent = 'Bank Details';
@@ -1041,7 +1075,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
 
   const registrationBanks = $('#registration-banks');
   function describePayeeBank(bank) {
-    return bank.bank + ' · ' + bank.currency + ' · Ending ' + bank.last_four;
+    return (bank.bank||'Bank name not entered') + ' · ' + bank.currency + ' · Ending ' + bank.last_four + (bank.registration_proof_pending?' · Bank proof pending':'');
   }
 
   function addRegistrationBank() {
@@ -1058,10 +1092,14 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     }
 
     function requirements() {
+      const type=beneficiaryForm.elements.type.value;
+      const local=type==='local_individual'||type==='local_company';
+      if(local)country.value='SA';country.disabled=local;
       const domestic = country.value.trim().toUpperCase() === 'SA';
       iban.required = domestic || !account.value.trim();
-      account.required = !domestic && !iban.value.trim();
+      account.required = local || !domestic && !iban.value.trim();
       bic.required = !domestic && !iban.value.trim();
+      group.elements.bank.required=type!=='local_individual';
     }
     group.addEventListener('input',requirements);
     group.addEventListener('change',requirements);
@@ -1071,12 +1109,33 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     requirements();
     registrationBanks.append(group);
   }
+  function applyBeneficiaryPolicy(){
+    const fields=beneficiaryForm.elements,type=fields.type.value,local=['local_individual','local_company'].includes(type),international=type==='international',special=['government','approved_biller'].includes(type);
+    for(const label of beneficiaryForm.querySelectorAll('[data-beneficiary-policy]')){
+      const visible=label.dataset.beneficiaryPolicy==='local'?local:label.dataset.beneficiaryPolicy===type;label.hidden=!visible;
+      const field=label.querySelector('input,select');field.disabled=!visible;field.required=visible&&['entity_type','bank_address','beneficiary_address','service_type','biller_number'].includes(field.name)||visible&&type==='local_company'&&field.name==='commercial_registration';
+    }
+    const nameLabel=fields.namedItem('name').parentElement;
+    nameLabel.firstChild.textContent=(type==='government'?'Government Biller Name':type==='approved_biller'?'Approved Biller Name':'Beneficiary Name')+' ';
+    fields.phone.required=fields.email.required=international;
+    fields.phone.closest('label').hidden=fields.email.closest('label').hidden=special;
+    fields.alternate.closest('label').hidden=true;
+    fields.expiry.closest('label').hidden=special;
+    $('#registration-add-bank').hidden=special||!type;
+    registrationBanks.hidden=special||!type;
+    if(special){registrationBanks.replaceChildren();registration.needsBank=false;}
+    else if(type){registration.needsBank=!registration.accounts.length;if(registration.needsBank&&!registrationBanks.children.length)addRegistrationBank();}
+    for(const group of registrationBanks.children)group.dispatchEvent(new Event('change'));
+    $('#registration-policy-note').textContent=special?'No bank account is entered for a biller.':type?'The account can be registered and payment requests approved without the bank certificate. The payment creator must complete it before bank upload.':'Choose the registration type.';
+  }
+  beneficiaryForm.elements.type.onchange=applyBeneficiaryPolicy;
   $('#registration-add-bank').onclick = () => addRegistrationBank();
   $('#draft-add-beneficiary').onclick = () => openRegistration(null,true);
   beneficiaryDialog.addEventListener('close',() => {
     registrationBanks.replaceChildren();
     $('#registration-existing-banks').replaceChildren();
     beneficiaryForm.reset();
+    beneficiaryForm.elements.type.disabled=false;
   });
 
   function openRegistration(record,fromDraft = false,cashCompany = null,afterSave = null) {
@@ -1084,7 +1143,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     const company = (fromDraft ? data?.companies : registryCompanies)?.find(item => item.id === companyId);
     if (!company) return;
     registration = {id:record?.id ?? crypto.randomUUID(),version:record?.version ?? null,company:company.id,
-      fromDraft,afterSave,accounts:record?.accounts ?? [],needsBank:record?.status !== 'approved'};
+      fromDraft,afterSave,accounts:record?.accounts ?? [],needsBank:!(record?.accounts?.length)};
     beneficiaryForm.reset();
     registrationBanks.replaceChildren();
     for (const key of ['phone','alternate','email']) beneficiaryForm.elements[key].value = record?.contact?.[key] ?? '';
@@ -1095,9 +1154,11 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       return entry;
     }));
     existing.hidden = !registration.accounts.length;
-    if (registration.needsBank) addRegistrationBank();
     beneficiaryForm.elements.namedItem('name').value = record?.name ?? '';
-    beneficiaryForm.elements.type.value = record?.beneficiary_type ?? '';
+    beneficiaryForm.elements.type.value = record?.registration_kind ?? (record ? record.beneficiary_type==='individual'?'local_individual':'local_company' : '');
+    beneficiaryForm.elements.type.disabled=!!record?.registration_kind;
+    for(const key of ['entity_type','commercial_registration','national_address','tax_status','tax_number','bank_address','beneficiary_address','service_type','biller_number'])beneficiaryForm.elements[key].value=record?.registration_policy?.[key]||'';
+    applyBeneficiaryPolicy();
     beneficiaryForm.elements.expiry.min = new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date());
     beneficiaryForm.elements.expiry.value = record?.document_expiry ?? '';
     $('#beneficiary-company').textContent = company.code + ' · ' + company.name;
@@ -1149,25 +1210,29 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       const accounts = [];
       for (const group of registrationBanks.children) {
         const {bank,holder,country,currency,bic,account,iban,proof,replaces} = group.elements;
-        const file = await documents.encodeFile(proof.files[0]);
+        const file = proof.files[0] ? await documents.encodeFile(proof.files[0]) : {};
         const internationalNumber = iban.value.trim();
         accounts.push({bank:bank.value,holder:holder.value,country:country.value,currency:currency.value,bic:bic.value,
           kind:internationalNumber ? 'iban' : 'account',number:internationalNumber || account.value,
           account_number:internationalNumber ? account.value : null,replaces_id:replaces.value || null,
-          proof_name:file.p_name,proof_mime:file.p_mime,proof_base64:file.p_base64});
+          proof_name:file.p_name||null,proof_mime:file.p_mime||null,proof_base64:file.p_base64||null});
       }
       if (id !== generation) return;
       const savedName = fields.namedItem('name').value.trim();
-      const reference = await rpc('save_verified_payee', {
-        p_id:registration.id,p_version:registration.version,p_company:registration.company,
-        p_name:savedName,p_type:fields.type.value,p_expiry:fields.expiry.value || null,
-        p_contact:{phone:fields.phone.value,alternate:fields.alternate.value,email:fields.email.value},
-        p_accounts:accounts
-      });
+      const details={kind:fields.type.value,name:savedName,phone:fields.phone.value,email:fields.email.value,document_expiry:fields.expiry.value||null};
+      for(const key of ['entity_type','commercial_registration','national_address','tax_status','tax_number','bank_address','beneficiary_address','service_type','biller_number'])if(!fields[key].disabled)details[key]=fields[key].value;
+      details.currency=accounts[0]?.currency||registration.accounts[0]?.currency||'';
+      const docs={};
+      for(const [k,f] of [['commercial','commercial_document'],['address','address_document'],['vat','vat_document']]){
+        if(!fields[f].disabled&&fields[f].files[0]){const file=await documents.encodeFile(fields[f].files[0]);docs[k]={filename:file.p_name,mime:file.p_mime,content_base64:file.p_base64};}
+      }
+      const reference=await rpc('save_classified_payee',{p_id:registration.id,p_version:registration.version,p_company:registration.company,p_details:details,p_accounts:accounts,p_documents:docs});
       if (id !== generation) return;
       beneficiaryDialog.close();
       const message = reference + (registration.needsBank ? ' registered.' : ' updated.');
-      if (registration.fromDraft) {
+      if (registration.fromDraft && ['government','approved_biller'].includes(details.kind)) {
+        feedback('#draft-beneficiary-feedback',reference+' registered. This biller has no beneficiary bank account.');
+      } else if (registration.fromDraft) {
         draftForm.elements.beneficiary_query.value = '';
         await refreshBeneficiaryPicker([registration.id,reference + ' · ' + savedName]);
         if (id !== generation || !draftDialog.open) return;

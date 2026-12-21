@@ -5,18 +5,18 @@ const exists=(rows,c,r,p,d=null)=>rows.some(x=>identity(x.company_id)===identity
 window.SupplierVendorRegistry={
  async notice({rpc,registry,comparisonId,host}){
   const warning=document.createElement('section');warning.className='panel vendor-approval-warning';warning.setAttribute('role','status');
-  warning.style.cssText='padding:.65rem;border:1px solid #d7a23b;border-radius:5px;background:#fff8df;margin:.5rem 0;color:#70460b';
+  warning.style.cssText='padding:.65rem;border:1px solid #b91c1c;border-radius:5px;background:#fff2f2;margin:.5rem 0;color:#991b1b';
   warning.textContent='Checking vendor approval…';host.append(warning);
   const paint=async()=>{
    try{
     const data=await rpc('vendor_comparison_status',{p_comparison_id:comparisonId});
     if(!warning.isConnected)return;
-    const pending=(data.vendors||[]).filter(v=>v.status!=='approved');
+    const pending=(data.vendors||[]).filter(v=>v.status!=='approved'||v.bank_proof_pending===true);
     warning.hidden=!pending.length;warning.replaceChildren();
     if(!pending.length)return;
-    const title=document.createElement('strong');title.textContent='Vendor approval required before final comparison approval';warning.append(title);
+    const title=document.createElement('strong');title.textContent='Supplier / beneficiary registration alerts';warning.append(title);
     for(const v of pending){
-     const row=document.createElement('div');row.textContent=v.name+' — '+({pending_review:'Awaiting Procurement review',pending_finance:'Awaiting Finance approval',returned:'Returned for correction',needs_completion:'Registration incomplete'}[v.status]||'Not approved');
+     const row=document.createElement('div');row.textContent=v.name+' — '+(v.status==='approved'?'Beneficiary bank ownership proof missing':({pending_review:'Supplier not approved — Awaiting Procurement review',pending_finance:'Supplier not approved — Awaiting Finance approval',returned:'Supplier not approved — Returned for correction',needs_completion:'Supplier not approved — Registration incomplete'}[v.status]||'Supplier not approved'))+(v.bank_proof_pending&&v.status!=='approved'?' · Beneficiary bank ownership proof missing':'');
      if(v.request_id){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Review vendor';button.onclick=()=>void registry.open({company:data.company_id,requestId:v.request_id,onClosed:paint,preserveComparison:true});row.append(' ',button);}
      warning.append(row);
     }
@@ -36,7 +36,7 @@ window.SupplierVendorRegistry={
    for(const entry of companies){const o=n('option',entry.name,select);o.value=entry.id;}
    select.value=c;select.disabled=!!openOptions.requestId||!!preselected;select.onchange=()=>void paint(select.value);
    const close=n('button','Close',root);close.type='button';close.onclick=()=>dialog.close();
-   n('p','Initial bank details and proof are submitted securely with the request. Do not use the vendor for payment until final approval and PRAS verification.',root);
+   n('p','Bank account details are submitted securely. Registration documents and bank certificate are optional at intake; the payment cannot be uploaded to the bank until the creator supplies its ownership certificate.',root);
    const rows=await rpc('vendor_request_queue',{p_company:c,...(openOptions.requestId?{p_request:openOptions.requestId}:{})});
    if(generation!==seq||!dialog.open)return;
    status.textContent='';
@@ -60,16 +60,22 @@ window.SupplierVendorRegistry={
     mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
     const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
     const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
-    name.required=currency.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
+    const kindSelect=n('select','',n('label','Supplier type ',form));kindSelect.setAttribute('aria-label','Supplier type');kindSelect.required=true;
+    for(const [v,label] of [['','Select supplier type'],['local_individual','Local individual'],['local_company','Local company'],['international','International supplier']])n('option',label,kindSelect).value=v;
+    const entityType=n('select','',n('label','Entity type ',form));entityType.setAttribute('aria-label','Entity type');
+    for(const [v,label] of [['','Select type'],['company','Company'],['individual','Individual']])n('option',label,entityType).value=v;
+    const nationalAddress=field('National address'),bankAddress=field('Bank address'),beneficiaryAddress=field('Beneficiary address');
+    for(const f of [nationalAddress,bankAddress,beneficiaryAddress])f.maxLength=500;
+    name.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
     const legal=field('Legal registration country code'),commercial=field('Business / Commercial Registration number'),tax=field('Tax Registration / VAT number');
     legal.maxLength=2;legal.pattern='[A-Za-z]{2}';
     commercial.maxLength=tax.maxLength=40;
-    phone.required=email.required=legal.required=commercial.required=true;
+
     const evidenceTitles={commercial:'Commercial Registration certificate',zakat:'Zakat certificate',address:'National Address',vat:'VAT registration certificate'};
-    const taxStatus=n('select','',n('label','Tax registration status ',form));taxStatus.setAttribute('aria-label','Tax registration status');taxStatus.required=true;
+    const taxStatus=n('select','',n('label','Tax registration status ',form));taxStatus.setAttribute('aria-label','Tax registration status');
     for(const [value,title] of [['','Choose tax status'],['registered','Registered'],['not_registered','Not registered'],['not_applicable','Not applicable']])n('option',title,taxStatus).value=value;
     const evidence=n('fieldset','',form);n('legend','Supplier registration documents',evidence);
-    n('p','Upload PDF, JPEG or PNG, up to 2 MiB each. Foreign suppliers can attach an equivalent or explain why Zakat or National Address does not apply.',evidence);
+    n('p','All registration attachments are optional. PDF, JPEG or PNG, up to 2 MiB each.',evidence);
     const docs={};
     for(const [kind,title] of Object.entries(evidenceTitles)){
      const row=n('div','',evidence);
@@ -79,16 +85,18 @@ window.SupplierVendorRegistry={
      docs[kind]={upload,reason,row};
     }
     function updateTax(){
-     const registered=taxStatus.value==='registered';tax.disabled=!(tax.required=registered);if(tax.disabled)tax.value='';
-     docs.vat.row.hidden=docs.vat.upload.disabled=!registered;docs.vat.upload.required=registered;
-     const foreign=legal.value.trim().length===2&&legal.value.trim().toUpperCase()!=='SA';
-     for(const k of ['zakat','address']){
-      const d=docs[k];d.reason.disabled=d.reason.parentElement.hidden=!foreign;
-      d.upload.required=!(foreign&&d.reason.value.trim());
-     }
-     docs.commercial.upload.required=true;
+     const type=kindSelect.value,local=type.startsWith('local_'),international=type==='international';
+     if(local){legal.value='SA';if(!currency.value)currency.value='SAR';}
+     legal.readOnly=local;
+     phone.required=email.required=currency.required=entityType.required=bankAddress.required=beneficiaryAddress.required=international;
+     entityType.parentElement.hidden=bankAddress.parentElement.hidden=beneficiaryAddress.parentElement.hidden=!international;
+     nationalAddress.parentElement.hidden=!local;
+     commercial.required=type==='local_company';
+     tax.required=false;tax.disabled=false;
+     for(const d of Object.values(docs)){d.upload.required=false;if(d.reason){d.reason.parentElement.hidden=true;d.reason.disabled=true;}}
+     docs.vat.row.hidden=false;docs.vat.upload.disabled=false;
     }
-    taxStatus.onchange=legal.oninput=updateTax;updateTax();
+    taxStatus.onchange=legal.oninput=updateTax;kindSelect.onchange=()=>{updateTax();if(bank)bankRequirements();};updateTax();
     async function registrationDocuments(){
      const data={};
      for(const [k,d] of Object.entries(docs)){
@@ -97,7 +105,8 @@ window.SupplierVendorRegistry={
       const file=d.upload.files[0];
       if(reason&&file)throw Error('Choose a document or give a reason, not both: '+evidenceTitles[k]+'.');
       if(reason){data[k]={reason};continue;}
-      if(!file||file.size>2097152||!['application/pdf','image/jpeg','image/png'].includes(file.type))
+      if(!file)continue;
+      if(file.size>2097152||!['application/pdf','image/jpeg','image/png'].includes(file.type))
        throw Error(evidenceTitles[k]+': attach a PDF, JPEG or PNG up to 2 MiB.');
       const content=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read document.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(file);});
       data[k]={filename:file.name,mime:file.type,content_base64:content};
@@ -133,12 +142,24 @@ window.SupplierVendorRegistry={
     country.value='SA';country.pattern='[A-Za-z]{2}';
     const intermediary=secureField('Intermediary bank name','text',false),intermediaryBic=secureField('Intermediary SWIFT / BIC','text',false);
     const kind=n('select','',n('label','Account ID format ',bank));kind.setAttribute('aria-label','Account ID format');n('option','IBAN',kind).value='iban';n('option','Account number',kind).value='account';
-    const proof=secureField('Bank proof','file');proof.accept='application/pdf,image/jpeg,image/png';
-    function bankRequirements(){secondary.required=!bank.disabled&&country.value.trim().toUpperCase()==='SA';}
+    const proof=secureField('Bank proof (optional at registration)','file',false);proof.accept='application/pdf,image/jpeg,image/png';
+    function bankRequirements(){
+      const local=kindSelect.value.startsWith('local_');
+      if(local){country.value='SA';kind.value='iban';}
+      country.readOnly=local;kind.disabled=local;
+      bankName.required=!bank.disabled&&kindSelect.value!=='local_individual';
+      secondary.required=!bank.disabled&&local;
+      bic.required=!bank.disabled&&!local&&kind.value==='account';
+      proof.required=false;
+    }
     country.oninput=kind.onchange=bankRequirements;bankRequirements();
     function resetSensitive(){number.value='';secondary.value='';proof.value='';}
     dialog.addEventListener('close',resetSensitive,{once:true});
-    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';legal.value=x?.legal_registration_country||'';taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
+    function setPolicy(x){
+      const p=x?.registration_policy||{};kindSelect.value=p.kind||'';
+      kindSelect.disabled=!!p.kind;entityType.value=p.entity_type||'';nationalAddress.value=p.national_address||'';bankAddress.value=p.bank_address||'';beneficiaryAddress.value=p.beneficiary_address||'';
+    }
+    mode.onchange=()=>{const x=current.get(mode.value);setPolicy(x);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';legal.value=x?.legal_registration_country||'';taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
     if(preselected&&!correction){
       const existing=current.get(identity(preselected.id));
       if(existing){mode.value=identity(preselected.id);mode.onchange();}
@@ -149,7 +170,7 @@ window.SupplierVendorRegistry={
       }
     }
     if(correction){
-      mode.disabled=history.disabled=history.hidden=true;name.readOnly=true;commercial.value=correction.commercial_registration||'';legal.value=correction.legal_registration_country||'';taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
+      mode.disabled=history.disabled=history.hidden=true;setPolicy(correction);name.readOnly=true;commercial.value=correction.commercial_registration||'';legal.value=correction.legal_registration_country||'';taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
       name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
       bank.hidden=bank.disabled=correction.expected_version>0;bankRequirements();
       n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);
@@ -159,10 +180,12 @@ window.SupplierVendorRegistry={
       let sealedPayload=null;
       try{
         const registration=await registrationDocuments();
+        registration.policy={kind:kindSelect.value,entity_type:entityType.value,national_address:nationalAddress.value,bank_address:bankAddress.value,beneficiary_address:beneficiaryAddress.value};
+        if(kindSelect.value.startsWith('local_')&&!currency.value.trim())currency.value='SAR';
         if(initial){
-          const f=proof.files[0];if(!f||!['application/pdf','image/jpeg','image/png'].includes(f.type)||f.size>4000000)throw Error('Provide a PDF, JPEG or PNG bank proof up to 4 MB.');
-          const proofData=await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read bank proof.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f);});
-          sealedPayload={bank:bankName.value,holder:holder.value,country:country.value.toUpperCase(),currency:currency.value.toUpperCase(),bic:bic.value||null,intermediary:intermediary.value||null,intermediary_bic:intermediaryBic.value||null,kind:kind.value,number:number.value,account_number:secondary.value||null,proof_name:f.name,proof_mime:f.type,proof_base64:proofData};
+          const f=proof.files[0];if(f&&(!['application/pdf','image/jpeg','image/png'].includes(f.type)||f.size>2097152))throw Error('Provide a PDF, JPEG or PNG bank proof up to 2 MiB.');
+          const proofData=f?await new Promise((resolve,reject)=>{const reader=new FileReader();reader.onerror=()=>reject(Error('Could not read bank proof.'));reader.onload=()=>resolve(String(reader.result).split(',')[1]);reader.readAsDataURL(f);}):null;
+          sealedPayload={bank:bankName.value,holder:holder.value,country:country.value.toUpperCase(),currency:currency.value.toUpperCase(),bic:bic.value||null,intermediary:intermediary.value||null,intermediary_bic:intermediaryBic.value||null,kind:kind.value,number:number.value,account_number:secondary.value||null,proof_name:f?.name||null,proof_mime:f?.type||null,proof_base64:proofData};
         }
         if(correction){
           const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value,p_documents:registration};
@@ -206,7 +229,10 @@ window.SupplierVendorRegistry={
      }
     }
     if(stage){
-     if(x.expected_version===0){
+     if(x.expected_version===0&&x.registration_policy?.bank_proof_pending===true){
+      const message=n('p','Beneficiary bank ownership proof missing. Payment upload will be blocked until the creator completes it.',row);message.style.color='#991b1b';
+     }
+     if(x.expected_version===0&&x.registration_policy?.bank_proof_pending!==true){
       const evidence=n('button','Open masked bank proof',row);evidence.type='button';
       evidence.onclick=async()=>{
        evidence.disabled=true;

@@ -147,6 +147,11 @@ window.createPrasPaymentHandoff = ({rpc,feedback,documents,refreshExecution,proo
 
   function render(record,treasury) {
     const row = document.createElement('li');
+    if(treasury&&record.registration_proof_pending===true){
+      const name=document.createElement('strong');name.textContent=record.beneficiary||'Beneficiary';row.append(name);
+      const notice=document.createElement('p');notice.className='pras-feedback';notice.dataset.error='true';notice.textContent='Contact the payment creator to complete the beneficiary bank ownership certificate. The payment is unavailable for bank upload until the registration is complete.';row.append(notice);
+      return row;
+    }
     requestSummary(row, record);
     row.append(documents.button(record.id,record.reference));
     if (treasury && record.actionable && record.can_approve!==false && record.payment_method==='bank_transfer') {
