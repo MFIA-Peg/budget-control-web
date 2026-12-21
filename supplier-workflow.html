@@ -2,13 +2,13 @@
 <html lang="en" data-erp data-erp-guide="workflow">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-EfzF/BgbVT54lTqDz2q3zPGLwqoW4WocKC/xrfYT/ug='; object-src 'none'; base-uri 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-lyHiiUq82SgJZETjXFhlG0BSHhmiwlGeZTajczo0WHg='; object-src 'none'; base-uri 'none'; worker-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
 <script src="./supplier-pricing-navigation.js?v=8"></script>
-<script src="./supplier-vendor-registry.js?v=3"></script>
+<script src="./supplier-vendor-registry.js?v=4"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=5"></script>
@@ -436,6 +436,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   if(!issuanceGroup)byId('comparison-title').textContent=report.title||report.comparison_no;
   comparisonFeedback.textContent=partialTechnicalReport?'Showing the assigned items only; the full technical report could not be loaded.':'';
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical});
+  if(stage==='finance')void SupplierVendorRegistry.notice({rpc,registry:stageVendorRegistry,comparisonId:id,host:reportContent});
   if(scopedReview)reportContent.querySelector('.report-head')?.after(node('p','This report and its totals cover only items at this review stage.'));
   if(issuer)renderIssuerDiscountTotals(lines);
   SupplierComparisonReport.hydratePriceNotes?.(reportContent);
@@ -1157,6 +1158,7 @@ function selectInboxStage(requested,updateUrl){
   }
   const description=issuance?(entry.supplier?lines.length+(lines.length===1?' approved line':' approved lines'):'The approved offer could not be verified. Refresh the queue before recording issuance.'):lines.length+(lines.length===1?' line in this stage':' lines in this stage');
   group.append(header,node('p',description));section.append(group);
+  if(activeStage==='finance')void SupplierVendorRegistry.notice({rpc,registry:stageVendorRegistry,comparisonId:lines[0].comparison_id,host:group});
  }
  if(!comparisons.size&&!preliminary.length)section.append(node('p',activeStage==='completed'?'No completed workflow movements.':'No items are awaiting action in this stage.'));
  if(activeStage==='completed'){

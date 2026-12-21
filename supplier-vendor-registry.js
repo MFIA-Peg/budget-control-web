@@ -3,28 +3,59 @@ const norm=x=>String(x??'').trim().toLowerCase();
 const identity=x=>String(x??'');
 const exists=(rows,c,r,p,d=null)=>rows.some(x=>identity(x.company_id)===identity(c)&&x.role_code===r&&x.permission_code===p&&(d===null||identity(x.department_id)===identity(d)));
 window.SupplierVendorRegistry={
- boot({rpc,onCatalogChanged}){
+ async notice({rpc,registry,comparisonId,host}){
+  const warning=document.createElement('section');warning.className='panel vendor-approval-warning';warning.setAttribute('role','status');
+  warning.style.cssText='padding:.65rem;border:1px solid #d7a23b;border-radius:5px;background:#fff8df;margin:.5rem 0;color:#70460b';
+  warning.textContent='Checking vendor approval…';host.append(warning);
+  const paint=async()=>{
+   try{
+    const data=await rpc('vendor_comparison_status',{p_comparison_id:comparisonId});
+    if(!warning.isConnected)return;
+    const pending=(data.vendors||[]).filter(v=>v.status!=='approved');
+    warning.hidden=!pending.length;warning.replaceChildren();
+    if(!pending.length)return;
+    const title=document.createElement('strong');title.textContent='Vendor approval required before final comparison approval';warning.append(title);
+    for(const v of pending){
+     const row=document.createElement('div');row.textContent=v.name+' — '+({pending_review:'Awaiting Procurement review',pending_finance:'Awaiting Finance approval',returned:'Returned for correction',needs_completion:'Registration incomplete'}[v.status]||'Not approved');
+     if(v.request_id){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Review vendor';button.onclick=()=>void registry.open({company:data.company_id,requestId:v.request_id,onClosed:paint,preserveComparison:true});row.append(' ',button);}
+     warning.append(row);
+    }
+    const refresh=document.createElement('button');refresh.type='button';refresh.className='secondary';refresh.textContent='Refresh vendor status';refresh.onclick=paint;warning.append(refresh);
+   }catch(e){if(warning.isConnected){warning.hidden=false;warning.textContent='Vendor approval could not be checked. Final approval still requires approved vendors. '+e.message;}}
+  };
+  await paint();
+ },
+ boot({rpc,onCatalogChanged,getCompany}){
   const n=(tag,txt='',host)=>{const el=document.createElement(tag);el.textContent=txt;if(host)host.append(el);return el;};
-  let dialog,root,grants=[],companies=[],seq=0,preserveComparison=false;
-  async function paint(c, correction=null){
+  let dialog,root,grants=[],companies=[],seq=0,preserveComparison=false,openOptions={};
+  async function paint(c, correction=null,preselected=null){
    const generation=++seq;
    root.replaceChildren();
    n('h2','Vendor Registry',root);const status=n('p','Loading…',root);
    const select=n('select','',n('label','Company ',root));select.setAttribute('aria-label','Company');
    for(const entry of companies){const o=n('option',entry.name,select);o.value=entry.id;}
-   select.value=c;select.onchange=()=>void paint(select.value);
+   select.value=c;select.disabled=!!openOptions.requestId||!!preselected;select.onchange=()=>void paint(select.value);
    const close=n('button','Close',root);close.type='button';close.onclick=()=>dialog.close();
    n('p','Initial bank details and proof are submitted securely with the request. Do not use the vendor for payment until final approval and PRAS verification.',root);
-   const rows=await rpc('vendor_request_queue',{p_company:c});
+   const rows=await rpc('vendor_request_queue',{p_company:c,...(openOptions.requestId?{p_request:openOptions.requestId}:{})});
    if(generation!==seq||!dialog.open)return;
    status.textContent='';
+   if(openOptions.requestId&&!rows.length)status.textContent='This request is not yet available for your review. Procurement may need to review it first.';
    const dept=grants.find(x=>identity(x.company_id)===identity(c)&&norm(x.department)==='procurement'&&x.role_code==='entry'&&x.permission_code==='add');
    const mutate=async(button,operation)=>{
     button.disabled=true;
-    try{await operation();try{if(!preserveComparison)await onCatalogChanged?.();}catch{}if(dialog.open)await paint(c);}
+    try{
+     const registered=await operation();
+     if(registered?.registered&&openOptions.onRegistered){
+      await openOptions.onRegistered(registered);if(dialog.open)dialog.close();return;
+     }
+     try{if(!preserveComparison||registered?.registered)await onCatalogChanged?.();}catch{}
+     if(dialog.open)await paint(c);
+    }
     catch(e){status.textContent=e.message;button.disabled=false;}
    };
-   if(dept){
+   if(dept&&(!openOptions.requestId||correction||rows.some(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected?.id)))){
+    if(!correction&&preselected?.status==='returned')correction=rows.find(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected.id))||null;
     const form=n('form','',root),mode=n('select','',n('label','Existing vendor (optional) ',form));
     mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
     const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
@@ -98,18 +129,29 @@ window.SupplierVendorRegistry={
     for(const x of catalog)n('option',x.name,mode).value=identity(x.id);
     const bank=n('fieldset','',form);n('legend','Initial bank details and proof',bank);
     const secureField=(title,type='text',needed=true)=>{const e=n('input','',n('label',title+' ',bank));e.type=type;e.required=needed;e.autocomplete='off';e.setAttribute('aria-label',title);return e};
-    const bankName=secureField('Bank name'),holder=secureField('Account holder'),country=secureField('Bank country code'),bic=secureField('SWIFT / BIC','text',false),number=secureField('IBAN or account number','password'),secondary=secureField('Secondary account number','password',false);
+    const bankName=secureField('Bank name'),holder=secureField('Account holder'),country=secureField('Bank country code'),bic=secureField('SWIFT / BIC','text',false),number=secureField('IBAN or account number','password'),secondary=secureField('Account number alongside IBAN','password',false);
     country.value='SA';country.pattern='[A-Za-z]{2}';
     const intermediary=secureField('Intermediary bank name','text',false),intermediaryBic=secureField('Intermediary SWIFT / BIC','text',false);
     const kind=n('select','',n('label','Account ID format ',bank));kind.setAttribute('aria-label','Account ID format');n('option','IBAN',kind).value='iban';n('option','Account number',kind).value='account';
     const proof=secureField('Bank proof','file');proof.accept='application/pdf,image/jpeg,image/png';
+    function bankRequirements(){secondary.required=!bank.disabled&&country.value.trim().toUpperCase()==='SA';}
+    country.oninput=kind.onchange=bankRequirements;bankRequirements();
     function resetSensitive(){number.value='';secondary.value='';proof.value='';}
     dialog.addEventListener('close',resetSensitive,{once:true});
-    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';legal.value=x?.legal_registration_country||'';taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;resetSensitive();};
+    mode.onchange=()=>{const x=current.get(mode.value);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';legal.value=x?.legal_registration_country||'';taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
+    if(preselected&&!correction){
+      const existing=current.get(identity(preselected.id));
+      if(existing){mode.value=identity(preselected.id);mode.onchange();}
+      else if(preselected.status==='needs_completion'){
+       hits.set(identity(preselected.id),preselected);n('option',preselected.name,result).value=identity(preselected.id);
+       result.value=identity(preselected.id);result.onchange();query.value=preselected.name;
+       status.textContent='Complete the selected supplier registration and bank details to use it in this comparison.';
+      }
+    }
     if(correction){
       mode.disabled=history.disabled=history.hidden=true;name.readOnly=true;commercial.value=correction.commercial_registration||'';legal.value=correction.legal_registration_country||'';taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
       name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
-      bank.hidden=bank.disabled=correction.expected_version>0;
+      bank.hidden=bank.disabled=correction.expected_version>0;bankRequirements();
       n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);
     }
     const submit=n('button',correction?'Resubmit to Procurement review':'Send to Procurement review',form);
@@ -126,11 +168,12 @@ window.SupplierVendorRegistry={
           const args={p_company:c,p_id:correction.id,p_revision:correction.request_revision,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value,p_documents:registration};
           if(initial)await rpc('vendor_request_resubmit_with_bank',{...args,p_bank:sealedPayload});
           else await rpc('vendor_contact_resubmit',args);
-          return;
+          return {registered:true,id:correction.supplier_id,name:correction.vendor_name};
         }
         await rpc('vendor_request_submit_with_bank',{
            p_company:c,p_department:dept.department_id,p_id:crypto.randomUUID(),p_name:name.value,p_phone:phone.value||null,p_email:email.value||null,p_currency:currency.value,p_supplier:x?.id||hits.get(result.value)?.id||null,p_expected_version:x?.version||0,p_bank:sealedPayload,p_commercial_registration:commercial.value||null,p_tax_registration:tax.value||null,p_legal_registration_country:legal.value.toUpperCase(),p_tax_registration_status:taxStatus.value,p_documents:registration
         });
+        return {registered:true,id:x?.id||hits.get(result.value)?.id||null,name:name.value};
       }finally{sealedPayload=null;resetSensitive();}
     },submit);};
    }
@@ -184,9 +227,9 @@ window.SupplierVendorRegistry={
    }
   }
   const registry={async open(options={}){
-   preserveComparison=options.preserveComparison===true;
+   preserveComparison=options.preserveComparison===true;openOptions=options;
    if(!dialog){dialog=n('dialog','',document.body);root=n('div','',dialog);}
-   dialog.showModal();root.replaceChildren();const t=n('p','Loading…',root);
+   dialog.showModal();if(options.onClosed)dialog.addEventListener('close',()=>void options.onClosed(),{once:true});root.replaceChildren();const t=n('p','Loading…',root);
    const bailout=n('button','Close',root);bailout.onclick=()=>dialog.close();
    try{
     grants=await rpc('my_pricing_assignments');
@@ -194,14 +237,16 @@ window.SupplierVendorRegistry={
     if(!companies.length)throw Error('No verified Supplier Pricing permissions.');
     const inComparison=preserveComparison&&grants.filter(g=>identity(g.department_id)===identity(options.department)&&g.role_code==='entry');
     const scope=inComparison&&[...new Set(inComparison.map(g=>identity(g.company_id)))];
-    if(dialog.open)await paint(scope?.length===1?scope[0]:companies[0].id);
+    const requested=options.company&&companies.find(x=>identity(x.id)===identity(options.company));
+    if(options.company&&!requested)throw Error('Company is outside your assigned Supplier Pricing access.');
+    if(dialog.open)await paint(requested?.id||(scope?.length===1?scope[0]:companies[0].id),null,options.preselected||null);
    }catch(e){t.textContent=e.message;if(!t.isConnected){root.replaceChildren();n('p',e.message,root);n('button','Close',root).onclick=()=>dialog.close();}}
   }};
   const addSupplier=document.getElementById('add-supplier');
   if(addSupplier&&onCatalogChanged){
    const shortcut=n('button','Supplier not listed? Request registration');shortcut.type='button';shortcut.className='secondary';
    addSupplier.after(shortcut);
-   shortcut.onclick=()=>void registry.open({preserveComparison:true,department:document.getElementById('department-id')?.value});
+   shortcut.onclick=()=>void registry.open({preserveComparison:true,company:getCompany?.(),department:document.getElementById('department-id')?.value});
   }
   return registry;
  }
