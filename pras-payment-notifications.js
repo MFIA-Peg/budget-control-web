@@ -9,7 +9,7 @@ window.createPrasPaymentNotifications = ({ rpc, feedback }) => {
   const status = '#payment-notification-feedback';
   const pageSize = 20;
   const dateTime = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Riyadh', dateStyle:'medium', timeStyle:'short' });
-  let timer;
+  let started = false;
   let version = 0;
   let request = 0;
   let page = [null];
@@ -78,18 +78,16 @@ window.createPrasPaymentNotifications = ({ rpc, feedback }) => {
   }
 
   function start() {
-    if (timer !== undefined) return;
-    void load([null],!panel.open);
-    timer = setInterval(() => {
-      if (!document.hidden && !panel.open && !loading) void load([null],true);
-    },60000);
+    if (started) return;
+    started = true;
+    // Notifications are loaded only when the user opens the panel.
+    if (panel.open) void load([null]);
   }
 
   function reset() {
     ++version;
     ++request;
-    clearInterval(timer);
-    timer = undefined;
+    started = false;
     loading = false;
     panel.open = false;
     list.replaceChildren();
@@ -102,7 +100,7 @@ window.createPrasPaymentNotifications = ({ rpc, feedback }) => {
     feedback(status,'');
   }
 
-  panel.addEventListener('toggle',() => { if (timer !== undefined && panel.open) void load([null]); });
+  panel.addEventListener('toggle',() => { if (started && panel.open) void load([null]); });
   refresh.onclick = () => load([null]);
   newer.onclick = () => load(page.slice(0,-1));
   older.onclick = () => load([...page,next]);
