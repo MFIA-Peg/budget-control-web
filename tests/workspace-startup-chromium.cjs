@@ -653,6 +653,64 @@ const origin='https://mock-budget.test';
     // Actual posting template still requires explicit amount and rejects formulas.
     draft={...draft,workflow:'approved',mayEdit:false,mayEnterActualCosts:true,mayEditOtherActuals:false};
     await page.locator('#register-reload').click();await page.locator('[data-actual-budget]').click();await page.getByRole('button',{name:'Excel Import',exact:true}).click();
+    // The new actual workbook uses one scope header, cost inputs only, and a mandatory real posting reference.
+    const [actualDownload]=await Promise.all([page.waitForEvent('download'),page.getByRole('button',{name:'Download actual cost template'}).click()]);
+    assert.equal(actualDownload.suggestedFilename(),'Project-Budget-Actual-Costs.xlsx');
+    const actualDownloadBytes=await fs.readFile(await actualDownload.path());
+    const simplified=await page.evaluate(async ({bytes,ref})=>{
+      const wb=new ExcelJS.Workbook();await wb.xlsx.load(new Uint8Array(bytes));
+      if(wb.getWorksheet('Actual Cost Information').getCell('B2').value!==ref)throw Error('Actual budget reference was not prefilled');
+      const sample={
+        'Materials':{'Description':'Posted pipe','Quantity':4,'Unit Price (SAR)':25},
+        'Direct Labor':{'Description':'Welder','Start Date':'2027-01-01','End Date':'2027-01-05','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Number of Workers':3,'Benefits (%)':10},
+        'Rented Equipment':{'Description':'Crane','Start Date':'2027-01-01','End Date':'2027-01-05','Monthly Rate (SAR)':6000,'Days per Monthly Rate':30},
+        'Logistics & Services':{'Description':'Delivery','Quantity':2,'Unit Price (SAR)':30},
+        'Subcontractors':{'Description':'Installation','Start Date':'2027-01-01','End Date':'2027-01-05','Lump Sum (SAR)':250},
+        'Project Assets':{'Description':'Machine','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Years)':1},
+        'Tools & Safety':{'Description':'Gloves','Quantity':2,'Unit Price (SAR)':15},
+        'Administrative & General':{'Description':'Permit','Lump Sum (SAR)':300}
+      };
+      let seq=0;
+      for(const [name,values] of Object.entries(sample)){
+        const sheet=wb.getWorksheet(name),ix=new Map();sheet.getRow(1).eachCell((c,i)=>ix.set(c.value,i));
+        for(const disallowed of ['Amount (SAR)','Budget Reference','Entry Type','Department'])if(ix.has(disallowed))throw Error('Repeated or computed field '+disallowed+' in '+name);
+        for(const [k,v] of Object.entries({...values,'Cost Class':name==='Project Assets'?'CAPEX / investment':'Variable OPEX','Date':'2027-01-05','Posting Document Reference':'SIMPLE-'+(++seq)}))sheet.getCell(2,ix.get(k)).value=v;
+      }
+      const valid=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      const sheet=wb.getWorksheet('Materials'),ix=new Map();sheet.getRow(1).eachCell((c,i)=>ix.set(c.value,i));
+      sheet.getCell(2,ix.get('Posting Document Reference')).value=null;
+      const missing=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      sheet.getCell(2,ix.get('Posting Document Reference')).value='SIMPLE-1';
+      wb.getWorksheet('Actual Cost Information').getCell('B2').value='WRONG-REF';
+      const wrong=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      wb.getWorksheet('Actual Cost Information').getCell('B2').value=ref;
+      const billing=wb.getWorksheet('Billing & Collections');
+      billing.getRow(2).values=['Issued invoice','SIMPLE-INV','','2027-02-01',1000];
+      billing.getRow(3).values=['Actual receipt','SIMPLE-RCPT','SIMPLE-INV','2027-04-15',800];
+      const mixed=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
+      return {valid,missing,wrong,mixed};
+    },{bytes:Array.from(actualDownloadBytes),ref:fixture.ref});
+    const actualInput=page.locator('#excel-file');
+    await actualInput.setInputFiles(path.join(root,'Project-Budget-Actual-Costs.xlsx'));
+    await page.getByText('Enter the open budget reference once in Actual Cost Information, cell B2.',{exact:true}).waitFor();
+    await actualInput.setInputFiles({name:'missing-source.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.missing)});
+    await page.getByText(/Posting Document Reference is required/).waitFor();assert.equal(await page.locator('#excel-import').count(),0);
+    await actualInput.setInputFiles({name:'wrong-reference.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.wrong)});
+    await page.getByText(/Budget Reference does not match the open budget/).first().waitFor();assert.equal(await page.locator('#excel-import').count(),0);
+    await actualInput.setInputFiles({name:'simple-mixed.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.mixed)});
+    await page.getByText(/Actual billing and collection entry is not assigned/).first().waitFor();assert.equal(await page.locator('#excel-import').count(),0);
+    await actualInput.setInputFiles({name:'simple-actual.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.valid)});
+    await page.getByText('8 validated row(s): 0 budget, 8 actual.',{exact:true}).waitFor();
+    const simplePreview=await page.locator('#excel-preview').innerText();
+    for(const amount of ['100.00 SAR','1,650.00 SAR','1,000.00 SAR','60.00 SAR','250.00 SAR','30.00 SAR','300.00 SAR'])assert(simplePreview.includes(amount),amount);
+    await page.locator('#excel-import').click();
+    assert.equal(await page.locator('[data-excel-remove]').count(),1);
+    assert.equal(await page.evaluate(()=>work.data.actual.labor[0].workers),'3');
+    assert.equal(await page.evaluate(()=>work.data.actual.materials[0].department),'Fabrication');
+    page.once('dialog',d=>d.accept());await page.locator('[data-excel-remove]').click();
+    await page.getByText('8 unsaved imported Excel row(s) removed. Saved actuals remain.',{exact:true}).last().waitFor();
+    assert.equal(await page.locator('[data-excel-remove]').count(),0);
+    assert.equal(await page.evaluate(()=>work.data.actual.labor.length),0);
     const actualFixtures=await page.evaluate(async ({bytes,ref})=>{
       const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
       const s=w.getWorksheet('Materials'),index=new Map();s.getRow(1).eachCell((c,i)=>index.set(c.value,i));
@@ -698,7 +756,14 @@ const origin='https://mock-budget.test';
     await page.locator('#excel-file').setInputFiles({name:'duplicate.xlsx',mimeType:contentType,buffer:Buffer.from(mixed)});
     await page.getByText(/Document reference already exists/).first().waitFor();
     assert.equal(await page.locator('#excel-import').count(),0);
-
+    await page.locator('#excel-file').setInputFiles({name:'simple-mixed.xlsx',mimeType:contentType,buffer:Buffer.from(simplified.mixed)});
+    await page.getByText('10 validated row(s): 0 budget, 10 actual.',{exact:true}).waitFor();
+    await page.locator('#excel-import').click();assert.equal(await page.locator('[data-excel-remove]').count(),1);
+    await page.locator('#save-record').click();await page.getByText('Actuals saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.actual.materials.length,3);assert.equal(draft.data.actual.labor[0].workers,'3');
+    assert.equal(draft.data.actual.labor[0].source,'SIMPLE-2');assert.equal(draft.data.actual.labor[0].amount,undefined);
+    assert.equal(draft.data.actual.labor[0].excelImportId,undefined);assert.equal(draft.data.actual.billing.length,4);
+    assert.equal(await page.locator('[data-excel-remove]').count(),0);
    }
    assert.deepEqual(errors,[],mode+' runtime or inline CSP errors');
    await ctx.close();
