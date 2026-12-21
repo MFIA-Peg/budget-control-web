@@ -225,6 +225,13 @@ html[data-pras-embed] main>section{margin:0;border:0;border-radius:0}
   <label>Department | القسم<select name="edit_employee_department" disabled></select></label>
   <label id="master-user-option" class="inline" hidden><input type="checkbox" name="pras_master_user" disabled> Master User (PRAS) — all operational roles in all companies; no Finance or Final Approval</label>
   <label id="operational-master-option" class="inline" hidden><input type="checkbox" name="operational_master_portals" disabled> Operational coverage: Project Budgeting and Supplier Pricing, all departments in this user’s company. No Finance or Final Approval.</label>
+  <fieldset id="finance-solo-option" hidden>
+   <legend>Finance Manager — solo operational mode</legend>
+   <p id="finance-solo-state" role="status"></p>
+   <p class="muted">Allows this Finance Manager to perform and approve their own transactions in this company’s three operational portals. Bank-side external approval, payment proof, limits and audit remain required. Other users’ assignments remain unchanged.</p>
+   <label>Activation / deactivation reason<input id="finance-solo-reason" maxlength="500" autocomplete="off"></label>
+   <button type="button" id="finance-solo-toggle" class="secondary">Enable solo mode</button>
+  </fieldset>
   <p id="user-details-org-feedback" class="muted" role="status"></p>
   <p id="user-details-feedback" class="muted" role="status"></p>
   <div class="actions">
@@ -760,13 +767,14 @@ function setUserDetailsEdit(active){
 }
 async function openUserDetails(member){
  if(!isSystemAdministrator())return;
- const state={member,email:member.email||'',profile:null,organization:null,master:null,operationalMaster:null};
+ const state={member,email:member.email||'',profile:null,organization:null,master:null,operationalMaster:null,financeSolo:null};
  userDetails=state;
  const fields=userDetailsForm.elements;
  $('#admin-username-label').hidden=member.system_admin!==true;
  $('#master-user-option').hidden=member.system_admin===true;
  fields.namedItem('pras_master_user').checked=false;
  $('#operational-master-option').hidden=true;
+ $('#finance-solo-option').hidden=true;$('#finance-solo-reason').value='';
  fields.namedItem('operational_master_portals').checked=false;
  fields.namedItem('admin_username').value=member.username||'';
  fields.namedItem('name').value=member.display_name||member.username||'';
@@ -780,17 +788,19 @@ async function openUserDetails(member){
  window.frameElement?.scrollIntoView({block:'start',inline:'nearest'});
  userDetailsDialog.showModal();
  try{
-  const [profile,organization,master,operationalMaster]=await Promise.all([
+  const [profile,organization,master,operationalMaster,financeSolo]=await Promise.all([
    rpc('user_contact_profile',{p_user_id:member.user_id}),
    rpc('employee_home_read',{p_user:member.user_id}).catch(()=>null),
    member.system_admin?Promise.resolve(null):rpc('pras_master_user_read',{p_user:member.user_id}).catch(()=>null),
-   member.system_admin?Promise.resolve(null):rpc('operational_master_portals_read',{p_user:member.user_id}).catch(()=>null)
+   member.system_admin?Promise.resolve(null):rpc('operational_master_portals_read',{p_user:member.user_id}).catch(()=>null),
+   member.system_admin?Promise.resolve(null):rpc('finance_solo_read',{p_member:member.user_id}).catch(()=>null)
   ]);
-  state.profile=profile;state.organization=organization;state.master=master;state.operationalMaster=operationalMaster;
+  state.profile=profile;state.organization=organization;state.master=master;state.operationalMaster=operationalMaster;state.financeSolo=financeSolo;
   if(userDetails!==state||!userDetailsDialog.open)return;
   fields.namedItem('pras_master_user').checked=state.master===true;
   $('#operational-master-option').hidden=!state.operationalMaster?.available;
   fields.namedItem('operational_master_portals').checked=state.operationalMaster?.enabled===true;
+  renderFinanceSoloOption(state);
   fields.namedItem('name').value=state.profile.name||'';
   fields.namedItem('address').value=state.profile.address||'';
   const home=organization?.home;
@@ -802,6 +812,28 @@ async function openUserDetails(member){
   userDetailsEdit.disabled=member.system_admin===true&&!member.self;
  }catch(e){if(userDetails===state&&userDetailsDialog.open)userDetailsFeedback.textContent=e.message;}
 }
+function renderFinanceSoloOption(state){
+ const solo=state.financeSolo;
+ $('#finance-solo-option').hidden=!solo?.available;
+ $('#finance-solo-state').textContent=solo?.enabled?(solo.effective?'Enabled for this company.':'Stored but blocked: required Finance assignments missing.'):'Disabled.';
+ $('#finance-solo-toggle').textContent=solo?.enabled?'Disable solo mode':'Enable solo mode';
+ $('#finance-solo-toggle').disabled=!solo?.enabled&&!solo?.eligible;
+}
+$('#finance-solo-toggle').onclick=async()=>{
+ const state=userDetails,solo=state?.financeSolo,button=$('#finance-solo-toggle');
+ if(!isSystemAdministrator()||!solo?.available||button.disabled)return;
+ const reason=$('#finance-solo-reason').value.trim();
+ if(!reason){$('#finance-solo-state').textContent='Enter a reason before changing this authority.';return;}
+ const enable=!solo.enabled;
+ if(!confirm(enable?'Allow this Finance Manager to approve their own transactions in this company?':'Disable solo operational mode?'))return;
+ button.disabled=true;
+ try{
+  await rpc('finance_solo_set',{p_member:state.member.user_id,p_company:solo.company_id,p_enabled:enable,p_reason:reason});
+  const latest=await rpc('finance_solo_read',{p_member:state.member.user_id});
+  if(userDetails!==state)return;
+  state.financeSolo=latest;$('#finance-solo-reason').value='';renderFinanceSoloOption(state);
+ }catch(e){if(userDetails===state){$('#finance-solo-state').textContent=e.message;button.disabled=false;}}
+};
 userDetailsEdit.onclick=()=>{if(!userDetails?.profile||!isSystemAdministrator())return;setUserDetailsEdit(true);userDetailsForm.elements.namedItem(userDetails.member.system_admin?'admin_username':'name').focus();};
 userDetailsReset.onclick=()=>{if(userDetails)void resetPass(userDetails.member,userDetailsReset);};
 userDetailsClose.onclick=()=>{if(!passwordResetInProgress&&!userDetailsSave.disabled)userDetailsDialog.close();};
