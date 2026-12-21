@@ -51,8 +51,11 @@
   comparisons.className = 'pricing-workflow-tab';
   row.append(comparisons);
   const registryButton=element('button','Vendor Registry');registryButton.type='button';registryButton.className='pricing-workflow-tab';registryButton.hidden=true;
-  let registryAction=null,registryAllowed=false;
-  registryButton.onclick=()=>{reportOpen(false);registryAction?.();};
+  const reviewButton=element('button','Vendor registration reviews');reviewButton.type='button';reviewButton.className='pricing-workflow-tab';reviewButton.hidden=true;
+  let registryAction=null,registryAllowed=false,reviewAllowed=false,currentView='';
+  const refreshVendorActions=()=>{registryButton.hidden=!registryAction||!registryAllowed;reviewButton.hidden=!registryAction||!reviewAllowed||!['purchasing','review-queue'].includes(currentView);};
+  reviewButton.onclick=()=>{reportOpen(false);registryAction?.({reviewOnly:true});};
+  registryButton.onclick=()=>{reportOpen(false);registryAction?.({});};
   row.append(registryButton);
   const stageLinks = new Map(stages.map(([stage, label]) => {
    const link = makeLink(label, './supplier-workflow.html?stage=' + stage, stage);
@@ -65,7 +68,7 @@
    menu.append(link);
    return [view, link];
   }));
-  row.append(reportButton);
+  row.append(reviewButton,reportButton);
   nav.replaceChildren(row, menu);
   reportButton.onclick = event => reportOpen(menu.hidden, event.detail === 0);
   nav.addEventListener('keydown', event => {
@@ -80,11 +83,10 @@
    if (!nav.contains(event.relatedTarget)) reportOpen(false);
   });
   return {
-   update({ canRead, canCreate = false, canManageStages, canOverseeWorkflow = false, allowedStages }) {
+   update({ canRead, canCreate = false, canRegisterVendor = canCreate, canManageStages, canOverseeWorkflow = false, allowedStages }) {
     comparisons.textContent = canOverseeWorkflow ? 'All Comparisons' : 'My Comparisons';
     comparisons.hidden = !(canRead||canCreate);
-    registryAllowed=canCreate||allowedStages.includes('purchasing')||allowedStages.includes('finance');
-    registryButton.hidden=!registryAction||!registryAllowed;
+    registryAllowed=canRegisterVendor||allowedStages.includes('finance');reviewAllowed=allowedStages.includes('purchasing');refreshVendorActions();
     const canTrack=canRead||canOverseeWorkflow||allowedStages.length>0;
     reportButton.hidden = !canTrack;
     for(const [view,link] of reportLinks)link.hidden=view==='open-status'?!canTrack:!canRead;
@@ -96,12 +98,13 @@
     nav.hidden = !canRead && !canCreate && !canManageStages && !allowedStages.length;
    },
    setRegistryAction(action) {
-    registryAction=action;registryButton.hidden=!registryAction||!registryAllowed;
+    registryAction=action;refreshVendorActions();
    },
    setReportAvailable(available) {
     reportLinks.get('report').hidden = !available;
    },
    setCurrent(view) {
+    currentView=view;refreshVendorActions();
     for (const [key, link] of [['comparisons', comparisons], ...stageLinks, ...reportLinks]) {
      if (view === key) link.setAttribute('aria-current', 'page');
      else link.removeAttribute('aria-current');

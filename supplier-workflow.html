@@ -2,14 +2,15 @@
 <html lang="en" data-erp data-erp-guide="workflow">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-sZ3pJjhq9oGSeYxskzoz9ek0WN97SQ8u6RPMkIHpMhw='; object-src 'none'; base-uri 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-gNBIUCdbR0/2JlRFNocPacvNt2NAkz+GwxT3UKLgjJI='; object-src 'none'; base-uri 'none'; worker-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=9"></script>
+<script src="./supplier-pricing-navigation.js?v=10"></script>
 <link rel="stylesheet" href="./supplier-vendor-registry.css?v=1">
-<script src="./supplier-vendor-registry.js?v=wizard-1"></script>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=3"></script>
+<script src="./supplier-vendor-registry.js?v=country-search-1"></script>
 <link rel="stylesheet" href="./supplier-comparison-report.css?v=6">
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=5"></script>
@@ -153,7 +154,7 @@ async function rpc(operation,args={}){
  return body?JSON.parse(body):null;
 }
 const stageVendorRegistry=SupplierVendorRegistry.boot({rpc});
-workflowNav.setRegistryAction(()=>void stageVendorRegistry.open());
+workflowNav.setRegistryAction(options=>void stageVendorRegistry.open(options));
 async function inboxWithTechnicalAlternatives(args){
  if(args)try{
   // Use the deployed REST name: PostgreSQL truncated the original migration identifier to 63 bytes.
