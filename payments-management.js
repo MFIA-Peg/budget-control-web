@@ -839,17 +839,26 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       workspace.hidden = false;
       status.hidden = true;
       if (state === 'mfa_required') { location.replace('./'); return; }
-      void loadBankSections();
-      void initializeRegistry(id);
-      void reloadFinanceBudgetAccess(id);
-      void workflow.refresh();
-      void rpc('role_navigation_access').then(access => {
+      // Discover operational roles before starting secondary bank/report work.
+      // Large background fan-outs previously competed with the user's first view.
+      const roleNavigation=rpc('role_navigation_access').then(access => {
         if (id===generation) $('#pras-role-visibility').dataset.financeOverview = access ? 'yes' : 'no';
       }).catch(error => {
         if (id===generation) feedback('#access-status',error.message,true);
       });
-      void paymentBackup.initialize();
-      void masterReviewBackup.initialize();
+      const primary=Promise.allSettled([roleNavigation,workflow.refresh()]);
+      const secondary=async()=>{
+        await primary;
+        if(id!==generation)return;
+        const bankFirst=location.hash.startsWith('#accounts/');
+        if(bankFirst)await loadBankSections();
+        if(id!==generation)return;
+        await Promise.allSettled([initializeRegistry(id),reloadFinanceBudgetAccess(id)]);
+        if(id!==generation)return;
+        await Promise.allSettled([paymentBackup.initialize(),masterReviewBackup.initialize()]);
+        if(id!==generation)return;
+        if(!bankFirst)await loadBankSections();
+      };
       try {
         const result=await operatingAccess();
         if (id !== generation) return;
@@ -861,10 +870,12 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
             notifications.start();
           }
         }
+        void secondary();
       } catch {
         if (id === generation) {
           status.hidden = false;
           status.textContent = 'Could not load beneficiary review access. Reload to try again.';
+          void secondary();
         }
       }
     } catch (error) {
