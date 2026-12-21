@@ -1,6 +1,25 @@
 (()=>{'use strict';
 const norm=x=>String(x??'').trim().toLowerCase();
 const identity=x=>String(x??'');
+// ISO alpha-2 country codes, matching the existing PRAS bank-account country register.
+const countryCodes='AD AE AF AG AI AL AM AO AQ AR AS AT AU AW AX AZ BA BB BD BE BF BG BH BI BJ BL BM BN BO BQ BR BS BT BV BW BY BZ CA CC CD CF CG CH CI CK CL CM CN CO CR CU CV CW CX CY CZ DE DJ DK DM DO DZ EC EE EG EH ER ES ET FI FJ FK FM FO FR GA GB GD GE GF GG GH GI GL GM GN GP GQ GR GS GT GU GW GY HK HM HN HR HT HU ID IE IL IM IN IO IQ IR IS IT JE JM JO JP KE KG KH KI KM KN KP KR KW KY KZ LA LB LC LI LK LR LS LT LU LV LY MA MC MD ME MF MG MH MK ML MM MN MO MP MQ MR MS MT MU MV MW MX MY MZ NA NC NE NF NG NI NL NO NP NR NU NZ OM PA PE PF PG PH PK PL PM PN PR PS PT PW PY QA RE RO RS RU RW SA SB SC SD SE SG SH SI SJ SK SL SM SN SO SR SS ST SV SX SY SZ TC TD TF TG TH TJ TK TL TM TN TO TR TT TV TW TZ UA UG UM US UY UZ VA VC VE VG VI VN VU WF WS YE YT ZA ZM ZW'.split(' ');
+const regionName=typeof Intl.DisplayNames==='function'?new Intl.DisplayNames(['en'],{type:'region'}):null;
+const countryLabel=code=>(regionName?.of(code)||code)+' ('+code+')';
+const countryOptions=countryCodes.map(code=>({code,label:countryLabel(code)})).sort((a,b)=>a.label.localeCompare(b.label,'en'));
+function setCountry(control,value){
+ const code=String(value??'').trim().toUpperCase();
+ // Keep existing saved codes available, without allowing invented codes in a new record.
+ if(/^[A-Z]{2}$/.test(code)&&!Array.from(control.options).some(x=>x.value===code)){
+  control.add(new Option(code+' (saved country code)',code));
+ }
+ const changed=control.value!==code;control.value=code;
+ if(changed)control.dispatchEvent(new Event('change',{bubbles:true}));
+}
+function countryLock(control,locked){
+ control.disabled=locked;
+ if(!locked)window.enhancePortalDropdowns?.(control.parentElement);
+}
+
 const exists=(rows,c,r,p,d=null)=>rows.some(x=>identity(x.company_id)===identity(c)&&x.role_code===r&&x.permission_code===p&&(d===null||identity(x.department_id)===identity(d)));
 window.SupplierVendorRegistry={
  async notice({rpc,registry,comparisonId,host}){
@@ -58,7 +77,7 @@ window.SupplierVendorRegistry={
     }
     catch(e){status.textContent=e.message;button.disabled=false;}
    };
-   if(dept&&(!openOptions.requestId||correction||rows.some(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected?.id)))){
+   if(dept&&(!openOptions.reviewOnly||correction)&&(!openOptions.requestId||correction||rows.some(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected?.id)))){
     if(!correction&&preselected?.status==='returned')correction=rows.find(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected.id))||null;
     const form=n('form','',body),mode=n('select','',n('label','Existing vendor (optional) ',form));form.className='vr-wizard';form.noValidate=true;form.hidden=true;
     mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
@@ -71,8 +90,13 @@ window.SupplierVendorRegistry={
     const nationalAddress=field('National address'),bankAddress=field('Bank address'),beneficiaryAddress=field('Beneficiary address');
     for(const f of [nationalAddress,bankAddress,beneficiaryAddress])f.maxLength=500;
     name.required=true;currency.pattern='[A-Za-z]{3}';currency.maxLength=3;
-    const legal=field('Legal registration country code'),commercial=field('Business / Commercial Registration number'),tax=field('Tax Registration / VAT number');
-    legal.maxLength=2;legal.pattern='[A-Za-z]{2}';
+    const makeCountry=(host,title,required=false)=>{
+      const control=n('select','',n('label',title+' ',host));control.setAttribute('aria-label',title);
+      control.dataset.alwaysSearch='true';control.required=required;control.add(new Option('Select country',''));
+      for(const option of countryOptions)control.add(new Option(option.label,option.code));
+      return control;
+    };
+    const legal=makeCountry(form,'Legal registration country code'),commercial=field('Business / Commercial Registration number'),tax=field('Tax Registration / VAT number');
     commercial.maxLength=tax.maxLength=40;
 
     const evidenceTitles={commercial:'Commercial Registration certificate',zakat:'Zakat certificate',address:'National Address',vat:'VAT registration certificate'};
@@ -90,8 +114,8 @@ window.SupplierVendorRegistry={
     }
     function updateTax(){
      const type=kindSelect.value,local=type.startsWith('local_'),international=type==='international';
-     if(local){legal.value='SA';if(!currency.value)currency.value='SAR';}
-     legal.readOnly=local;
+     if(local){setCountry(legal,'SA');if(!currency.value)currency.value='SAR';}
+     countryLock(legal,local);
      phone.required=email.required=currency.required=entityType.required=bankAddress.required=beneficiaryAddress.required=international;
      entityType.parentElement.hidden=bankAddress.parentElement.hidden=beneficiaryAddress.parentElement.hidden=!international;
      nationalAddress.parentElement.hidden=!local;
@@ -100,7 +124,7 @@ window.SupplierVendorRegistry={
      for(const d of Object.values(docs)){d.upload.required=false;if(d.reason){d.reason.parentElement.hidden=true;d.reason.disabled=true;}}
      docs.vat.row.hidden=false;docs.vat.upload.disabled=false;
     }
-    taxStatus.onchange=legal.oninput=updateTax;kindSelect.onchange=()=>{updateTax();if(bank)bankRequirements();};updateTax();
+    taxStatus.onchange=legal.onchange=updateTax;kindSelect.onchange=()=>{updateTax();if(bank)bankRequirements();};updateTax();
     async function registrationDocuments(){
      const data={};
      for(const [k,d] of Object.entries(docs)){
@@ -142,28 +166,30 @@ window.SupplierVendorRegistry={
     for(const x of catalog)n('option',x.name,mode).value=identity(x.id);
     const bank=n('fieldset','',form);n('legend','Initial bank details and proof',bank);
     const secureField=(title,type='text',needed=true)=>{const e=n('input','',n('label',title+' ',bank));e.type=type;e.required=needed;e.autocomplete='off';e.setAttribute('aria-label',title);return e};
-    const bankName=secureField('Bank name'),holder=secureField('Account holder'),country=secureField('Bank country code'),bic=secureField('SWIFT / BIC','text',false),number=secureField('IBAN or account number','password'),secondary=secureField('Account number alongside IBAN','password',false);
-    country.value='SA';country.pattern='[A-Za-z]{2}';
+    const bankName=secureField('Bank name'),holder=secureField('Account holder'),country=makeCountry(bank,'Bank country code',true),bic=secureField('SWIFT / BIC','text',false),number=secureField('IBAN or account number','password'),secondary=secureField('Account number alongside IBAN','password',false);
+    setCountry(country,'SA');
+    n('small','Enter the IBAN if the account uses IBAN; otherwise enter the domestic account number.',number.parentElement);
+    n('small','Enter the domestic bank account number separately when an IBAN is used.',secondary.parentElement);
     const intermediary=secureField('Intermediary bank name','text',false),intermediaryBic=secureField('Intermediary SWIFT / BIC','text',false);
     const kind=n('select','',n('label','Account ID format ',bank));kind.setAttribute('aria-label','Account ID format');n('option','IBAN',kind).value='iban';n('option','Account number',kind).value='account';
     const proof=secureField('Bank proof (optional at registration)','file',false);proof.accept='application/pdf,image/jpeg,image/png';
     function bankRequirements(){
       const local=kindSelect.value.startsWith('local_');
-      if(local){country.value='SA';kind.value='iban';}
-      country.readOnly=local;kind.disabled=local;
+      if(local){setCountry(country,'SA');kind.value='iban';}
+      countryLock(country,local);kind.disabled=local;
       bankName.required=!bank.disabled&&kindSelect.value!=='local_individual';
       secondary.required=!bank.disabled&&local;
       bic.required=!bank.disabled&&!local&&kind.value==='account';
       proof.required=false;
     }
-    country.oninput=kind.onchange=bankRequirements;bankRequirements();
+    country.onchange=kind.onchange=bankRequirements;bankRequirements();
     function resetSensitive(){number.value='';secondary.value='';proof.value='';}
     dialog.addEventListener('close',resetSensitive,{once:true});
     function setPolicy(x){
       const p=x?.registration_policy||{};kindSelect.value=p.kind||'';
       kindSelect.disabled=!!p.kind;entityType.value=p.entity_type||'';nationalAddress.value=p.national_address||'';bankAddress.value=p.bank_address||'';beneficiaryAddress.value=p.beneficiary_address||'';
     }
-    mode.onchange=()=>{const x=current.get(mode.value);setPolicy(x);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';legal.value=x?.legal_registration_country||'';taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
+    mode.onchange=()=>{const x=current.get(mode.value);setPolicy(x);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';setCountry(legal,x?.legal_registration_country||'');taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
     if(preselected&&!correction){
       const existing=current.get(identity(preselected.id));
       if(existing){mode.value=identity(preselected.id);mode.onchange();}
@@ -174,7 +200,7 @@ window.SupplierVendorRegistry={
       }
     }
     if(correction){
-      mode.disabled=history.disabled=history.hidden=true;setPolicy(correction);name.readOnly=true;commercial.value=correction.commercial_registration||'';legal.value=correction.legal_registration_country||'';taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
+      mode.disabled=history.disabled=history.hidden=true;setPolicy(correction);name.readOnly=true;commercial.value=correction.commercial_registration||'';setCountry(legal,correction.legal_registration_country||'');taxStatus.value=correction.tax_registration_status||'';updateTax();tax.value=correction.tax_registration||'';
       name.value=correction.vendor_name;phone.value=correction.phone||'';email.value=correction.email||'';currency.value=correction.currency||'';
       bank.hidden=bank.disabled=correction.expected_version>0;bankRequirements();
       const correctionNote=n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);correctionNote.className='vr-correction';
@@ -200,6 +226,7 @@ window.SupplierVendorRegistry={
     place(0,mode.parentElement,historyPanel,name.parentElement,kindSelect.parentElement,entityType.parentElement,legal.parentElement);
     place(1,phone.parentElement,email.parentElement,currency.parentElement,nationalAddress.parentElement,beneficiaryAddress.parentElement,commercial.parentElement,taxStatus.parentElement,tax.parentElement);
     place(2,bank,bankAddress.parentElement);
+    if(!legal.disabled)countryLock(legal,false);if(!country.disabled)countryLock(country,false);
     // Account format first; retain the original inputs, existing disabled state and policy.
     bank.insertBefore(kind.parentElement,bankName.parentElement);
     const bankHint=n('p','Bank account details are submitted securely. A bank ownership certificate is optional at intake, but payment upload is blocked until the creator supplies it.',steps[2].section);bankHint.className='vr-notice';
