@@ -42,11 +42,14 @@
       pane('authorization','Bank Authorization','اعتماد الصرف في البنك','bank-authorization-panel'),
       pane('final-returns','Returned by Final Approver','المعادة من المعمّد النهائي','pras-final-bank-finance'),
       pane('monthly-budget','Monthly Payment Budget','موازنة الصرف الشهرية','payment-budget'),
-      pane('budgets','Fiscal Periods','الفترات المالية','fiscal-periods')),
+      pane('budgets','Fiscal Periods','الفترات المالية','fiscal-periods'),
+      pane('payment-holds','Beneficiary Payment Holds','إيقاف دفع المستفيد','beneficiary-payment-holds'),
+      pane('account-review','Bank Account Review','مراجعة الحسابات البنكية','bank-queue')),
     stage('handoff','Bank Officer','مسؤول البنوك',
       pane('incoming','For Bank Upload','الحركات للرفع على البنك','treasury-payment-section','treasury-handoff-panel'),
       pane('sent','Sent for Bank Authorization','المرسلة للاعتماد البنكي','bank-sent-panel','execution-panel'),
-      pane('bank-results','Bank Results','نتيجة البنك','pras-final-bank-officer')),
+      pane('bank-results','Bank Results','نتيجة البنك','pras-final-bank-officer'),
+      pane('account-review','Bank Account Review','مراجعة الحسابات البنكية','bank-queue')),
     stage('cash','Treasury','الخزينة',pane('cash','For Cash Payout','بانتظار الصرف النقدي','pras-cash-batches'),
       pane('banks','Bank Accounts','حسابات البنوك','pras-master-data'),
       pane('cash_boxes','Cash Boxes','الصناديق النقدية','pras-master-data')),
@@ -119,6 +122,7 @@
       ? !operations.hidden : !review.hidden && !get('accounting-proof-panel').hidden;
     if (panel.id==='treasury-account-area' && item.key==='accounts' && treasury.dataset.role==='accounting') return false;
     if (panel.id==='master-review-backup-mount') return !!panel.querySelector('section:not([hidden]),details:not([hidden])');
+    if (panel.id==='bank-queue') return (item.key==='initial'&&get('review-company').dataset.operatingRole==='finance')||(item.key==='handoff'&&get('review-company').dataset.operatingRole==='treasury');
     if (panel===finance) return panel.dataset.reviewStage===item.key;
     return true;
   }
@@ -180,7 +184,7 @@
       : [roleStage,'requests','system','initial','final','handoff','accounting'].filter(Boolean);
     const fallback = preferred.map(key=>visible.find(item=>item.key===key)).find(Boolean);
     const item = visible.find(item=>item.key===active) ?? fallback ?? visible[0];
-    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (['monthly-budget','banks','cash_boxes','budgets'].includes(section.key) ? hasWork(item,section) : financeOverview || hasWork(item,section))) ?? [];
+    const children = item?.sections.filter(section=>(!embeddedAssignments || section.key==='assignments') && (!companiesOnly || section.key==='companies') && (!managedFrame || !['users','assignments'].includes(section.key)) && (['monthly-budget','banks','cash_boxes','budgets','payment-holds','account-review'].includes(section.key) ? hasWork(item,section) : financeOverview || hasWork(item,section))) ?? [];
     const child = children.find(section=>section.key===selected) ?? children[0];
     currentItem = item?.key;
     currentSection = child?.key;

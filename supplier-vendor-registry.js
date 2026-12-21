@@ -36,7 +36,7 @@ window.SupplierVendorRegistry={
     const title=document.createElement('strong');title.textContent='Supplier / beneficiary registration alerts';warning.append(title);
     for(const v of pending){
      const row=document.createElement('div');row.textContent=v.name+' — '+(v.status==='approved'?'Beneficiary bank ownership proof missing':({pending_review:'Supplier not approved — Awaiting Procurement review',pending_finance:'Supplier not approved — Awaiting Finance approval',returned:'Supplier not approved — Returned for correction',needs_completion:'Supplier not approved — Registration incomplete'}[v.status]||'Supplier not approved'))+(v.bank_proof_pending&&v.status!=='approved'?' · Beneficiary bank ownership proof missing':'');
-     if(v.request_id){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Review vendor';button.onclick=()=>void registry.open({company:data.company_id,requestId:v.request_id,onClosed:paint,preserveComparison:true});row.append(' ',button);}
+     if(v.request_id){const button=document.createElement('button');button.type='button';button.className='secondary';button.textContent='Review vendor';button.onclick=()=>void registry.open({company:data.company_id,requestId:v.request_id,onClosed:paint,preserveComparison:true,reviewOnly:true});row.append(' ',button);}
      warning.append(row);
     }
     const refresh=document.createElement('button');refresh.type='button';refresh.className='secondary';refresh.textContent='Refresh vendor status';refresh.onclick=paint;warning.append(refresh);
@@ -44,14 +44,14 @@ window.SupplierVendorRegistry={
   };
   await paint();
  },
- boot({rpc,onCatalogChanged,getCompany}){
+ boot({rpc,onCatalogChanged,getCompany,central=false}){
   const n=(tag,txt='',host)=>{const el=document.createElement(tag);el.textContent=txt;if(host)host.append(el);return el;};
   let dialog,root,grants=[],companies=[],seq=0,preserveComparison=false,openOptions={};
   async function paint(c, correction=null,preselected=null){
    const generation=++seq;
    root.replaceChildren();
    const header=n('header','',root);header.className='vr-header';
-   const heading=n('h2','Vendor Registry',header);heading.id='vr-title';
+   const heading=n('h2',central?'Shared Data · Suppliers':openOptions.reviewOnly?'Vendor registration reviews':'Complete existing supplier',header);heading.id='vr-title';
    const tools=n('div','',header);tools.className='vr-tools';
    const select=n('select','',n('label','Company ',tools));select.setAttribute('aria-label','Company');
    for(const entry of companies){const o=n('option',entry.name,select);o.value=entry.id;}
@@ -65,6 +65,25 @@ window.SupplierVendorRegistry={
    status.textContent='';
    if(openOptions.requestId&&!rows.length)status.textContent='This request is not yet available for your review. Procurement may need to review it first.';
    const dept=grants.find(x=>identity(x.company_id)===identity(c)&&norm(x.department)==='procurement'&&x.role_code==='entry'&&x.permission_code==='add');
+   const centralScope=central?grants.find(x=>identity(x.company_id)===identity(c)):null;
+   const canAdd=centralScope?.shared_add===true,canEdit=centralScope?.shared_edit===true;
+   const temporary=!central&&!openOptions.reviewOnly&&preselected?.can_complete===true;
+   const mayManage=!!dept&&(central&&(canAdd||canEdit)||temporary);
+   if(central&&centralScope?.shared_read===true){
+    const records=await rpc('vendor_pricing_options',{p_company:c});
+    if(generation!==seq||!dialog.open)return;
+    const list=n('details','',body);n('summary','Supplier list ('+records.length+')',list);
+    const search=n('input','',list);search.type='search';search.placeholder='Search suppliers';search.setAttribute('aria-label','Search suppliers');
+    const found=n('div','',list);
+    function filter(){
+     const term=norm(search.value);found.replaceChildren();
+     for(const record of records.filter(r=>norm(r.name).includes(term))){
+      const item=n('p',record.name+' · '+({approved:'Approved',needs_completion:'Registration incomplete',returned:'Returned',pending_review:'Awaiting Procurement review',pending_finance:'Awaiting Finance approval'}[record.status]||record.status),found);
+      if(canEdit&&['approved','needs_completion'].includes(record.status)&&dept){const b=n('button','Edit',item);b.type='button';b.onclick=()=>void paint(c,null,record).catch(e=>status.textContent=e.message);}
+     }
+    }
+    search.oninput=filter;filter();
+   }
    const mutate=async(button,operation)=>{
     button.disabled=true;
     try{
@@ -77,10 +96,11 @@ window.SupplierVendorRegistry={
     }
     catch(e){status.textContent=e.message;button.disabled=false;}
    };
-   if(dept&&(!openOptions.reviewOnly||correction)&&(!openOptions.requestId||correction||rows.some(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected?.id)))){
-    if(!correction&&preselected?.status==='returned')correction=rows.find(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected.id))||null;
+   if(mayManage&&(!openOptions.requestId||correction||rows.some(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected?.id)))){
+    if(!correction&&preselected?.status==='returned')correction=rows.find(x=>x.state==='returned'&&identity(x.supplier_id)===identity(preselected.id)&&(!temporary||!x.intake_created_supplier))||null;
+    if(preselected?.status==='returned'&&!correction){status.textContent='This returned request must be corrected by its original authorized creator in Shared Data.';return;}
     const form=n('form','',body),mode=n('select','',n('label','Existing vendor (optional) ',form));form.className='vr-wizard';form.noValidate=true;form.hidden=true;
-    mode.setAttribute('aria-label','Existing vendor');n('option','New registration',mode).value='';
+    mode.setAttribute('aria-label','Existing vendor');n('option',canAdd?'New registration':'Choose existing supplier',mode).value='';
     const field=(label,type='text')=>{const box=n('input','',n('label',label+' ',form));box.type=type;box.setAttribute('aria-label',label);return box};
     const name=field('Vendor name'),phone=field('Phone','tel'),email=field('Email','email'),currency=field('Currency');
     const kindSelect=n('select','',n('label','Supplier type ',form));kindSelect.setAttribute('aria-label','Supplier type');kindSelect.required=true;
@@ -155,15 +175,15 @@ window.SupplierVendorRegistry={
        if(generation!==seq||!dialog.open)return;
        hits.clear();result.replaceChildren();n('option','Select a matching supplier',result).value='';
        for(const match of matches){hits.set(identity(match.id),match);n('option',match.name,result).value=identity(match.id);}
-       name.readOnly=false;name.value='';
+       name.readOnly=!canAdd;name.value='';
        status.textContent=matches.length?matches.length+' matching historical suppliers. Select the matching record.':'No matching historical supplier is available for this company.';
       }catch(e){status.textContent=e.message;}finally{find.disabled=false;}
     };
-    result.onchange=()=>{const match=hits.get(result.value);name.value=match?.name||'';name.readOnly=!!match;};
-    const catalog=await rpc('vendor_company_catalog',{p_company:c,p_include_incomplete:true});
+    result.onchange=()=>{const match=hits.get(result.value);name.value=match?.name||'';name.readOnly=!!match||!canAdd;};
+    const catalog=canAdd&&!canEdit&&!temporary?[]:await rpc('vendor_company_catalog',{p_company:c,p_include_incomplete:true});
     if(generation!==seq||!dialog.open)return;
     const current=new Map(catalog.map(x=>[identity(x.id),x]));
-    for(const x of catalog)n('option',x.name,mode).value=identity(x.id);
+    for(const x of catalog)if(canEdit||temporary)n('option',x.name,mode).value=identity(x.id);
     const bank=n('fieldset','',form);n('legend','Initial bank details and proof',bank);
     const secureField=(title,type='text',needed=true)=>{const e=n('input','',n('label',title+' ',bank));e.type=type;e.required=needed;e.autocomplete='off';e.setAttribute('aria-label',title);return e};
     const bankName=secureField('Bank name'),holder=secureField('Account holder'),country=makeCountry(bank,'Bank country code',true),bic=secureField('SWIFT / BIC','text',false),number=secureField('IBAN or account number','password'),secondary=secureField('Account number alongside IBAN','password',false);
@@ -189,7 +209,7 @@ window.SupplierVendorRegistry={
       const p=x?.registration_policy||{};kindSelect.value=p.kind||'';
       kindSelect.disabled=!!p.kind;entityType.value=p.entity_type||'';nationalAddress.value=p.national_address||'';bankAddress.value=p.bank_address||'';beneficiaryAddress.value=p.beneficiary_address||'';
     }
-    mode.onchange=()=>{const x=current.get(mode.value);setPolicy(x);name.readOnly=!!x;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';setCountry(legal,x?.legal_registration_country||'');taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
+    mode.onchange=()=>{const x=current.get(mode.value);setPolicy(x);name.readOnly=!!x||!canAdd;history.hidden=history.disabled=!!x;result.value='';commercial.value=x?.commercial_registration||'';setCountry(legal,x?.legal_registration_country||'');taxStatus.value=x?.tax_registration_status||'';updateTax();tax.value=x?.tax_registration||'';name.value=x?.name||'';phone.value=x?.phone||'';email.value=x?.email||'';currency.value=x?.currency||'';bank.hidden=bank.disabled=!!x;bankRequirements();resetSensitive();};
     if(preselected&&!correction){
       const existing=current.get(identity(preselected.id));
       if(existing){mode.value=identity(preselected.id);mode.onchange();}
@@ -205,10 +225,13 @@ window.SupplierVendorRegistry={
       bank.hidden=bank.disabled=correction.expected_version>0;bankRequirements();
       const correctionNote=n('p','Correct this same request. For initial enrollment, provide fresh bank proof. Return reason: '+(correction.note||'—'),form);correctionNote.className='vr-correction';
     }
+    if(!canAdd&&!preselected&&!correction)name.readOnly=true;
+    if(temporary){mode.disabled=true;mode.parentElement.hidden=true;history.hidden=history.disabled=true;}
+    if(!canEdit&&!temporary){mode.parentElement.hidden=mode.disabled=true;history.hidden=history.disabled=true;}
     const banner=n('div','',form);banner.className='vr-step-header';
     const progress=n('ol','',banner);progress.className='vr-progress';progress.setAttribute('aria-label','Registration steps');
     const stepNames=['Vendor identity','Contact & registration','Bank details','Documents & submission'];
-    const stepHints=['Choose an existing supplier or enter a new supplier.','Enter contact, commercial and tax information. Required fields depend on supplier type.','Enter the account information required for this supplier. Existing verified accounts are not changed here.','Attach available registration records and review before sending.'];
+    const stepHints=[temporary?'Complete the selected existing supplier.':canAdd&&canEdit?'Choose an existing supplier or register a new one.':canAdd?'Register a new supplier.':'Choose an existing supplier.','Enter contact, commercial and tax information. Required fields depend on supplier type.','Enter the account information required for this supplier. Existing verified accounts are not changed here.','Attach available registration records and review before sending.'];
     const steps=stepNames.map((title,i)=>{
       const indicator=n('li','',progress);n('span',String(i+1),indicator);n('span',title,indicator);
       const section=n('section','',form);section.className='vr-step';section.setAttribute('aria-label',title);
@@ -283,8 +306,8 @@ window.SupplierVendorRegistry={
     next.onclick=forward;showStep(0,false);
     // Requests and registration remain separate views; toggling never rebuilds the form.
     const sectionToggle=n('div','',header);sectionToggle.className='vr-view-toggle';
-    const registerTab=n('button',correction?'Correct registration':'Register / update vendor',sectionToggle);registerTab.type='button';registerTab.className='secondary';registerTab.setAttribute('aria-pressed','true');
-    const requestTab=n('button','Registration requests ('+rows.length+')',sectionToggle);requestTab.type='button';requestTab.className='secondary';requestTab.setAttribute('aria-pressed','false');
+    const registerTab=n('button',correction?'Correct registration':temporary?'Complete existing supplier':canAdd&&canEdit?'Register / update supplier':canAdd?'Register supplier':'Update supplier',sectionToggle);registerTab.type='button';registerTab.className='secondary';registerTab.setAttribute('aria-pressed','true');
+    const requestTab=n('button','Registration requests ('+rows.length+')',sectionToggle);requestTab.hidden=temporary;requestTab.type='button';requestTab.className='secondary';requestTab.setAttribute('aria-pressed','false');
     function showView(registration){
       if(submitting)return;form.hidden=!registration;queue.hidden=registration;
       registerTab.setAttribute('aria-pressed',String(registration));requestTab.setAttribute('aria-pressed',String(!registration));
@@ -292,6 +315,10 @@ window.SupplierVendorRegistry={
     registerTab.onclick=()=>showView(true);requestTab.onclick=()=>showView(false);showView(true);
     form.onsubmit=e=>{e.preventDefault();if(submitting)return;if(stepIndex!==steps.length-1){forward();return;}
      for(let i=0;i<steps.length;i++){const invalid=invalidAt(i);if(invalid){revealInvalid(i,invalid);return;}}
+     const selectedSupplier=current.get(mode.value)?.id||hits.get(result.value)?.id||correction?.supplier_id||null;
+     if(temporary&&(!selectedSupplier||identity(selectedSupplier)!==identity(preselected.id)||correction?.intake_created_supplier)){status.textContent='Only the selected existing supplier can be completed here.';return;}
+     const adding=correction?.intake_created_supplier||!selectedSupplier;
+     if(!temporary&&(adding?!canAdd:!canEdit)){status.textContent='You do not have permission for this supplier update.';return;}
      submitting=true;previous.disabled=next.disabled=true;registerTab.disabled=requestTab.disabled=true;close.disabled=true;select.disabled=true;
      const x=current.get(mode.value);const initial=correction?!(correction.expected_version>0):!x;void mutate(submit,async()=>{
       let sealedPayload=null;
@@ -321,12 +348,12 @@ window.SupplierVendorRegistry={
    for(const x of rows){
     const row=n('article','',queue);row.className='vr-request-card';n('h4',x.vendor_name,row);
     n('p',[x.phone,x.email,x.currency,x.commercial_registration?'Commercial Registration: '+x.commercial_registration:null,x.legal_registration_country?'Legal registration country: '+x.legal_registration_country:null,x.tax_registration_status?'Tax status: '+x.tax_registration_status.replaceAll('_',' '):null,x.tax_registration?'Tax Registration / VAT: '+x.tax_registration:null,{review:'Awaiting Procurement review',finance:'Awaiting Finance approval',approved:'Registry approved · See PRAS for payment verification',returned:'Returned'}[x.state],x.note].filter(Boolean).join(' · '),row);
-    if(dept&&x.state==='returned'&&x.request_revision!=null){
+    if(mayManage&&x.state==='returned'&&x.request_revision!=null&&((temporary&&identity(x.supplier_id)===identity(preselected.id)&&!x.intake_created_supplier)||(central&&(x.intake_created_supplier?canAdd:canEdit)))){
       const correctionButton=n('button','Correct and resubmit',row);correctionButton.type='button';
       correctionButton.onclick=()=>void paint(c,x).catch(e=>{status.textContent=e.message;});
     }
     let stage=x.state==='review'&&exists(grants,c,'reviewer','review',x.department_id)?'review':x.state==='finance'&&exists(grants,c,'approver','approve')?'approve':null;
-    const mayOpen=stage||(dept&&x.state==='returned');
+    const mayOpen=stage||(mayManage&&x.state==='returned');
     if(mayOpen){
      const documents={commercial:'Commercial Registration certificate',zakat:'Zakat certificate',address:'National Address',vat:'VAT registration certificate'};
      for(const [kind,title] of Object.entries(documents)){
@@ -372,13 +399,14 @@ window.SupplierVendorRegistry={
   }
   const registry={async open(options={}){
    preserveComparison=options.preserveComparison===true;openOptions=options;
+   if(!central&&!options.reviewOnly&&(!options.preselected||options.preselected.can_complete!==true))throw Error('Use Shared Data to register a new supplier.');
    if(!dialog){dialog=n('dialog','',document.body);dialog.className='vendor-registry-dialog';dialog.setAttribute('aria-labelledby','vr-title');root=n('div','',dialog);root.className='vr-root';}
    dialog.showModal();if(options.onClosed)dialog.addEventListener('close',()=>void options.onClosed(),{once:true});root.replaceChildren();const t=n('p','Loading…',root);
    const bailout=n('button','Close',root);bailout.onclick=()=>dialog.close();
    try{
-    grants=await rpc('my_pricing_assignments');
-    companies=[...new Map((grants||[]).filter(x=>['entry','reviewer','approver'].includes(x.role_code)).map(x=>[identity(x.company_id),{id:identity(x.company_id),name:x.company||identity(x.company_id)}])).values()];
-    if(!companies.length)throw Error('No verified Supplier Pricing permissions.');
+    grants=await rpc(central?'shared_vendor_access':'my_pricing_assignments');
+    companies=[...new Map((grants||[]).filter(x=>central||['entry','reviewer','approver'].includes(x.role_code)).map(x=>[identity(x.company_id),{id:identity(x.company_id),name:x.company||identity(x.company_id)}])).values()];
+    if(!companies.length)throw Error(central?'No Shared Data supplier permissions.':'No verified Supplier Pricing permissions.');
     const inComparison=preserveComparison&&grants.filter(g=>identity(g.department_id)===identity(options.department)&&g.role_code==='entry');
     const scope=inComparison&&[...new Set(inComparison.map(g=>identity(g.company_id)))];
     const requested=options.company&&companies.find(x=>identity(x.id)===identity(options.company));
@@ -386,12 +414,6 @@ window.SupplierVendorRegistry={
     if(dialog.open)await paint(requested?.id||(scope?.length===1?scope[0]:companies[0].id),null,options.preselected||null);
    }catch(e){t.textContent=e.message;if(!t.isConnected){root.replaceChildren();n('p',e.message,root);n('button','Close',root).onclick=()=>dialog.close();}}
   }};
-  const addSupplier=document.getElementById('add-supplier');
-  if(addSupplier&&onCatalogChanged){
-   const shortcut=n('button','Supplier not listed? Request registration');shortcut.type='button';shortcut.className='secondary';
-   addSupplier.after(shortcut);
-   shortcut.onclick=()=>void registry.open({preserveComparison:true,company:getCompany?.(),department:document.getElementById('department-id')?.value});
-  }
   return registry;
  }
 };

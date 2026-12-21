@@ -50,13 +50,10 @@
   const comparisons = makeLink('My Comparisons', pricingUrl('comparisons'), 'comparisons');
   comparisons.className = 'pricing-workflow-tab';
   row.append(comparisons);
-  const registryButton=element('button','Vendor Registry');registryButton.type='button';registryButton.className='pricing-workflow-tab';registryButton.hidden=true;
   const reviewButton=element('button','Vendor registration reviews');reviewButton.type='button';reviewButton.className='pricing-workflow-tab';reviewButton.hidden=true;
-  let registryAction=null,registryAllowed=false,reviewAllowed=false,currentView='';
-  const refreshVendorActions=()=>{registryButton.hidden=!registryAction||!registryAllowed;reviewButton.hidden=!registryAction||!reviewAllowed||!['purchasing','review-queue'].includes(currentView);};
+  let registryAction=null,reviewAllowed=false,currentView='';
+  const refreshVendorActions=()=>{reviewButton.hidden=!registryAction||!reviewAllowed||!['purchasing','review-queue'].includes(currentView);};
   reviewButton.onclick=()=>{reportOpen(false);registryAction?.({reviewOnly:true});};
-  registryButton.onclick=()=>{reportOpen(false);registryAction?.({});};
-  row.append(registryButton);
   const stageLinks = new Map(stages.map(([stage, label]) => {
    const link = makeLink(label, './supplier-workflow.html?stage=' + stage, stage);
    link.className = 'pricing-workflow-tab';
@@ -86,7 +83,7 @@
    update({ canRead, canCreate = false, canRegisterVendor = canCreate, canManageStages, canOverseeWorkflow = false, allowedStages }) {
     comparisons.textContent = canOverseeWorkflow ? 'All Comparisons' : 'My Comparisons';
     comparisons.hidden = !(canRead||canCreate);
-    registryAllowed=canRegisterVendor||allowedStages.includes('finance');reviewAllowed=allowedStages.includes('purchasing');refreshVendorActions();
+    reviewAllowed=allowedStages.includes('purchasing');refreshVendorActions();
     const canTrack=canRead||canOverseeWorkflow||allowedStages.length>0;
     reportButton.hidden = !canTrack;
     for(const [view,link] of reportLinks)link.hidden=view==='open-status'?!canTrack:!canRead;

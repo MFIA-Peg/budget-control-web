@@ -1,11 +1,11 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-TXFdLYHaX309dDXy5QhArUMgexAGlFHj+P8xUrziaqg='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-/mUw9hCEqLF+5ZtMR2Y7UA39R5izItWx1i58uVGqyvI='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
-<script src="./supplier-pricing-navigation.js?v=10"></script>
+<script src="./supplier-pricing-navigation.js?v=11"></script>
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./comparison-close-draft.js?v=2"></script>
 <script src="./procurement-report-print.js?v=5"></script>
@@ -13,12 +13,12 @@
 <script src="./supplier-comparison-report.js?v=17"></script>
 <script src="./supplier-pricing-new-master.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-vendor-registry.css?v=1">
-<script src="./supplier-vendor-registry.js?v=country-search-1"></script>
+<script src="./supplier-vendor-registry.js?v=shared-data-1"></script>
 <script defer src="./supplier-pricing-supplier-search.js?v=2"></script>
 <script src="./pricing-queue-context.js?v=2"></script>
 <script src="./pricing-excel-import.js?v=3"></script>
 <script src="./supplier-pricing-print.js?v=14" defer></script>
-<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=3"></script>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=4"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
 .entry-tender-dialog #select-lowest,.entry-tender-dialog #pricing-offers>.notice,
@@ -453,7 +453,6 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
 </dialog>
 <section class="panel intake-panel" id="pricing-intake" data-pricing-view="intake"><div class="panel-heading pricing-entry-heading"><div><span class="entry-step-label">Step 1 of 2 · Request</span><h2>Comparison Details</h2><p class="entry-intro">Set the request and department before entering supplier prices.</p></div><button id="entry-back" class="secondary" type="button">Back to Comparisons</button></div><div class="grid pricing-entry-fields"><label>Pricing Request Type<select id="tender-request-type"><option value="customer-po">Client Purchase Request Pricing</option><option value="preliminary">Preliminary Pricing (No Client Purchase Request Yet)</option></select></label><label>Customer<select id="customer-id" disabled></select></label>
 <label>Project<select id="project-id" disabled></select></label>
-<label id="tender-order-search-field">Search by PO Number or ERP Code<input id="tender-order-search" type="search" maxlength="150" disabled></label>
 <label id="tender-order-field">Client Purchase Order<select id="order-id" required disabled><option value="">Select Client Purchase Order</option></select></label>
 <label>Pricing Date<input id="date" type="date" required></label>
 <label>Department<select id="department-id" required><option value="">Select department</option></select></label>
@@ -943,7 +942,7 @@ function paintSupplierCatalogStatus(){
  const status=q('#supplier-catalog-status'),retry=q('#retry-supplier-catalog');
  if(!status||!retry)return;
  retry.hidden=!canonicalVendorError;
- status.textContent=canonicalVendorError?'Could not load suppliers. '+canonicalVendorError:canonicalVendorPending?'Loading suppliers…':canonicalVendorScope?canonicalVendors.length+' suppliers available for selection or registration.':'';
+ status.textContent=canonicalVendorError?'Could not load suppliers. '+canonicalVendorError:canonicalVendorPending?'Loading suppliers…':canonicalVendorScope?canonicalVendors.length+' suppliers available for selection.':'';
 }
 function refreshCanonicalVendors({force=false}={}){
  const dept=String(q('#department-id').value||'');
@@ -1552,7 +1551,7 @@ async function initializePricing(){
   q('#comparison-records h2').textContent='All Comparisons';
   q('#sent-comparisons-shortcut').textContent='My Sent Comparisons';
  }
- document.querySelectorAll('#tender-request-type,#title,#date,#project-id,#customer-id,#department-id,#tender-order-search,#order-id,#category-code,#budget-date,#xlsx,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
+ document.querySelectorAll('#tender-request-type,#title,#date,#project-id,#customer-id,#department-id,#order-id,#category-code,#budget-date,#xlsx,#add-item,#add-supplier,#notes,#save,#tender-continue').forEach(el=>{el.disabled=!canEdit;});
  if(access.scoped_review&&canReview&&!canEdit)showPricingView('review-queue',false,'review-queue-panel');
  else if(access.scoped_finance&&canApprove&&!canEdit)showPricingView('final-queue',false,'final-queue-panel');
  else restorePricingView();
@@ -1996,7 +1995,7 @@ function startNewTender(){
  tenderSavedPreliminary=false;
  q('#tender-request-type').disabled=false;
  q('#tender-request-type').value='customer-po';
- for(const id of ['customer-id','project-id','tender-order-search','order-id','title','tender-number','notes','budget-date'])q('#'+id).value='';
+ for(const id of ['customer-id','project-id','order-id','title','tender-number','notes','budget-date'])q('#'+id).value='';
  resetTenderExcelFile();
  q('#date').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date());
  setTenderOrder();
@@ -2031,40 +2030,34 @@ function fillTenderOrderCascade({customer=q('#customer-id').value,project=q('#pr
  fillSelect('project-id',pricingMaster.projects.filter(p=>projects.has(tenderId(p.id))),x=>x.name,'id','Select project');
  q('#project-id').value=preliminary?'':tenderId(project);
  const scope=inCustomer.filter(o=>tenderId(o.project_id)===q('#project-id').value);
- const term=q('#tender-order-search').value.trim().toLocaleLowerCase();
- const visible=scope.filter(o=>tenderId(o.id)===tenderId(order)||!term||[o.order_number,o.code].some(x=>tenderId(x).toLocaleLowerCase().includes(term)));
+ const visible=scope;
  fillSelect('order-id',visible,tenderOrderLabel,'id',visible.length?'Select Client Purchase Order':scope.length?'No matching purchase order':'No purchase order available');
  q('#order-id').value=preliminary?'':tenderId(order);
  q('#customer-id').disabled=locked||preliminary||!customers.size;
  q('#project-id').disabled=locked||preliminary||!q('#customer-id').value;
- q('#tender-order-search').disabled=q('#order-id').disabled=locked||preliminary||!q('#project-id').value;
+ q('#order-id').disabled=locked||preliminary||!q('#project-id').value;
 }
 function restoreTenderOrder(orderId,departmentId){
  const order=pricingMaster.orders.find(o=>tenderId(o.id)===tenderId(orderId));
- q('#tender-order-search').value='';
  fillTenderOrderCascade({customer:tenderId(order?.customer_id),project:tenderId(order?.project_id),order:tenderId(order?.id)});
  setTenderOrder(tenderId(departmentId));
 }
 q('#customer-id').onchange=()=>{
- q('#tender-order-search').value='';
  fillTenderOrderCascade({customer:q('#customer-id').value,project:'',order:''});setTenderOrder();
 };
 q('#project-id').onchange=()=>{
- q('#tender-order-search').value='';
  fillTenderOrderCascade({project:q('#project-id').value,order:''});setTenderOrder();
 };
-q('#tender-order-search').oninput=()=>fillTenderOrderCascade();
 q('#order-id').addEventListener('change',()=>setTenderOrder());
 
 function setTenderOrder(preferred=''){
  const isPreliminary=tenderIsPreliminary();
  q('#order-id').required=!isPreliminary;
- q('#tender-order-field').hidden=q('#tender-order-search-field').hidden=isPreliminary;
+ q('#tender-order-field').hidden=isPreliminary;
  q('#project-id').closest('label').hidden=isPreliminary;
  q('#customer-id').closest('label').hidden=isPreliminary;
  q('#tender-preliminary-title').hidden=!isPreliminary;
  q('#tender-preliminary-help').hidden=!isPreliminary;
- if(isPreliminary)q('#tender-order-search').value='';
  fillTenderOrderCascade();
  const order=tenderOrder();
  fillSelect('department-id',isPreliminary?pricingMaster.departments:pricingMaster.departments.filter(dept=>(order?.department_ids||[]).some(id=>String(id)===String(dept.id))),dept=>dept.name,'id','Select department');
@@ -2339,6 +2332,11 @@ render=function(){
   if(canonicalVendorError){const retry=document.createElement('button');retry.type='button';retry.className='secondary';retry.textContent='Retry suppliers';retry.title=canonicalVendorError;retry.onclick=()=>{captureTenderOffers();chooseVendorScope();};cell.append(retry);}
   const currentVendor=canonicalVendors.find(v=>String(v.id)===String(supplier.supplier_id));
   if(currentVendor?.status&&currentVendor.status!=='approved'){const note=document.createElement('small');note.textContent=currentVendor.selectable?'Pending vendor approval':'Registration incomplete';note.style.color='#8b5300';cell.append(note);}
+  if(currentVendor?.status==='approved'&&currentVendor.can_complete===true){
+    const edit=document.createElement('button');edit.type='button';edit.className='secondary';edit.textContent='Edit supplier details';
+    edit.onclick=async()=>{captureTenderOffers();await vendorRegistryUi.open({preserveComparison:true,company:currentVendor.company_id,department:q('#department-id').value,preselected:currentVendor,onRegistered:async()=>{captureTenderOffers();await refreshCanonicalVendors({force:true});}});};
+    cell.append(edit);
+  }
   picker.onchange=async()=>{
    const id=picker.value, record=canonicalVendors.find(v=>String(v.id)===id);
    if(id&&!record)return;
@@ -2346,6 +2344,7 @@ render=function(){
     picker.value=String(supplier.supplier_id||'');
     captureTenderOffers();
     q('#tender-feedback').textContent='Complete the registration and bank documents for '+record.name+' before using this supplier.';
+    if(record.can_complete!==true){q('#tender-feedback').textContent='Ask an authorized Shared Data user to complete '+record.name+' before using this supplier.';return;}
     await vendorRegistryUi.open({preserveComparison:true,company:record.company_id,department:q('#department-id').value,preselected:record,...(record.status==='returned'&&record.request_id?{requestId:record.request_id}:{}),
      onRegistered:async()=>{
       captureTenderOffers();await refreshCanonicalVendors({force:true});
@@ -2740,7 +2739,7 @@ function useTenderMasterModal(opts){
  if(!globalThis.SupplierPricingNewMaster?.open)throw Error('Refresh the page to load the Shared Data form.');
  return SupplierPricingNewMaster.open(opts);
 }
-async function openTenderSupplierMaster(){return vendorRegistryUi.open();}
+
 function attachTenderNewItemButton(row,item){
  const code=row.querySelector('[data-field=item_code]'),name=row.querySelector('[data-field=description]'),unit=row.querySelector('[data-field=unit]');
  const button=document.createElement('button');button.type='button';button.className='secondary entry-add-master-item';
@@ -2881,8 +2880,7 @@ function resetTenderToBaseline(){
  for(const [id,value] of Object.entries(old.fields))if(!['customer-id','project-id','order-id'].includes(id))q('#'+id).value=value;
  if(old.fields['order-id'])restoreTenderOrder(old.fields['order-id'],old.fields['department-id']);
  else{
-  q('#tender-order-search').value='';
-  fillTenderOrderCascade({customer:old.fields['customer-id'],project:old.fields['project-id'],order:''});
+   fillTenderOrderCascade({customer:old.fields['customer-id'],project:old.fields['project-id'],order:''});
   setTenderOrder(old.fields['department-id']);
  }
  q('#tender-request-type').disabled=!!savedId&&!tenderSavedPreliminary;
@@ -3050,7 +3048,7 @@ async function openReturnedInTender(id,button){
    award_supplier_index:null,offers:offersFor(row)
   }));
   state.suppliers=suppliers;state.fileRows=[];
-  for(const id of ['customer-id','project-id','tender-order-search','order-id','department-id','date','title','xlsx'])q('#'+id).disabled=true;
+  for(const id of ['customer-id','project-id','order-id','department-id','date','title','xlsx'])q('#'+id).disabled=true;
   tenderDialog.classList.add('revision-mode');q('#tender-dialog-title').textContent=revisionNumber(record)+' · Returned Items Only';
   q('#tender-reissue').hidden=false;q('#tender-close').hidden=true;tenderSave.textContent='Save Revision & Close';
   showPricingView('intake',true,'',true);render();rememberTender();

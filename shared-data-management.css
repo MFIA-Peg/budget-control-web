@@ -1,0 +1,14 @@
+.shared-data-toolbar{display:flex;flex-wrap:wrap;align-items:end;gap:16px;padding:0 0 1rem;border-bottom:1px solid #d5dee7}
+.shared-data-toolbar>label{min-width:220px;max-width:360px}
+.shared-data-register{padding:1rem 0;border-bottom:1px solid #dae2e8;min-width:0}
+.shared-data-register>header{display:flex;flex-wrap:wrap;align-items:center;gap:12px;margin-bottom:10px}
+.shared-data-register>header h3{margin-right:auto}
+.shared-data-register>header input{max-width:320px}
+.shared-data-departments{display:grid;gap:8px;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));grid-column:1/-1}
+.shared-data-departments small{grid-column:1/-1}
+.shared-data-departments label{display:flex;align-items:center;gap:6px}
+.shared-data-departments input{width:auto}
+.shared-data-dialog .portal-dialog__fields{grid-template-columns:repeat(auto-fit,minmax(min(245px,100%),1fr))}
+.shared-data-central .actions{display:flex;flex-wrap:wrap;gap:8px}
+.shared-data-central fieldset label{padding:5px;display:inline-flex;align-items:center;gap:8px}
+.shared-data-central fieldset input[type=checkbox]{width:auto}
