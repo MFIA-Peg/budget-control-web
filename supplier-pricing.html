@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-M0jI1hVERP+mvgJTsLiZ4AyAXGb00F+mtG/z3M7nQGg='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-EQb83j2b5VP6ZHIbBx9dz/cS6Ajgo1TNlkehO4nUAMI='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
@@ -495,7 +495,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
   <div id="entry-offers-panel" class="entry-tab-panel">
    <div class="entry-work-controls">
    <div class="tender-upload">
-    <label class="entry-supplier-count">Approved suppliers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label>
+    <label class="entry-supplier-count">Supplier offers<input id="tender-supplier-count" type="number" min="1" max="20" value="1"></label>
     <details class="tender-import" id="tender-import"><summary>Import items from Excel</summary>
      <div class="tender-excel-field"><label>Excel Items File<input id="xlsx" type="file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" aria-describedby="tender-excel-status"></label><button id="download-tender-template" class="secondary" type="button">Download Excel Template</button><button id="remove-tender-excel" class="secondary" type="button" hidden>Remove Excel File</button></div>
      <p id="tender-excel-status" class="subtle" role="status" aria-live="polite">Items are imported when you select an .xlsx file.</p>
@@ -504,7 +504,7 @@ main.workspace > [data-pricing-view][data-inactive]{display:none!important}
    <div class="actions pricing-entry-tools">
     <button id="add-item" class="primary" type="button">Add Item Manually</button>
     <label class="entry-catalog-field">Shared catalog item<select id="tender-catalog-item" aria-label="Shared catalog item"><option value="">Select an item</option></select></label>
-    <button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button>
+    <button id="tender-add-catalog" class="secondary" type="button">Add Selected Item</button><button id="add-supplier" class="secondary" type="button">Add Supplier</button><button id="retry-supplier-catalog" class="secondary" type="button" hidden>Retry suppliers</button><span id="supplier-catalog-status" role="status" aria-live="polite"></span>
    </div>
    </div>
   </div>
@@ -938,6 +938,12 @@ function validateTenderQuoteDiscounts(){
  }
 }
 let canonicalVendors=[],canonicalVendorScope='',canonicalVendorLoad=0,canonicalVendorPending=null,canonicalVendorError='';
+function paintSupplierCatalogStatus(){
+ const status=q('#supplier-catalog-status'),retry=q('#retry-supplier-catalog');
+ if(!status||!retry)return;
+ retry.hidden=!canonicalVendorError;
+ status.textContent=canonicalVendorError?'Could not load suppliers. '+canonicalVendorError:canonicalVendorPending?'Loading suppliers…':canonicalVendorScope?canonicalVendors.length+' suppliers available for selection or registration.':'';
+}
 function refreshCanonicalVendors({force=false}={}){
  const dept=String(q('#department-id').value||'');
  if(!dept)return Promise.resolve();
@@ -948,31 +954,39 @@ function refreshCanonicalVendors({force=false}={}){
  const promise=(async()=>{
   try{
    if(!dept)return;
-   const grants=await rpc('my_pricing_assignments');
-   const company=pricingMaster.departments.find(d=>String(d.id)===dept)?.company_id;
-   let companies=[...new Set((grants||[]).filter(g=>String(g.department_id)===dept&&g.role_code==='entry'&&['add','edit'].includes(g.permission_code)).map(g=>String(g.company_id)))];
-   if(company)companies=companies.filter(c=>c===String(company));
-   if(companies.length===0&&company&&(grants||[]).some(g=>String(g.company_id)===String(company)&&g.role_code==='entry'&&g.permission_code==='add'))companies=[String(company)];
-   if(companies.length!==1)throw Error('Select a department with one verified company.');
-   const rows=await rpc('vendor_pricing_options',{p_company:companies[0]});
+   // The department catalog already comes from a scoped server RPC. The vendor RPC
+   // independently verifies the company and entry grants; do not require a second
+   // permissions lookup before the normal master-user path can load suppliers.
+   let company=pricingMaster.departments.find(d=>String(d.id)===dept)?.company_id;
+   if(!company){
+    const grants=await rpc('my_pricing_assignments');
+    const companies=[...new Set((grants||[]).filter(g=>String(g.department_id)===dept&&g.role_code==='entry'&&['add','edit'].includes(g.permission_code)&&g.company_id).map(g=>String(g.company_id)))];
+    if(companies.length!==1)throw Error('Select a department with one verified company.');
+    company=companies[0];
+   }
+   const rows=await rpc('vendor_pricing_options',{p_company:String(company)});
+   if(!Array.isArray(rows))throw Error('Supplier list response was incomplete. Please retry.');
    if(attempt!==canonicalVendorLoad||String(q('#department-id').value)!==dept)return;
-   canonicalVendorScope=dept;canonicalVendors=(rows||[]).map(v=>({...v,company_id:companies[0]}));
+   canonicalVendorScope=dept;canonicalVendors=(rows||[]).map(v=>({...v,company_id:String(company)}));
   }catch(e){
    if(attempt===canonicalVendorLoad)canonicalVendorError=e.message;
    throw e;
   }finally{
    if(attempt===canonicalVendorLoad){
     canonicalVendorPending=null;
+    paintSupplierCatalogStatus();
     if(tenderDialog?.open)captureTenderOffers();
     render();
    }
   }
  })();
  canonicalVendorPending={dept,promise};
+ paintSupplierCatalogStatus();
  return promise;
 }
 const chooseVendorScope=()=>void refreshCanonicalVendors().catch(()=>{});
-q('#department-id').addEventListener('change',()=>{if(q('#department-id').value)chooseVendorScope();else{++canonicalVendorLoad;canonicalVendorPending=null;canonicalVendorScope='';canonicalVendors=[];canonicalVendorError='';}});
+q('#retry-supplier-catalog').onclick=()=>{if(tenderDialog?.open)captureTenderOffers();void refreshCanonicalVendors({force:true}).catch(()=>{});};
+q('#department-id').addEventListener('change',()=>{if(q('#department-id').value)chooseVendorScope();else{++canonicalVendorLoad;canonicalVendorPending=null;canonicalVendorScope='';canonicalVendors=[];canonicalVendorError='';paintSupplierCatalogStatus();}});
 const vendorRegistryUi=SupplierVendorRegistry.boot({rpc,getCompany:()=>pricingMaster.departments.find(d=>String(d.id)===String(q('#department-id').value))?.company_id,onCatalogChanged:async()=>{if(tenderDialog?.open)captureTenderOffers();await refreshCanonicalVendors({force:true});}});
 const vendorButton=document.createElement('button');vendorButton.type='button';vendorButton.textContent='Vendor Registry';
 vendorButton.addEventListener('click',()=>void vendorRegistryUi.open());
