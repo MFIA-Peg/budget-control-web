@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-U7pMKln2k2UZeeUOtBU7j0EmqHmgOWm2ApQHu+Te2kI='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-M0jI1hVERP+mvgJTsLiZ4AyAXGb00F+mtG/z3M7nQGg='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
@@ -1500,8 +1500,7 @@ function createPricingPermanentDeleteButton(comparison){
 q('#member-form').insertAdjacentHTML('beforebegin','<p class="subtle">Maximum 10 pricing accounts. Select existing sign-in accounts, then assign only the required rights. The Finance Manager keeps system-wide pricing administration.</p>');
 async function initializePricing(){
  if((await rpc('access'))?.system_admin===true){location.replace('./?view=system-administration');return;}
- const access=await rpc('pricing_access');
- const workflowStages=await rpc('pricing_line_inbox_stages').catch(()=>[]);
+ const [access,workflowStages]=await Promise.all([rpc('pricing_access'),rpc('pricing_line_inbox_stages').catch(()=>[])]);
  if(!access?.can_enter){
   const nextStages=workflowStages.filter(stage=>stage!=='creator');
   if(nextStages.length){
@@ -1513,9 +1512,8 @@ async function initializePricing(){
   throw Error('You do not have permission to enter Supplier Pricing.');
  }
  pricingAccess=access;
- financeDeleteAccess=await rpc('pricing_finance_delete_access').catch(()=>false)===true;
+ [financeDeleteAccess,financeCreatorAccess]=await Promise.all([rpc('pricing_finance_delete_access').then(v=>v===true).catch(()=>false),rpc('pricing_finance_role_mode_access').then(v=>v===true).catch(()=>false)]);
  void refreshPricingQuoteCleanupButton();
- financeCreatorAccess=await rpc('pricing_finance_role_mode_access').catch(()=>false)===true;
  void refreshFinanceCreatorOptions();
  const permissions=access.permissions||{};
  const preliminaryReportId=new URL(location.href).searchParams.get('preliminaryReport');

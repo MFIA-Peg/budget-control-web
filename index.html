@@ -124,7 +124,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 <link rel="stylesheet" href="./erp-theme.css?v=1">
 <link rel="stylesheet" href="./erp-user-guide.css?v=2">
 <script defer src="./erp-user-guide.js?v=4"></script>
-<link rel="stylesheet" href="./workflow-monitoring.css?v=1"><script src="./workflow-monitoring.js?v=1"></script>
+<link rel="stylesheet" href="./workflow-monitoring.css?v=1"><script src="./workflow-monitoring.js?v=workspace-load-1"></script>
 
 <script defer src="./workspace-user-name.js?v=1"></script>
 <script src="./procurement-report-print.js?v=5"></script>
@@ -789,7 +789,7 @@ async function openSession(){
   return;
  }
  // Independent, authenticated workspace discovery: wait once before painting any card.
- const [pricing,assigned,legacyShared,scopedShared,projectManager,poIssuer,pras,scopedBudget,monitorAvailable]=await Promise.all([
+ const [pricing,assigned,legacyShared,scopedShared,projectManager,poIssuer,pras,scopedBudget,monitorAvailable]=await rpc('workspace_home_discovery',{}).then(result=>{if(!Array.isArray(result)||result.length!==9)throw Error('Invalid discovery response');return result;}).catch(()=>Promise.all([
   rpc('pricing_access',{}).catch(()=>({can_enter:false})),
   rpc('my_pricing_assignments',{}).catch(()=>[]),
   rpc('shared_history_access',{}).catch(()=>false),
@@ -799,7 +799,7 @@ async function openSession(){
   rpc('pras_access',{}).then(value=>value===true).catch(()=>false),
   access.can_view ? Promise.resolve(false) : request(session,'/rest/v1/rpc/project_budget_catalog',{}).then(value=>value?.access?.can_view===true).catch(()=>false),
   rpc('workflow_monitoring_access',{}).then(value=>value===true).catch(()=>false)
- ]);
+ ]));
  currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
  byId('assigned-workspace-entry').hidden=true;
  currentScopedSharedData=scopedShared===true;
