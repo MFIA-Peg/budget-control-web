@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-EQb83j2b5VP6ZHIbBx9dz/cS6Ajgo1TNlkehO4nUAMI='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-6ekiSGXU1U9KRmzwJFBaKA2bJrB79pHTjdu5OgUaf8s='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
@@ -1076,7 +1076,7 @@ async function loadMyComparisons(){
  try{return await comparisonRefresh;}finally{comparisonRefresh=null;}
 }
 async function refreshComparisonList(){
- const list=await rpc('pricing_workspace_list',{p_scope:pricingAccess.workflow_supervisor?'all':'mine_all'});
+ const list=await rpc('pricing_workspace_list',{p_scope:(pricingAccess.workflow_supervisor||pricingAccess.finance_solo_mode)?'all':'mine_all'});
  const permissions=pricingAccess.permissions||{},actions={};
  const drafts=list.filter(c=>c.created_by_current_user&&isReviewDraft(c)).map(c=>c.id);
  if(permissions.can_edit){
@@ -1548,8 +1548,8 @@ async function initializePricing(){
  q('#po-issuance-shortcut').hidden=!workflowStages.includes('issue');
  q('#completed-comparisons-shortcut').hidden=!permissions.can_read;
  q('#po-materials-shortcut').hidden=!permissions.can_read;
- workflowNav.update({canRead:!!permissions.can_read,canCreate:canUseCreatorWorkspace,canManageStages:!!access.pricing_admin,canOverseeWorkflow:!!access.workflow_supervisor,allowedStages:workflowStages});
- if(access.workflow_supervisor){
+ workflowNav.update({canRead:!!permissions.can_read,canCreate:canUseCreatorWorkspace,canManageStages:!!access.pricing_admin,canOverseeWorkflow:!!(access.workflow_supervisor||access.finance_solo_mode),allowedStages:workflowStages});
+ if(access.workflow_supervisor||access.finance_solo_mode){
   q('#comparison-records h2').textContent='All Comparisons';
   q('#sent-comparisons-shortcut').textContent='My Sent Comparisons';
  }
