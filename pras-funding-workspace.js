@@ -14,9 +14,16 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     finance_receipt:'Approve cash receipt',return:'Return',accounting_post:'Record external accounting entry'};
   const fileTypes=new Set(['application/pdf','image/png','image/jpeg']);
   const cashKinds=new Set(['cash','cash_box','cashbox']),bankKinds=new Set(['bank','bank_account']);
-  let directory=[],revision=0,busy=false;
+  let directory=[],revision=0,busy=false,queueRevision=0,queuePage=0,queueQuery='',batchRevision=0,batchTimer;
+  const batchCache=new Map();
+  const queueFilters=document.createElement('form');queueFilters.setAttribute('role','search');
+  const queueSearch=document.createElement('input'),queueLabel=document.createElement('label'),queueApply=document.createElement('button');
+  queueSearch.type='search';queueSearch.maxLength=150;queueSearch.placeholder='Reference or beneficiary';queueLabel.append('Search cash funding ',queueSearch);
+  queueApply.textContent='Search';queueApply.type='submit';queueFilters.append(queueLabel,queueApply);records.before(queueFilters);
+  const queueNavigation=document.createElement('div'),queuePrev=document.createElement('button'),queueNext=document.createElement('button');
+  queueNavigation.className='pras-actions';queuePrev.type=queueNext.type='button';queuePrev.textContent='Previous';queueNext.textContent='Next';queuePrev.hidden=queueNext.hidden=true;queueNavigation.append(queuePrev,queueNext);records.after(queueNavigation);
   const current=()=>directory.find(x=>x.id===company.value);
-  const fundingCompanies=()=>directory.filter(x=>x.can_bank||x.can_finance||x.can_cash||x.can_accounting||x.can_treasury||x.rows?.length);
+  const fundingCompanies=()=>directory.filter(x=>x.can_bank||x.can_finance||x.can_cash||x.can_accounting||x.can_treasury||x.can_final||x.can_manager);
   const setupCompanies=()=>directory.filter(x=>x.can_admin);
   const label=(parent,title,control)=>{const node=document.createElement('label');node.append(title+' ',control);parent.append(node);};
   const setStatus=(panel,msg)=>{panel.querySelector('[data-funding-status]').textContent=msg;};
@@ -31,9 +38,9 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     start.querySelector('[data-funding-payer]').hidden=!external;
     f.proof.required=external||transfer;f.proof.disabled=!f.proof.required;
     start.querySelector('[data-funding-start-proof]').hidden=!f.proof.required;
-    f.batch.required=transfer; f.batch.disabled=!transfer;
+    f.batch.required=transfer;f.batch.disabled=!transfer;f.batch_query.disabled=!transfer;
     start.querySelector('[data-funding-batch]').hidden=!transfer;
-    selectors(f.batch,(c?.batches||[]).map(x=>({id:x.id,label:x.name})));
+    selectors(f.batch,(batchCache.get(c?.id)||[]).map(x=>({id:x.id,label:x.name})));
     selectors(f.department,(c?.departments||[]).map(x=>({id:String(x.id),label:x.name})));
     const previousProject=f.project.value; selectors(f.project,(c?.projects||[]).filter(x=>String(x.department_id)===f.department.value).map(x=>({id:String(x.id),label:x.name})));
     if(!(c?.projects||[]).some(x=>String(x.department_id)===f.department.value&&String(x.id)===f.project.value))f.project.value='';
@@ -59,7 +66,8 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
       start.hidden=!c||!selectRoutes(c).length;
       selectors(start.elements.route,c?selectRoutes(c):[]);
       startChoices();
-      records.replaceChildren(...(c?.rows||[]).map(recordNode));
+      if(c&&start.elements.route.value==='cash_transfer'&&!batchCache.has(c.id))void loadBatchOptions();
+      records.replaceChildren();queuePrev.hidden=queueNext.hidden=true;
     }
     if(!setup.hidden){
       selectors(holder.elements.company,adminCompanies.map(x=>({id:x.id,label:x.name})));
@@ -116,13 +124,44 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     }
     return li;
   }
+  async function loadBatchOptions(){
+    const c=current(),f=start.elements,token=++batchRevision,msg=start.querySelector('[data-batch-picker-status]');
+    if(!c||f.route.value!=='cash_transfer')return;
+    msg.textContent='Searching…';
+    try{
+      const rows=await rpc('native_cash_funding_batches',{p_company:c.id,p_query:f.batch_query.value.trim(),p_id:null});
+      if(token!==batchRevision||current()?.id!==c.id||f.route.value!=='cash_transfer')return;
+      if(!Array.isArray(rows)||rows.length>26)throw Error('Invalid batch results.');
+      const selected=(batchCache.get(c.id)||[]).find(x=>x.id===f.batch.value);
+      const available=rows.slice(0,25);if(selected&&!available.some(x=>x.id===selected.id))available.unshift(selected);
+      batchCache.set(c.id,available);startChoices();msg.textContent=rows.length>25?'First 25 results; refine your search.':rows.length?'':'No matching saved batches.';
+    }catch(error){if(token===batchRevision)msg.textContent=error.message;}
+  }
+  start.elements.batch_query.oninput=()=>{clearTimeout(batchTimer);batchTimer=setTimeout(()=>void loadBatchOptions(),250);};
+  async function loadFundingRows(target=0){
+    const c=current(),token=++queueRevision;
+    queuePrev.hidden=queueNext.hidden=true;records.replaceChildren();
+    if(!c||op.hidden)return;
+    setStatus(op,'Loading cash funding…');
+    try{
+      const rows=await rpc('native_cash_funding_page',{p_company:c.id,p_page:target,p_query:queueQuery||null});
+      if(token!==queueRevision)return;
+      if(!Array.isArray(rows)||rows.length>26)throw Error('Invalid cash funding page.');
+      queuePage=target;records.replaceChildren(...rows.slice(0,25).map(recordNode));
+      queuePrev.hidden=target===0;queueNext.hidden=rows.length<=25;
+      setStatus(op,rows.length?'Page '+(target+1):'No matching cash funding records.');
+    }catch(error){if(token===queueRevision){setStatus(op,error.message);queuePrev.hidden=queuePage===0;}}
+  }
+  queueFilters.onsubmit=e=>{e.preventDefault();queueQuery=queueSearch.value.trim();void loadFundingRows(0);};
+  queuePrev.onclick=()=>{if(queuePage>0)void loadFundingRows(queuePage-1);};
+  queueNext.onclick=()=>void loadFundingRows(queuePage+1);
   async function open() {
     const id=++revision;
     try{
-      const result=await rpc('native_cash_funding_workspace');
+      const result=await rpc('native_cash_funding_directory');
       if(id!==revision)return;
       directory=Array.isArray(result?.companies)?result.companies:[];
-      render(); return directory;
+      render();await loadFundingRows();return directory;
     }catch(error){if(id===revision){directory=[];render();setStatus(op,'Could not load cash funding.');setStatus(setup,'Could not load cash box holders.');}}
   }
   async function mutate(panel,button,send){
@@ -136,8 +175,8 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     }catch(error){if(id===revision)setStatus(panel,error.message||'Could not save. Reload to check the current status.');}
     finally{busy=false;button.disabled=false;}
   }
-  company.onchange=render;
-  start.elements.route.onchange=()=>{start.elements.source.value='';start.elements.destination.value='';start.elements.proof.value='';startChoices();};
+  company.onchange=()=>{++batchRevision;queuePage=0;queueQuery='';queueSearch.value='';start.elements.batch_query.value='';render();void loadFundingRows();};
+  start.elements.route.onchange=()=>{++batchRevision;start.elements.source.value='';start.elements.destination.value='';start.elements.proof.value='';startChoices();if(start.elements.route.value==='cash_transfer')void loadBatchOptions();};
   start.elements.source.onchange=start.elements.destination.onchange=start.elements.department.onchange=start.elements.batch.onchange=startChoices;
   holder.elements.company.onchange=holder.elements.account.onchange=holderChoices;
   holder.elements.holder.onchange=()=>{holder.querySelector('[type=submit]').disabled=!holder.elements.holder.value;};
@@ -164,20 +203,28 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     void mutate(setup,holder.querySelector('[type=submit]'),()=>rpc('native_cash_funding_assign_holder',{p_company:f.company.value,p_account:f.account.value,p_holder:f.holder.value}));
   };
   for(const panel of [op,setup])panel.querySelector('[data-funding-refresh]').onclick=open;
-  function focusBatch(id){
-    const c=directory.find(x=>x.can_cash&&x.batches?.some(b=>b.id===id));
-    if(!c)return false;
-    company.value=c.id;render();start.elements.route.value='cash_transfer';startChoices();
-    start.elements.batch.value=id;startChoices();return true;
+  async function focusBatch(id){
+    if(!id)return false;
+    try{
+      const options=await rpc('native_cash_funding_batches',{p_company:null,p_query:null,p_id:id});
+      const selected=options?.find(x=>x.id===id),c=directory.find(x=>x.can_cash&&x.id===selected?.company_id);
+      if(!c)return false;
+      ++batchRevision;batchCache.set(c.id,[selected]);company.value=c.id;queuePage=0;queueQuery='';queueSearch.value='';render();void loadFundingRows();start.elements.route.value='cash_transfer';startChoices();
+      start.elements.batch.value=id;startChoices();return true;
+    }catch(e){setStatus(op,e.message);return false;}
   }
-  return {open,focusBatch,reset(){++revision;directory=[];op.hidden=setup.hidden=true;start.reset();holder.reset();company.replaceChildren();records.replaceChildren();
+  return {open,focusBatch,reset(){++revision;++queueRevision;++batchRevision;clearTimeout(batchTimer);batchCache.clear();queuePage=0;queueQuery='';queueSearch.value='';directory=[];op.hidden=setup.hidden=true;start.reset();holder.reset();company.replaceChildren();records.replaceChildren();
     for(const panel of [op,setup])setStatus(panel,'');}};
 };
 window.createPrasInterbank = ({rpc, root}) => {
   const q = s => root.querySelector(s);
   const company=q('[data-company]'), form=q('[data-create]'), queue=q('[data-queue]'), info=q('[data-info]');
   const captions={approve:'Approve',return:'Return',confirm_execution:'Confirm bank execution',confirmed_not_executed:'Confirm not executed',post:'Record accounting posting'};
-  let generation=0, pendingId=null, pendingPayload=null;
+  let generation=0,pendingId=null,pendingPayload=null,page=0;
+  const pagination=document.createElement('div');pagination.className='pras-actions';
+  const previous=document.createElement('button'),nextPage=document.createElement('button');
+  previous.type=nextPage.type='button';previous.textContent='Previous';nextPage.textContent='Next';
+  previous.hidden=nextPage.hidden=true;pagination.append(previous,nextPage);queue.after(pagination);
   const option=(value,label)=>new Option(label,value);
   const tell=e=>{info.textContent=e instanceof Error?e.message:String(e||'');};
   const call=(name,values)=>rpc('native_interbank_'+name,values);
@@ -221,7 +268,7 @@ window.createPrasInterbank = ({rpc, root}) => {
   }
   async function refresh() {
     const c=company.value, token=++generation;
-    form.hidden=true; queue.replaceChildren(); tell('');
+    form.hidden=true;queue.replaceChildren();tell('');page=0;previous.hidden=nextPage.hidden=true;
     if(!c) return;
     const [accounts,records]=await Promise.allSettled([call('accounts',{p_company:c}),call('queue',{p_company:c,p_page:0})]);
     if(token!==generation)return;
@@ -230,8 +277,21 @@ window.createPrasInterbank = ({rpc, root}) => {
         ...(accounts.value||[]).map(a=>option(a.id,a.label)));
       form.hidden=(accounts.value||[]).length<2;
     }
-    if(records.status==='fulfilled') render(records.value||[],c); else tell(records.reason);
+    if(records.status==='fulfilled') showPage(records.value,c,0);else tell(records.reason);
   }
+  function showPage(rows,c,target){
+    if(!Array.isArray(rows)||rows.length>50){tell('Invalid inter-bank page.');return;}
+    page=target;render(rows,c);previous.hidden=page===0;nextPage.hidden=rows.length<50;
+    if(rows.length)tell('Page '+(page+1));
+  }
+  async function loadPage(target){
+    const c=company.value,token=++generation;
+    previous.hidden=nextPage.hidden=true;queue.replaceChildren();tell('Loading transfers…');
+    try{const rows=await call('queue',{p_company:c,p_page:target});if(token===generation)showPage(rows,c,target);}
+    catch(e){if(token===generation){tell(e);previous.hidden=page===0;}}
+  }
+  previous.onclick=()=>{if(page>0)void loadPage(page-1);};
+  nextPage.onclick=()=>void loadPage(page+1);
   company.addEventListener('change',()=>{pendingId=null; pendingPayload=null; refresh();});
   form.addEventListener('submit',async evt=>{
     evt.preventDefault();
@@ -289,19 +349,55 @@ window.mountBankCollections = async function(host, { rpc, company, accounts, rol
         setManual();
       }
       client.append(new Option('Enter payer manually',''));
-      search.oninput=()=>void findClients();void findClients();
+      let clientTimer;search.oninput=()=>{clearTimeout(clientTimer);clientTimer=setTimeout(()=>void findClients(),250);};void findClients();
       const submit=n('button','Send to Finance',form); const id=crypto.randomUUID();
       form.onsubmit=e=>{e.preventDefault();void mutate(()=>rpc(client.value?'budget_v2_pras_native_bank_collection_submit_client':'budget_v2_pras_native_bank_collection_submit',{p_company:company,p_id:id,p_account:account.value,p_on:date.value,p_amount:amount.value,...(client.value?{p_customer:client.value}:{p_payer:payer.value}),p_source_ref:source.value,p_statement_ref:ref.value}),submit);};
     }
-    try{
-      for(const x of await rpc('budget_v2_pras_native_bank_collection_queue',{p_company:company})){
-        const row=n('article',''); n('p',[x.account_label,x.received_on,x.payer,x.source_ref,x.statement_ref,x.amount_sar,x.state].join(' · '),row);
-        const actionable=role==='finance'&&x.state==='finance'?['approve','return']:role==='accounting'&&x.state==='accounting'?['post']:[];
-        if(!actionable.length)continue;
-        const ref=n('input','',row);ref.placeholder=role==='accounting'?'External posting reference':'Finance note (required to return)';
-        for(const a of actionable){const button=n('button',({approve:'Approve collection',return:'Return',post:'Record external posting'})[a],row);button.type='button';button.onclick=()=>void mutate(()=>rpc('budget_v2_pras_native_bank_collection_action',{p_company:company,p_id:x.id,p_action:a,p_reference:ref.value||null}),button);}
-      }
-    }catch(e){status.textContent=e.message;}
+    // Collections are a separate cursor-paged list; paging never rebuilds the filing form
+    // or loads every receipt. A stable (submitted_at,id) cursor handles tied timestamps.
+    const filters=n('form',''); filters.setAttribute('role','search');
+    const q=n('input','',n('label','Search collections',filters));q.type='search';q.maxLength=150;
+    q.placeholder='Payer, source or statement reference';
+    const state=n('select','',n('label','Status',filters));
+    for(const [value,label] of [['all','All visible statuses'],['finance','Pending finance'],['returned','Returned'],['accounting','Pending accounting'],['posted','Posted']]){
+      if(role==='accounting'&&!['all','accounting','posted'].includes(value))continue;
+      n('option',label,state).value=value;
+    }
+    const apply=n('button','Apply filters',filters);apply.type='submit';
+    const results=n('div',''),nav=n('div','');nav.className='pras-actions';
+    const prev=n('button','Previous',nav),next=n('button','Next',nav);
+    prev.type=next.type='button';prev.disabled=next.disabled=true;
+    let cursors=[null],page=0,seq=0,hasNext=false,after=null;
+    let selectedQuery='',selectedState='all';
+    const updateButtons=()=>{prev.disabled=page===0;next.disabled=!hasNext;};
+    const load=async(targetPage)=>{
+      const token=++seq;prev.disabled=next.disabled=true;status.textContent='Loading bank collections…';
+      const cursor=cursors[targetPage]||null;
+      try{
+        const response=await rpc('budget_v2_pras_native_bank_collection_page',{
+          p_company:company,p_role:role,p_query:selectedQuery||null,p_state:selectedState,
+          p_before_at:cursor?.submitted_at||null,p_before_id:cursor?.id||null
+        });
+        if(token!==seq||!results.isConnected)return;
+        if(!Array.isArray(response)||response.length>26)throw Error('Invalid collection page.');
+        page=targetPage;hasNext=response.length>25;
+        const visible=response.slice(0,25);after=hasNext?visible.at(-1):null;
+        results.replaceChildren();
+        for(const x of visible){
+          const row=n('article','',results); n('p',[x.account_label,x.received_on,x.payer,x.source_ref,x.statement_ref,x.amount_sar,x.state].join(' · '),row);
+          const actionable=role==='finance'&&x.state==='finance'?['approve','return']:role==='accounting'&&x.state==='accounting'?['post']:[];
+          if(!actionable.length)continue;
+          const ref=n('input','',row);ref.placeholder=role==='accounting'?'External posting reference':'Finance note (required to return)';
+          for(const a of actionable){const button=n('button',({approve:'Approve collection',return:'Return',post:'Record external posting'})[a],row);button.type='button';button.onclick=()=>void mutate(()=>rpc('budget_v2_pras_native_bank_collection_action',{p_company:company,p_id:x.id,p_action:a,p_reference:ref.value||null}),button);}
+        }
+        status.textContent=visible.length?'Page '+(page+1):'No matching bank collections.';
+      }catch(e){if(token===seq&&results.isConnected)status.textContent=e.message;}
+      finally{if(token===seq&&results.isConnected)updateButtons();}
+    };
+    filters.onsubmit=e=>{e.preventDefault();selectedQuery=q.value.trim();selectedState=state.value;cursors=[null];page=0;hasNext=false;after=null;results.replaceChildren();void load(0);};
+    prev.onclick=()=>{if(page>0)void load(page-1);};
+    next.onclick=()=>{if(hasNext&&after){cursors=cursors.slice(0,page+1);cursors.push({submitted_at:after.submitted_at,id:after.id});void load(page+1);}};
+    await load(0);
   };
   await draw();
 }

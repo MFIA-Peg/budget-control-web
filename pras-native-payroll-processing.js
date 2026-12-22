@@ -4,6 +4,9 @@ window.installPrasNativePayrollProcessing = ({rpc,overview,readProof}) => {
   const output=panel.querySelector('ul');
   const status=panel.querySelector('[role=status]');
   const reload=panel.querySelector('button');
+  const nav=document.createElement('div');nav.className='pras-actions';
+  const previous=document.createElement('button'),nextPage=document.createElement('button');
+  previous.type=nextPage.type='button';previous.hidden=nextPage.hidden=true;nav.append(previous,nextPage);output.after(nav);
   const dialog=document.getElementById('pras-native-payroll-action');
   const form=dialog.querySelector('form');
   const fields=form.querySelector('[data-payroll-fields]');
@@ -20,7 +23,7 @@ window.installPrasNativePayrollProcessing = ({rpc,overview,readProof}) => {
     proof:['Record paid payroll and attach bank proof','تسجيل صرف الرواتب وإرفاق إثبات البنك'],
     post:['Record external accounting posting','تسجيل القيد المحاسبي الخارجي']
   };
-  let current,action,run=0,saving=false;
+  let current,action,run=0,saving=false,page=0;
   const arabic=()=>String(document.documentElement.lang||'').startsWith('ar');
   const pick=(en,ar)=>arabic()?ar:en;
   function input(name,en,ar,type='text',options) {
@@ -72,17 +75,20 @@ window.installPrasNativePayrollProcessing = ({rpc,overview,readProof}) => {
       setTimeout(()=>URL.revokeObjectURL(url),60000);
     } catch(error) { status.textContent=error.message; }
   }
-  async function refresh() {
+  async function refresh(target=0) {
     const token=++run;
-    output.replaceChildren(); status.textContent='';
+    output.replaceChildren(); status.textContent='';previous.hidden=nextPage.hidden=true;
     panel.hidden=!current;
     if (!current) return;
     status.textContent=pick('Loading consolidated payroll runs…','جارٍ تحميل مسيرات الرواتب…');
     try {
-      const rows=await rpc('native_payroll_processing_queue',{p_company:current.company,p_stage:current.stage,p_page:0});
+      const rows=await rpc('native_payroll_processing_queue',{p_company:current.company,p_stage:current.stage,p_page:target});
       if (token!==run) return;
-      status.textContent=rows.length?'':pick('No consolidated payroll runs for this stage.','لا توجد مسيرات في هذه المرحلة.');
-      for (const record of rows) {
+      if(!Array.isArray(rows)||rows.length>26)throw Error('Invalid payroll queue page.');
+      page=target;previous.hidden=page===0;nextPage.hidden=rows.length<=25;
+      previous.textContent=pick('Previous','السابق');nextPage.textContent=pick('Next','التالي');
+      status.textContent=rows.length?pick('Page ','صفحة ')+(page+1):pick('No consolidated payroll runs for this stage.','لا توجد مسيرات في هذه المرحلة.');
+      for (const record of rows.slice(0,25)) {
         const row=document.createElement('li');
         const summary=document.createElement('p');
         summary.textContent=[record.reference,record.period,'SAR '+record.total_sar].filter(Boolean).join(' · ');
@@ -107,7 +113,7 @@ window.installPrasNativePayrollProcessing = ({rpc,overview,readProof}) => {
         output.append(row);
       }
     } catch(error) {
-      if (token===run) status.textContent=error.message;
+      if (token===run){status.textContent=error.message;previous.hidden=page===0;}
     }
   }
   form.addEventListener('submit',async e=>{
@@ -152,5 +158,7 @@ window.installPrasNativePayrollProcessing = ({rpc,overview,readProof}) => {
     if (dialog.open && !saving) dialog.close(); void refresh();
   });
   reload.addEventListener('click',()=>void refresh());
+  previous.onclick=()=>{if(page>0)void refresh(page-1);};
+  nextPage.onclick=()=>void refresh(page+1);
   return {reset(){current=null;action=null;++run;panel.hidden=true;output.replaceChildren();if(dialog.open) dialog.close();}};
 };

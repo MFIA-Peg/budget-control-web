@@ -12,7 +12,12 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
   const summary = '#payment-report-feedback';
   const detail = '#payment-report-history-feedback';
   const pageSize = 25;
-  const amount = new Intl.NumberFormat('en-SA', { minimumFractionDigits:2, maximumFractionDigits:2 });
+  const integerAmount = new Intl.NumberFormat('en-SA', {maximumFractionDigits:0});
+  function amount(value){
+    const match=String(value).match(/^(-?)(\d+)(?:\.(\d{1,2}))?$/);
+    if(!match)return 'Unavailable';
+    return match[1]+integerAmount.format(BigInt(match[2]))+'.'+(match[3]||'').padEnd(2,'0');
+  }
   const dateTime = new Intl.DateTimeFormat('en-GB', { timeZone:'Asia/Riyadh', dateStyle:'medium', timeStyle:'short' });
   const statuses = {
     pending_finance:'Pending Finance', pending_treasury:'Pending Treasury Allocation',
@@ -34,6 +39,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
   let company;
   let filters;
   let page = 0;
+  let totals=null;
   let query = 0;
   let historyQuery = 0;
   let activeRecord;
@@ -49,7 +55,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
 
   function renderRow(record) {
     const row = document.createElement('tr');
-    const values = [record.reference,record.beneficiary,record.funding_account,record.department,record.project,amount.format(record.amount_sar),
+    const values = [record.reference,record.beneficiary,record.funding_account,record.department,record.project,record.amount_sar==null?'Unconverted · '+(record.currency||'')+' '+(record.original_amount||''):amount(record.amount_sar),
       statuses[record.status] || record.status,record.report_date,filters.p_view === 'paid' ? record.payment_reference : record.due_date];
     for (const [index,value] of values.entries()) {
       const cell = document.createElement('td');
@@ -88,16 +94,23 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
     clearRows();
     feedback(summary,'Loading payment report…');
     try {
-      const result = await rpc('payment_report_by',{...filters,p_company:company,p_page:target});
+      const result=await rpc('payment_report_page',{...filters,p_company:company,p_page:target,p_include_totals:target===0});
       if (current !== query) return;
+      if(!Array.isArray(result?.rows)||result.rows.length>pageSize+1)throw Error('Invalid payment report page.');
+      if(target===0){
+        if(!result.totals||!Number.isSafeInteger(result.totals.count)||!Number.isSafeInteger(result.totals.unconverted_count))throw Error('Invalid report totals.');
+        totals=result.totals;
+      }
+      const records=result.rows;
       page = target;
       $('#payment-report-date').textContent = filters.p_view === 'paid' ? 'Paid On' : 'Submitted';
       $('#payment-report-reference').textContent = filters.p_view === 'paid' ? 'Payment Reference' : 'Due Date';
-      rows.replaceChildren(...result.slice(0,pageSize).map(renderRow));
-      table.hidden = result.length === 0;
-      prev.hidden = target === 0;
-      next.hidden = result.length <= pageSize;
-      feedback(summary,result.length ? 'Page ' + (target+1) : 'No payment requests match the filters.');
+      rows.replaceChildren(...records.slice(0,pageSize).map(renderRow));
+      table.hidden=records.length===0;
+      prev.hidden=target===0;
+      next.hidden=records.length<=pageSize;
+      const description=totals?totals.count+' matching requests · Known SAR total '+amount(totals.amount_sar)+(totals.unconverted_count?' · '+totals.unconverted_count+' unconverted requests excluded from SAR total':'')+' · ':'';
+      feedback(summary,records.length?description+'Page '+(target+1):description+'No payment requests match the filters.');
     } catch (error) {
       if (current !== query) return;
       prev.hidden = page === 0;
@@ -110,6 +123,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
     const to = form.elements.to.value || null;
     form.elements.to.setCustomValidity(from && to && from>to ? 'Choose an end date on or after the start date.' : '');
     if (!form.reportValidity()) return;
+    totals=null;
     filters = {p_view:form.elements.view.value,p_from:from,p_to:to,p_dimension:form.elements.dimension.value,p_term:form.elements.term.value.trim() || null};
     return fetchPage(0);
   }
@@ -174,6 +188,7 @@ window.createPrasPaymentReports = ({ rpc, feedback, execution }) => {
     form.reset();
     form.elements.to.setCustomValidity('');
     filters = undefined;
+    totals=null;
     page = 0;
     describeDates();
     feedback(summary,'');

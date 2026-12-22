@@ -27,6 +27,7 @@
   let draft;
   let creatorView = 'drafts';
   let archivedDrafts = false;
+  let draftQuery='';
   const createMethod = $('#pras-create-method');
   const cashForm = $('#pras-cash-create-form');
   const registryDialog = $('#payment-beneficiary-register');
@@ -78,8 +79,8 @@
   const interbank=window.createPrasInterbank?.({rpc,root:$('#pras-interbank')});
   const bankCollections=window.createPrasBankCollections?.({rpc,root:$('#pras-incoming-bank-collections')});
   window.addEventListener('pras-open-cash-funding-batch',e=>{
-    void cashFunding?.open().then(()=>{
-      if(cashFunding.focusBatch(String(e.detail?.id||''))) location.hash='accounts/cash-funding';
+    void cashFunding?.open().then(async()=>{
+      if(await cashFunding.focusBatch(String(e.detail?.id||''))) location.hash='accounts/cash-funding';
     });
   });
   const centralOpening = window.createPrasCentralOpening?.({rpc});
@@ -359,6 +360,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       new Map((data.cost_centers??[]).map(item => [item.id,item.department]));
     $('#draft-view-controls').hidden = false;
     $('#draft-view').value = archive ? 'archive' : 'native';
+    $('#draft-search').hidden=archive;
     for (const record of records.slice(0, 25)) {
       const row = rows.insertRow();
       const payroll=record.native && record.request_kind==='payroll';
@@ -476,7 +478,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     newDraft.hidden = false;
     const message = showingNative && data.nativeError ? data.nativeError
       : archive ? 'Historical payment requests are read-only.'
-      : !records.length ? 'No payment drafts yet.'
+      : !records.length ? (draftQuery?'No matching payment requests.':'No payment drafts yet.')
       : '';
     feedback('#draft-feedback', message, showingNative && !!data.nativeError);
   }
@@ -590,13 +592,36 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     return pending;
   }
 
+  function draftPageRequest(targetPage){
+    return archivedDrafts ? rpc('creator_workspace',{p_page:targetPage,p_view:creatorView}) : draftQuery ?
+      rpc('native_bank_workspace_search',{p_page:targetPage,p_view:creatorView,p_query:draftQuery}) :
+      rpc('native_bank_workspace',{p_page:targetPage,p_view:creatorView});
+  }
+  function assignDraftPage(result,response){
+    if(archivedDrafts){result.drafts=response?.drafts??[];result.cost_centers=response?.cost_centers??[];}
+    else {
+      if(!Array.isArray(response)||response.length>26)throw Error('Invalid request page.');
+      result.nativeDrafts=response.map(row=>({...row,native:true,request_status:row.request_status??'draft',
+        company_code:row.company_code??result.nativeOrigins.find(origin=>origin.company_id===row.company_id)?.company_code,
+        payment_method:row.bank_account_id?'bank_transfer':null,can_view_documents:row.can_view_documents??true}));
+    }
+    result.nativeError='';
+  }
+  async function loadDraftPage(targetPage=0,refreshReturned=false){
+    if(!data||adminFrame)return loadWorkspace(targetPage);
+    const id=generation,requestId=++workspaceRequest;
+    const response=await draftPageRequest(targetPage);
+    if(id!==generation||requestId!==workspaceRequest)return false;
+    assignDraftPage(data,response);page=targetPage;renderDrafts();
+    if(refreshReturned&&creatorView==='returned')void handoff.loadCreator();
+    return 'ready';
+  }
   async function loadWorkspace(targetPage = 0) {
     const id = generation;
     const requestId = ++workspaceRequest;
     const initialDraftData = !adminFrame ? Promise.allSettled([
         rpc('native_filing_origins'),
-        archivedDrafts ? rpc('creator_workspace',{p_page:targetPage,p_view:creatorView}) :
-          rpc('native_bank_workspace',{p_page:targetPage,p_view:creatorView})
+        draftPageRequest(targetPage)
     ]) : null;
     const result=await rpc('native_bootstrap');
     if (id !== generation || requestId !== workspaceRequest) return false;
@@ -725,7 +750,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     fxPolicy.reset();
     approverLimit.reset();
     workflow.reset();
-    creatorView = 'drafts';
+    creatorView = 'drafts';draftQuery='';$('#draft-search').reset();$('#draft-search').hidden=true;
     nativeOrganization.reset();
     filingAdmin.reset();
     projectBudgetAlerts?.reset();
@@ -1326,12 +1351,16 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     $('#draft-rows').replaceChildren();
     $('#draft-table-wrap').hidden = true;
     feedback('#draft-feedback','Loading payments…');
-    void loadWorkspace().catch(error => feedback('#draft-feedback',error.message,true));
+    void loadDraftPage(0,true).catch(error => feedback('#draft-feedback',error.message,true));
   });
   $('#draft-view').onchange = () => {
     archivedDrafts=$('#draft-view').value==='archive';
-    void loadWorkspace(0).catch(error=>feedback('#draft-feedback',error.message,true));
+    draftQuery='';$('#draft-search').reset();
+    void loadDraftPage(0).catch(error=>feedback('#draft-feedback',error.message,true));
   };
+  $('#draft-search').onsubmit=e=>{e.preventDefault();if(archivedDrafts)return;draftQuery=$('#draft-search').elements.query.value.trim();
+    $('#draft-rows').replaceChildren();$('#draft-table-wrap').hidden=true;feedback('#draft-feedback','Searching payments…');
+    void loadDraftPage(0).catch(error=>feedback('#draft-feedback',error.message,true));};
   newDraft.onclick = () => {
     $('#draft-title').textContent = 'New Payment Request';
     for (const option of createMethod.options) {
@@ -1436,7 +1465,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       if (id !== generation) return;
       draftDialog.close();
       archivedDrafts=false;
-      creatorView='drafts';
+      creatorView='drafts';draftQuery='';$('#draft-search').reset();
       feedback('#draft-feedback', 'Draft saved.');
       try {
         if (await loadWorkspace(0) === 'ready' && id === generation) feedback('#draft-feedback', 'Draft saved.');
@@ -1458,7 +1487,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     if (buttons.some(button => button.disabled)) return;
     buttons.forEach(button => { button.disabled = true; });
     try {
-      await loadWorkspace(page + offset);
+      await loadDraftPage(page + offset);
     } catch (error) {
       if (id === generation) feedback('#draft-feedback', error.message, true);
     } finally {
