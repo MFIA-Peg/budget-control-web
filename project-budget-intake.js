@@ -72,7 +72,7 @@
   const current=companyFor(s);if(!current){const label=budgetCompany(work);if(label&&!onChange)company.add(new Option(label,'recorded'));}
   company.value=current?String(current.id||'')||'home':company.options.length>1&&!onChange?'recorded':'';
   company.disabled=!onChange||!!work.version||hasCostData();
-  company.onchange=()=>{if(work.version||hasCostData())return;const next=companies().find(c=>String(c.id||'')===company.value||(company.value==='home'&&!c.id));if(next&&!same(s.company,next.id)){s.company=next.id||null;setDepartment(s,null);work.companyId=next.id||undefined;work.companyName=next.name;onChange();}};
+  company.onchange=()=>{if(work.version||hasCostData())return;const next=companies().find(c=>String(c.id||'')===company.value||(company.value==='home'&&!c.id));if(next&&!same(s.company,next.id)){s.company=next.id||null;setDepartment(s,null);delete work.selectedCostCategories;work.companyId=next.id||undefined;work.companyName=next.name;onChange();}};
   attachPickerSearch(companyLabel,company,'Search companies');companyLabel.append(company);group.append(companyLabel);
   const deptLabel=el('label','Department'),dept=el('select');deptLabel.className='field';dept.id=host.id==='budget-project-intake'?'budget-department':'';
   dept.required=true;dept.add(new Option('Choose department',''));
