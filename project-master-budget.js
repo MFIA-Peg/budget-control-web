@@ -164,21 +164,58 @@ function summarize(ctx,bucket,allRecords,kind,range,deps,approvedOnly){
  const profit={plan:sales.plan-total.plan,actual:sales.actual-total.actual};
  return {key:bucket.key,label:bucket.label,companyIds:bucket.companyIds,records:seenIds.size,actualCount,costs,computed,extras,project,allocations,overhead,total,extraIncome,sales,profit,internal,revenue,unknown,approvedOnly,scheduleRows:bucket.extras};
 }
+function periodRange(year,month=0){
+ year=Number(year);month=Number(month||0);
+ if(!Number.isInteger(year)||year<2000||year>2200)throw Error('Choose a valid reporting year.');
+ if(!Number.isInteger(month)||month<0||month>12)throw Error('Choose a valid reporting month.');
+ if(!month)return {from:year+'-01-01',to:year+'-12-31'};
+ const m=String(month).padStart(2,'0'),last=new Date(Date.UTC(year,month,0)).getUTCDate();
+ return {from:year+'-'+m+'-01',to:year+'-'+m+'-'+last};
+}
+function periodContext(ctx,range){return {...ctx,extras:ctx.extras.filter(e=>txt(e.month)>=range.from&&txt(e.month)<=range.to)};}
 function build(ctx,saved,options,deps){
  if(!allKinds.includes(options.kind))throw Error('Invalid consolidation level.');
  if(options.kind==='group'&&!ctx.companies.some(x=>x.companyComplete))return [];
- const year=Number(options.year);if(!Number.isInteger(year)||year<2000||year>2200)throw Error('Choose a valid reporting year.');
- const range={from:year+'-01-01',to:year+'-12-31'};
- const records=checkedRecords(ctx,saved,options.kind,options.approvedOnly);
- return partition(ctx,records,options.kind).map(b=>summarize(ctx,b,records,options.kind,range,deps,options.approvedOnly));
+ const range=periodRange(options.year,options.month);
+ const scoped=periodContext(ctx,range),records=checkedRecords(scoped,saved,options.kind,options.approvedOnly);
+ return partition(scoped,records,options.kind).map(b=>summarize(scoped,b,records,options.kind,range,deps,options.approvedOnly));
+}
+// Build the twelve months only on demand and only for the selected entity.
+// Reuse expanded cost lines and annual billing analytics; no additional RPC.
+function monthlyBreakdown(ctx,saved,options,deps){
+ const annual=periodRange(options.year),scoped=periodContext(ctx,annual);
+ if(!allKinds.includes(options.kind))throw Error('Invalid consolidation level.');
+ if(options.kind==='group'&&!scoped.companies.some(x=>x.companyComplete))return null;
+ const records=checkedRecords(scoped,saved,options.kind,options.approvedOnly);
+ const groups=partition(scoped,records,options.kind);
+ const selected=options.selection?groups.find(b=>b.key===options.selection):groups.length===1?groups[0]:null;
+ if(!selected)return null;
+ const costs=new WeakMap(),billing=new WeakMap();
+ const cached={...deps,costLines:(o,l)=>{
+  let lanes=costs.get(o);if(!lanes){lanes=new Map();costs.set(o,lanes);}
+  if(!lanes.has(l))lanes.set(l,deps.costLines(o,l));return lanes.get(l);
+ },analytics:([o],department,range)=>{
+  let byDept=billing.get(o);if(!byDept){byDept=new Map();billing.set(o,byDept);}
+  if(!byDept.has(department))byDept.set(department,deps.analytics([o],department,annual));
+  const result=byDept.get(department);
+  if(!Array.isArray(result.points))return deps.analytics([o],department,range);
+  const point=result.points.find(p=>p.month===range.from.slice(0,7));
+  // Undated receipts cannot be attributed to any month.
+  return {tot:{...financialZero(),...(point||{})}};
+ }};
+ return Array.from({length:12},(_,i)=>{
+  const range=periodRange(options.year,i+1),mc=periodContext(scoped,range),bucket={...selected,extras:selected.extras.filter(e=>txt(e.month)>=range.from&&txt(e.month)<=range.to)};
+  const model=summarize(mc,bucket,records,options.kind,range,cached,options.approvedOnly);
+  return {month:range.from.slice(0,7),costs:model.total,billing:model.sales,collections:{plan:model.revenue.financial.expect,actual:model.revenue.financial.received},internal:model.internal.matched};
+ });
 }
 const esc=v=>String(v??'').replace(/[&<>"']/g,x=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[x]));
 const fmt=v=>new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR',minimumFractionDigits:2}).format(v/100);
 const table=(heads,rows)=>'<div class="cost-scroll" tabindex="0"><table class="register"><thead><tr>'+heads.map(x=>'<th>'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(r=>'<tr>'+r.map(x=>'<td>'+esc(x)+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';
 const opt=(v,l,selected)=>'<option value="'+esc(v)+'"'+(v===selected?' selected':'')+'>'+esc(l)+'</option>';
 const cmp=(label,p)=>[label,fmt(p.plan),fmt(p.actual),fmt(p.actual-p.plan)];
-function detail(m,kind,deps){
- const items=[...m.costs].map(([k,v])=>cmp(deps.categoryLabel(k)+(v.plan===0&&v.actual>0?' · unbudgeted':''),v));
+function detail(m,kind,deps,month=0){
+ const items=[...m.costs].map(([k,v])=>cmp(deps.categoryLabel(k)+(v.plan===0&&v.actual>0?(month?' · not planned this month':' · unbudgeted in reporting year'):''),v));
  items.push(cmp('Project costs (before calculated allocation rates)',m.project));
  for(const [k,v] of m.computed)items.push(cmp(deps.categoryLabel(k)+' · '+(kind==='project'?'included':'memo only'),v));
  if(kind!=='project'){
@@ -191,14 +228,14 @@ function detail(m,kind,deps){
  const f=m.revenue.financial;
  return '<section class="panel"><h3>'+esc(m.label)+'</h3><p class="muted">'+m.records+' underlying budget(s); '+m.actualCount+' with recorded actual entries. Source budgets are unchanged.</p>'+
  table(['Category / metric','Estimated','Actual','Actual − Estimate'],items)+
- '<h3>Order, billing and collections</h3><p class="muted">Known contract values are full-life, not annual revenue; shared references counted once. Advance invoices excluded from regular sales.</p>'+
- table(['Metric','Estimated','Actual'],[['Known contract value before VAT',kind==='department'?'Not allocated here':fmt(m.revenue.contractKnown),'—'],['Regular billing excl. VAT',fmt(f.invoicePlan),fmt(f.invoiceActual)],['Advance invoicing excl. VAT',fmt(f.advancePlan),fmt(f.advanceActual)],['Net collections excl. VAT',fmt(f.expect),fmt(f.received)],['Unscheduled expected receipts',fmt(f.unscheduled),'—']])+
+ '<h3>Order, billing and collections</h3><p class="muted">Known contract values are full-life, not period revenue; shared references counted once. Advance invoices excluded from regular sales.</p>'+
+ table(['Metric','Estimated','Actual'],[['Known contract value before VAT',kind==='department'?'Not allocated here':fmt(m.revenue.contractKnown),'—'],['Regular billing excl. VAT',fmt(f.invoicePlan),fmt(f.invoiceActual)],['Advance invoicing excl. VAT',fmt(f.advancePlan),fmt(f.advanceActual)],['Net collections excl. VAT',fmt(f.expect),fmt(f.received)],['Unscheduled expected receipts',month?'Not allocated to month':fmt(f.unscheduled),'—']])+
  (m.unknown.length?'<div class="erp-note"><strong>Completeness / reconciliation</strong><ul>'+m.unknown.map(s=>'<li>'+esc(s)+'</li>').join('')+'</ul></div>':'')+'</section>';
 }
 function open({host,rpc,getRecords,refreshRecords,allowedKinds,deps}){
- let ctx=null,year=String(new Date(Date.now()+10800000).getUTCFullYear()),kind=allowedKinds.includes('company')?'company':allowedKinds.includes('project')?'project':'department',approvedOnly=true,active='',load=0;
+ let ctx=null,year=String(new Date(Date.now()+10800000).getUTCFullYear()),month=0,showMonthly=false,kind=allowedKinds.includes('company')?'company':allowedKinds.includes('project')?'project':'department',approvedOnly=true,active='',load=0;
  let instance;const alive=()=>!!instance&&host.contains(instance);
- host.innerHTML='<section class="panel" id="master-budget-panel"><h2>Master Budget</h2><p class="muted">Annual reporting in SAR excluding VAT. This is a consolidation, not a new approved project budget or ERP ledger.</p><div class="grid filter-grid"><label class="field">Reporting year<input id="master-year" type="number" min="2000" max="2200" value="'+year+'"></label><label class="field">Level<select id="master-kind"></select></label><label class="field">Underlying budgets<select id="master-stage"><option value="approved">Approved budgets only</option><option value="all">All active budgets · planning preview</option></select></label><label class="field">Select group / department / project<select id="master-selection"></select></label></div><div class="actions"><button id="master-refresh">Refresh Master Budget</button></div><p id="master-status" class="muted" role="status"></p></section><div id="master-results"></div><section class="panel" id="master-expenses" hidden></section>';
+ host.innerHTML='<section class="panel" id="master-budget-panel"><h2>Master Budget</h2><p class="muted">Annual or monthly reporting in SAR excluding VAT. This is a consolidation, not a new approved project budget or ERP ledger.</p><div class="grid filter-grid"><label class="field">Reporting year<input id="master-year" type="number" min="2000" max="2200" value="'+year+'"></label><label class="field">Period<select id="master-period"><option value="0">Full year</option>'+Array.from({length:12},(_,i)=>opt(String(i+1),new Intl.DateTimeFormat("en",{month:"long",timeZone:"UTC"}).format(new Date(Date.UTC(2026,i,1))),"0")).join("")+'</select></label><label class="field">Level<select id="master-kind"></select></label><label class="field">Underlying budgets<select id="master-stage"><option value="approved">Approved budgets only</option><option value="all">All active budgets · planning preview</option></select></label><label class="field">Select group / department / project<select id="master-selection"></select></label></div><div class="actions"><button id="master-refresh">Refresh Master Budget</button><button type="button" id="master-monthly-breakdown" aria-expanded="false">12-month comparison</button></div><p id="master-status" class="muted" role="status"></p></section><div id="master-results"></div><section class="panel" id="master-expenses" hidden></section>';
  const E=k=>host.querySelector('#'+k), status=E('master-status');instance=E('master-budget-panel');
  function render(){
   if(!alive()||!ctx)return;
@@ -208,13 +245,20 @@ function open({host,rpc,getRecords,refreshRecords,allowedKinds,deps}){
   E('master-results').innerHTML='';
   if(!kind){status.textContent='No Master Budget report permission for this account.';return;}
   try{
-   const models=build(ctx,getRecords(),{kind,year,approvedOnly},deps);
+   const models=build(ctx,getRecords(),{kind,year,month,approvedOnly},deps);
    if(!models.some(m=>m.key===active))active='';
    E('master-selection').innerHTML=opt('','All authorized '+names[kind].toLowerCase()+' records',active)+models.map(m=>opt(m.key,m.label,active)).join('');
    const selected=active?models.filter(m=>m.key===active):models;
    const coverage='Reports include only records authorized for this account. Project-level allocated administrative, financing and reserve rates are shown as memo outside project totals; standalone expenses are included only once.';
-   E('master-results').innerHTML='<section class="panel"><p>'+coverage+'</p>'+(!selected.length?'<p>No eligible records.</p>':table(['Selection','Budgets','Estimated included costs','Actual included costs','Known billing plan','Known billing actual','Reconciliation'],selected.map(m=>[m.label,m.records,fmt(m.total.plan),fmt(m.total.actual),fmt(m.sales.plan),fmt(m.sales.actual),m.unknown.length?'Requires review':'No detected issue'])))+'</section>'+selected.map(m=>detail(m,kind,deps)).join('');
-   status.textContent=(approvedOnly?'Approved project budgets only.':'Planning preview includes drafts; no approval is implied.')+' Non-project amounts are entered independently of project approvals.';
+   E('master-results').innerHTML='<section class="panel"><p>'+coverage+'</p>'+(!selected.length?'<p>No eligible records.</p>':table(['Selection','Budgets','Estimated included costs','Actual included costs','Known billing plan','Known billing actual','Reconciliation'],selected.map(m=>[m.label,m.records,fmt(m.total.plan),fmt(m.total.actual),fmt(m.sales.plan),fmt(m.sales.actual),m.unknown.length?'Requires review':'No detected issue'])))+'</section>'+selected.map(m=>detail(m,kind,deps,month)).join('');
+   if(showMonthly){
+    const rows=monthlyBreakdown(ctx,getRecords(),{kind,year,approvedOnly,selection:active},deps);
+    const summary=document.createElement('section');summary.className='panel';summary.id='master-monthly-table';
+    summary.innerHTML='<h3>Monthly comparison · '+esc(year)+'</h3><p class="muted">From the same authorized budgets and non-project expense schedule; dates govern billing, collections and costs. Undated receipts are excluded; unresolved references remain excluded as in the annual report.</p>'+
+      (rows?table(['Month','Estimated costs','Actual costs','Cost variance','Planned billing','Actual billing','Expected collections','Actual collections',...(kind==='group'?['Internal excluded · estimate','Internal excluded · actual']:[])],rows.map(r=>[r.month,fmt(r.costs.plan),fmt(r.costs.actual),fmt(r.costs.actual-r.costs.plan),fmt(r.billing.plan),fmt(r.billing.actual),fmt(r.collections.plan),fmt(r.collections.actual),...(kind==='group'?[fmt(r.internal.plan),fmt(r.internal.actual)]:[])])):'<p>Select one '+esc(names[kind].toLowerCase())+' above to display its twelve months.</p>');
+    E('master-results').prepend(summary);
+   }
+   status.textContent=(month?'Reporting month '+periodRange(year,month).from.slice(0,7)+'. ':'Reporting full year '+year+'. ')+(approvedOnly?'Approved project budgets only.':'Planning preview includes drafts; no approval is implied.')+' Non-project amounts are entered independently of project approvals.';
    expensePanel();
   }catch(e){status.textContent=e.message;}
  }
@@ -249,11 +293,13 @@ function open({host,rpc,getRecords,refreshRecords,allowedKinds,deps}){
   }
  }
  E('master-year').onchange=()=>{year=E('master-year').value;active='';refresh();};
+ E('master-period').onchange=()=>{month=Number(E('master-period').value);render();};
+ E('master-monthly-breakdown').onclick=()=>{showMonthly=!showMonthly;E('master-monthly-breakdown').setAttribute('aria-expanded',String(showMonthly));render();};
  E('master-kind').onchange=()=>{kind=E('master-kind').value;active='';render();};
  E('master-stage').onchange=()=>{approvedOnly=E('master-stage').value==='approved';active='';render();};
  E('master-selection').onchange=()=>{active=E('master-selection').value;render();};
  E('master-refresh').onclick=refresh;refresh();
 }
-const api={open,build,matchingInternal,referenceFinancials};
+const api={open,build,monthlyBreakdown,periodRange,matchingInternal,referenceFinancials};
 if(typeof module!=='undefined'&&module.exports)module.exports=api;else root.ProjectMasterBudget=api;
 })(globalThis);
