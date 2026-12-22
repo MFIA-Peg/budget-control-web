@@ -16,7 +16,7 @@
 <script defer src="./pras-payment-requests.js?v=classified-counterparty-1"></script>
 <script defer src="./pras-treasury.js?v=native-operating-access-1"></script>
 <script defer src="./pras-payment-execution.js?v=pras-department-project-views"></script>
-<script defer src="./pras-payment-reports.js?v=pras-department-project-views"></script>
+<script defer src="./pras-payment-reports.js?v=scale-1"></script>
 <script defer src="./pras-payment-notifications.js?v=on-demand-1"></script>
 <script defer src="./pras-treasury-receipts.js?v=canonical-1"></script>
 <script defer src="./pras-treasury-statement.js?v=balance-adjustment-1"></script>
@@ -40,14 +40,14 @@
 <script defer src="./pras-master-data.js?v=treasury-definition-1"></script>
 <script defer src="./pras-functional-access.js?v=20261215-preserve-department-check"></script>
 <script defer src="./pras-payroll-allocation.js?v=1"></script>
-<script defer src="./pras-native-payroll-processing.js?v=native-operating-access-1"></script>
+<script defer src="./pras-native-payroll-processing.js?v=scale-1"></script>
 <script defer src="./pras-native-filing.js?v=2"></script>
 <script defer src="./pras-native-payroll-review.js?v=1"></script>
 <script defer src="./pras-native-final-bank.js?v=native-final-bank-modes"></script>
 <script defer src="./pras-central-opening.js?v=treasury-definition-1"></script>
-<script defer src="./pras-funding-workspace.js?v=canonical-1"></script>
-<script defer src="./pras-balance-adjustments.js?v=effective-date"></script>
-<script defer src="./payments-management.js?v=shared-data-1"></script>
+<script defer src="./pras-funding-workspace.js?v=scale-1"></script>
+<script defer src="./pras-balance-adjustments.js?v=scale-2"></script>
+<script defer src="./payments-management.js?v=scale-1"></script>
 <script defer src="./workspace-user-name.js?v=2"></script>
 <script defer src="./pras-stage-nav.js?v=shared-data-1"></script>
 <style>
@@ -193,6 +193,7 @@
         </details>
         <p id="draft-feedback" class="pras-feedback" role="status"></p>
         <label id="draft-view-controls" hidden>Bank Draft View <select id="draft-view"><option value="native">Current Bank Drafts</option><option value="archive">Historical Drafts (Read Only)</option></select></label>
+        <form id="draft-search" class="pras-form" role="search" hidden><div class="pras-form-row"><label>Search my requests <input name="query" type="search" maxlength="150" placeholder="Reference, purpose, beneficiary or project"></label><button type="submit">Search</button></div></form>
         <div id="draft-table-wrap" class="table-wrap" tabindex="0" role="region" aria-label="Payment drafts" hidden>
           <table>
             <thead><tr><th scope="col">Draft</th><th scope="col">Purpose</th><th scope="col">Company and Origin</th><th scope="col">Charged Department</th><th scope="col">Beneficiary</th><th scope="col">Payment Method</th><th scope="col">Due Date</th><th scope="col" class="amount">Amount</th><th scope="col">Status</th><th scope="col">Action</th></tr></thead>
@@ -228,7 +229,7 @@
    <label data-funding-start-proof>Original signed receipt (PDF, PNG or JPEG, up to 2 MiB) <input name="proof" type="file" accept="application/pdf,image/png,image/jpeg"></label>
    <label>Amount (SAR) <input name="amount" inputmode="decimal" pattern="[0-9]{1,12}(\.[0-9]{1,2})?" required></label>
    <label>Source reference <input name="reference" maxlength="150"></label>
-   <label data-funding-batch hidden>Saved Batch Closer <select name="batch"></select></label>
+   <div data-funding-batch hidden><label>Find saved batch <input name="batch_query" type="search" maxlength="150" placeholder="Search batch title or ID"></label><label>Saved Batch Closer <select name="batch"></select></label><small data-batch-picker-status></small></div>
   </div>
   <div class="pras-actions"><button type="submit">Start funding record</button></div>
  </form>
@@ -625,7 +626,7 @@
         <form id="payment-report-filter" class="pras-form">
           <div class="pras-form-row">
             <label>Report <select name="view"><option value="outstanding">Outstanding Requests</option><option value="paid">Executed Payments</option></select></label>
-            <label>Filter By <select name="dimension"><option value="all">All Payments</option><option value="account">Bank or Cash Box</option><option value="beneficiary">Beneficiary</option><option value="department">Department</option><option value="project">Project</option></select></label>
+            <label>Filter By <select name="dimension"><option value="all">All Payments</option><option value="account">Bank or Cash Box</option><option value="beneficiary">Beneficiary</option><option value="department">Department</option><option value="project">Project</option><option value="reference">Payment Reference</option></select></label>
             <label id="payment-report-term-label" hidden>Search Value <input name="term" type="search" maxlength="150"></label>
             <label><span id="payment-report-from-label">Submitted From</span> <input type="date" name="from" min="1900-01-01" max="9999-12-31"></label>
             <label><span id="payment-report-to-label">Submitted To</span> <input type="date" name="to" min="1900-01-01" max="9999-12-31"></label>

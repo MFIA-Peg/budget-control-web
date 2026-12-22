@@ -4,7 +4,10 @@
  if(!panel)return {open(){},reset(){}};
  const form=panel.querySelector('[data-adj-form]'),company=panel.querySelector('[data-adj-company]'),body=panel.querySelector('tbody'),status=panel.querySelector('[role=status]');
  const dialog=panel.querySelector('[data-adj-dialog]'),df=dialog.querySelector('form'),err=df.querySelector('[role=status]');
- let directory=[],sequence=0,busy=false,selection=null,submissionId=null,urls=[],quote=null,quoteSeq=0;
+ let directory=[],sequence=0,busy=false,selection=null,submissionId=null,urls=[],quote=null,quoteSeq=0,pageSeq=0,page=0,cursors=[null],after=null,query='',state='all';
+ const search=document.createElement('form');search.className='pras-form';search.setAttribute('role','search');search.innerHTML='<div class="pras-form-row"><label>Find adjustments <input name="query" type="search" maxlength="150" placeholder="Evidence or posting reference"></label><label>Status <select name="state"><option value="all">All visible statuses</option><option value="pending_finance">Pending Finance</option><option value="returned">Returned</option><option value="accounting_queue">Pending Accounting</option><option value="posted">Posted</option></select></label><button type="submit">Search</button></div>';
+ const table=body.closest('table'),wrap=table.parentElement;wrap.before(search);
+ const nav=document.createElement('div'),prev=document.createElement('button'),next=document.createElement('button');nav.className='pras-actions';prev.type=next.type='button';prev.textContent='Previous';next.textContent='Next';prev.hidden=next.hidden=true;nav.append(prev,next);wrap.after(nav);
  const revoke=()=>{for(const u of urls)URL.revokeObjectURL(u);urls=[];};
  const readFile=file=>new Promise((resolve,reject)=>{const r=new FileReader();r.onload=()=>resolve({name:file.name,mime:file.type,content:String(r.result).split(',')[1]});r.onerror=()=>reject(new Error('Could not read attachment.'));r.readAsDataURL(file);});
  async function showEvidence(r,cell,btn){
@@ -42,8 +45,11 @@
    if(c.accounts?.some(a=>a.id===old))form.elements.account.value=old;
    if(!c.accounts?.length)status.textContent='No active accounts. Submit and approve an opening balance first.';
   }
-  void quoteDate();revoke();body.replaceChildren();
-  for(const r of c?.rows||[]){
+  void quoteDate();
+ }
+ function renderRows(rows){
+  revoke();body.replaceChildren();
+  for(const r of rows){
    const row=el('tr','');for(const v of [r.label,r.adjustment_on||'Legacy',num.format(r.balance_before),num.format(r.target_sar),num.format(r.delta_sar),[r.evidence_on,r.evidence_reference,r.reason].join(' · '),r.approved_at?new Intl.DateTimeFormat('en-CA',{timeZone:'Asia/Riyadh',year:'numeric',month:'2-digit',day:'2-digit'}).format(new Date(r.approved_at)):'—',r.status.replaceAll('_',' ')+(r.decision_note?' · '+r.decision_note:'')+(r.accounting_reference?' · '+r.accounting_reference:'')])row.append(el('td',v));
    const actions=el('td','');
    if(r.attachment_count>0){const preview=button('Supporting Documents ('+r.attachment_count+')',()=>void showEvidence(r,actions,preview));actions.append(preview);}
@@ -52,22 +58,42 @@
    row.append(actions);body.append(row);
   }
  }
+ async function loadPage(target=0,message=''){
+  const c=company.value,token=++pageSeq;prev.hidden=next.hidden=true;revoke();body.replaceChildren();
+  if(!c)return;
+  status.textContent='Loading balance adjustments…';
+  const cursor=cursors[target]||null;
+  try{
+   const rows=await rpc('balance_adjustment_page',{p_company:c,p_query:query||null,p_state:state,p_before_at:cursor?.created_at||null,p_before_id:cursor?.id||null});
+   if(token!==pageSeq||c!==company.value)return;
+   if(!Array.isArray(rows)||rows.length>26)throw Error('Invalid adjustment page.');
+   page=target;after=rows.length>25?rows[24]:null;renderRows(rows.slice(0,25));
+   prev.hidden=page===0;next.hidden=!after;status.textContent=message||(rows.length?'Page '+(page+1):'No matching balance adjustments.');return true;
+  }catch(e){if(token===pageSeq){status.textContent=e.message;prev.hidden=page===0;}return false;}
+ }
+ function resetFilters(){query='';state='all';page=0;cursors=[null];after=null;search.reset();}
+ search.onsubmit=e=>{e.preventDefault();query=search.elements.query.value.trim();state=search.elements.state.value;page=0;cursors=[null];after=null;void loadPage();};
+ prev.onclick=()=>{if(page>0)void loadPage(page-1);};
+ next.onclick=()=>{if(after){cursors=cursors.slice(0,page+1);cursors.push({created_at:after.created_at,id:after.id});void loadPage(page+1);}};
  async function open(message=''){
   const id=++sequence,old=company.value;
   try{
-   const result=await rpc('balance_adjustment_workspace',{});
+   const result=await rpc('balance_adjustment_directory',{});
    if(id!==sequence)return;
-   directory=Array.isArray(result)?result:[];
+   if(!Array.isArray(result))throw Error('Could not load balance adjustment directory.');
+   directory=result;
    panel.hidden=!directory.length;company.replaceChildren(...directory.map(c=>new Option(c.name,c.id)));
    if(directory.some(c=>c.id===old))company.value=old;
-   status.textContent=message;render();return true;
+   if(old!==company.value)resetFilters();else{page=0;cursors=[null];after=null;}
+   status.textContent=message;render();if(!directory.length)return true;
+   return await loadPage(0,message);
   }catch(e){if(id===sequence&&!panel.hidden)status.textContent=e.message;return false;}
  }
  form.elements.account.onchange=()=>{submissionId=null;form.elements.target.value='';void quoteDate();};
  form.elements.adjustment_on.onchange=()=>{submissionId=null;void quoteDate();};
  form.elements.target.oninput=()=>{submissionId=null;sync();};
  form.elements.reason.oninput=form.elements.reference.oninput=form.elements.evidence_on.onchange=form.elements.documents.onchange=()=>{submissionId=null;};
- company.onchange=()=>{submissionId=null;form.reset();render();};
+ company.onchange=()=>{submissionId=null;form.reset();resetFilters();render();void loadPage();};
  form.onsubmit=async event=>{
   event.preventDefault();if(busy)return;const a=selected();if(!a||!form.reportValidity())return;
   if(!quote||quote.account!==a.id||quote.company!==company.value||quote.date!==form.elements.adjustment_on.value){status.textContent='Select Adjustment Date and wait for the recorded balance.';return;}
@@ -91,6 +117,6 @@
  df.querySelector('[data-adj-cancel]').onclick=()=>{if(!busy)dialog.close();};
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  panel.querySelector('[data-adj-refresh]').onclick=()=>void open();
- return {open,reset(){revoke();++sequence;++quoteSeq;quote=null;directory=[];panel.hidden=true;company.replaceChildren();body.replaceChildren();status.textContent='';form.reset();submissionId=null;selection=null;if(dialog.open)dialog.close();}};
+ return {open,reset(){revoke();++sequence;++quoteSeq;++pageSeq;resetFilters();prev.hidden=next.hidden=true;quote=null;directory=[];panel.hidden=true;company.replaceChildren();body.replaceChildren();status.textContent='';form.reset();submissionId=null;selection=null;if(dialog.open)dialog.close();}};
  };
 })();
