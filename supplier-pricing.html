@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-tKwKoWSBX2kSyLwPC+0+ab+f8V84K/5JGPkntMSQ958='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-7g0GE3aF85+QlQtSoa/0783hKIXEenhyGc609Kqq8lQ='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
@@ -1251,7 +1251,12 @@ async function save(){
   return true;
  }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error');return false;}
 }
-async function loadPricingMaster(){const [m,c,t]=await Promise.all([rpc('pricing_master_data'),rpc('pricing_categories'),rpc('pricing_tender_entry_context')]);Object.assign(pricingMaster,m||{},t||{});pricingMaster.categories=c||[];fillSelect('department-id',pricingMaster.departments,x=>x.name);fillTenderOrderCascade();fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)');chooseVendorScope();}
+async function loadPricingMaster(){
+ const context=await rpc('pricing_tender_lookup_context');
+ if(!Array.isArray(context?.departments)||!Array.isArray(context?.categories)||!Array.isArray(context?.item_groups))throw Error('Comparison entry context unavailable.');
+ Object.assign(pricingMaster,context);
+ fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)');
+}
 function collectAwards(card){return [...card.querySelectorAll('[data-finance-item]')].map(x=>({item_id:Number(x.dataset.financeItem),supplier_index:Number(x.value)}))}
 const baseLoadPending=loadPending;
 loadPending=async function(){await baseLoadPending();const host=q('#pending-reviews');for(const card of host.querySelectorAll('article')){const match=card.textContent.match(/PR-[0-9]{8}-[0-9]+/);if(!match)continue;const data=(await rpc('pricing_pending_detail',{p_comparison_no:match[0]}));if(!data)continue;const selectors=data.items.map(it=>'<label>'+escape(it.description)+'<select data-finance-item="'+it.item_id+'">'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');card.insertAdjacentHTML('beforeend','<div class="finance-award-editor"><h4>Finance award review</h4><div class="grid">'+selectors+'</div><label>Budget treatment<select data-budget-mode><option value="estimated">Estimated cost only · add to project budget draft</option><option value="none">No budget link</option></select></label></div>');const approve=[...card.querySelectorAll('button')].find(b=>b.textContent==='Approve');if(approve){approve.onclick=async()=>{try{await rpc('pricing_finance_decide',{p_comparison_id:data.id,p_approve:true,p_reason:null,p_mapping_mode:card.querySelector('[data-budget-mode]').value,p_awards:collectAwards(card)});await loadPending();await loadMyComparisons();message('Comparison approved and budget mapping recorded.','ok')}catch(e){message(e.message,'error')}}}}
@@ -1260,7 +1265,7 @@ q('#member-form').onsubmit=async e=>{e.preventDefault();try{const f=new FormData
 loadMembers=async function(){const users=await rpc('pricing_list_members'),host=q('#member-list');host.innerHTML='<div class="table-wrap"><table><thead><tr><th>User</th><th>Access</th><th>Read</th><th>Review</th><th>Add</th><th>Edit</th><th>Delete</th><th>Approve</th></tr></thead><tbody>'+users.map(u=>'<tr><td>'+escape(u.display_name)+'<br><small>'+escape(u.email)+'</small></td><td>'+((u.active&&u.permissions.can_enter)?'Active':'Restricted')+'</td>'+['can_read','can_review','can_add','can_edit','can_delete','can_approve'].map(k=>'<td>'+(u.permissions[k]?'✓':'—')+'</td>').join('')+'</tr>').join('')+'</tbody></table></div>';await loadPending()};
 async function loadHistoryReports(){try{const data=await rpc('pricing_history'),host=q('#history-reports'),items=data.item_history||[],suppliers=data.supplier_history||[];host.innerHTML='<h3>Shared approved item history · prices hidden</h3><div class="table-wrap"><table><thead><tr><th>Item code</th><th>Item</th><th>Comparison</th><th>Date</th><th>Supplier</th></tr></thead><tbody>'+items.map(x=>'<tr><td>'+escape(x.item_code||'—')+'</td><td>'+escape(x.description)+'</td><td>'+escape(x.comparison_no)+'</td><td>'+escape(x.comparison_date)+'</td><td>'+escape(x.supplier_name)+'</td></tr>').join('')+'</tbody></table></div><h3>Shared supplier history · no prices</h3><div class="table-wrap"><table><thead><tr><th>Supplier</th><th>Approved Comparisons Participated In</th><th>Wins</th><th>Win rate</th></tr></thead><tbody>'+suppliers.map(x=>'<tr><td>'+escape(x.name)+'</td><td>'+x.quote_count+'</td><td>'+x.win_count+'</td><td>'+(x.quote_count?(100*x.win_count/x.quote_count).toFixed(1):'0')+'%</td></tr>').join('')+'</tbody></table></div>';host.scrollIntoView({behavior:'smooth',block:'start'})}catch(e){message(e.message,'error')}}
 const baseEditComparison=editComparison;
-editComparison=async function(id){await loadPricingMaster();await baseEditComparison(id);try{const c=await rpc('pricing_get_context',{p_comparison_id:id});restoreTenderOrder(c.order_id,c.department_id);for(const [field,key] of [['category-code','category_code'],['budget-date','budget_date']])if(q('#'+field))q('#'+field).value=c[key]??'';state.suppliers=state.suppliers.map((sp,i)=>({...sp,...(c.suppliers?.[i]||{})}));render()}catch(e){message(e.message,'error')}};
+editComparison=async function(id){try{await loadPricingMaster();const c=await rpc('pricing_get_context',{p_comparison_id:id});await restoreTenderOrder(c.order_id,c.department_id);await baseEditComparison(id);if(String(savedId)!==String(id))return;for(const [field,key] of [['category-code','category_code'],['budget-date','budget_date']])if(q('#'+field))q('#'+field).value=c[key]??'';state.suppliers=state.suppliers.map((sp,i)=>({...sp,...(c.suppliers?.[i]||{})}));render()}catch(e){message(e.message,'error')}};
 q('#load-history').onclick=loadHistoryReports;
 q('#export-report').onclick=()=>exportReportXlsx();
 async function exportHistoryXlsx(){
@@ -1624,7 +1629,7 @@ async function initializePricing(){
  }
  if(canUseCreatorWorkspace){
   if(visiblePricingView==='intake'){
-   await loadPricingMaster().catch(error=>message(error.message,'error'));if(!tenderBaseline)rememberTender();
+   await loadPricingMaster().then(()=>setTenderOrder(q('#department-id').value)).catch(error=>message(error.message,'error'));if(!tenderBaseline)rememberTender();
   }
   if(visiblePricingView==='comparisons'){
    await Promise.all([loadDemoPracticeIds(access),loadMyComparisons().catch(error=>message(error.message,'error'))]);
@@ -1919,7 +1924,7 @@ async function exportReportXlsx(){
  button.disabled=true;
  try{
   const args={p_comparison_id:id};
-  const [r,detail]=await Promise.all([rpc('pricing_get_report',args),rpc('pricing_report_details',args).catch(()=>null)]);
+  const [r,detail,context]=await Promise.all([rpc('pricing_get_report',args),rpc('pricing_report_details',args).catch(()=>null),rpc('pricing_comparison_project_context',args).catch(()=>null)]);
   const history=await loadComparisonHistoricalPrices(r.items).catch(()=>null);
   const movement=SupplierComparisonReport.historicalPriceRows(r.items,history,{loadFailed:history===null,suppliers:r.suppliers});
   const supplierName=new Map(r.suppliers.map(s=>[String(s.id),s.name]));
@@ -1939,8 +1944,8 @@ async function exportReportXlsx(){
   header(meta,['Field','Value']);
   for(const values of [
    ['Comparison No.',r.comparison_no],['Pricing Date',r.comparison_date],['Status',r.status],
-   ['Client Purchase Request',order?.order_number||order?.code],['Customer',lookup(pricingMaster.customers,detail?.customer_id)?.name],
-   ['Project',r.project_name||lookup(pricingMaster.projects,detail?.project_id)?.name],['Department',lookup(pricingMaster.departments,detail?.department_id)?.name],
+   ['Client Purchase Request',context?.client_request||order?.order_number||order?.code],['Customer',context?.customer||lookup(pricingMaster.customers,detail?.customer_id)?.name],
+   ['Project',context?.project||r.project_name||lookup(pricingMaster.projects,detail?.project_id)?.name],['Department',context?.department||lookup(pricingMaster.departments,detail?.department_id)?.name],
    ['Currency','SAR']
   ])meta.addRow(values);
   meta.getColumn(1).width=28;meta.getColumn(2).width=50;
@@ -2081,7 +2086,8 @@ async function startNewTender(){
  tenderSavedPreliminary=false;
  q('#tender-request-type').disabled=false;
  q('#tender-request-type').value='customer-po';
- for(const id of ['customer-id','project-id','order-id','title','tender-number','notes','budget-date'])q('#'+id).value='';
+ clearTenderLookup('customer');
+ for(const id of ['title','tender-number','notes','budget-date'])q('#'+id).value='';
  resetTenderExcelFile();
  q('#date').value=new Intl.DateTimeFormat('sv-SE',{timeZone:'Asia/Riyadh'}).format(new Date());
  setTenderOrder();
@@ -2105,35 +2111,61 @@ function tenderOrderLabel(order){
  const po=String(order.order_number??'').trim(),code=String(order.code??'').trim();
  return [po&&'PO '+po,code&&'ERP '+code].filter(Boolean).join(' · ')||'Client Purchase Order';
 }
-function fillTenderOrderCascade({customer=q('#customer-id').value,project=q('#project-id').value,order=q('#order-id').value}={}){
- const preliminary=tenderIsPreliminary(), locked=q('#add-item').disabled;
- const candidates=(pricingMaster.orders||[]).filter(o=>o.customer_id!=null&&o.project_id!=null&&o.department_ids?.length>0);
- const customers=new Set(candidates.map(o=>tenderId(o.customer_id)));
- fillSelect('customer-id',pricingMaster.customers.filter(c=>customers.has(tenderId(c.id))),x=>x.name,'id','Select customer');
- q('#customer-id').value=preliminary?'':tenderId(customer);
- const inCustomer=candidates.filter(o=>tenderId(o.customer_id)===q('#customer-id').value);
- const projects=new Set(inCustomer.map(o=>tenderId(o.project_id)));
- fillSelect('project-id',pricingMaster.projects.filter(p=>projects.has(tenderId(p.id))),x=>x.name,'id','Select project');
- q('#project-id').value=preliminary?'':tenderId(project);
- const scope=inCustomer.filter(o=>tenderId(o.project_id)===q('#project-id').value);
- const visible=scope;
- fillSelect('order-id',visible,tenderOrderLabel,'id',visible.length?'Select Client Purchase Order':scope.length?'No matching purchase order':'No purchase order available');
- q('#order-id').value=preliminary?'':tenderId(order);
- q('#customer-id').disabled=locked||preliminary||!customers.size;
+// Customer, project and PO choices are loaded only when the user opens or
+// searches their field. Keep only one page plus the selected record.
+const tenderLookupKinds=['customer','project','order'];
+const tenderLookupLists={customer:'customers',project:'projects',order:'orders'};
+const tenderLookupLabels={customer:'Select customer',project:'Select project',order:'Select Client Purchase Order'};
+const tenderLookupVersion={customer:0,project:0,order:0};
+const tenderLookupLabel=(kind,row)=>kind==='order'?tenderOrderLabel(row):row.name;
+function selectedTenderLookup(kind){
+ const value=q('#'+kind+'-id').value;
+ return pricingMaster[tenderLookupLists[kind]].find(row=>tenderId(row.id)===value);
+}
+function setTenderLookupSelection(kind,row){
+ ++tenderLookupVersion[kind];
+ pricingMaster[tenderLookupLists[kind]]=row?[row]:[];
+ const select=q('#'+kind+'-id');
+ select.replaceChildren(new Option(tenderLookupLabels[kind],''),...(row?[new Option(tenderLookupLabel(kind,row),tenderId(row.id))]:[]));
+ select.value=tenderId(row?.id);
+}
+function clearTenderLookup(from){
+ for(const kind of tenderLookupKinds.slice(tenderLookupKinds.indexOf(from)))setTenderLookupSelection(kind,null);
+}
+function syncTenderLookupDisabled(){
+ const preliminary=tenderIsPreliminary(),locked=q('#add-item').disabled||!!numberedTender;
+ q('#customer-id').disabled=locked||preliminary;
  q('#project-id').disabled=locked||preliminary||!q('#customer-id').value;
  q('#order-id').disabled=locked||preliminary||!q('#project-id').value;
 }
-function restoreTenderOrder(orderId,departmentId){
- const order=pricingMaster.orders.find(o=>tenderId(o.id)===tenderId(orderId));
- fillTenderOrderCascade({customer:tenderId(order?.customer_id),project:tenderId(order?.project_id),order:tenderId(order?.id)});
+function tenderLookupParents(kind){
+ return {p_customer_id:kind==='customer'?null:q('#customer-id').value,
+  p_project_id:kind==='order'?q('#project-id').value:null};
+}
+for(const kind of tenderLookupKinds){
+ const select=q('#'+kind+'-id');
+ select.portalRemoteSource=async(term,before)=>{
+  const parents=tenderLookupParents(kind),version=++tenderLookupVersion[kind];
+  if(select.disabled||tenderIsPreliminary())return {options:[],next:null};
+  const data=await rpc('pricing_tender_lookup_page',{p_kind:kind,...parents,p_search:term,p_before_id:before,p_limit:50});
+  if(version!==tenderLookupVersion[kind]||select.disabled||JSON.stringify(parents)!==JSON.stringify(tenderLookupParents(kind)))throw Error('Catalog selection changed. Reopen the list.');
+  if(!Array.isArray(data?.rows)||data.rows.length>50)throw Error('Catalog page unavailable.');
+  const selected=selectedTenderLookup(kind),rows=data.rows;
+  pricingMaster[tenderLookupLists[kind]]=selected&&!rows.some(row=>tenderId(row.id)===tenderId(selected.id))?[selected,...rows]:rows;
+  return {options:rows.map(row=>({value:tenderId(row.id),label:tenderLookupLabel(kind,row)})),next:data.next_before_id||null};
+ };
+}
+async function restoreTenderOrder(orderId,departmentId){
+ clearTenderLookup('customer');
+ if(orderId&&!tenderIsPreliminary()){
+  const lookup=await rpc('pricing_tender_lookup_exact',{p_order_id:tenderId(orderId)});
+  if(!lookup?.customer||!lookup?.project||tenderId(lookup.order?.id)!==tenderId(orderId))throw Error('Saved purchase order unavailable.');
+  setTenderLookupSelection('customer',lookup.customer);setTenderLookupSelection('project',lookup.project);setTenderLookupSelection('order',lookup.order);
+ }
  setTenderOrder(tenderId(departmentId));
 }
-q('#customer-id').onchange=()=>{
- fillTenderOrderCascade({customer:q('#customer-id').value,project:'',order:''});setTenderOrder();
-};
-q('#project-id').onchange=()=>{
- fillTenderOrderCascade({project:q('#project-id').value,order:''});setTenderOrder();
-};
+q('#customer-id').onchange=()=>{clearTenderLookup('project');setTenderOrder();};
+q('#project-id').onchange=()=>{clearTenderLookup('order');setTenderOrder();};
 q('#order-id').addEventListener('change',()=>setTenderOrder());
 
 function setTenderOrder(preferred=''){
@@ -2144,7 +2176,8 @@ function setTenderOrder(preferred=''){
  q('#customer-id').closest('label').hidden=isPreliminary;
  q('#tender-preliminary-title').hidden=!isPreliminary;
  q('#tender-preliminary-help').hidden=!isPreliminary;
- fillTenderOrderCascade();
+ if(isPreliminary)clearTenderLookup('customer');
+ syncTenderLookupDisabled();
  const order=tenderOrder();
  fillSelect('department-id',isPreliminary?pricingMaster.departments:pricingMaster.departments.filter(dept=>(order?.department_ids||[]).some(id=>String(id)===String(dept.id))),dept=>dept.name,'id','Select department');
  q('#department-id').value=preferred;
@@ -2964,7 +2997,7 @@ const tenderSignature=snapshot=>JSON.stringify(snapshot,(key,value)=>{
  if(value instanceof File)return [value.name,value.size,value.lastModified,value.type];
  return value;
 });
-function rememberTender(){const snapshot=tenderSnapshot();tenderBaseline={snapshot,signature:tenderSignature(snapshot)};}
+function rememberTender(){const snapshot=tenderSnapshot();tenderBaseline={snapshot,signature:tenderSignature(snapshot),selection:structuredClone(Object.fromEntries(tenderLookupKinds.map(kind=>[kind,selectedTenderLookup(kind)])))};}
 function tenderDirty(){return !!tenderBaseline&&tenderBaseline.signature!==tenderSignature(tenderSnapshot());}
 function resetTenderToBaseline(){
  if(!tenderBaseline)return;
@@ -2973,11 +3006,8 @@ function resetTenderToBaseline(){
  state.items=old.items;state.suppliers=old.suppliers;state.fileRows=old.fileRows;
  resetTenderExcelFile();
  for(const [id,value] of Object.entries(old.fields))if(!['customer-id','project-id','order-id'].includes(id))q('#'+id).value=value;
- if(old.fields['order-id'])restoreTenderOrder(old.fields['order-id'],old.fields['department-id']);
- else{
-   fillTenderOrderCascade({customer:old.fields['customer-id'],project:old.fields['project-id'],order:''});
-  setTenderOrder(old.fields['department-id']);
- }
+ for(const kind of tenderLookupKinds)setTenderLookupSelection(kind,tenderBaseline.selection?.[kind]);
+ setTenderOrder(old.fields['department-id']);
  q('#tender-request-type').disabled=!!savedId&&!tenderSavedPreliminary;
  render();rememberTender();
 }
@@ -3126,7 +3156,7 @@ async function openReturnedInTender(id,button){
    sourceSuppliers:new Map((context.suppliers||[]).map(supplier=>[tenderMasterKey(supplier.name),supplier]))};
   savedId=Number(id);tenderSavedPreliminary=false;
   q('#tender-request-type').value='customer-po';q('#tender-request-type').disabled=true;
-  restoreTenderOrder(context.order_id,context.department_id);
+  await restoreTenderOrder(context.order_id,context.department_id);
   q('#title').value=base.title||record.comparison;q('#date').value=base.comparison_date||'';
   q('#notes').value='';q('#tender-number').value=revisionNumber(record);
   const suppliers=[];
@@ -3519,16 +3549,16 @@ q('#print-report').onclick=async function(){
  button.disabled=true;
  try{
   const args={p_comparison_id:id};
-  const [report,detail,workflow,preliminary]=await Promise.all([
-   rpc('pricing_get_report',args),rpc('pricing_report_details',args).catch(()=>null),rpc('pricing_line_workflow',args).catch(()=>null),rpc('pricing_preliminary_context',args).catch(()=>null)
+  const [report,detail,workflow,preliminary,context]=await Promise.all([
+   rpc('pricing_get_report',args),rpc('pricing_report_details',args).catch(()=>null),rpc('pricing_line_workflow',args).catch(()=>null),rpc('pricing_preliminary_context',args).catch(()=>null),rpc('pricing_comparison_project_context',args).catch(()=>null)
   ]);
   if(preliminary?.is_preliminary)report.is_preliminary=true;
   const history=await loadComparisonHistoricalPrices(report.items||[]).catch(()=>null);
   const lookup={
-   project:pricingMaster.projects.find(x=>String(x.id)===String(detail?.project_id??report.project_id))?.name,
-   customer:pricingMaster.customers.find(x=>String(x.id)===String(detail?.customer_id))?.name,
-   department:pricingMaster.departments.find(x=>String(x.id)===String(detail?.department_id))?.name,
-   order:(()=>{const order=pricingMaster.orders.find(x=>String(x.id)===String(detail?.order_id));return order?.order_number||order?.code;})()
+   project:context?.project||pricingMaster.projects.find(x=>String(x.id)===String(detail?.project_id??report.project_id))?.name,
+   customer:context?.customer||pricingMaster.customers.find(x=>String(x.id)===String(detail?.customer_id))?.name,
+   department:context?.department||pricingMaster.departments.find(x=>String(x.id)===String(detail?.department_id))?.name,
+   order:context?.client_request||(()=>{const order=pricingMaster.orders.find(x=>String(x.id)===String(detail?.order_id));return order?.order_number||order?.code;})()
   };
   const html=SupplierPricingPrint.render({report,detail,workflow,history,lookup});
   if(popup){
@@ -3631,21 +3661,23 @@ async function pricingCloseReturnedComparison(c,button){
  }catch(err){message(err.message,'error');}
  finally{button.disabled=false;}
 }
-let pricingPoCatalogRequest=null,pricingPoMaterialsRequest=0;
+let pricingPoMaterialsRequest=0;
 function preparePricingPoMaterials(){
- if(pricingPoCatalogRequest)return pricingPoCatalogRequest;
  const select=q('#po-materials-order'),status=q('#po-materials-status');
- if(select.options.length>1)return Promise.resolve();
- status.textContent='Loading Client Purchase Requests…';
- pricingPoCatalogRequest=Promise.resolve().then(async()=>{
-  const orders=await rpc('pricing_materials_order_catalog');
-  for(const order of [...orders].sort((a,b)=>String(a.code||a.order_number).localeCompare(String(b.code||b.order_number)))){
-   const label=[order.code,order.order_number&&order.order_number!==order.code?order.order_number:null].filter(Boolean).join(' · ');
-   select.add(new Option((label||String(order.id))+(order.closed?' · Closed':''),String(order.id)));
-  }
-  status.textContent=orders.length?'Select a Client Purchase Request.':'No Client Purchase Requests are available to you.';
- }).catch(err=>{status.textContent=err.message;}).finally(()=>{pricingPoCatalogRequest=null;});
- return pricingPoCatalogRequest;
+ // No order catalog request on report navigation, only on dropdown open/search.
+ if(!select.portalRemoteSource){
+  select.portalRemoteSource=async(term,before)=>{
+   const page=await rpc('pricing_materials_order_catalog_page',{p_search:term,p_before_id:before,p_limit:50});
+   if(!Array.isArray(page?.rows)||page.rows.length>50)throw Error('Purchase order search unavailable.');
+   return {options:page.rows.map(order=>{
+    const label=[order.code,order.order_number&&order.order_number!==order.code?order.order_number:null].filter(Boolean).join(' · ');
+    return {value:String(order.id),label:(label||String(order.id))+(order.closed?' · Closed':'')};
+   }),next:page.next_before_id||null};
+  };
+  window.enhancePortalDropdowns?.(select.parentElement);
+ }
+ if(!select.value)status.textContent='Open the list and search for a Client Purchase Request.';
+ return Promise.resolve();
 }
 function renderPricingPoMaterialsSection(rows,host,heading,history,approved){
  host.replaceChildren();

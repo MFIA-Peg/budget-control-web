@@ -1641,6 +1641,119 @@ function report(){
   table(detail?['Request','Month','Department','Cost class','Category','Description / unit',...head]:['Cost category',...head],detail?reportDetail(rows):cat.map(x=>compareLine(...x)))+
   (!selectedOrder?orderSummary(selectedReportOrders()):''))+'</section>';
 }
+// Company Comparison is the legacy independent-budget report, not Master
+// Budget. Financial totals never depend on the current PO metadata page.
+let companyReportState=null,companyReportGeneration=0,companyOrderGeneration=0,companyDetailGeneration=0;
+function resetCompanyReport(){
+  ++companyReportGeneration;++companyOrderGeneration;++companyDetailGeneration;companyReportState=null;
+}
+const companyReportCurrent=s=>page==='reports'&&scope==='company'&&companyReportState===s;
+function companyScopeSwitch(b){
+  resetCompanyReport();++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();
+}
+async function loadCompanyReport(){
+  const dates={...reportDates},token=++companyReportGeneration;
+  const s=companyReportState||={orders:null,orderCursors:[null],orderQuery:'',orderAfter:null,orderError:null,orderLoading:true,detailRows:null,detailId:null,detailAfter:null,detailLoading:false,detailError:null,printError:null};
+  ++companyDetailGeneration;Object.assign(s,{summary:null,summaryError:null,loading:!filterError(),printError:null,printing:false,detailId:null,detailRows:null,detailAfter:null,detailAsOf:null,detailLoading:false,detailError:null});render();
+  if(!filterError())try{
+    const result=await liveRpc('project_budget_company_comparison_summary',{p_from:dates.from||null,p_to:dates.to||null});
+    if(!companyReportCurrent(s)||token!==companyReportGeneration)return;
+    const fields=['plan','actual','expect','received','invoicePlan','invoiceActual','advancePlan','advanceActual','unscheduled'];
+    if(!Number.isSafeInteger(result?.count)||result.count<0||typeof result.mayExport!=='boolean'||!/^([a-f0-9]{32})$/.test(result.fingerprint)||!result.labelOverrides||Array.isArray(result.labelOverrides)||Object.entries(result.labelOverrides).some(([k,v])=>!reportKeys.includes(k)||typeof v!=='string')||fields.some(k=>!Number.isSafeInteger(result.tot?.[k]))||!result.categories||Array.isArray(result.categories)||Object.entries(result.categories).some(([k,v])=>!reportKeys.includes(k)||!Number.isSafeInteger(v.plan)||!Number.isSafeInteger(v.actual))||['plan','actual'].some(l=>Object.values(result.categories).reduce((a,v)=>a+v[l],0)!==result.tot[l]))throw Error('Incomplete company comparison totals. Refresh and try again.');
+    Object.assign(s,{summary:result,loading:false});if(s.detailAsOf&&s.detailAsOf!==result.asOf){++companyDetailGeneration;Object.assign(s,{detailRows:null,detailAfter:null,detailLoading:false,detailError:'Reporting date changed. Reopen the selected request.'});}render();
+  }catch(e){if(companyReportCurrent(s)&&token===companyReportGeneration){Object.assign(s,{summaryError:e.message,loading:false});render();}}
+}
+async function fetchCompanyOrderPage(after,query,options={}){
+  const limit=options.p_limit||50,result=await liveRpc('project_budget_company_comparison_orders',{p_after:after||null,p_limit:limit,p_search:query||null,...options});
+  if(!Array.isArray(result?.records)||result.records.length>limit||new Set(result.records.map(r=>r.id)).size!==result.records.length||result.records.some(r=>!r.id||!Number.isSafeInteger(r.version)||!Array.isArray(r.data?.plan?.billing)||!Array.isArray(r.data?.actual?.billing))||(result.after&&(!result.records.length||result.after===after||result.records.at(-1)?.id!==result.after)))throw Error('Invalid included purchase order page.');
+  if(options.p_detail&&result.records.some(r=>!Array.isArray(r.details)||r.details.some(d=>!validCompanyDetail(d))))throw Error('Incomplete full-detail print page.');
+  return result;
+}
+async function loadCompanyOrders(cursors=[null],query=''){
+  const s=companyReportState,token=++companyOrderGeneration;++companyDetailGeneration;
+  Object.assign(s,{orderCursors:cursors,orderQuery:query,orders:null,orderAfter:null,orderError:null,orderLoading:true,detailRows:null,detailId:null,detailAfter:null,detailAsOf:null,detailLoading:false,detailError:null});render();
+  try{const result=await fetchCompanyOrderPage(cursors.at(-1),query);
+    if(!companyReportCurrent(s)||token!==companyOrderGeneration)return;
+    Object.assign(s,{orders:result.records,orderAfter:result.after||null,orderLoading:false});render();
+  }catch(e){if(companyReportCurrent(s)&&token===companyOrderGeneration){Object.assign(s,{orderError:e.message,orderLoading:false});render();}}
+}
+function validCompanyDetail(d){return typeof d?.row_key==='string'&&typeof d.month==='string'&&reportKeys.includes(d.category)&&Number.isSafeInteger(d.plan)&&Number.isSafeInteger(d.actual);}
+function companyFormatDetail(order,d){return [order.po||order.ref,d.month,d.department,d.cost_class,groups[d.category]||overheadGroups[d.category]||d.category,d.description,...compareLine('',d.plan,d.actual).slice(1)];}
+async function openCompanyDetail(id,cursors=[null]){
+  const s=companyReportState,token=++companyDetailGeneration,header=s.orders?.find(o=>o.id===id);if(!header)return;
+  Object.assign(s,{detailRows:null,detailAfter:null,detailAsOf:null,detailCursors:cursors,detailLoading:true,detailError:null,detailId:id});render();
+  try{const result=await liveRpc('project_budget_company_comparison_detail',{p_id:id,p_version:header.version,p_from:reportDates.from||null,p_to:reportDates.to||null,p_after:cursors.at(-1),p_limit:50});
+    if(!companyReportCurrent(s)||token!==companyDetailGeneration)return;
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(result?.asOf||'')||s.summary&&result.asOf!==s.summary.asOf||!Array.isArray(result.records)||result.records.length>50||result.records.some(d=>!validCompanyDetail(d))||new Set(result.records.map(d=>d.row_key)).size!==result.records.length||(result.after&&(!result.records.length||result.after===cursors.at(-1)||result.records.at(-1).row_key!==result.after)))throw Error('Incomplete or changed request details. Refresh the report.');
+    Object.assign(s,{detailRows:result.records,detailAfter:result.after||null,detailAsOf:result.asOf,detailLoading:false});render();
+  }catch(e){if(companyReportCurrent(s)&&token===companyDetailGeneration){Object.assign(s,{detailError:e.message,detailLoading:false});render();}}
+}
+function companyOrderSection(s){
+  const rows=s.orders||[];
+  return '<section class="panel"><h3>Client Purchase Orders Included</h3><p class="muted">Search and paging affect this list only. The totals above include all report-authorized requests, and costs use the date filters. Use Print / PDF for the complete authorized report.</p><div class="actions"><label class="field">Find request<input type="search" id="company-order-search" maxlength="240" value="'+esc(s.orderQuery)+'"></label><button type="button" id="company-order-find"'+(s.orderLoading?' disabled':'')+'>Search</button><button type="button" id="company-order-prev"'+(s.orderLoading||s.orderCursors.length<2?' disabled':'')+'>Previous</button><button type="button" id="company-order-next"'+(s.orderLoading||!s.orderAfter?' disabled':'')+'>Next</button><span class="muted">Page '+s.orderCursors.length+'</span></div>'+
+  (s.orderLoading?'<p role="status">Loading authorized purchase orders…</p>':s.orderError?'<p class="danger" role="alert">'+esc(s.orderError)+'</p>':!rows.length?'<p>No matching purchase orders.</p>':'<div class="table"><table><thead><tr>'+['PO / estimate reference','Order date','Customer','Project','Budget department','Budget period start','Latest known end','Action'].map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>{const b=budgetPeriod(o);return '<tr>'+[requestTitle(o),o.poDate||'—',o.customer,o.project,o.department||'—',b.from||'—',b.to?(b.to+(b.undated?' *':'')):'—'].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><button type="button" data-company-detail="'+esc(o.id)+'" aria-pressed="'+(s.detailId===o.id&&!!(s.detailRows||s.detailLoading))+'">Show details</button></td></tr>';}).join('')+'</tbody></table></div><p class="muted">* Some expected collections or unpaid retention amounts have no date.</p>')+'</section>';
+}
+function companyComparison(){
+  const s=companyReportState,summary=s.summary,dates=datesFor();
+  const controls='<section class="panel"><h2>Reports · Company Comparison</h2><div class="actions report-buttons">'+allowedReportKinds().map(k=>'<button data-scope="'+k+'" aria-pressed="'+(k===scope)+'">'+modes[k]+'</button>').join('')+'</div><div class="grid repeat">'+periodFilter()+'</div><div class="actions">'+(summary?.mayExport?'<button id="company-print-summary"'+(s.printing?' disabled':'')+'>Print / PDF</button><button id="company-print-full-detail"'+(s.printing?' disabled':'')+'>Print full details / PDF</button>':'')+'<button id="clear-filters">Reset dates</button><button id="company-refresh">Refresh report</button></div>'+(s.printing?'<p role="status">Preparing complete authorized print…</p>':'')+(s.printError?'<p class="danger" role="alert">'+esc(s.printError)+'</p>':'')+'</section>';
+  if(filterError())return controls+'<section class="panel">'+filterError()+'</section>';
+  const header=s.orders?.find(o=>o.id===s.detailId);
+  return controls+(summary?companyFinancialPanel(summary,dates):'<section class="panel"><p role="status">'+esc(s.summaryError||'Calculating all authorized comparison totals…')+'</p></section>')+companyOrderSection(s)+
+  (s.detailLoading?'<section class="panel"><p role="status">Loading selected request details…</p></section>':s.detailError?'<section class="panel"><p class="danger" role="alert">'+esc(s.detailError)+'</p></section>':s.detailRows&&header?'<section class="panel" id="company-selected-detail"><div class="actions"><h3>Cost details · '+esc(requestTitle(header))+'</h3><button id="company-detail-close">Close details</button></div><p class="muted">Selected request only. Company totals remain unchanged.</p><div class="actions"><button id="company-detail-prev"'+(s.detailCursors.length<2?' disabled':'')+'>Previous</button><button id="company-detail-next"'+(!s.detailAfter?' disabled':'')+'>Next</button><span class="muted">Page '+s.detailCursors.length+'</span></div>'+table(companyDetailHead,s.detailRows.map(d=>companyFormatDetail(header,d)))+'</section>':'');
+}
+const companyDetailHead=['Request','Month','Department','Cost class','Category','Description / unit','Estimated','Actual','Variance (SAR)','Variance (%)'];
+const companyOrderHead=['PO / estimate reference','Order date','Customer','Project','Budget department','Budget period start','Latest known end'];
+function companyOrderValues(o){const b=budgetPeriod(o);return [requestTitle(o),o.poDate||'—',o.customer,o.project,o.department||'—',b.from||'—',b.to?(b.to+(b.undated?' *':'')):'—'];}
+function companyFinancialPanel(summary,dates,printDetails=null){
+  const tot=summary.tot,cat=reportKeys.map(k=>[summary.labelOverrides?.[k]||groups[k]||overheadGroups[k]||k,summary.categories[k]?.plan||0,summary.categories[k]?.actual||0]);
+  const note='Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include report-authorized approved and unapproved budgets. Totals are limited to the permitted scope.';
+  return '<section class="panel"><h2>Company Comparison</h2><p class="muted">All '+summary.count+' report-authorized requests · '+esc((dates.from||'First date')+' to '+(dates.to||'Latest date'))+'</p><p class="muted">'+note+'</p>'+kpis(tot,false)+billingSection(tot)+'<p class="muted">Variance = actual minus estimate. Percentage uses the estimate as its base. “—” means no estimate, so no percentage can be calculated.</p>'+(tot.unscheduled?'<p class="muted">Expected receipts without a date (excluded from the date comparison): '+sar(tot.unscheduled/100)+'</p>':'')+(cat.some(x=>x[1]||x[2])?reportBars(cat.filter(x=>x[1]||x[2]),'Cost comparison by category'):'<p>No cost lines match these filters.</p>')+(printDetails===null?table(['Cost category','Estimated','Actual','Variance (SAR)','Variance (%)'],cat.map(x=>compareLine(...x))):table(companyDetailHead,printDetails))+'</section>';
+}
+async function printCompanyComparison(fullDetail){
+  const s=companyReportState;if(!s?.summary?.mayExport||s.printing)return;
+  const dateToken=companyReportGeneration,dates={...reportDates};Object.assign(s,{printing:true,printError:null});render();
+  const current=()=>companyReportCurrent(s)&&dateToken===companyReportGeneration;
+  try{
+    const args={p_from:dates.from||null,p_to:dates.to||null},summary=await liveRpc('project_budget_company_comparison_summary',args);
+    if(!current())return;
+    if(!summary.mayExport)throw Error('Full report export permission is no longer available.');
+    // Explicit full print only. Retrieve server-calculated display rows and
+    // narrow period metadata, never complete budget documents. Fail closed if
+    // the version set changed during page collection or any total does not tie.
+    const orderRows=[],details=[],totals={plan:0,actual:0},detailCats=Object.create(null),seen=new Set();let after=null;
+    do{
+      const r=await fetchCompanyOrderPage(after,'',{p_export:true,p_detail:fullDetail,p_limit:25,...args});if(!current())return;
+      for(const o of r.records){if(seen.has(o.id))throw Error('Duplicate request in print. Refresh and try again.');seen.add(o.id);orderRows.push(companyOrderValues(o));
+        if(fullDetail)for(const d of o.details){details.push(companyFormatDetail(o,d));totals.plan+=d.plan;totals.actual+=d.actual;const cats=detailCats[d.category]||={plan:0,actual:0};cats.plan+=d.plan;cats.actual+=d.actual;}
+      }
+      after=r.after||null;
+      if(details.length>100000||orderRows.length>100000)throw Error('This print exceeds 100,000 display rows. Narrow the cost dates or use the summarized report. The full comparison remains available on screen.');
+      if(orderRows.length>summary.count||(after&&orderRows.length===summary.count))throw Error('Authorized records changed during print. Refresh and try again.');
+    }while(after);
+    const final=await liveRpc('project_budget_company_comparison_summary',args);if(!current())return;
+    if(!final.mayExport||final.fingerprint!==summary.fingerprint||final.asOf!==summary.asOf||reportKeys.some(k=>final.labelOverrides?.[k]!==summary.labelOverrides?.[k])||orderRows.length!==summary.count||Object.keys(summary.tot).some(k=>summary.tot[k]!==final.tot[k])||reportKeys.some(k=>['plan','actual'].some(l=>(summary.categories[k]?.[l]||0)!==(final.categories[k]?.[l]||0)))||(fullDetail&&(['plan','actual'].some(l=>totals[l]!==summary.tot[l])||reportKeys.some(k=>['plan','actual'].some(l=>(summary.categories[k]?.[l]||0)!==(detailCats[k]?.[l]||0))))))throw Error('Authorized data changed or print totals did not reconcile. Refresh and try again.');
+    details.sort((a,b)=>a[1].localeCompare(b[1])||String(a[0]||'').localeCompare(String(b[0]||'')));
+    E('workspace').innerHTML='<section class="panel"><h2>Complete Company Comparison print</h2></section>'+companyFinancialPanel(summary,dates,fullDetail?details:null)+'<section class="panel"><h3>Client Purchase Orders Included</h3>'+table(companyOrderHead,orderRows)+'<p class="muted">* Some expected collections or unpaid retention amounts have no date.</p></section>';
+    window.print();
+  }catch(e){if(current())s.printError=e.message;}
+  finally{if(current()){s.printing=false;render();}}
+}
+function bindCompanyComparison(){
+  const s=companyReportState;
+  document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>companyScopeSwitch(b));
+  E('filter-from').onchange=e=>{reportDates.from=e.target.value;loadCompanyReport();};E('filter-to').onchange=e=>{reportDates.to=e.target.value;loadCompanyReport();};
+  E('clear-filters').onclick=()=>{Object.assign(reportDates,{from:'',to:''});loadCompanyReport();};
+  E('company-refresh').onclick=()=>{resetCompanyReport();render();};
+  E('company-print-summary')?.addEventListener('click',()=>printCompanyComparison(false));E('company-print-full-detail')?.addEventListener('click',()=>printCompanyComparison(true));
+  const q=E('company-order-search'),find=E('company-order-find');if(find){find.onclick=()=>loadCompanyOrders([null],q.value.trim());q.onkeydown=e=>{if(e.key==='Enter'&&!find.disabled){e.preventDefault();find.click();}};}
+  E('company-order-prev')?.addEventListener('click',()=>loadCompanyOrders(s.orderCursors.slice(0,-1),s.orderQuery));
+  E('company-order-next')?.addEventListener('click',()=>loadCompanyOrders([...s.orderCursors,s.orderAfter],s.orderQuery));
+  document.querySelectorAll('[data-company-detail]').forEach(b=>b.onclick=()=>openCompanyDetail(b.dataset.companyDetail));
+  E('company-detail-prev')?.addEventListener('click',()=>openCompanyDetail(s.detailId,s.detailCursors.slice(0,-1)));
+  E('company-detail-next')?.addEventListener('click',()=>openCompanyDetail(s.detailId,[...s.detailCursors,s.detailAfter]));
+  E('company-detail-close')?.addEventListener('click',()=>{++companyDetailGeneration;s.detailRows=null;s.detailError=null;s.detailId=null;s.detailAsOf=null;render();});
+}
+
 function filterError(){const {from,to}=datesFor();return from&&to&&from>to?'<p class="danger" role="alert">From date must not follow To date.</p>':'';}
 
 
@@ -1737,7 +1850,7 @@ function bindResults(){
   E('filter-from').onchange=e=>{editDates().from=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};E('filter-to').onchange=e=>{editDates().to=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};
   E('clear-filters').onclick=()=>{Object.assign(editDates(),{from:'',to:''});if(page==='dashboard'){Object.assign(dashFilters,{customer:'',project:'',request:''});dashboardLabels={customer:'',project:'',request:''};dashboardOptionState={};dashboardOpen='';loadDashboardSummary();}else render();};
   if(page==='reports'){
-    document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});E('scope-value')?.addEventListener('change',e=>{scopeValue=e.target.value;Object.assign(reportDates,{from:'',to:''});if(scope==='request')loadRequestReportDetail(scopeValue);else render();});
+    document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>companyScopeSwitch(b));E('scope-value')?.addEventListener('change',e=>{scopeValue=e.target.value;Object.assign(reportDates,{from:'',to:''});if(scope==='request')loadRequestReportDetail(scopeValue);else render();});
     if(scope==='request')bindRequestReportControls();
     E('toggle-detail').onclick=()=>{detail=!detail;render();};if(E('print-report'))E('print-report').onclick=()=>{if(mayPrintReport())window.print();};
   }else{
@@ -1817,7 +1930,7 @@ function result(k,r,lane=page){
 function go(p,s='header'){
  if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;clearTimeout(registerSearchTimer);}
  if(page==='dashboard'&&p!=='dashboard'){++dashboardGeneration;dashboardState=null;dashboardOptionState={};dashboardOpen='';}
- if(page==='reports'&&p!=='reports'){++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
+ if(page==='reports'&&p!=='reports'){resetCompanyReport();++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
  if(['reports','dashboard','master-budget'].includes(page)&&!['reports','dashboard','master-budget'].includes(p)){++reportVersion;reportSaved=null;reportLoad=null;}
  page=p;section=s;
  if(p==='plan'&&s==='register'&&registerDirty){registerPageRows=[];render();loadBudgetRegister({reset:true}).catch(showRegisterError);return;}
@@ -2071,12 +2184,16 @@ function renderWorkspace(){
       if(requestReportState===null){loadRequestReportPage([null],'');return;}
       if(requestReportState.loading||requestReportState.error){
         w.innerHTML='<section class="panel"><h2>Reports · Request Comparison</h2><div class="actions report-buttons">'+allowed.map(k=>'<button data-scope="'+k+'" aria-pressed="'+(k===scope)+'">'+modes[k]+'</button>').join('')+'</div>'+requestReportControls()+'<p id="request-report-status" role="status">'+esc(requestReportState.error||'Loading the selected authorized request…')+'</p></section>';
-        document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});
+        document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>companyScopeSwitch(b));
         bindRequestReportControls();return;
       }
     }
   }
   if(page==='dashboard'&&dashboardState===null){loadDashboardSummary();return;}
+  if(page==='reports'&&scope==='company'){
+    if(!companyReportState){loadCompanyReport();loadCompanyOrders();return;}
+    w.innerHTML=companyComparison();bindCompanyComparison();return;
+  }
   if(page==='reports'&&scope!=='request'&&reportSaved===null){
     const requested=page;
     w.innerHTML='<section class="panel"><h2>Loading report data</h2><p role="status" id="report-load-status">Verifying authorized records…</p></section>';
