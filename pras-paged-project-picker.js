@@ -1,5 +1,6 @@
 /* The original select remains the form value; the popup queries only scoped pages. */
-window.createPrasPagedProjectPicker = ({select,rpc,kind,language})=>{
+let prasProjectPickerCount=0;
+window.createPrasPagedProjectPicker = ({select,rpc,kind,language,source,onChoose})=>{
   const make=(tag,cls)=>{const e=document.createElement(tag);if(cls)e.className=cls;return e;};
   const wrapper=make('div','portal-dropdown');
   const button=make('button','portal-dropdown__button');button.type='button';
@@ -9,7 +10,7 @@ window.createPrasPagedProjectPicker = ({select,rpc,kind,language})=>{
   const search=make('input','portal-dropdown__search');search.type='search';search.autocomplete='off';search.maxLength=150;
   const list=make('div','portal-dropdown__list');list.setAttribute('role','listbox');
   const label=()=>select.labels?.[0]?.querySelector('span')?.textContent?.trim()||'Project';
-  list.id='pras-project-options-'+kind;button.setAttribute('aria-controls',list.id);
+  list.id='pras-project-options-'+kind+'-'+(++prasProjectPickerCount);button.setAttribute('aria-controls',list.id);
   menu.append(search,list);wrapper.append(button,menu);select.after(wrapper);
   select.classList.add('portal-dropdown-native');select.tabIndex=-1;
   let scope=null,version=0,timer,placeholder='',scopeKey='';
@@ -26,11 +27,14 @@ window.createPrasPagedProjectPicker = ({select,rpc,kind,language})=>{
     button.setAttribute('aria-label',label()+': '+button.textContent);
     search.placeholder=words().search;search.setAttribute('aria-label',words().search);
   }
+  function restore(row){
+    select.replaceChildren(new Option(placeholder,''),...(row?.id?[new Option(row.name,row.id)]:[]));
+    select.value=String(row?.id??'');update();
+  }
   function choose(row){
     const changed=select.value!==String(row.id);
-    select.replaceChildren(new Option(placeholder,''),...(row.id?[new Option(row.name,row.id)]:[]));
-    select.value=String(row.id);close();update();button.focus();
-    if(changed)select.dispatchEvent(new Event('change',{bubbles:true}));
+    restore(row);close();button.focus();onChoose?.(row);
+    if(changed||onChoose)select.dispatchEvent(new Event('change',{bubbles:true}));
   }
   function option(row){
     const e=make('button','portal-dropdown__option');e.type='button';e.textContent=row.name;
@@ -42,7 +46,7 @@ window.createPrasPagedProjectPicker = ({select,rpc,kind,language})=>{
     const ticket=++version,expected=scopeKey,term=search.value.trim();
     list.replaceChildren();note(words().loading);
     try{
-      const result=await rpc('native_project_choices_page',{p_company:scope.company,p_department:scope.department,
+      const result=source ? await source(scope,term,cursor) : await rpc('native_project_choices_page',{p_company:scope.company,p_department:scope.department,
         p_kind:kind,p_search:term,p_after_name:cursor?.name??null,p_after_id:cursor?.id??null,p_limit:50});
       if(ticket!==version||expected!==scopeKey||!opened()||term!==search.value.trim())return;
       if(!Array.isArray(result?.rows))throw Error('Invalid project choice result');
@@ -85,10 +89,10 @@ window.createPrasPagedProjectPicker = ({select,rpc,kind,language})=>{
   new MutationObserver(update).observe(select,{attributes:true,attributeFilter:['disabled']});
   // No stale option can remain after its company/department or workflow scope changes.
   function configure(next,emptyLabel,disabled=false,force=false){
-    placeholder=emptyLabel;const key=next?next.company+'/'+next.department:'';
+    placeholder=emptyLabel;const key=next?(next.key??next.company+'/'+next.department):'';
     if(force||key!==scopeKey){close();select.replaceChildren(new Option(placeholder,''));}
     else if(select.options[0])select.options[0].textContent=placeholder;
     scopeKey=key;scope=next;select.disabled=disabled||!scope;update();
   }
-  return {configure,close};
+  return {configure,close,restore};
 };

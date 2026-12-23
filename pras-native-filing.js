@@ -5,8 +5,19 @@ window.createPrasNativeFiling = ({form,rpc,fillSelect,feedback}) => {
   const payrollContainer=form.querySelector('[data-payroll-allocation]');
   const payrollMode=()=>kind?.value==='payroll' && Boolean(payrollContainer);
   const submit=form.querySelector('[type=submit]');
-  let origins=[], rows=[], serial=0, mode='add', active=false;
+  let origins=[], rows=[], serial=0, projectSerial=0, mode='add', active=false;
+  let selectedId='',pendingSelection=false,needsSelection=false;
   let payrollResult={error:'missing'};
+  const picker=window.createPrasPagedProjectPicker({select:project,rpc,kind:'creator-filing',
+    language:()=>form.ownerDocument.querySelector('#pras-heading')?.lang||'en',
+    source:(scope,term,cursor)=>rpc('native_filing_projects_page',{p_company:scope.company,p_origin:scope.origin,p_department:scope.department,p_action:scope.action,
+      p_search:term,p_after_name:cursor?.name??null,p_after_id:cursor?.id??null,p_project_id:null,p_limit:50}),
+    onChoose:row=>{
+      ++projectSerial;pendingSelection=false;needsSelection=false;selectedId=String(row.id);
+      feedback('#draft-form-feedback','');
+      updateSave();
+    }
+  });
   const payroll=payrollContainer ? window.PrasPayrollAllocation.create({
     container:payrollContainer,getTotal:()=>amount.value,
     onChange:result=>{payrollResult=result;updateSave();},language:form.ownerDocument.documentElement.lang
@@ -25,19 +36,48 @@ window.createPrasNativeFiling = ({form,rpc,fillSelect,feedback}) => {
 
   function updateSave() {
     const destination=rows.find(row=>row.department_id===department.value);
-    const valid=payrollMode() ? !payrollResult.error && !!payrollResult.allocations?.length : !!destination && (project.value
-      ? destination.projects.some(item=>item.id===project.value) : destination.can_file_without_project===true);
+    const valid=payrollMode() ? !payrollResult.error && !!payrollResult.allocations?.length :
+      !pendingSelection && !needsSelection && !!destination && (project.value
+      ? destination.has_projects===true && selectedId===project.value : destination.can_file_without_project===true);
     submit.disabled=!(active && company.value && origin.value && valid);
     return valid;
   }
 
-  function projectChanged(selected='') {
+  function projectScope(){
     const destination=rows.find(row=>row.department_id===department.value);
-    const projects=destination?.projects??[];
-    project.required=!!destination && !destination.can_file_without_project;
-    fillSelect(project,projects.map(item=>[item.id,item.name]),project.required?'Select a project':'No project',selected);
-    project.disabled=!projects.length;
-    updateSave();
+    return !payrollMode()&&destination ? {company:company.value,origin:origin.value,department:department.value,action:mode,
+      key:[company.value,origin.value,department.value,mode].join('/')} : null;
+  }
+  function configureProject(force=false){
+    const destination=rows.find(row=>row.department_id===department.value);
+    project.required=!!destination&&!destination.can_file_without_project;
+    picker.configure(projectScope(),project.required?'Select a project':'No project',
+      pendingSelection||(!destination?.has_projects&&!(needsSelection&&destination?.can_file_without_project)),force);
+  }
+  function projectChanged(){
+    ++projectSerial;selectedId='';pendingSelection=false;needsSelection=false;
+    configureProject(true);updateSave();
+  }
+  async function restoreProject(prior,request){
+    if(!prior)return true;
+    const scope=projectScope(),destination=rows.find(row=>row.department_id===department.value);
+    needsSelection=true;
+    if(!scope||!destination?.has_projects){configureProject();updateSave();return false;}
+    pendingSelection=true;configureProject();updateSave();
+    const ticket=++projectSerial;
+    try{
+      const response=await rpc('native_filing_projects_page',{p_company:scope.company,p_origin:scope.origin,
+        p_department:scope.department,p_action:scope.action,p_search:null,p_after_name:null,p_after_id:null,p_project_id:prior,p_limit:1});
+      if(request!==serial||ticket!==projectSerial||!active)return null;
+      const verified=response?.rows?.find(row=>String(row.id)===String(prior));
+      if(verified){picker.restore(verified);selectedId=String(prior);needsSelection=false;}
+      return !!verified;
+    }catch(error){
+      if(request===serial&&ticket===projectSerial&&active)feedback('#draft-form-feedback',error.message,true);
+      return false;
+    }finally{
+      if(request===serial&&ticket===projectSerial&&active){pendingSelection=false;configureProject();updateSave();}
+    }
   }
 
   async function refresh(selectedDepartment='',selectedProject='',previousAllocations=[]) {
@@ -52,7 +92,7 @@ window.createPrasNativeFiling = ({form,rpc,fillSelect,feedback}) => {
     const input={p_company:company.value,p_origin:origin.value,p_action:mode};
     feedback('#draft-form-feedback',isPayroll?'Loading authorized payroll departments…':'Loading available departments and projects…');
     try {
-      const result=await rpc(isPayroll?'native_payroll_departments':'native_filing_choices',input);
+      const result=await rpc(isPayroll?'native_payroll_departments':'native_filing_departments_page',input);
       if (serial!==request || !active) return;
       rows=Array.isArray(result)?result:[];
       if (isPayroll) {
@@ -63,8 +103,10 @@ window.createPrasNativeFiling = ({form,rpc,fillSelect,feedback}) => {
       }
       fillSelect(department,rows.map(row=>[row.department_id,row.department_name]),'Select charged department',selectedDepartment);
       department.disabled=!rows.length;
-      projectChanged(selectedProject);
-      const missing=(selectedDepartment && !department.value) || (selectedProject && !project.value);
+      projectChanged();
+      const restored=await restoreProject(selectedProject,request);
+      if(serial!==request||!active||restored===null)return;
+      const missing=(selectedDepartment && !department.value) || (selectedProject && !restored);
       feedback('#draft-form-feedback',missing?'The previous department or project is no longer in your filing scope.'
         :rows.length?'':'No departments or projects are available for the selected origin.',!!missing || !rows.length);
     } catch(error) {
@@ -115,8 +157,8 @@ window.createPrasNativeFiling = ({form,rpc,fillSelect,feedback}) => {
   }
 
   function close() {
-    ++serial;
-    active=false;
+    ++serial;++projectSerial;pendingSelection=false;needsSelection=false;selectedId='';
+    active=false;picker.configure(null,'No project',true,true);
     rows=[];
     origins=[];
     payroll?.setPayroll(false);
