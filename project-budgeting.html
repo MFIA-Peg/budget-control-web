@@ -74,7 +74,7 @@ const E=id=>document.getElementById(id), M=new Intl.NumberFormat('en-SA',{minimu
 const groups={materials:'Materials Used',labor:'Direct Labor',equipment:'Rented Machinery & Equipment',services:'Logistics & Other Services',contract:'Subcontractors',assets:'Project Assets',supplies:'Tools, Safety & Consumables',administrative:'Administrative & General Costs',billing:'Billing & Collections'};
 const projects=['Build & Operate / Monthly Rental','Industrial Construction & Fabrication','Local or Imported Supply','Technical Services'];
 let page='plan',section='register';
-let registerSearch='',registerStage='',registerPageRows=[],registerAfter=null,registerCursors=[null],registerDirty=false,registerLoad=0,registerSearchTimer=0,reportSaved=null,reportLoad=null,reportVersion=0, editorBaseline='';
+let registerSearch='',registerStage='',registerPageRows=[],registerAfter=null,registerCursors=[null],registerDirty=false,registerLoad=0,registerSearchTimer=0, editorBaseline='';
 
 
 const DAY=86400000, classes=['Fixed OPEX','Variable OPEX','CAPEX / investment'];
@@ -197,30 +197,11 @@ function bindAllocation(){
     E('allocation-status').textContent=allocationStatus(work);
   });
 }
-function financialByDimension(){
-  const options=typeOptions(scope);
-  return options.map(([key,label])=>{
-    const records=reportRecords(scope),orders=scope==='department'?records:records.filter(o=>norm(o[scope])===key);
-    return [label,analytics(orders,scope==='department'?key:'').tot];
-  });
-}
 function billingSection(tot){
   const cash=[['Billing excl. VAT',tot.invoicePlan,tot.invoiceActual],['Advance invoices excl. VAT (tracked separately)',tot.advancePlan,tot.advanceActual],['Net collections excl. VAT',tot.expect,tot.received]];
   const standard=['Metric','Estimated','Actual','Variance (SAR)','Variance (%)'];
-  if(!groupedScopes.includes(scope)||scopeValue)return '<section class="repeat billing-section"><h3>Billing &amp; Collections</h3>'+reportBars(cash,'Estimates vs actual transactions')+table(standard,cash.map(x=>compareLine(...x)))+'</section>';
-  const groups=financialByDimension();
-  if(!groups.length)return '<section class="repeat billing-section"><h3>Billing &amp; Collections</h3><p>No saved groups to compare.</p></section>';
-  const dimension=scope[0].toUpperCase()+scope.slice(1);
-  const fmt=v=>sar(v/100);
-  const rows=groups.map(([label,t])=>[label,fmt(t.invoicePlan),fmt(t.invoiceActual),pct(t.invoiceActual,t.invoicePlan),fmt(t.expect),fmt(t.received),pct(t.received,t.expect)]);
-  rows.push(['Total',fmt(tot.invoicePlan),fmt(tot.invoiceActual),pct(tot.invoiceActual,tot.invoicePlan),fmt(tot.expect),fmt(tot.received),pct(tot.received,tot.expect)]);
-  return '<section class="repeat billing-section"><h3>Billing &amp; Collections by '+dimension+'</h3>'+
-    reportBars(groups.map(([l,t])=>[l,t.invoicePlan,t.invoiceActual]),'Billing excl. VAT by '+scope)+
-    reportBars(groups.map(([l,t])=>[l,t.expect,t.received]),'Net collections excl. VAT by '+scope)+
-    table([dimension,'Estimated billing','Actual billing','Billing variance (%)','Expected collections','Actual collections','Collection variance (%)'],rows)+
-    '<p class="muted">Advance invoicing is tracked separately: estimated '+fmt(tot.advancePlan)+' · actual '+fmt(tot.advanceActual)+'. It is not added to regular invoices.</p></section>';
+  return '<section class="repeat billing-section"><h3>Billing &amp; Collections</h3>'+reportBars(cash,'Estimates vs actual transactions')+table(standard,cash.map(x=>compareLine(...x)))+'</section>';
 }
-
 
 function selectedReportOrders(){
   const rows=reportRecords(scope);
@@ -1596,7 +1577,7 @@ const modes={request:'Request Comparison',department:'Department Comparison',cus
 // The database determines report kinds per account and per budget; operational register rows are not report grants.
 const allowedReportKinds=()=>Object.keys(modes).filter(k=>Array.isArray(liveCatalog?.access?.report_scopes)&&liveCatalog.access.report_scopes.includes(k));
 const mayReport=(row,kind)=>Array.isArray(row?.mayViewReportKinds)&&row.mayViewReportKinds.includes(kind);
-const reportRecords=kind=>allowedReportKinds().includes(kind)?(kind==='request'&&page==='reports'&&scope==='request'?(requestReportState?.record?[requestReportState.record]:[]):(reportSaved||[]).filter(row=>mayReport(row,kind))):[];
+const reportRecords=kind=>kind==='request'&&allowedReportKinds().includes(kind)&&page==='reports'&&scope==='request'&&requestReportState?.record?[requestReportState.record]:[];
 const mayPrintReport=()=>selectedReportOrders().length>0&&selectedReportOrders().every(row=>row.mayExportReports===true);
 const typeOptions=(m)=>{
   const records=reportRecords(m);
@@ -1643,20 +1624,24 @@ function report(){
 }
 // Company Comparison is the legacy independent-budget report, not Master
 // Budget. Financial totals never depend on the current PO metadata page.
-let companyReportState=null,companyReportGeneration=0,companyOrderGeneration=0,companyDetailGeneration=0;
+let companyReportState=null,companyReportGeneration=0,companyOrderGeneration=0,companyDetailGeneration=0,comparisonGroupGeneration=0,comparisonSelectedLabel='';
 function resetCompanyReport(){
-  ++companyReportGeneration;++companyOrderGeneration;++companyDetailGeneration;companyReportState=null;
+  ++companyReportGeneration;++companyOrderGeneration;++companyDetailGeneration;++comparisonGroupGeneration;companyReportState=null;
 }
-const companyReportCurrent=s=>page==='reports'&&scope==='company'&&companyReportState===s;
+const companyReportCurrent=s=>page==='reports'&&(scope==='company'||groupedScopes.includes(scope))&&companyReportState===s;
+const comparisonIsGrouped=()=>groupedScopes.includes(scope);
+const comparisonRpc=part=>'project_budget_'+(comparisonIsGrouped()?'grouped':'company')+'_comparison_'+part;
+const comparisonArgs=()=>comparisonIsGrouped()?{p_kind:scope,p_key:scopeValue||null}:{};
+const comparisonRcpDates=()=>({p_from:reportDates.from||null,p_to:reportDates.to||null});
 function companyScopeSwitch(b){
-  resetCompanyReport();++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();
+  resetCompanyReport();++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';comparisonSelectedLabel='';Object.assign(reportDates,{from:'',to:''});render();
 }
 async function loadCompanyReport(){
   const dates={...reportDates},token=++companyReportGeneration;
-  const s=companyReportState||={orders:null,orderCursors:[null],orderQuery:'',orderAfter:null,orderError:null,orderLoading:true,detailRows:null,detailId:null,detailAfter:null,detailLoading:false,detailError:null,printError:null};
+  const s=companyReportState||={orders:null,orderCursors:[null],orderQuery:'',orderAfter:null,orderError:null,orderLoading:true,detailRows:null,detailId:null,detailAfter:null,detailLoading:false,detailError:null,printError:null,groupRows:null,groupCursors:[null],groupQuery:'',groupAfter:null,groupError:null,groupLoading:comparisonIsGrouped(),groupLabel:comparisonSelectedLabel,groupOpen:false};
   ++companyDetailGeneration;Object.assign(s,{summary:null,summaryError:null,loading:!filterError(),printError:null,printing:false,detailId:null,detailRows:null,detailAfter:null,detailAsOf:null,detailLoading:false,detailError:null});render();
   if(!filterError())try{
-    const result=await liveRpc('project_budget_company_comparison_summary',{p_from:dates.from||null,p_to:dates.to||null});
+    const result=await liveRpc(comparisonRpc('summary'),{...comparisonArgs(),p_from:dates.from||null,p_to:dates.to||null});
     if(!companyReportCurrent(s)||token!==companyReportGeneration)return;
     const fields=['plan','actual','expect','received','invoicePlan','invoiceActual','advancePlan','advanceActual','unscheduled'];
     if(!Number.isSafeInteger(result?.count)||result.count<0||typeof result.mayExport!=='boolean'||!/^([a-f0-9]{32})$/.test(result.fingerprint)||!result.labelOverrides||Array.isArray(result.labelOverrides)||Object.entries(result.labelOverrides).some(([k,v])=>!reportKeys.includes(k)||typeof v!=='string')||fields.some(k=>!Number.isSafeInteger(result.tot?.[k]))||!result.categories||Array.isArray(result.categories)||Object.entries(result.categories).some(([k,v])=>!reportKeys.includes(k)||!Number.isSafeInteger(v.plan)||!Number.isSafeInteger(v.actual))||['plan','actual'].some(l=>Object.values(result.categories).reduce((a,v)=>a+v[l],0)!==result.tot[l]))throw Error('Incomplete company comparison totals. Refresh and try again.');
@@ -1664,7 +1649,7 @@ async function loadCompanyReport(){
   }catch(e){if(companyReportCurrent(s)&&token===companyReportGeneration){Object.assign(s,{summaryError:e.message,loading:false});render();}}
 }
 async function fetchCompanyOrderPage(after,query,options={}){
-  const limit=options.p_limit||50,result=await liveRpc('project_budget_company_comparison_orders',{p_after:after||null,p_limit:limit,p_search:query||null,...options});
+  const limit=options.p_limit||50,result=await liveRpc(comparisonRpc('orders'),{...comparisonArgs(),p_after:after||null,p_limit:limit,p_search:query||null,...options});
   if(!Array.isArray(result?.records)||result.records.length>limit||new Set(result.records.map(r=>r.id)).size!==result.records.length||result.records.some(r=>!r.id||!Number.isSafeInteger(r.version)||!Array.isArray(r.data?.plan?.billing)||!Array.isArray(r.data?.actual?.billing))||(result.after&&(!result.records.length||result.after===after||result.records.at(-1)?.id!==result.after)))throw Error('Invalid included purchase order page.');
   if(options.p_detail&&result.records.some(r=>!Array.isArray(r.details)||r.details.some(d=>!validCompanyDetail(d))))throw Error('Incomplete full-detail print page.');
   return result;
@@ -1682,7 +1667,7 @@ function companyFormatDetail(order,d){return [order.po||order.ref,d.month,d.depa
 async function openCompanyDetail(id,cursors=[null]){
   const s=companyReportState,token=++companyDetailGeneration,header=s.orders?.find(o=>o.id===id);if(!header)return;
   Object.assign(s,{detailRows:null,detailAfter:null,detailAsOf:null,detailCursors:cursors,detailLoading:true,detailError:null,detailId:id});render();
-  try{const result=await liveRpc('project_budget_company_comparison_detail',{p_id:id,p_version:header.version,p_from:reportDates.from||null,p_to:reportDates.to||null,p_after:cursors.at(-1),p_limit:50});
+  try{const result=await liveRpc(comparisonRpc('detail'),{...comparisonArgs(),p_id:id,p_version:header.version,p_from:reportDates.from||null,p_to:reportDates.to||null,p_after:cursors.at(-1),p_limit:50});
     if(!companyReportCurrent(s)||token!==companyDetailGeneration)return;
     if(!/^\d{4}-\d{2}-\d{2}$/.test(result?.asOf||'')||s.summary&&result.asOf!==s.summary.asOf||!Array.isArray(result.records)||result.records.length>50||result.records.some(d=>!validCompanyDetail(d))||new Set(result.records.map(d=>d.row_key)).size!==result.records.length||(result.after&&(!result.records.length||result.after===cursors.at(-1)||result.records.at(-1).row_key!==result.after)))throw Error('Incomplete or changed request details. Refresh the report.');
     Object.assign(s,{detailRows:result.records,detailAfter:result.after||null,detailAsOf:result.asOf,detailLoading:false});render();
@@ -1690,31 +1675,62 @@ async function openCompanyDetail(id,cursors=[null]){
 }
 function companyOrderSection(s){
   const rows=s.orders||[];
-  return '<section class="panel"><h3>Client Purchase Orders Included</h3><p class="muted">Search and paging affect this list only. The totals above include all report-authorized requests, and costs use the date filters. Use Print / PDF for the complete authorized report.</p><div class="actions"><label class="field">Find request<input type="search" id="company-order-search" maxlength="240" value="'+esc(s.orderQuery)+'"></label><button type="button" id="company-order-find"'+(s.orderLoading?' disabled':'')+'>Search</button><button type="button" id="company-order-prev"'+(s.orderLoading||s.orderCursors.length<2?' disabled':'')+'>Previous</button><button type="button" id="company-order-next"'+(s.orderLoading||!s.orderAfter?' disabled':'')+'>Next</button><span class="muted">Page '+s.orderCursors.length+'</span></div>'+
+  return '<section class="panel"><h3>Client Purchase Orders Included</h3><p class="muted">Search and paging affect this list only. The totals above include all requests in the selected authorized report scope, and costs use the date filters. Use Print / PDF for the complete authorized report.</p><div class="actions"><label class="field">Find request<input type="search" id="company-order-search" maxlength="240" value="'+esc(s.orderQuery)+'"></label><button type="button" id="company-order-find"'+(s.orderLoading?' disabled':'')+'>Search</button><button type="button" id="company-order-prev"'+(s.orderLoading||s.orderCursors.length<2?' disabled':'')+'>Previous</button><button type="button" id="company-order-next"'+(s.orderLoading||!s.orderAfter?' disabled':'')+'>Next</button><span class="muted">Page '+s.orderCursors.length+'</span></div>'+
   (s.orderLoading?'<p role="status">Loading authorized purchase orders…</p>':s.orderError?'<p class="danger" role="alert">'+esc(s.orderError)+'</p>':!rows.length?'<p>No matching purchase orders.</p>':'<div class="table"><table><thead><tr>'+['PO / estimate reference','Order date','Customer','Project','Budget department','Budget period start','Latest known end','Action'].map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+rows.map(o=>{const b=budgetPeriod(o);return '<tr>'+[requestTitle(o),o.poDate||'—',o.customer,o.project,o.department||'—',b.from||'—',b.to?(b.to+(b.undated?' *':'')):'—'].map(v=>'<td>'+esc(v)+'</td>').join('')+'<td><button type="button" data-company-detail="'+esc(o.id)+'" aria-pressed="'+(s.detailId===o.id&&!!(s.detailRows||s.detailLoading))+'">Show details</button></td></tr>';}).join('')+'</tbody></table></div><p class="muted">* Some expected collections or unpaid retention amounts have no date.</p>')+'</section>';
+}
+const groupFinancialFields=['expect','received','invoicePlan','invoiceActual','advancePlan','advanceActual','unscheduled'];
+async function fetchComparisonGroups(after,query,options={}){
+  const limit=options.p_limit||50,r=await liveRpc('project_budget_grouped_comparison_groups',{p_kind:scope,p_after:after||null,p_limit:limit,p_search:query||null,...comparisonRcpDates(),...options});
+  if(!Array.isArray(r?.records)||r.records.length>limit||new Set(r.records.map(x=>x.key)).size!==r.records.length||r.records.some(x=>typeof x.key!=='string'||!x.key||typeof x.label!=='string'||groupFinancialFields.some(k=>!Number.isSafeInteger(x.tot?.[k])))||(r.after&&(!r.records.length||r.after===after||r.records.at(-1).key!==r.after)))throw Error('Invalid comparison group page.');return r;
+}
+async function loadComparisonGroups(cursors=[null],query=''){
+  const s=companyReportState,token=++comparisonGroupGeneration;
+  Object.assign(s,{groupRows:null,groupCursors:cursors,groupQuery:query,groupAfter:null,groupError:null,groupLoading:true});render();
+  try{const r=await fetchComparisonGroups(cursors.at(-1),query,{p_financial:!scopeValue});if(!companyReportCurrent(s)||token!==comparisonGroupGeneration)return;Object.assign(s,{groupRows:r.records,groupAfter:r.after||null,groupLoading:false});render();}
+  catch(e){if(companyReportCurrent(s)&&token===comparisonGroupGeneration){Object.assign(s,{groupError:e.message,groupLoading:false});render();}}
+}
+function comparisonGroupSelector(s){
+  if(!comparisonIsGrouped())return '';
+  const any='All '+scopeNoun[scope], label=s.groupLabel||scopeValue||any;
+  return '<details class="field" id="comparison-group-picker"'+(s.groupOpen?' open':'')+'><summary>Select '+esc(scope)+': '+esc(label)+'</summary><div class="panel dashboard-filter-menu"><div class="actions"><input type="search" id="comparison-group-search" maxlength="240" placeholder="Search '+esc(scopeNoun[scope])+'" value="'+esc(s.groupQuery)+'"><button type="button" id="comparison-group-find"'+(s.groupLoading?' disabled':'')+'>Search</button></div><button type="button" data-comparison-group="" data-group-label="">'+any+'</button>'+
+    (s.groupLoading?'<p role="status">Loading authorized groups…</p>':s.groupError?'<p class="danger" role="alert">'+esc(s.groupError)+'</p>':(s.groupRows||[]).map(x=>'<button type="button" data-comparison-group="'+esc(x.key)+'" data-group-label="'+esc(x.label)+'" aria-pressed="'+(x.key===scopeValue)+'">'+esc(x.label)+'</button>').join('')||'<p class="muted">No matching groups.</p>')+
+    '<div class="actions"><button type="button" id="comparison-group-prev"'+(s.groupLoading||s.groupCursors.length<2?' disabled':'')+'>Previous</button><button type="button" id="comparison-group-next"'+(s.groupLoading||!s.groupAfter?' disabled':'')+'>Next</button></div></div></details>';
+}
+function comparisonGroupBilling(tot,rows=null,print=false){
+  if(!comparisonIsGrouped()||scopeValue)return billingSection(tot);
+  const s=companyReportState,groupsPage=rows??s.groupRows;
+  const dim=scope[0].toUpperCase()+scope.slice(1),fmt=v=>sar(v/100);
+  if(!groupsPage)return '<section class="repeat billing-section"><h3>Billing &amp; Collections by '+dim+'</h3><p role="status">'+esc(s.groupError||'Calculating authorized groups…')+'</p></section>';
+  const r=groupsPage.map(({label,tot:t})=>[label,fmt(t.invoicePlan),fmt(t.invoiceActual),pct(t.invoiceActual,t.invoicePlan),fmt(t.expect),fmt(t.received),pct(t.received,t.expect)]);
+  r.push(['Total (all authorized requests)',fmt(tot.invoicePlan),fmt(tot.invoiceActual),pct(tot.invoiceActual,tot.invoicePlan),fmt(tot.expect),fmt(tot.received),pct(tot.received,tot.expect)]);
+  return '<section class="repeat billing-section"><h3>Billing &amp; Collections by '+dim+'</h3>'+(!print?'<p class="muted">Current group page. Totals include all authorized requests, including records without a group name. The group picker search filters these rows only.</p><div class="actions"><button type="button" id="comparison-groups-prev"'+(s.groupLoading||s.groupCursors.length<2?' disabled':'')+'>Previous groups</button><button type="button" id="comparison-groups-next"'+(s.groupLoading||!s.groupAfter?' disabled':'')+'>Next groups</button><span class="muted">Page '+s.groupCursors.length+'</span></div>':'')+
+    (groupsPage.length?reportBars(groupsPage.map(x=>[x.label,x.tot.invoicePlan,x.tot.invoiceActual]),'Billing excl. VAT by '+scope)+reportBars(groupsPage.map(x=>[x.label,x.tot.expect,x.tot.received]),'Net collections excl. VAT by '+scope):'<p>No saved groups to compare.</p>')+table([dim,'Estimated billing','Actual billing','Billing variance (%)','Expected collections','Actual collections','Collection variance (%)'],r)+'<p class="muted">Advance invoicing is tracked separately: estimated '+fmt(tot.advancePlan)+' · actual '+fmt(tot.advanceActual)+'. It is not added to regular invoices.</p></section>';
+}
+function chooseComparisonGroup(key,label){
+ const s=companyReportState;scopeValue=key;s.groupLabel=label;comparisonSelectedLabel=label;s.groupOpen=false;Object.assign(reportDates,{from:'',to:''});++comparisonGroupGeneration;loadCompanyReport();loadCompanyOrders();loadComparisonGroups([null],'');
 }
 function companyComparison(){
   const s=companyReportState,summary=s.summary,dates=datesFor();
-  const controls='<section class="panel"><h2>Reports · Company Comparison</h2><div class="actions report-buttons">'+allowedReportKinds().map(k=>'<button data-scope="'+k+'" aria-pressed="'+(k===scope)+'">'+modes[k]+'</button>').join('')+'</div><div class="grid repeat">'+periodFilter()+'</div><div class="actions">'+(summary?.mayExport?'<button id="company-print-summary"'+(s.printing?' disabled':'')+'>Print / PDF</button><button id="company-print-full-detail"'+(s.printing?' disabled':'')+'>Print full details / PDF</button>':'')+'<button id="clear-filters">Reset dates</button><button id="company-refresh">Refresh report</button></div>'+(s.printing?'<p role="status">Preparing complete authorized print…</p>':'')+(s.printError?'<p class="danger" role="alert">'+esc(s.printError)+'</p>':'')+'</section>';
+  const controls='<section class="panel"><h2>Reports · '+modes[scope]+'</h2><div class="actions report-buttons">'+allowedReportKinds().map(k=>'<button data-scope="'+k+'" aria-pressed="'+(k===scope)+'">'+modes[k]+'</button>').join('')+'</div><div class="grid repeat">'+comparisonGroupSelector(s)+periodFilter()+'</div><div class="actions">'+(summary?.mayExport?'<button id="company-print-summary"'+(s.printing?' disabled':'')+'>Print / PDF</button><button id="company-print-full-detail"'+(s.printing?' disabled':'')+'>Print full details / PDF</button>':'')+'<button id="clear-filters">Reset dates</button><button id="company-refresh">Refresh report</button></div>'+(s.printing?'<p role="status">Preparing complete authorized print…</p>':'')+(s.printError?'<p class="danger" role="alert">'+esc(s.printError)+'</p>':'')+'</section>';
   if(filterError())return controls+'<section class="panel">'+filterError()+'</section>';
   const header=s.orders?.find(o=>o.id===s.detailId);
   return controls+(summary?companyFinancialPanel(summary,dates):'<section class="panel"><p role="status">'+esc(s.summaryError||'Calculating all authorized comparison totals…')+'</p></section>')+companyOrderSection(s)+
-  (s.detailLoading?'<section class="panel"><p role="status">Loading selected request details…</p></section>':s.detailError?'<section class="panel"><p class="danger" role="alert">'+esc(s.detailError)+'</p></section>':s.detailRows&&header?'<section class="panel" id="company-selected-detail"><div class="actions"><h3>Cost details · '+esc(requestTitle(header))+'</h3><button id="company-detail-close">Close details</button></div><p class="muted">Selected request only. Company totals remain unchanged.</p><div class="actions"><button id="company-detail-prev"'+(s.detailCursors.length<2?' disabled':'')+'>Previous</button><button id="company-detail-next"'+(!s.detailAfter?' disabled':'')+'>Next</button><span class="muted">Page '+s.detailCursors.length+'</span></div>'+table(companyDetailHead,s.detailRows.map(d=>companyFormatDetail(header,d)))+'</section>':'');
+  (s.detailLoading?'<section class="panel"><p role="status">Loading selected request details…</p></section>':s.detailError?'<section class="panel"><p class="danger" role="alert">'+esc(s.detailError)+'</p></section>':s.detailRows&&header?'<section class="panel" id="company-selected-detail"><div class="actions"><h3>Cost details · '+esc(requestTitle(header))+'</h3><button id="company-detail-close">Close details</button></div><p class="muted">Selected request only. Report totals remain unchanged.</p><div class="actions"><button id="company-detail-prev"'+(s.detailCursors.length<2?' disabled':'')+'>Previous</button><button id="company-detail-next"'+(!s.detailAfter?' disabled':'')+'>Next</button><span class="muted">Page '+s.detailCursors.length+'</span></div>'+table(companyDetailHead,s.detailRows.map(d=>companyFormatDetail(header,d)))+'</section>':'');
 }
 const companyDetailHead=['Request','Month','Department','Cost class','Category','Description / unit','Estimated','Actual','Variance (SAR)','Variance (%)'];
 const companyOrderHead=['PO / estimate reference','Order date','Customer','Project','Budget department','Budget period start','Latest known end'];
 function companyOrderValues(o){const b=budgetPeriod(o);return [requestTitle(o),o.poDate||'—',o.customer,o.project,o.department||'—',b.from||'—',b.to?(b.to+(b.undated?' *':'')):'—'];}
-function companyFinancialPanel(summary,dates,printDetails=null){
+function companyFinancialPanel(summary,dates,printDetails=null,printGroups=null){
   const tot=summary.tot,cat=reportKeys.map(k=>[summary.labelOverrides?.[k]||groups[k]||overheadGroups[k]||k,summary.categories[k]?.plan||0,summary.categories[k]?.actual||0]);
-  const note='Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include report-authorized approved and unapproved budgets. Totals are limited to the permitted scope.';
-  return '<section class="panel"><h2>Company Comparison</h2><p class="muted">All '+summary.count+' report-authorized requests · '+esc((dates.from||'First date')+' to '+(dates.to||'Latest date'))+'</p><p class="muted">'+note+'</p>'+kpis(tot,false)+billingSection(tot)+'<p class="muted">Variance = actual minus estimate. Percentage uses the estimate as its base. “—” means no estimate, so no percentage can be calculated.</p>'+(tot.unscheduled?'<p class="muted">Expected receipts without a date (excluded from the date comparison): '+sar(tot.unscheduled/100)+'</p>':'')+(cat.some(x=>x[1]||x[2])?reportBars(cat.filter(x=>x[1]||x[2]),'Cost comparison by category'):'<p>No cost lines match these filters.</p>')+(printDetails===null?table(['Cost category','Estimated','Actual','Variance (SAR)','Variance (%)'],cat.map(x=>compareLine(...x))):table(companyDetailHead,printDetails))+'</section>';
+  const note=scope==='department'?'Department billing and collections use each purchase order’s saved allocation. Shared amounts without a complete allocation appear only under Unallocated, not under individual departments.':'Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include report-authorized approved and unapproved budgets. Totals are limited to the permitted scope.';
+  return '<section class="panel"><h2>'+modes[scope]+'</h2><p class="muted">'+(scopeValue?esc(companyReportState.groupLabel||scopeValue)+' · '+summary.count:'All '+summary.count)+' report-authorized requests · '+esc((dates.from||'First date')+' to '+(dates.to||'Latest date'))+'</p><p class="muted">'+note+'</p>'+kpis(tot,false)+comparisonGroupBilling(tot,printGroups,printGroups!==null)+'<p class="muted">Variance = actual minus estimate. Percentage uses the estimate as its base. “—” means no estimate, so no percentage can be calculated.</p>'+(tot.unscheduled?'<p class="muted">Expected receipts without a date (excluded from the date comparison): '+sar(tot.unscheduled/100)+'</p>':'')+(cat.some(x=>x[1]||x[2])?reportBars(cat.filter(x=>x[1]||x[2]),'Cost comparison by category'):'<p>No cost lines match these filters.</p>')+(printDetails===null?table(['Cost category','Estimated','Actual','Variance (SAR)','Variance (%)'],cat.map(x=>compareLine(...x))):table(companyDetailHead,printDetails))+'</section>';
 }
 async function printCompanyComparison(fullDetail){
   const s=companyReportState;if(!s?.summary?.mayExport||s.printing)return;
   const dateToken=companyReportGeneration,dates={...reportDates};Object.assign(s,{printing:true,printError:null});render();
   const current=()=>companyReportCurrent(s)&&dateToken===companyReportGeneration;
   try{
-    const args={p_from:dates.from||null,p_to:dates.to||null},summary=await liveRpc('project_budget_company_comparison_summary',args);
+    const args={p_from:dates.from||null,p_to:dates.to||null},summary=await liveRpc(comparisonRpc('summary'),{...comparisonArgs(),...args});
     if(!current())return;
     if(!summary.mayExport)throw Error('Full report export permission is no longer available.');
     // Explicit full print only. Retrieve server-calculated display rows and
@@ -1730,10 +1746,11 @@ async function printCompanyComparison(fullDetail){
       if(details.length>100000||orderRows.length>100000)throw Error('This print exceeds 100,000 display rows. Narrow the cost dates or use the summarized report. The full comparison remains available on screen.');
       if(orderRows.length>summary.count||(after&&orderRows.length===summary.count))throw Error('Authorized records changed during print. Refresh and try again.');
     }while(after);
-    const final=await liveRpc('project_budget_company_comparison_summary',args);if(!current())return;
+    let printGroups=null;if(comparisonIsGrouped()&&!scopeValue){printGroups=[];const groupSeen=new Set();let cursor=null;do{const g=await fetchComparisonGroups(cursor,'',{p_export:true,p_limit:50,...args});if(!current())return;for(const x of g.records){if(groupSeen.has(x.key))throw Error('Duplicate group during print.');groupSeen.add(x.key);printGroups.push(x);}cursor=g.after||null;if(printGroups.length>100000)throw Error('Too many groups for a complete browser print.');}while(cursor);}
+    const final=await liveRpc(comparisonRpc('summary'),{...comparisonArgs(),...args});if(!current())return;
     if(!final.mayExport||final.fingerprint!==summary.fingerprint||final.asOf!==summary.asOf||reportKeys.some(k=>final.labelOverrides?.[k]!==summary.labelOverrides?.[k])||orderRows.length!==summary.count||Object.keys(summary.tot).some(k=>summary.tot[k]!==final.tot[k])||reportKeys.some(k=>['plan','actual'].some(l=>(summary.categories[k]?.[l]||0)!==(final.categories[k]?.[l]||0)))||(fullDetail&&(['plan','actual'].some(l=>totals[l]!==summary.tot[l])||reportKeys.some(k=>['plan','actual'].some(l=>(summary.categories[k]?.[l]||0)!==(detailCats[k]?.[l]||0))))))throw Error('Authorized data changed or print totals did not reconcile. Refresh and try again.');
     details.sort((a,b)=>a[1].localeCompare(b[1])||String(a[0]||'').localeCompare(String(b[0]||'')));
-    E('workspace').innerHTML='<section class="panel"><h2>Complete Company Comparison print</h2></section>'+companyFinancialPanel(summary,dates,fullDetail?details:null)+'<section class="panel"><h3>Client Purchase Orders Included</h3>'+table(companyOrderHead,orderRows)+'<p class="muted">* Some expected collections or unpaid retention amounts have no date.</p></section>';
+    E('workspace').innerHTML='<section class="panel"><h2>Complete '+modes[scope]+' print</h2></section>'+companyFinancialPanel(summary,dates,fullDetail?details:null,printGroups)+'<section class="panel"><h3>Client Purchase Orders Included</h3>'+table(companyOrderHead,orderRows)+'<p class="muted">* Some expected collections or unpaid retention amounts have no date.</p></section>';
     window.print();
   }catch(e){if(current())s.printError=e.message;}
   finally{if(current()){s.printing=false;render();}}
@@ -1741,8 +1758,9 @@ async function printCompanyComparison(fullDetail){
 function bindCompanyComparison(){
   const s=companyReportState;
   document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>companyScopeSwitch(b));
-  E('filter-from').onchange=e=>{reportDates.from=e.target.value;loadCompanyReport();};E('filter-to').onchange=e=>{reportDates.to=e.target.value;loadCompanyReport();};
-  E('clear-filters').onclick=()=>{Object.assign(reportDates,{from:'',to:''});loadCompanyReport();};
+  const dateChanged=()=>{loadCompanyReport();if(comparisonIsGrouped()&&!filterError()&&!scopeValue)loadComparisonGroups(s.groupCursors,s.groupQuery);};
+  E('filter-from').onchange=e=>{reportDates.from=e.target.value;dateChanged();};E('filter-to').onchange=e=>{reportDates.to=e.target.value;dateChanged();};
+  E('clear-filters').onclick=()=>{Object.assign(reportDates,{from:'',to:''});dateChanged();};
   E('company-refresh').onclick=()=>{resetCompanyReport();render();};
   E('company-print-summary')?.addEventListener('click',()=>printCompanyComparison(false));E('company-print-full-detail')?.addEventListener('click',()=>printCompanyComparison(true));
   const q=E('company-order-search'),find=E('company-order-find');if(find){find.onclick=()=>loadCompanyOrders([null],q.value.trim());q.onkeydown=e=>{if(e.key==='Enter'&&!find.disabled){e.preventDefault();find.click();}};}
@@ -1751,6 +1769,7 @@ function bindCompanyComparison(){
   document.querySelectorAll('[data-company-detail]').forEach(b=>b.onclick=()=>openCompanyDetail(b.dataset.companyDetail));
   E('company-detail-prev')?.addEventListener('click',()=>openCompanyDetail(s.detailId,s.detailCursors.slice(0,-1)));
   E('company-detail-next')?.addEventListener('click',()=>openCompanyDetail(s.detailId,[...s.detailCursors,s.detailAfter]));
+  const picker=E('comparison-group-picker');if(picker){picker.ontoggle=()=>{if(picker.isConnected)s.groupOpen=picker.open;};const find=E('comparison-group-find'),q=E('comparison-group-search');find.onclick=()=>loadComparisonGroups([null],q.value.trim());q.onkeydown=e=>{if(e.key==='Enter'&&!find.disabled){e.preventDefault();find.click();}};document.querySelectorAll('[data-comparison-group]').forEach(b=>b.onclick=()=>chooseComparisonGroup(b.dataset.comparisonGroup,b.dataset.groupLabel));for(const id of ['comparison-group-prev','comparison-groups-prev'])E(id)?.addEventListener('click',()=>loadComparisonGroups(s.groupCursors.slice(0,-1),s.groupQuery));for(const id of ['comparison-group-next','comparison-groups-next'])E(id)?.addEventListener('click',()=>loadComparisonGroups([...s.groupCursors,s.groupAfter],s.groupQuery));}
   E('company-detail-close')?.addEventListener('click',()=>{++companyDetailGeneration;s.detailRows=null;s.detailError=null;s.detailId=null;s.detailAsOf=null;render();});
 }
 
@@ -1931,7 +1950,6 @@ function go(p,s='header'){
  if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;clearTimeout(registerSearchTimer);}
  if(page==='dashboard'&&p!=='dashboard'){++dashboardGeneration;dashboardState=null;dashboardOptionState={};dashboardOpen='';}
  if(page==='reports'&&p!=='reports'){resetCompanyReport();++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
- if(['reports','dashboard','master-budget'].includes(page)&&!['reports','dashboard','master-budget'].includes(p)){++reportVersion;reportSaved=null;reportLoad=null;}
  page=p;section=s;
  if(p==='plan'&&s==='register'&&registerDirty){registerPageRows=[];render();loadBudgetRegister({reset:true}).catch(showRegisterError);return;}
  render();
@@ -2190,15 +2208,9 @@ function renderWorkspace(){
     }
   }
   if(page==='dashboard'&&dashboardState===null){loadDashboardSummary();return;}
-  if(page==='reports'&&scope==='company'){
-    if(!companyReportState){loadCompanyReport();loadCompanyOrders();return;}
+  if(page==='reports'&&(scope==='company'||groupedScopes.includes(scope))){
+    if(!companyReportState){loadCompanyReport();loadCompanyOrders();if(comparisonIsGrouped()&&!filterError())loadComparisonGroups();return;}
     w.innerHTML=companyComparison();bindCompanyComparison();return;
-  }
-  if(page==='reports'&&scope!=='request'&&reportSaved===null){
-    const requested=page;
-    w.innerHTML='<section class="panel"><h2>Loading report data</h2><p role="status" id="report-load-status">Verifying authorized records…</p></section>';
-    getReportBudgets().then(()=>{if(page===requested)render();}).catch(e=>{if(page===requested&&E('report-load-status'))E('report-load-status').textContent=e.message;});
-    return;
   }
   if(page==='master-budget'){
     const kinds=allowedReportKinds().filter(k=>['project','department','company'].includes(k));
@@ -2367,9 +2379,8 @@ async function openBudgetDetail(id,callback){
   saved=[row];callback(row);
  }catch(e){showRegisterError(e);}
 }
-// Grouped legacy comparisons still require complete authorized records for
-// exact details and department allocations. Request, merge and portfolio
-// dashboard no longer enumerate every budget. Master Budget uses its own RPCs.
+// Request Comparison, merge and portfolio use their own bounded RPCs.
+// Grouped legacy reports also use server-side pages and calculations.
 function requestReportControls(){
  const s=requestReportState||{query:'',cursors:[null]},off=s.loading?' disabled':'';
  return '<div class="actions"><label class="field">Search purchase orders / budgets<input type="search" id="request-report-search" maxlength="240" value="'+esc(s.query||'')+'"></label><button id="request-report-find" type="button"'+off+'>Search</button><button id="request-report-prev" type="button"'+(s.loading||s.cursors.length<2?' disabled':'')+'>Previous</button><button id="request-report-next" type="button"'+(s.loading||!s.after?' disabled':'')+'>Next</button><span class="muted">Page '+s.cursors.length+'</span></div>';
@@ -2405,34 +2416,6 @@ async function loadRequestReportDetail(id){
   if(!row||row.id!==id||!mayReport(row,'request')||!row.data?.plan||!row.data?.actual)throw Error('Request comparison permission or details could not be verified.');
   Object.assign(s,{record:row,loading:false});render();
  }catch(e){if(requestReportCurrent(token)){Object.assign(s,{loading:false,error:e.message});render();}}
-}
-async function fetchReportBudgets(isCurrent=()=>true){
- const all=[],seen=new Set();let after=null,limit=50;
- do{
-  if(!isCurrent())throw Error('Report load cancelled.');
-  let result;
-  try{result=await liveRpc('project_budget_list',{p_after:after,p_limit:limit});}
-  catch(e){if(limit===25||![413,502,504].includes(e.status))throw e;limit=25;result=await liveRpc('project_budget_list',{p_after:after,p_limit:limit});}
-  if(!isCurrent())throw Error('Report load cancelled.');
-  if(!Array.isArray(result?.records))throw Error('Unable to verify a complete report.');
-  all.push(...result.records);after=result.after||null;
-  if(after&&(!result.records.length||seen.has(after)))throw Error('Unable to verify a complete report.');
-  if(after)seen.add(after);
- }while(after);
- return all;
-}
-async function getReportBudgets(){
- if(reportSaved!==null)return reportSaved;
- if(!reportLoad){
-  const version=reportVersion;
-  let pending;
-  pending=fetchReportBudgets(()=>version===reportVersion).then(rows=>{
-   if(version!==reportVersion)throw Error('Saved records changed during report loading. Open the report again.');
-   reportSaved=rows;return rows;
-  }).finally(()=>{if(reportLoad===pending)reportLoad=null;});
-  reportLoad=pending;
- }
- return reportLoad;
 }
 async function bootLive(){
   try{
@@ -2485,7 +2468,7 @@ async function liveSave(closeAfterSave=false){
   finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
 }
 function upsertLive(o){
- saved=o.workflow==='archived'?[]:[o];++reportVersion;reportSaved=null;reportLoad=null;registerDirty=true;
+ saved=o.workflow==='archived'?[]:[o];registerDirty=true;
  if(page==='plan'&&section==='register')loadBudgetRegister({reset:true}).catch(showRegisterError);
 }
 function registryActions(o){
@@ -2734,7 +2717,7 @@ function bindLiveRegister(){
   E('register-previous').onclick=()=>loadBudgetRegister({previous:true}).catch(showRegisterError);
   E('register-reload').onclick=async()=>{
     if(liveBusy)return;liveBusy=true;
-    try{const catalog=await liveRpc('project_budget_catalog',{});liveCatalog=catalog;installCostCatalog(catalog.cost_category_directory);++reportVersion;reportSaved=null;reportLoad=null;saveNotice='Shared records refreshed.';await loadBudgetRegister({reset:true});}
+    try{const catalog=await liveRpc('project_budget_catalog',{});liveCatalog=catalog;installCostCatalog(catalog.cost_category_directory);saveNotice='Shared records refreshed.';await loadBudgetRegister({reset:true});}
     catch(e){E('register-status').textContent=e.message;}finally{liveBusy=false;}
   };
   E('workspace').querySelectorAll('[data-open-budget]').forEach(b=>b.onclick=()=>{openBudgetDetail(b.dataset.openBudget,o=>beginBudgetEditor(o,'plan'));});

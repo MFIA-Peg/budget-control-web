@@ -2,6 +2,11 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
   const op=document.getElementById('pras-cash-funding'), setup=document.getElementById('pras-cash-funding-setup');
   const company=op.querySelector('[data-funding-company]'), start=op.querySelector('form'), records=op.querySelector('ul');
   const holder=setup.querySelector('form');
+  const projectPicker=window.createPrasPagedProjectPicker({select:start.elements.project,rpc,kind:'cash-funding',
+    language:()=>document.querySelector('#pras-heading')?.lang||'en',
+    source:(scope,term,cursor)=>rpc('native_cash_funding_projects_page',{p_company:scope.company,p_department:scope.department,
+      p_search:term,p_after_name:cursor?.name??null,p_after_id:cursor?.id??null,p_limit:50})
+  });
   const selectors=(select,items,keep=select.value)=>{
     select.replaceChildren(new Option('Select…',''), ...items.map(item=>new Option(item.label,item.id)));
     if(items.some(item=>item.id===keep))select.value=keep;
@@ -42,9 +47,9 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     start.querySelector('[data-funding-batch]').hidden=!transfer;
     selectors(f.batch,(batchCache.get(c?.id)||[]).map(x=>({id:x.id,label:x.name})));
     selectors(f.department,(c?.departments||[]).map(x=>({id:String(x.id),label:x.name})));
-    const previousProject=f.project.value; selectors(f.project,(c?.projects||[]).filter(x=>String(x.department_id)===f.department.value).map(x=>({id:String(x.id),label:x.name})));
-    if(!(c?.projects||[]).some(x=>String(x.department_id)===f.department.value&&String(x.id)===f.project.value))f.project.value='';
-    if(!previousProject)f.project.value='';
+    const projectScope=!transfer&&c?.departments?.some(d=>String(d.id)===f.department.value)
+      ? {company:c.id,department:f.department.value} : null;
+    projectPicker.configure(projectScope,'No project');
 
     f.source.required=!external;
     f.source.disabled=external;
@@ -53,7 +58,7 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     selectors(f.destination,acts.filter(a=>cashKinds.has(a.kind)&&a.id!==f.source.value&&(route!=='bank'||a.mine===true)));
     f.reference.required=true;
     f.reference.maxLength=120;
-    f.department.required=!transfer; f.department.disabled=transfer; f.project.disabled=transfer;
+    f.department.required=!transfer; f.department.disabled=transfer;
     start.querySelector('[type=submit]').disabled=!route||(!transfer&&!f.department.value)||!f.destination.value||(transfer&&!f.batch.value)||(!external&&!f.source.value);
   }
   function render() {
@@ -159,7 +164,7 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
     queueActive=!defer;
     const id=++revision;
     try{
-      const result=await rpc('native_cash_funding_directory');
+      const result=await rpc('native_cash_funding_directory_compact');
       if(id!==revision)return;
       directory=Array.isArray(result?.companies)?result.companies:[];
       render();if(queueActive)await loadFundingRows();return directory;
@@ -217,13 +222,13 @@ window.createPrasCashFunding = ({rpc,mode='both'}) => {
   function activate(active){
     if(queueActive===active)return;
     queueActive=active;
-    if(!active){++queueRevision;++batchRevision;return;}
+    if(!active){++queueRevision;++batchRevision;projectPicker.close();return;}
     if(directory.length&&!op.hidden){
       void loadFundingRows(0);
       if(start.elements.route.value==='cash_transfer')void loadBatchOptions();
     }
   }
-  return {open,focusBatch,activate,reset(){queueActive=false;++revision;++queueRevision;++batchRevision;clearTimeout(batchTimer);batchCache.clear();queuePage=0;queueQuery='';queueSearch.value='';directory=[];op.hidden=setup.hidden=true;start.reset();holder.reset();company.replaceChildren();records.replaceChildren();
+  return {open,focusBatch,activate,reset(){queueActive=false;++revision;++queueRevision;++batchRevision;clearTimeout(batchTimer);batchCache.clear();projectPicker.configure(null,'No project',true,true);queuePage=0;queueQuery='';queueSearch.value='';directory=[];op.hidden=setup.hidden=true;start.reset();holder.reset();company.replaceChildren();records.replaceChildren();
     for(const panel of [op,setup])setStatus(panel,'');}};
 };
 window.createPrasInterbank = ({rpc, root}) => {
