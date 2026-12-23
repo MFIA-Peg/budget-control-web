@@ -30,11 +30,14 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
       denied:'يتطلب الإجراء صلاحية مالية مؤكّدة لهذا النطاق.',unavailable:'تعذّر تحميل الموازنة أو حفظها.',
       available:'المتاح بالريال',spent:'المصروف بالريال',reserved:'المحجوز بالريال',shortfall:'تجاوز السقف المعتمد بالريال'}
   };
-  let companies=[], departments=[], sequence=0, companySequence=0, loaded=null, saving=false, dirty=false;
+  let companies=[], departments=[], sequence=0, companySequence=0, loaded=null, saving=false, dirty=false, directoryCompany='', directoryLoading=false;
+  let sectionActive=false;
   let display={type:'',value:null};
   const heading=$('#pras-heading');
   const language=()=>heading?.lang==='ar' ? 'ar' : 'en';
   const text=key=>copy[language()][key];
+  const picker=window.createPrasPagedProjectPicker({select:project,rpc,kind:'budget',language});
+  const visible=()=>sectionActive && !panel.hidden;
   function show(type,value=null) {
     display={type,value};
     const parts=[];
@@ -57,9 +60,9 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
     amount.disabled=source.disabled=save.disabled=!enabled || saving;
   }
   function fillProjects() {
-    const options=kind.value==='payroll' ? [] : (departments.find(row=>row.id===department.value)?.projects || []);
-    fillSelect(project,options.map(row=>[row.id,row.name]),text('noProject'),project.value);
-    project.disabled=!options.length;
+    const scope=kind.value!=='payroll' && departments.some(row=>row.id===department.value)
+      ? {company:company.value,department:department.value} : null;
+    picker.configure(scope,text('noProject'));
   }
   function fillDepartments() {
     fillSelect(department,departments.map(row=>[row.id,row.name]),text('selectDepartment'),department.value);
@@ -87,6 +90,7 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
     const scope=key();
     loaded=null;dirty=false;showFields(false);
     amount.value=source.value='';
+    if (!visible()) return;
     if (!scope) {show(departments.length ? 'pick' : company.value ? 'empty' : '');return;}
     show('loading');
     try {
@@ -100,21 +104,24 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
     } catch(error) { if (current===sequence) show(loadError(error)); }
   }
   async function readDirectory() {
+    if (!visible()) return;
     const current=++companySequence;
     const companyId=company.value;
+    directoryCompany='';directoryLoading=true;
     const previous=department.value;
     ++sequence;departments=[];loaded=null;dirty=false;
     amount.value=source.value='';showFields(false);fillDepartments();
-    if (!companyId) {show('');return;}
+    if (!companyId) {directoryLoading=false;show('');return;}
     show('directory');
     try {
-      const records=await rpc('native_budget_directory',{p_company:companyId});
+      const records=await rpc('native_budget_departments',{p_company:companyId});
       if (current!==companySequence) return;
-      departments=records;
+      departments=records;directoryCompany=companyId;
       fillDepartments();
       if (records.some(row=>row.id===previous)) {department.value=previous;fillProjects();}
       void read();
     } catch(error) {if (current===companySequence) show(loadError(error));}
+    finally {if(current===companySequence)directoryLoading=false;}
   }
   company.onchange=readDirectory;
   department.onchange=()=>{fillProjects();void read();};
@@ -144,13 +151,29 @@ window.createPrasNativeBudgetAdmin = ({rpc,feedback,fillSelect}) => {
     const previous=company.value;
     companies=values;
     fillCompanies();
-    if (company.value!==previous || (!departments.length && display.type!=='directory')) void readDirectory();
+    if(company.value!==previous){
+      ++companySequence;++sequence;directoryCompany='';directoryLoading=false;
+      departments=[];loaded=null;fillDepartments();showFields(false);
+    }
+    if(visible() && directoryCompany!==company.value && !directoryLoading)void readDirectory();
   }
   function reset() {
     ++sequence;++companySequence;
     form.reset();companies=[];departments=[];loaded=null;dirty=false;
+    directoryCompany='';directoryLoading=false;
+    picker.configure(null,text('noProject'),true,true);
     fillCompanies();fillDepartments();showFields(false);show('');
   }
+  window.addEventListener('pras-operating-scope',event=>{
+    const next=event.detail.scope==='initial/monthly-budget';
+    if(next===sectionActive)return;
+    sectionActive=next;
+    if(!next){picker.close();return;}
+    if(visible()&&!directoryLoading){
+      if(directoryCompany!==company.value)void readDirectory();
+      else if(key()&&!loaded)void read();
+    }
+  });
   translate();showFields(false);
-  return {setCompanies,reset,refresh:()=>{if (panel.open && !dirty && !saving && loaded) return read();}};
+  return {setCompanies,reset,refresh:()=>{if (visible() && panel.open && !dirty && !saving && loaded) return read();}};
 };

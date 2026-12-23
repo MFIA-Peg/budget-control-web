@@ -23,7 +23,7 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
     pending_executive:['approve_executive','return_executive'],pending_executive_second:['approve_executive','return_executive'],
     approved:['record_execution','return_execution']
   };
-  let generation = 0, resultId = 0, page = 0, current, busy = false;
+  let generation = 0, resultId = 0, historyId=0, page = 0, current, busy = false, selected=false;
   const option = (value, label) => new Option(label, value);
   const label = e => feedback('#' + $('feedback').id, e, true);
   const formMessage = (msg, error = false) => feedback('#' + $('form-feedback').id, msg, error);
@@ -31,7 +31,7 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
 
   function reset() {
     generation++;
-    resultId++;
+    resultId++;historyId++;
     page = 0;
     panel.hidden = true;
     company.replaceChildren();
@@ -63,8 +63,10 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
   }
 
   async function loadHistory(targetCompany = company.value, activeGeneration = generation) {
+    if(!selected||panel.hidden||!targetCompany)return;
+    const ticket=++historyId;
     const results = await rpc('payment_backup_history',{p_company:targetCompany,p_id:null});
-    if (activeGeneration !== generation || company.value !== targetCompany) return;
+    if (activeGeneration !== generation || ticket!==historyId || !selected || company.value !== targetCompany) return;
     history.replaceChildren();
     for (const result of results) {
       const who = result.prior_user || result.prior_role.replaceAll('_',' ');
@@ -101,7 +103,7 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
 
   async function refresh(targetPage = page, preserveResult = false) {
     const id = generation, request = ++resultId, selectedCompany = company.value;
-    if (!selectedCompany || panel.hidden) return;
+    if (!selected || !selectedCompany || panel.hidden) return;
     if (!preserveResult) {
       rows.replaceChildren();
       reportMessage('Loading…');
@@ -152,9 +154,15 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
     if (id !== generation || !options.length) return;
     company.replaceChildren(...options.map(item => option(item.id,item.label)));
     panel.hidden = false;
-    void refresh(0);
-    void loadHistory().catch(() => {});
+    if(selected){void refresh(0);void loadHistory().catch(() => {});}
   }
+  window.addEventListener('pras-operating-scope',event=>{
+    const next=event.detail.scope==='reports/backup';
+    if(next===selected)return;
+    selected=next;
+    if(next&&!panel.hidden){void refresh(0);void loadHistory().catch(()=>{});}
+    else {++resultId;++historyId;}
+  });
 
   form.elements.action.onchange = updateForm;
   $('cancel').onclick = () => dialog.close();
@@ -166,7 +174,6 @@ window.createPrasPaymentBackup = ({rpc, feedback, documents}) => {
     history.replaceChildren();
     if (dialog.open) dialog.close();
     void refresh(0);
-    void loadHistory().catch(() => {});
     void loadHistory().catch(() => {});
   };
   dialog.addEventListener('cancel', event => { if (busy) event.preventDefault(); });

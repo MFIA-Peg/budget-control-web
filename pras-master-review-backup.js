@@ -49,11 +49,11 @@ window.createPrasMasterReviewBackup = ({root,rpc}) => {
   div.append(title,help,companyLabel,kindLabel,controls,feedback,tableWrap,dlg,historyDialog);
   root.append(div);
 
-  let page=0, generation=0, queueFetch=0, historyFetch=0, busy=false, entry=null;
+  let page=0, generation=0, queueFetch=0, historyFetch=0, busy=false, entry=null, selected=false;
   const detail=r=>[r.beneficiary,r.reference,r.bank_name,r.masked_account,r.currency].filter(Boolean).join(' · ');
   const profile=()=>{
     const rowCompany=company.value,rowKind=kind.value;
-    return {same:()=>!div.hidden&&company.value===rowCompany&&kind.value===rowKind,
+    return {same:()=>selected&&!div.hidden&&company.value===rowCompany&&kind.value===rowKind,
       company:rowCompany, kind:rowKind, generation};
   };
   function reset(){
@@ -87,7 +87,7 @@ window.createPrasMasterReviewBackup = ({root,rpc}) => {
   }
   async function reload(newPage=page,keepMessage=false){
     const p=profile(),seq=++queueFetch;
-    if(!p.company||div.hidden)return;
+    if(!selected||!p.company||div.hidden)return;
     try{
       const result=await rpc('master_review_backup_queue',{p_company:p.company,p_kind:p.kind,p_page:newPage});
       if(!isCurrent(p)||seq!==queueFetch)return;
@@ -112,9 +112,14 @@ window.createPrasMasterReviewBackup = ({root,rpc}) => {
       const companies=await rpc('master_review_backup_companies');
       if(id!==generation||!companies.length)return;
       company.replaceChildren(...companies.map(x=>new Option(x.label,x.id)));
-      div.hidden=false;void reload(0);
+      div.hidden=false;if(selected)void reload(0);
     }catch{ /* Database can be published independently; normal workflows remain usable. */ }
   }
+  window.addEventListener('pras-operating-scope',event=>{
+    const next=event.detail.scope==='reports/backup';if(next===selected)return;
+    selected=next;if(next&&!div.hidden)void reload(0);
+    else{++queueFetch;++historyFetch;}
+  });
   const switchQueue=()=>{tbody.replaceChildren();tableWrap.hidden=true;if(historyDialog.open)historyDialog.close();void reload(0);};
   company.onchange=kind.onchange=switchQueue;
   prev.onclick=()=>{if(page>0)void reload(page-1);};next.onclick=()=>void reload(page+1);refresh.onclick=()=>void reload();
