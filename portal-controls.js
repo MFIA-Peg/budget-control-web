@@ -77,10 +77,30 @@
         list.append(empty);
       }
     }
+    // Opt-in remote choices; all ordinary dropdowns retain their existing local behavior.
+    let remoteVersion=0,remoteTimer;
+    async function renderRemote(before=null){
+      const source=select.portalRemoteSource;
+      if(typeof source!=='function'){renderOptions();return;}
+      const ticket=++remoteVersion,term=search.value.trim();list.replaceChildren();
+      const loading=document.createElement('p');loading.textContent='Loading options…';list.append(loading);
+      try{
+        const result=await source(term,before);
+        if(ticket!==remoteVersion||!menu.matches(':popover-open')||term!==search.value.trim())return;
+        if(!Array.isArray(result?.options))throw Error('Invalid item search result');
+        const prior=select.selectedOptions[0];const value=select.value;
+        select.replaceChildren(new Option('Select an option',''),...result.options.map(x=>new Option(x.label,x.value)));
+        if(value&&prior&&!Array.from(select.options).some(x=>x.value===value))select.append(new Option(prior.text,value));
+        select.value=value;
+        renderOptions();
+        if(result.next){const more=document.createElement('button');more.type='button';more.className='portal-dropdown__option';more.textContent='Next page of matching options';more.onclick=()=>renderRemote(result.next);list.append(more);}
+        else if(before){const first=document.createElement('button');first.type='button';first.className='portal-dropdown__option';first.textContent='First page';first.onclick=()=>renderRemote();list.append(first);}
+      }catch(error){if(ticket===remoteVersion&&menu.matches(':popover-open')){list.replaceChildren();const note=document.createElement('p');note.textContent=error.message;list.append(note);}}
+    }
     function open() {
       search.value='';
       search.hidden=false;
-      renderOptions();
+      if(typeof select.portalRemoteSource!=='function')renderOptions();
       const box=button.getBoundingClientRect();
       const width=Math.min(window.innerWidth-16,Math.max(box.width,225));
       const height=Math.min(280,Math.max(115,Math.max(window.innerHeight-box.bottom,box.top)-12));
@@ -91,6 +111,7 @@
         ? Math.min(box.bottom+4,window.innerHeight-height-6)+'px'
         : Math.max(6,box.top-height-4)+'px';
       menu.showPopover();
+      if(typeof select.portalRemoteSource==='function')renderRemote();
       if (!search.hidden) search.focus();
       else (list.querySelector('[aria-selected="true"]') || list.querySelector('button'))?.focus();
     }
@@ -98,7 +119,7 @@
     button.addEventListener('keydown',event=>{
       if (event.key==='ArrowDown' && !menu.matches(':popover-open')){event.preventDefault();open();}
     });
-    menu.addEventListener('toggle',()=>button.setAttribute('aria-expanded',String(menu.matches(':popover-open'))));
+    menu.addEventListener('toggle',()=>{const open=menu.matches(':popover-open');button.setAttribute('aria-expanded',String(open));if(!open){++remoteVersion;clearTimeout(remoteTimer);}});
     menu.addEventListener('keydown',event=>{
       if (event.key==='Escape') {
         event.preventDefault();event.stopPropagation();menu.hidePopover();button.focus();return;
@@ -113,7 +134,7 @@
       else if (event.key==='End') options.at(-1).focus();
       else options[Math.max(0,Math.min(options.length-1,index+(event.key==='ArrowDown'?1:-1)))].focus();
     });
-    search.oninput=renderOptions;
+    search.oninput=()=>{if(typeof select.portalRemoteSource==='function'){clearTimeout(remoteTimer);++remoteVersion;list.replaceChildren();remoteTimer=setTimeout(()=>renderRemote(),300);}else renderOptions();};
     search.addEventListener('keydown',event=>{
       if(event.key!=='Enter')return;
       event.preventDefault();

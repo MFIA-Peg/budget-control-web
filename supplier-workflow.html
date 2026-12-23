@@ -2,7 +2,7 @@
 <html lang="en" data-erp data-erp-guide="workflow">
 <head>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-qI1mLfAe74FlexAH46eHPeFOphV3jZMzDYg6njymNio='; object-src 'none'; base-uri 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-mGNbuGRoj8NHFZBWOPKdDPGTPEDlG0WV7eELTsUnCg8='; object-src 'none'; base-uri 'none'; worker-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
@@ -390,8 +390,7 @@ async function openComparison(lines,button,issuanceGroup=null){
   }else renderReportActions(lines);
   workflowDraft?.restore().catch(()=>{if(request===reportRequest)comparisonFeedback.textContent='Saved drafts could not be loaded. Refresh before editing if you expect one.';});
   // A backup reviewer uses already-authorized line data, not the unrestricted report.
-  const takeoverItems=new Set(activeTakeovers.filter(row=>row.mine&&row.stage===stage).map(row=>String(row.item_id)));
-  const covering=lines.some(line=>onBehalf(line)||takeoverItems.has(String(line.item_id)));
+  const covering=lines.some(line=>onBehalf(line))||await rpc('active_cover_for_comparison',{p_comparison_id:id,p_stage:stage}).catch(()=>true);
   const standardReportAccess=!covering&&!technical&&!issuer&&!isRevision&&pricingPermissions.permissions?.can_read;
   const hasTechnicalChoice=lines.some(line=>line.technical_choice);
   const full=standardReportAccess&&!hasTechnicalChoice;
@@ -967,36 +966,48 @@ function renderLine(line,grouped=false){
  };
  return card;
 }
+const expandedSpecial=new Set();
+function pagedSpecial(section,{key,title,operation,args={},render,kind='special',auto=false}){
+ const box=node('details'),summary=node('summary',title),nav=node('div'),list=node('div'),note=node('p'),search=node('input'),prev=node('button','Previous'),next=node('button','Next');
+ box.className='workflow-takeover-queue';search.type='search';search.maxLength=150;search.placeholder='Search comparison number';search.setAttribute('aria-label','Search '+title);
+ nav.className='stage-heading';prev.type=next.type='button';prev.disabled=next.disabled=true;nav.append(search,prev,next,note);box.append(summary,nav,list);section.append(box);
+ let cursors=[null],index=0,cursor=null,ticket=0,timer;
+ async function load(reset=false){
+  if(reset){index=0;cursors=[null];}
+  const request=++ticket;note.textContent='Loading…';prev.disabled=next.disabled=true;const c=cursors[index];
+  try{
+   const page=await rpc(operation,{...args,p_limit:50,p_search:search.value,...(kind==='preliminary'?{p_before_id:c}:{p_before_comparison_id:c?.comparison_id??null,p_before_item_id:c?.item_id??null})});
+   if(request!==ticket||!box.isConnected||!box.open)return;
+   if(!Array.isArray(page?.rows))throw Error('Invalid workflow queue page');
+   cursor=kind==='preliminary'?page.next_before_id:page.next_cursor;list.replaceChildren();
+   if(page.rows.length)render(list,page.rows);else list.append(node('p','No matching movements.'));
+   note.textContent='Page '+(index+1)+' · '+page.rows.length+' movements'+(cursor?' · more available':'');prev.disabled=index===0;next.disabled=!cursor;
+  }catch(error){if(request===ticket&&box.isConnected)note.textContent=error.message;}
+ }
+ search.oninput=()=>{clearTimeout(timer);++ticket;prev.disabled=next.disabled=true;timer=setTimeout(()=>load(true),350);};
+ prev.onclick=()=>{if(index){index--;load();}};next.onclick=()=>{if(cursor){cursors.splice(index+1);cursors.push(cursor);index++;load();}};
+ box.addEventListener('toggle',()=>{if(box.open){expandedSpecial.add(key);load(true);}else{expandedSpecial.delete(key);++ticket;}});
+ if(auto||expandedSpecial.has(key))box.open=true;
+ return box;
+}
 function addTakeoverQueue(section){
- if(!takeoverQueue.length&&!activeTakeovers.length){
-  if(takeoverQueueError&&(pricingPermissions.pricing_admin||pricingPermissions.workflow_supervisor)){
-   section.append(node('p','The Act on Behalf queue could not be loaded. Refresh to try again.'));
-  }
-  return;
- }
- const box=node('details'),title=node('summary','Act on Behalf · '+takeoverQueue.length+' eligible · '+activeTakeovers.length+' active');
- box.className='workflow-takeover-queue';
- box.append(title,node('p','Take over one assigned step at a time. Approvals and issuance checks still apply.'));
- const list=takeoverQueue.map(row=>{
-  const open=node('button','Act on Behalf');open.type='button';open.onclick=()=>openTakeover(row);
-  return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,open];
+ const outer=node('details'),title=node('summary','Act on Behalf');outer.className='workflow-takeover-queue';outer.append(title,node('p','Take over one assigned step at a time. Approvals and issuance checks still apply.'));section.append(outer);
+ const render=(active)=>(host,rows)=>host.append(table(['Comparison','Line','Current Step',active?'Original Assignee':'Assigned to','Action'],rows.map(row=>{
+  const act=node('button',active?'Restore Assignment':'Act on Behalf');act.type='button';act.onclick=()=>openTakeover(row,active);
+  const actions=node('div');actions.className='decision-actions';actions.append(act);
+  if(active&&row.kind&&row.mine){const preliminary=row.kind==='preliminary',edit=node('a',preliminary?'Open Preliminary Pricing Review':'Open Returned Revision');edit.href=(preliminary?'./preliminary-pricing-review.html?id=':'./returned-comparison-revision.html?comparison=')+encodeURIComponent(row.comparison_id);actions.prepend(edit);}
+  return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,actions];
+ })));
+ let initialized=false;
+ outer.addEventListener('toggle',()=>{if(!outer.open){expandedSpecial.delete('takeover');return;}
+  expandedSpecial.add('takeover');if(initialized)return;initialized=true;
+  for(const [key,label,op,active] of [
+   ['eligible-lines','Eligible line steps','workflow_takeover_queue_page',false],['active-lines','Active line takeovers','active_takeovers_page',true],
+   ['eligible-revision','Eligible returned revisions','creator_cover_queue_page',false],['active-revision','Active returned revisions','creator_cover_queue_page',true],
+   ['eligible-preliminary','Eligible preliminary reviews','preliminary_cover_queue_page',false],['active-preliminary','Active preliminary reviews','preliminary_cover_queue_page',true]
+  ])pagedSpecial(outer,{key,title:label,operation:op,args:{p_active:active},render:render(active)});
  });
- const grid=table(['Comparison','Line','Current Step','Assigned to','Action'],list);
- if(list.length)box.append(grid);
- if(activeTakeovers.length){
-  box.append(node('h3','Active Takeovers'),table(['Comparison','Line','Current Step','Original Assignee','Action'],activeTakeovers.map(row=>{
-   const restore=node('button','Restore Assignment');restore.type='button';restore.onclick=()=>openTakeover(row,true);
-   const actions=node('div');actions.className='decision-actions';actions.append(restore);
-   if(row.kind&&row.mine){
-    const isPreliminary=row.kind==='preliminary';
-    const edit=node('a',isPreliminary?'Open Preliminary Pricing Review':'Open Returned Revision');
-    edit.href=(isPreliminary?'./preliminary-pricing-review.html?id=':'./returned-comparison-revision.html?comparison=')+encodeURIComponent(row.comparison_id);
-    actions.prepend(edit);
-   }
-   return [row.comparison,row.line||(row.kind==='preliminary'?'Preliminary':'Revision'),stages[row.stage]||row.stage,row.assignee,actions];
-  })));
- }
- section.append(box);
+ if(expandedSpecial.has('takeover'))outer.open=true;
 }
 function openTakeover(row,restore=false){
  const dialog=byId('takeover-dialog'),form=byId('takeover-form'),reason=byId('takeover-reason');
@@ -1145,30 +1156,16 @@ function selectInboxStage(requested,updateUrl){
  if(activeStage==='project'){
   const link=node('a','My Client Purchase Requests');link.href='./project-manager-review.html';section.append(link);
  }
- const preliminary=preliminaryInbox.filter(row=>row.assigned_to_me&&row.review_stage===activeStage);
- if(preliminary.length||preliminaryInboxError&&['project','purchasing'].includes(activeStage)){
-  const early=node('article'),label=node('h3','Preliminary Pricing Reviews');
-  early.append(label);
-  if(preliminaryInboxError)early.append(node('p','The preliminary queue could not be loaded. Refresh to try again.'));
-  for(const row of preliminary){
-   const item=node('div'),open=node('a','Open Comparison Report');
-   item.className='stage-heading';
-   open.href='./preliminary-pricing-review.html?id='+encodeURIComponent(row.id);
-   const number=node('strong',row.number);
-   item.append(queueHeading(number,row.id),node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);
-   early.append(item);
-  }
-  section.append(early);
+ if(!actingAsFinance&&['project','purchasing','finance'].includes(activeStage)){
+  pagedSpecial(section,{key:'preliminary-'+activeStage,title:'Preliminary Pricing Reviews',operation:'preliminary_page',kind:'preliminary',args:{p_kind:'assigned',p_stage:activeStage},render:(host,rows)=>{
+   for(const row of rows){const item=node('div'),open=node('a','Open Comparison Report');item.className='stage-heading';open.href='./preliminary-pricing-review.html?id='+encodeURIComponent(row.id);
+    const number=node('strong',row.number),context=PricingQueueContext.summary(row.project_context);if(context)number.append(node('small',' · '+context));
+    item.append(number,node('span',row.state==='awaiting_link'?'Approved · Link or Archive':'Awaiting Preliminary Review'),open);host.append(item);}
+  }});
  }
- if(activeStage==='purchasing'&&nonexecutionInbox.length){
-  const hold=node('article');hold.append(node('h3','Orders Not Executed'));
-  for(const row of nonexecutionInbox){
-   const item=node('div');item.className='stage-heading';
-   item.append(node('strong',row.comparison),node('span',row.reason||'No reason recorded.'));
-   hold.append(item);
-  }
-  section.append(hold);
- }
+ if(!actingAsFinance&&activeStage==='purchasing'&&pricingPermissions.scoped_assignment===true)pagedSpecial(section,{key:'not-executed',title:'Orders Not Executed',operation:'po_nonexecution_queue_page',render:(host,rows)=>{
+  for(const row of rows){const item=node('div');item.className='stage-heading';item.append(node('strong',row.comparison),node('span',row.reason||'No reason recorded.'));host.append(item);}
+ }});
  return renderNormalStagePage(section,activeStage,actingAsFinance);
 }
 function renderStageTabs(roles,lines){
@@ -1208,21 +1205,8 @@ async function refresh(){
    pricingPermissions=access;preliminaryInbox=[];activeTakeovers=[];takeoverQueue=[];
    await renderStageTabs(financeRoleStages,[]);feedback.textContent='';return;
   }
-  const roles=await rpc('line_inbox_stages');
-  preliminaryInboxError=false;
-  takeoverQueueError=false;
-  const optionalTakeover=operation=>rpc(operation).catch(error=>{
-   if(error.code!=='PGRST202')takeoverQueueError=true;
-   return [];
-  });
-  const access=await rpc('access');
-  const scoped=access.scoped_assignment===true;
-  const [early,takeovers,claimed,revisionCovers,prelimCovers,notExecuted]=await Promise.all([(scoped?rpc('preliminary_review',{p_action:'queue'}):rpc('preliminary_report')).catch(()=>{preliminaryInboxError=true;return []}),optionalTakeover('workflow_takeover_queue'),optionalTakeover('active_takeovers'),optionalTakeover('creator_cover_queue'),optionalTakeover('preliminary_cover_queue'),scoped?rpc('po_nonexecution_queue').catch(()=>[]):[]]);
-  nonexecutionInbox=Array.isArray(notExecuted)?notExecuted:[];
-  takeoverQueue=[...takeovers,...revisionCovers.filter(x=>!x.cover_id),...prelimCovers.filter(x=>!x.taken)];
-  activeTakeovers=[...claimed,...revisionCovers.filter(x=>x.cover_id),...prelimCovers.filter(x=>x.taken)];
-  preliminaryInbox=early;
-  pricingPermissions=access;
+  const [roles,access]=await Promise.all([rpc('workflow_access_stages'),rpc('access')]);
+  pricingPermissions=access;preliminaryInbox=[];activeTakeovers=[];takeoverQueue=[];nonexecutionInbox=[];
   await renderStageTabs(roles,[]);
  }
  feedback.textContent='';

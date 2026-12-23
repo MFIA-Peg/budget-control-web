@@ -483,8 +483,8 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
     feedback('#draft-feedback', message, showingNative && !!data.nativeError);
   }
 
-  async function operatingAccess() {
-    const [legacy,native]=await Promise.allSettled([rpc('beneficiary_review_access'),rpc('native_operating_access')]);
+  async function operatingAccess(discovery) {
+    const [legacy,native]=await Promise.allSettled([rpc('beneficiary_review_access'),discovery ? discovery.then(value=>value.native_operating) : rpc('native_operating_access')]);
     if (legacy.status==='rejected' && native.status==='rejected') throw native.reason;
     const old=legacy.status==='fulfilled'?legacy.value:null;
     const moved=native.status==='fulfilled'?native.value:null;
@@ -684,6 +684,16 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
   }
 
   const bankRetry=$('#pras-retry-bank-workspace');
+  let activeBankScope='';
+  window.addEventListener('pras-operating-scope',event=>{
+    const next=event.detail?.scope||'';
+    if(next===activeBankScope)return;
+    activeBankScope=next;
+    cashFunding?.activate(next==='accounts/cash-funding');
+    interbank?.activate(next==='accounts/interbank');
+    bankCollections?.activate(next==='accounts/incoming-collections');
+    balanceAdjustments?.activate?.(next==='accounts/adjustment');
+  });
   let bankLoadRun=0;
   const bankLoadingText='Loading Banks & Cash Boxes…';
   const bankFailedText='Bank and cash sections could not finish loading. Retry Banks & Cash Boxes without signing out.';
@@ -703,17 +713,17 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       return false;
     };
     const loadFunding=()=>cashFunding?retry(async()=>{
-      const companies=await cashFunding.open();
+      const companies=await cashFunding.open({defer:activeBankScope!=='accounts/cash-funding'});
       if(!valid()||!Array.isArray(companies))return false;
       fiscal.configure({companies:companies.filter(c=>c.can_finance)});
       const banks=companies.filter(c=>c.can_bank||c.can_finance||c.can_treasury||c.can_accounting||c.can_final);
-      if(banks.length)void interbank?.open({companies:banks});else interbank?.reset();
-      bankCollections?.open(companies);
+      if(banks.length)void interbank?.open({companies:banks},{defer:activeBankScope!=='accounts/interbank'});else interbank?.reset();
+      bankCollections?.open(companies,{defer:activeBankScope!=='accounts/incoming-collections'});
       return true;
     }):Promise.resolve(true);
     const [[definitions,opened],[adjusted,funded]]=await Promise.all([
       (async()=>[await retry(()=>masterData.configureTreasury()),centralOpening?await retry(()=>centralOpening.open()):true])(),
-      (async()=>[balanceAdjustments?await retry(()=>balanceAdjustments.open()):true,await loadFunding()])()
+      (async()=>[balanceAdjustments?await retry(()=>balanceAdjustments.open('',{defer:activeBankScope!=='accounts/adjustment'})):true,await loadFunding()])()
     ]);
     if(!valid())return;
     const ok=definitions&&opened&&adjusted&&funded;
@@ -726,7 +736,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
 
   function clearWorkspace() {
     window.PrasCanonicalCounterparties?.reset();
-    ++bankLoadRun;bankRetry.hidden=true;
+    ++bankLoadRun;bankRetry.hidden=true;activeBankScope='';
     cashFunding?.reset();
     interbank?.reset();
     bankCollections?.reset();
@@ -865,12 +875,24 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
       if (state === 'mfa_required') { location.replace('./'); return; }
       // Discover operational roles before starting secondary bank/report work.
       // Large background fan-outs previously competed with the user's first view.
-      const roleNavigation=rpc('role_navigation_access').then(access => {
+      const discovery=rpc('navigation_discovery').then(result=>{
+        if(typeof result?.finance_overview!=='boolean'||!Array.isArray(result.roles)||!result.native_operating?.state)
+          throw Error('Invalid navigation response. Reload the workspace.');
+        return result;
+      }).catch(async error=>{
+        // Rollback/older migration only. Do not retry a denied authorization.
+        if(error.status!==404)throw error;
+        const [finance_overview,operational,native,native_operating]=await Promise.all([
+          rpc('role_navigation_access'),rpc('operational_tabs'),rpc('native_cash_tabs'),rpc('native_operating_access')
+        ]);
+        return {finance_overview,roles:[...new Set([...operational,...native])],native_operating};
+      });
+      const roleNavigation=discovery.then(result=>result.finance_overview).then(access => {
         if (id===generation) $('#pras-role-visibility').dataset.financeOverview = access ? 'yes' : 'no';
       }).catch(error => {
         if (id===generation) feedback('#access-status',error.message,true);
       });
-      const primary=Promise.allSettled([roleNavigation,workflow.refresh()]);
+      const primary=Promise.allSettled([roleNavigation,workflow.refresh(discovery.then(result=>result.roles))]);
       const secondary=async()=>{
         await primary;
         if(id!==generation)return;
@@ -884,7 +906,7 @@ const balanceAdjustments=window.createPrasBalanceAdjustments?.({rpc,refreshBalan
         if(!bankFirst)await loadBankSections();
       };
       try {
-        const result=await operatingAccess();
+        const result=await operatingAccess(discovery);
         if (id !== generation) return;
         if (result?.state === 'mfa_required') { location.replace('./'); return; }
         if (result?.state === 'ready') {

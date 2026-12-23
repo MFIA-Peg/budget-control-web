@@ -57,7 +57,7 @@ async function rpc(action,args={}){
   session={token:t.access_token,refresh:t.refresh_token,expires:Date.now()+t.expires_in*1000};
   sessionStorage.setItem(sessionKey,JSON.stringify(session));
  }
- const readOnly=['workspace_access','comparison_activity','preliminary_report','ui_draft','comparison_project_context'].includes(action);
+ const readOnly=['workspace_access','comparison_activity','preliminary_report','preliminary_page','ui_draft','comparison_project_context'].includes(action);
  const endpoint=readOnly?action:'preliminary_review';
  const res=await fetch(api+'/rest/v1/rpc/budget_v2_'+(endpoint==='workspace_access'?'access':'pricing_'+endpoint),{method:'POST',headers:{apikey:key,Authorization:'Bearer '+session.token,'Content-Type':'application/json'},body:JSON.stringify(readOnly?args:{p_action:action,...args})});
  const data=await res.json();
@@ -86,15 +86,15 @@ function pick(label,placeholder,values,name,submit,emptyMessage,action,draftFiel
  if(!values.length){const note=element('p',emptyMessage);note.className='muted';group.append(note);}
  return group;
 }
-function renderQueue(allRows){
+function renderQueue(){
  document.querySelector('main').dataset.guideView='preliminaryList';
  // Client Purchase Request links enter the normal comparison list. Budget references
  // and historical pricing remain here because they never enter that workflow.
- const rows=allRows.filter(row=>row.state!=='linked');
+ let rows=[],cursor=null,cursors=[null],index=0,request=0,timer;
  const section=element('section'),heading=element('h2','Preliminary Comparison Register'),tools=element('div');
  tools.className='actions';
  const searchLabel=element('label','Find a comparison'),search=element('input');
- search.type='search';search.placeholder='Comparison number, name or department';search.value=queueSearch;searchLabel.append(search);
+ search.type='search';search.maxLength=150;search.placeholder='Comparison number, name or department';search.value=queueSearch;searchLabel.append(search);
  const filterLabel=element('label','Status'),filter=element('select');
  filter.add(new Option('All statuses',''));
  for(const [value,text] of Object.entries(labels))if(value!=='linked')filter.add(new Option(text,value));
@@ -108,14 +108,12 @@ function renderQueue(allRows){
  }
  const body=table.createTBody();
  function draw(){
-  const term=queueSearch.trim().toLowerCase();
-  const matches=rows.filter(r=>(!queueFilter||r.state===queueFilter)&&(!term||
-   [r.number,r.title,r.department].some(k=>String(k||'').toLowerCase().includes(term))));
-  body.replaceChildren();count.textContent=matches.length+' of '+rows.length+' comparisons';
+  const matches=rows;
+  body.replaceChildren();count.textContent='Page '+(index+1)+' · '+matches.length+' comparisons'+(cursor?' · more available':'');
   for(const row of matches){
    const tr=body.insertRow(),stamp=new Date(row.updated_at);
    const reference=tr.insertCell();reference.textContent=row.number;
-   PricingQueueContext.append(reference,getPreliminaryQueueContext,row.id);
+   const context=PricingQueueContext.summary(row.project_context);if(context){const sub=element('small',context);sub.style.display='block';reference.append(sub);}
    for(const val of [row.title||'—',row.department||'—',row.date,labels[row.state]||row.state,
      row.updated_at&&Number.isFinite(stamp.valueOf())?ast.format(stamp):'—'])tr.insertCell().textContent=val;
    const action=tr.insertCell();
@@ -129,10 +127,19 @@ function renderQueue(allRows){
   }
   if(!matches.length){const td=body.insertRow().insertCell();td.colSpan=7;td.textContent=rows.length?'No comparisons match these filters.':'No preliminary comparisons are visible to this account.';}
  }
- search.oninput=()=>{queueSearch=search.value;draw();};
- filter.onchange=()=>{queueFilter=filter.value;draw();};
- const print=button('Print List',()=>ProcurementReportPrint.print({title:'Preliminary Comparison Register',meta:[count.textContent,filter.selectedOptions[0].textContent],sections:[{source:wrap,omit:'tr > :nth-child(7)'}]}),true);
- tools.append(searchLabel,filterLabel,print);wrap.append(table);section.append(heading,tools,count,wrap);content.append(section);draw();
+ const prev=button('Previous',()=>{if(index>0){index--;fetchPage();}},true),next=button('Next',()=>{if(cursor){cursors.splice(index+1);cursors.push(cursor);index++;fetchPage();}},true);
+ async function fetchPage(reset=false){
+  if(reset){cursors=[null];index=0;}const ticket=++request;prev.disabled=next.disabled=true;count.textContent='Loading…';
+  try{
+   const page=await rpc('preliminary_page',{p_kind:'register',p_limit:50,p_before_id:cursors[index],p_search:queueSearch,p_state:queueFilter});
+   if(ticket!==request||!section.isConnected)return;if(!Array.isArray(page?.rows))throw Error('Invalid register page');
+   rows=page.rows;cursor=page.next_before_id;draw();prev.disabled=index===0;next.disabled=!cursor;
+  }catch(error){if(ticket===request&&section.isConnected)count.textContent=error.message;}
+ }
+ search.oninput=()=>{queueSearch=search.value;clearTimeout(timer);++request;prev.disabled=next.disabled=true;timer=setTimeout(()=>fetchPage(true),350);};
+ filter.onchange=()=>{queueFilter=filter.value;clearTimeout(timer);fetchPage(true);};
+ const print=button('Print displayed page',()=>ProcurementReportPrint.print({title:'Preliminary Comparison Register',meta:[count.textContent,filter.selectedOptions[0].textContent],sections:[{source:wrap,omit:'tr > :nth-child(7)'}]}),true);
+ tools.append(searchLabel,filterLabel,prev,next,print);wrap.append(table);section.append(heading,tools,count,wrap);content.append(section);return fetchPage();
 }
 function renderDetail(d,id){
  document.querySelector('main').dataset.guideView=d.can_decide?'preliminaryReview':d.can_dispose?'preliminary':d.can_reopen?'preliminaryReopen':'preliminaryRead';
@@ -239,9 +246,8 @@ async function load(){
  feedback.textContent='Loading…';content.replaceChildren();
  try{
   if((await rpc('workspace_access'))?.system_admin===true){location.replace('./?view=system-administration');return;}
-  const result=await rpc('preliminary_report',id==null?{}:{p_comparison_id:id});
   if(rev!==viewVersion)return;
-  if(id==null){getPreliminaryQueueContext.clear();renderQueue(result);}else renderDetail(result,id);
+  if(id==null){getPreliminaryQueueContext.clear();await renderQueue();}else{const result=await rpc('preliminary_report',{p_comparison_id:id});if(rev!==viewVersion)return;renderDetail(result,id);}
   feedback.textContent='';
  }catch(error){if(rev===viewVersion){feedback.textContent=error.message;if(id!=null)content.append(button('Back to Preliminary Reviews',()=>go(null),true));}}
 }

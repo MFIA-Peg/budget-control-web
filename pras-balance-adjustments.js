@@ -4,7 +4,7 @@
  if(!panel)return {open(){},reset(){}};
  const form=panel.querySelector('[data-adj-form]'),company=panel.querySelector('[data-adj-company]'),body=panel.querySelector('tbody'),status=panel.querySelector('[role=status]');
  const dialog=panel.querySelector('[data-adj-dialog]'),df=dialog.querySelector('form'),err=df.querySelector('[role=status]');
- let directory=[],sequence=0,busy=false,selection=null,submissionId=null,urls=[],quote=null,quoteSeq=0,pageSeq=0,page=0,cursors=[null],after=null,query='',state='all';
+ let directory=[],sequence=0,active=true,busy=false,selection=null,submissionId=null,urls=[],quote=null,quoteSeq=0,pageSeq=0,page=0,cursors=[null],after=null,query='',state='all';
  const search=document.createElement('form');search.className='pras-form';search.setAttribute('role','search');search.innerHTML='<div class="pras-form-row"><label>Find adjustments <input name="query" type="search" maxlength="150" placeholder="Evidence or posting reference"></label><label>Status <select name="state"><option value="all">All visible statuses</option><option value="pending_finance">Pending Finance</option><option value="returned">Returned</option><option value="accounting_queue">Pending Accounting</option><option value="posted">Posted</option></select></label><button type="submit">Search</button></div>';
  const table=body.closest('table'),wrap=table.parentElement;wrap.before(search);
  const nav=document.createElement('div'),prev=document.createElement('button'),next=document.createElement('button');nav.className='pras-actions';prev.type=next.type='button';prev.textContent='Previous';next.textContent='Next';prev.hidden=next.hidden=true;nav.append(prev,next);wrap.after(nav);
@@ -24,7 +24,7 @@
  async function quoteDate(){
   const n=++quoteSeq,a=selected(),c=company.value,date=form.elements.adjustment_on.value;quote=null;sync();
   form.elements.adjustment_on.min=a?.opening_on??'';
-  if(!a||!date||form.hidden)return;
+  if(!active||!a||!date||form.hidden)return;
   status.textContent='Loading recorded balance for Adjustment Date…';
   try{const data=await rpc('balance_adjustment_quote',{p_company:c,p_account:a.id,p_adjustment_on:date});
    if(n!==quoteSeq)return;quote={...data,account:a.id,company:c,date};sync();status.textContent='';
@@ -60,7 +60,7 @@
  }
  async function loadPage(target=0,message=''){
   const c=company.value,token=++pageSeq;prev.hidden=next.hidden=true;revoke();body.replaceChildren();
-  if(!c)return;
+  if(!active||!c)return true;
   status.textContent='Loading balance adjustments…';
   const cursor=cursors[target]||null;
   try{
@@ -75,7 +75,8 @@
  search.onsubmit=e=>{e.preventDefault();query=search.elements.query.value.trim();state=search.elements.state.value;page=0;cursors=[null];after=null;void loadPage();};
  prev.onclick=()=>{if(page>0)void loadPage(page-1);};
  next.onclick=()=>{if(after){cursors=cursors.slice(0,page+1);cursors.push({created_at:after.created_at,id:after.id});void loadPage(page+1);}};
- async function open(message=''){
+ async function open(message='',{defer=false}={}){
+  active=!defer;
   const id=++sequence,old=company.value;
   try{
    const result=await rpc('balance_adjustment_directory',{});
@@ -85,7 +86,7 @@
    panel.hidden=!directory.length;company.replaceChildren(...directory.map(c=>new Option(c.name,c.id)));
    if(directory.some(c=>c.id===old))company.value=old;
    if(old!==company.value)resetFilters();else{page=0;cursors=[null];after=null;}
-   status.textContent=message;render();if(!directory.length)return true;
+   status.textContent=message;render();if(!active||!directory.length)return true;
    return await loadPage(0,message);
   }catch(e){if(id===sequence&&!panel.hidden)status.textContent=e.message;return false;}
  }
@@ -117,6 +118,7 @@
  df.querySelector('[data-adj-cancel]').onclick=()=>{if(!busy)dialog.close();};
  dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
  panel.querySelector('[data-adj-refresh]').onclick=()=>void open();
- return {open,reset(){revoke();++sequence;++quoteSeq;++pageSeq;resetFilters();prev.hidden=next.hidden=true;quote=null;directory=[];panel.hidden=true;company.replaceChildren();body.replaceChildren();status.textContent='';form.reset();submissionId=null;selection=null;if(dialog.open)dialog.close();}};
+ function activate(value){if(active===value)return;active=value;if(!value){++quoteSeq;++pageSeq;return;}if(directory.length&&!panel.hidden){render();void loadPage(0);}}
+ return {open,activate,reset(){active=false;revoke();++sequence;++quoteSeq;++pageSeq;resetFilters();prev.hidden=next.hidden=true;quote=null;directory=[];panel.hidden=true;company.replaceChildren();body.replaceChildren();status.textContent='';form.reset();submissionId=null;selection=null;if(dialog.open)dialog.close();}};
  };
 })();
