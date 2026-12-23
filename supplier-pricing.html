@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="pricing">
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-QUQXq44l8dpvRpt5ww8vilx4j4VSFPkd6OVUR/piSZg='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-tKwKoWSBX2kSyLwPC+0+ab+f8V84K/5JGPkntMSQ958='; object-src 'none'; base-uri 'none'; worker-src 'self'"><meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Price Comparison</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
 <link rel="stylesheet" href="./supplier-pricing-navigation.css?v=1">
@@ -18,7 +18,7 @@
 <script src="./pricing-queue-context.js?v=2"></script>
 <script src="./pricing-excel-import.js?v=3"></script>
 <script src="./supplier-pricing-print.js?v=14" defer></script>
-<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=4"></script>
+<link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=5"></script>
 <style>
 .entry-tender-dialog #pricing-offers .panel-kicker,.entry-tender-dialog #pricing-approval .panel-kicker,
 .entry-tender-dialog #select-lowest,.entry-tender-dialog #pricing-offers>.notice,
@@ -1251,7 +1251,7 @@ async function save(){
   return true;
  }catch(e){q('#tender-feedback').textContent=e.message;message(e.message,'error');return false;}
 }
-async function loadPricingMaster(){const [m,c,t]=await Promise.all([rpc('pricing_master_data'),rpc('pricing_categories'),rpc('pricing_tender_catalog')]);Object.assign(pricingMaster,m||{},t||{});pricingMaster.categories=c||[];fillSelect('department-id',pricingMaster.departments,x=>x.name);fillTenderOrderCascade();fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)');chooseVendorScope();}
+async function loadPricingMaster(){const [m,c,t]=await Promise.all([rpc('pricing_master_data'),rpc('pricing_categories'),rpc('pricing_tender_entry_context')]);Object.assign(pricingMaster,m||{},t||{});pricingMaster.categories=c||[];fillSelect('department-id',pricingMaster.departments,x=>x.name);fillTenderOrderCascade();fillSelect('category-code',pricingMaster.categories,x=>x.name+' ('+x.code+')','code','Materials (default)');chooseVendorScope();}
 function collectAwards(card){return [...card.querySelectorAll('[data-finance-item]')].map(x=>({item_id:Number(x.dataset.financeItem),supplier_index:Number(x.value)}))}
 const baseLoadPending=loadPending;
 loadPending=async function(){await baseLoadPending();const host=q('#pending-reviews');for(const card of host.querySelectorAll('article')){const match=card.textContent.match(/PR-[0-9]{8}-[0-9]+/);if(!match)continue;const data=(await rpc('pricing_pending_detail',{p_comparison_no:match[0]}));if(!data)continue;const selectors=data.items.map(it=>'<label>'+escape(it.description)+'<select data-finance-item="'+it.item_id+'">'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');card.insertAdjacentHTML('beforeend','<div class="finance-award-editor"><h4>Finance award review</h4><div class="grid">'+selectors+'</div><label>Budget treatment<select data-budget-mode><option value="estimated">Estimated cost only · add to project budget draft</option><option value="none">No budget link</option></select></label></div>');const approve=[...card.querySelectorAll('button')].find(b=>b.textContent==='Approve');if(approve){approve.onclick=async()=>{try{await rpc('pricing_finance_decide',{p_comparison_id:data.id,p_approve:true,p_reason:null,p_mapping_mode:card.querySelector('[data-budget-mode]').value,p_awards:collectAwards(card)});await loadPending();await loadMyComparisons();message('Comparison approved and budget mapping recorded.','ok')}catch(e){message(e.message,'error')}}}}
@@ -1823,25 +1823,36 @@ q('#member-form').onsubmit=async e=>{
   await loadMembers();message('User and department permissions saved.','ok');
  }catch(err){message(err.message,'error')}
 };
-let lastReviewQueue=null;
+const legacyQueuePages=new Map();
+async function renderLegacyQueuePage(kind,host,renderRow,empty){
+ let page=legacyQueuePages.get(kind);if(!page){page={index:0,cursors:[null],search:'',serial:0};legacyQueuePages.set(kind,page);}
+ const ticket=++page.serial,view=kind==='review'?'review-queue':'final-queue';
+ // Refresh and page changes never silently discard edited legacy decisions.
+ const nav=pricingNode('div',null,'actions'),list=pricingNode('div'),input=pricingNode('input'),prev=pricingNode('button','Previous','secondary'),next=pricingNode('button','Next','secondary'),note=pricingNode('p','Loading…','subtle');
+ input.type='search';input.maxLength=150;input.placeholder='Search title or comparison number';input.value=page.search;input.setAttribute('aria-label','Search '+kind+' queue');prev.type=next.type='button';prev.disabled=next.disabled=true;
+ const preserveFocus=host.contains(document.activeElement)&&document.activeElement?.getAttribute('aria-label')==='Search '+kind+' queue';nav.append(input,prev,next,note);host.replaceChildren(nav,list);if(preserveFocus){input.focus();input.setSelectionRange(input.value.length,input.value.length);}
+ let timer;
+ const navigate=change=>{const apply=()=>{change();if(kind==='review')void loadReviewQueue().catch(e=>message(e.message,'error'));else if(kind==='issue')void refreshPricingPoQueue();else void loadFinalQueue().catch(e=>message(e.message,'error'));};if(kind==='review')apply();else leaveLegacyQueue(apply);};
+ input.oninput=()=>{clearTimeout(timer);++page.serial;timer=setTimeout(()=>navigate(()=>{page.search=input.value;page.index=0;page.cursors=[null];}),350);};
+ prev.onclick=()=>{if(page.index)navigate(()=>{page.index--;});};
+ next.onclick=()=>{if(page.next)navigate(()=>{page.cursors.splice(page.index+1);page.cursors.push(page.next);page.index++;});};
+ const args={p_limit:25,p_before_id:page.cursors[page.index],p_search:page.search};const data=await (kind==='issue'?rpc('pricing_po_issuance_page',args):rpc('pricing_legacy_queue_page',{p_kind:kind,...args}));
+ if(ticket!==page.serial||!list.isConnected)return;
+ if(!Array.isArray(data?.rows))throw Error('Invalid queue page');
+ page.next=data.next_before_id;note.textContent='Page '+(page.index+1)+' · '+data.rows.length+' comparisons'+(page.next?' · more available':'');
+ prev.disabled=page.index===0;next.disabled=!page.next;
+ if(!data.rows.length)list.textContent=empty;
+ for(const c of data.rows)renderRow(c,list);
+ const count=q('#review-queue-count');if(kind==='review'){count.hidden=true;}
+}
 async function loadReviewQueue(){
- const host=q('#review-queue-list');
- const rows=await rpc('pricing_review_queue');
- const count=q('#review-queue-count');
- count.hidden=rows.length===0;
- count.textContent='('+rows.length+')';
- const snapshot=JSON.stringify(rows);
- if(snapshot===lastReviewQueue)return;
- host.replaceChildren();
- lastReviewQueue=snapshot;
- if(!rows.length){host.textContent='No comparisons are awaiting review.';return}
- for(const c of rows){
+ return renderLegacyQueuePage('review',q('#review-queue-list'),(c,host)=>{
   const card=document.createElement('article');card.className='review-card';card.dataset.comparisonId=c.id;
   card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · '+escape(c.created_by_name||'')+(c.notes?'<br>'+escape(c.notes):'')+'</p>';
-  appendPricingQueueContext(card.querySelector('h3'),c.id);
+  appendPagedPricingContext(card.querySelector('h3'),c);
   const view=document.createElement('button');view.className='secondary';view.textContent='Open comparison';view.onclick=()=>pricingAccess.scoped_review?openScopedReviewCard(c):openReport(c.id,'review-queue');
   card.append(view);host.append(card);
- }
+ },'No comparisons are awaiting review.');
 }
 async function loadFinalQueue(){
  const host=q('#final-queue-list'),rows=await rpc('pricing_pending');host.replaceChildren();
@@ -2003,30 +2014,35 @@ loadMembers=async function(){
 
 /* Preserve supplier award selection and optional Budget Control posting in the final stage. */
 loadFinalQueue=async function(){
- const host=q('#final-queue-list'),rows=await rpc('pricing_pending');host.replaceChildren();
- if(pricingAccess.scoped_finance){
-  if(!rows.length)host.textContent='No comparisons await your final approval.';
-  for(const row of rows){
-   const card=pricingNode('article',null,'review-card');
-   card.append(pricingNode('h3',row.title+' · '+row.comparison_no));
-   const open=pricingNode('button','Open comparison','secondary');open.type='button';
-   open.onclick=()=>openScopedFinanceCard(row);card.append(open);host.append(card);void SupplierVendorRegistry.notice({rpc,registry:vendorRegistryUi,comparisonId:row.id,host:card});
+ const host=q('#final-queue-list');
+ const draft=pricingAccess.scoped_finance?null:makeLegacyQueueDraft('final-queue');
+ return renderLegacyQueuePage('finance',host,(c,list)=>{
+  const card=pricingNode('article',null,'review-card');
+  card.append(pricingNode('h3',c.title+' · '+c.comparison_no));
+  appendPagedPricingContext(card.querySelector('h3'),c);
+  if(!pricingAccess.scoped_finance)card.append(pricingNode('p',(c.comparison_date||'')+' · Submitted by '+(c.created_by_name||'')+' · Reviewer recommendation: '+(c.review_recommendation||'—'),'subtle'));
+  const open=pricingNode('button','Open comparison','secondary');open.type='button';
+  open.onclick=()=>pricingAccess.scoped_finance?openScopedFinanceCard(c):openReport(c.id,'final-queue');card.append(open);
+  if(!pricingAccess.scoped_finance){
+   const review=pricingNode('button','Review and decide');review.type='button';
+   review.onclick=async()=>{
+    review.disabled=true;
+    try{
+     const flow=await rpc('pricing_line_workflow',{p_comparison_id:c.id});
+     if(!card.isConnected)return;
+     if(flow.has_line_review){if(!flow.can_finance)throw Error('This comparison no longer awaits your approval.');await openReport(c.id,'final-queue');return;}
+     const detail=await rpc('pricing_pending_detail',{p_comparison_no:c.comparison_no});
+     if(!card.isConnected)return;if(!detail||String(detail.id)!==String(c.id))throw Error('The comparison is no longer available.');
+     await renderLegacyFinanceAward(card,c,flow,detail,draft);review.remove();
+    }catch(error){message(error.message,'error');}finally{review.disabled=false;}
+   };card.append(review);
   }
-  return;
- }
- const draft=makeLegacyQueueDraft('final-queue');
- if(!rows.length){host.textContent='No comparisons await final approval.';return}
- for(const c of rows){
-  const flow=await rpc('pricing_line_workflow',{p_comparison_id:c.id});
-  const card=document.createElement('article');card.className='review-card';
-  card.innerHTML='<h3>'+escape(c.title)+' · '+escape(c.comparison_no)+'</h3><p class="subtle">'+escape(c.comparison_date)+' · Submitted by '+escape(c.created_by_name||'')+'<br>Reviewer recommendation: '+escape(c.review_recommendation||'—')+'</p>';
-  appendPricingQueueContext(card.querySelector('h3'),c.id);
-  if(flow.has_line_review){
-   if(!flow.can_finance)continue;
-   const open=pricingNode('button','Open comparison','secondary');open.type='button';open.onclick=()=>openReport(c.id,'final-queue');
-   card.append(pricingNode('p','Preliminary Vendor Purchase Order approval recorded. Open the comparison to review the purchasing decisions and make the final decision.','subtle'),open);host.append(card);continue;
-  }
-  const detail=await rpc('pricing_pending_detail',{p_comparison_no:c.comparison_no});
+  list.append(card);
+  let cached=true;const scopedRpc=(name,args)=>name==='vendor_comparison_status'&&cached?(cached=false,c.vendor_status?Promise.resolve(c.vendor_status):Promise.reject(Error('Vendor status unavailable.'))):rpc(name,args);
+  void SupplierVendorRegistry.notice({rpc:scopedRpc,registry:vendorRegistryUi,comparisonId:c.id,host:card});
+ },'No comparisons await final approval.');
+};
+async function renderLegacyFinanceAward(card,c,flow,detail,draft){
   const selections=detail.items.map(it=>'<label>'+escape(it.description)+' · supplier<select data-finance-item="'+it.item_id+'"><option value="">Choose supplier</option>'+it.offers.filter(o=>o.offer_id).map(o=>'<option value="'+o.supplier_index+'" '+(o.selected?'selected':'')+'>'+escape(o.supplier_name)+' · '+money(Number(o.net_unit_price_sar))+'</option>').join('')+'</select></label>').join('');
   const mapping=document.createElement('div');mapping.className='finance-award-editor';
   mapping.innerHTML='<h4>Final award and Budget Control link</h4><div class="grid">'+selections+'</div><label>Budget treatment<select data-budget-mode><option value="none">Approve without Budget Control posting</option><option value="estimated">Estimated cost only · add to project budget</option></select></label>';
@@ -2041,9 +2057,7 @@ loadFinalQueue=async function(){
   const key=c.id+':'+(Date.parse(flow.submitted_at)||0)+':';
   for(const control of mapping.querySelectorAll('[data-finance-item]'))draft.bind(key+'offer:'+control.dataset.financeItem,control);
   draft.bind(key+'budget',mapping.querySelector('[data-budget-mode]'));
-  actions.append(view,approve,reject,back);card.append(mapping,actions);host.append(card);void SupplierVendorRegistry.notice({rpc,registry:vendorRegistryUi,comparisonId:c.id,host:card});
- }
- await draft.restore().catch(()=>message('Saved drafts could not be loaded.','error'));
+  actions.append(approve,reject,back);card.append(mapping,actions);await draft.restore().catch(()=>message('Saved drafts could not be loaded.','error'));
 };
 
 
@@ -2462,11 +2476,15 @@ render=function(){
    if(item.returnNote){const note=document.createElement('small');note.textContent='Return reason: '+item.returnNote;description?.after(note);}
   }
   codeInput.setAttribute('list','tender-item-codes');
-  codeInput.addEventListener('change',()=>{
-   const match=tenderCatalogByCode.get(codeInput.value.trim().toLowerCase());
-   const selected=state.items.find(entry=>entry.id===item.id);
-   if(!match||!selected||String(selected.description||'').trim())return;
-   captureTenderOffers();selected.item_code=match.item_code;selected.description=match.description;selected.unit=match.unit||selected.unit;render();
+  codeInput.addEventListener('change',async()=>{
+   const code=codeInput.value.trim(),selected=state.items.find(entry=>entry.id===item.id);
+   if(!code||!selected||String(selected.description||'').trim())return;
+   try{
+    let match=tenderCatalogByCode.get(code.toLowerCase());
+    if(!match){const choices=await rpc('pricing_tender_item_catalog_matches',{p_codes:[code],p_names:[]});cacheTenderItems(choices);match=choices.find(x=>tenderMasterKey(x.item_code)===tenderMasterKey(code));}
+    if(!row.isConnected||codeInput.value.trim()!==code||!match||row.querySelector('[data-field=description]').value.trim())return;
+    captureTenderOffers();selected.item_code=match.item_code;selected.description=match.description;selected.unit=match.unit||selected.unit;render();
+   }catch(error){if(row.isConnected)q('#tender-feedback').textContent=error.message;}
   });
   state.suppliers.forEach((_,index)=>{
    row.querySelector('[data-discount="'+index+'"]').closest('td').classList.add('tender-hidden-column');
@@ -2585,12 +2603,17 @@ render=function(){
  calculate();
 };
 let tenderCatalogByCode=new Map();
+function cacheTenderItems(items){
+ for(const item of items)tenderCatalogByCode.set(String(item.item_code).trim().toLowerCase(),item);
+}
 function loadTenderCatalogPicker(){
- const select=q('#tender-catalog-item'),catalog=pricingMaster.items||[];
- tenderCatalogByCode=new Map(catalog.map(item=>[String(item.item_code).trim().toLowerCase(),item]));
- if(select.options.length===catalog.length+1&&select.dataset.loaded==='true')return;
- select.replaceChildren(new Option('Select shared item',''),...catalog.map(item=>new Option(item.item_code+' · '+item.description,item.item_code)));
- select.dataset.loaded='true';
+ const select=q('#tender-catalog-item');
+ select.portalRemoteSource=async(term,before)=>{
+  const page=await rpc('pricing_tender_item_catalog_page',{p_search:term,p_before_id:before,p_limit:50});
+  if(!Array.isArray(page?.rows))throw Error('The shared catalog could not be searched.');
+  cacheTenderItems(page.rows);return {options:page.rows.map(item=>({label:item.item_code+' · '+item.description,value:item.item_code})),next:page.next_before_id};
+ };
+ window.enhancePortalDropdowns?.(select.parentElement);
 }
 q('#tender-add-catalog').onclick=()=>{
  const select=q('#tender-catalog-item'),item=tenderCatalogByCode.get(select.value.trim().toLowerCase());
@@ -2690,7 +2713,7 @@ function openTenderOffers(){
  selectEntryPanel('prices');
  loadTenderCatalogPicker();
  q('#tender-feedback').textContent='';
- tenderCodes.replaceChildren(...(pricingMaster.items||[]).map(item=>new Option([item.description,item.main_group,item.sub_group].filter(Boolean).join(' / '),item.item_code)));
+ tenderCodes.replaceChildren();
  tenderCount.value=state.suppliers.length||1;
  resizeTenderSuppliers(Number(tenderCount.value));
  tenderHistoryFailed=false;
@@ -2799,13 +2822,14 @@ function referenceSupplierTerms(name){
 }
 const tenderMasterKey=v=>String(v??'').trim().replace(/\s+/gu,' ').toLowerCase();
 const tenderItemIdentity=(code,name,unit)=>JSON.stringify([tenderMasterKey(code),tenderMasterKey(name),tenderMasterKey(unit)]);
-const tenderSupplierKnown=(name,catalog)=>catalog.suppliers.some(x=>tenderMasterKey(x)===tenderMasterKey(name));
-async function loadTenderMasterSnapshot(){
- const latest=await rpc('pricing_tender_catalog');
- if(!Array.isArray(latest?.items)||!Array.isArray(latest?.suppliers))throw Error('The shared catalog could not be verified. Try again.');
- pricingMaster.items=latest.items;pricingMaster.suppliers=latest.suppliers;
- pricingMaster.item_groups=latest.item_groups||[];
- return latest;
+async function loadTenderMasterSnapshot(items=state.items){
+ const codes=[...new Set(items.map(x=>String(x.item_code||'').trim()).filter(Boolean))],names=[...new Set(items.map(x=>String(x.description||'').trim()).filter(Boolean))],matches=new Map();
+ for(let offset=0;offset<Math.max(codes.length,names.length);offset+=100){
+  const page=await rpc('pricing_tender_item_catalog_matches',{p_codes:codes.slice(offset,offset+100),p_names:names.slice(offset,offset+100)});
+  if(!Array.isArray(page))throw Error('The shared catalog could not be verified. Try again.');
+  for(const item of page)matches.set(String(item.id),item);cacheTenderItems(page);
+ }
+ return {items:[...matches.values()]};
 }
 function useTenderMasterModal(opts){
  if(!globalThis.SupplierPricingNewMaster?.open)throw Error('Refresh the page to load the Shared Data form.');
@@ -2818,7 +2842,7 @@ function attachTenderNewItemButton(row,item){
  button.style.marginBlockStart='.25rem';
  const update=()=>{
   const codeKey=tenderMasterKey(code.value),nameKey=tenderMasterKey(name.value);
-  const existing=(pricingMaster.items||[]).some(entry=>(codeKey&&tenderMasterKey(entry.item_code)===codeKey)||(nameKey&&tenderMasterKey(entry.description)===nameKey));
+  const existing=Array.from(tenderCatalogByCode.values()).some(entry=>(codeKey&&tenderMasterKey(entry.item_code)===codeKey)||(nameKey&&tenderMasterKey(entry.description)===nameKey));
   button.hidden=(!codeKey&&!nameKey)||existing;
   button.textContent=item.master_identity===tenderItemIdentity(code.value,name.value,unit.value)?'Edit New Item Details':'Add Item to Shared Data';
  };
@@ -2831,7 +2855,7 @@ function attachTenderNewItemButton(row,item){
     groups:pricingMaster.item_groups||[],trigger:button,saveLabel:'Use Item in Comparison',
     help:'This item is added to Shared Data when you save the comparison.',
     async onSave(details){
-     const catalog=await loadTenderMasterSnapshot();
+     const catalog=await loadTenderMasterSnapshot([details]);
      const c=tenderMasterKey(details.item_code),n=tenderMasterKey(details.description);
      if(catalog.items.some(i=>tenderMasterKey(i.item_code)===c||tenderMasterKey(i.description)===n))
       throw Error('The item code or name matches the shared catalog. Check both or select the existing item.');
@@ -2892,7 +2916,6 @@ async function confirmTenderSharedMasters(){
  const byCode=new Map(),byName=new Map();
  const push=(map,k,v)=>{if(k){if(!map.has(k))map.set(k,[]);map.get(k).push(v);}};
  for(const item of latest.items){push(byCode,tenderMasterKey(item.item_code),item);push(byName,tenderMasterKey(item.description),item);}
- const supplierByName=new Map(latest.suppliers.map(name=>[tenderMasterKey(name),name]));
  const issues=[],rowById=new Map(tenderOriginalRows().map(row=>[row.dataset.id,row]));
  const newCodes=new Map(),newNames=new Map(),resolvedSuppliers=new Set();
  state.items.forEach((item,index)=>{
@@ -3427,15 +3450,28 @@ openReport=async function(id,returnView){
 let poQueueRequest=null;
 function refreshPricingPoQueue(){
  if(poQueueRequest)return poQueueRequest;
- const host=q('#po-issuance-list'),feedback=q('#po-issuance-status');
- feedback.textContent='Loading approvals…';
- poQueueRequest=rpc('pricing_po_issuance_queue').then(async rows=>{
-  host.replaceChildren();feedback.textContent=rows.length?'':'No approved Vendor Purchase Orders are waiting for you to issue.';
-  const draft=makeLegacyQueueDraft('po-issuance');
-  for(const row of rows){
-   const card=pricingNode('article',null,'review-card');
-   card.append(pricingNode('h3',row.comparison_no+' · '+row.title),pricingNode('p','Final Vendor Purchase Order approval granted by Finance Manager. Issue only the lines listed below.','subtle'));
-   appendPricingQueueContext(card.querySelector('h3'),row.id);
+ const host=q('#po-issuance-list'),feedback=q('#po-issuance-status');feedback.textContent='';
+ const draft=makeLegacyQueueDraft('po-issuance');
+ poQueueRequest=renderLegacyQueuePage('issue',host,(row,list)=>{
+  const card=pricingNode('article',null,'review-card');
+  card.append(pricingNode('h3',row.comparison_no+' · '+row.title),pricingNode('p','Final Vendor Purchase Order approval granted by Finance Manager.','subtle'));
+  appendPagedPricingContext(card.querySelector('h3'),row);
+  const open=pricingNode('button','Open approved lines','secondary');open.type='button';
+  open.onclick=async()=>{
+   open.disabled=true;
+   try{
+    const detail=await rpc('pricing_po_issuance_detail',{p_comparison_id:row.id});
+    if(!card.isConnected)return;
+    if(!detail||String(detail.id)!==String(row.id)||!Array.isArray(detail.items))throw Error('This approval is no longer available.');
+    await renderLegacyIssueCard(card,detail,draft);open.remove();
+   }catch(err){feedback.textContent=err.message;}finally{open.disabled=false;}
+  };card.append(open);list.append(card);
+ },'No approved Vendor Purchase Orders are waiting for you to issue.')
+ .catch(err=>{feedback.textContent=err.message;}).finally(()=>{poQueueRequest=null;});
+ return poQueueRequest;
+}
+async function renderLegacyIssueCard(card,row,draft){
+ const feedback=q('#po-issuance-status');
    const wrap=pricingNode('div',null,'table-wrap'),table=pricingNode('table'),head=table.createTHead().insertRow();
    for(const label of ['Line','Item','Supplier','Quantity','Unit Price','Line Total']){const th=pricingNode('th',label);th.scope='col';head.append(th);}
    const body=table.createTBody();
@@ -3449,20 +3485,17 @@ function refreshPricingPoQueue(){
    const detach=draft.bind(row.id+':'+(Date.parse(row.submitted_at)||0)+':reference',input);
    const submit=pricingNode('button','Record Vendor Purchase Order Issued');submit.type='submit';
    const note=pricingNode('p');note.setAttribute('role','status');
-   form.append(label,submit,note);card.append(form);host.append(card);
+   form.append(label,submit,note);card.append(form);
    form.onsubmit=async e=>{
     e.preventDefault();if(submit.disabled||!input.value.trim())return;
     submit.disabled=true;input.disabled=true;
     try{
      const result=await rpc('pricing_record_issued_po',{p_comparison_id:row.id,p_submitted_at:row.submitted_at,p_reference:input.value.trim()});
      detach();card.remove();message('Purchase order issuance recorded: '+result.po_reference,'ok');
-     if(!host.children.length)feedback.textContent='No approved Vendor Purchase Orders are waiting for you to issue.';
+     if(!q('#po-issuance-list .review-card')&&!draft.dirty())await refreshPricingPoQueue();
     }catch(err){note.textContent=err.message;submit.disabled=false;input.disabled=false;}
    };
-  }
-  await draft.restore().catch(()=>{feedback.textContent='Saved drafts could not be loaded.';});
- }).catch(err=>{host.replaceChildren();feedback.textContent='Could not load Vendor Purchase Order Issuance queue. '+err.message;}).finally(()=>{poQueueRequest=null;});
- return poQueueRequest;
+ await draft.restore().catch(()=>{feedback.textContent='Saved drafts could not be loaded.';});
 }
 q('#po-issuance-shortcut').onclick=()=>showPricingView('po-issuance',true,'po-issuance-panel');
 q('#finance-approval-shortcut').onclick=()=>{showPricingView('final-queue',true,'final-queue-panel');loadFinalQueue().catch(err=>message(err.message,'error'));};

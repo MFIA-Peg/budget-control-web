@@ -407,10 +407,10 @@ window.createPrasCashBatches = ({rpc,feedback,fillSelect,documents,readProof,loa
   }
   return {
     prepareCash,
-    async refresh() {
+    async refresh(discoveredRoles) {
       const token = revision;
       let roles;
-      try { roles = [...new Set((await Promise.all([rpc('operational_tabs'),rpc('native_cash_tabs')])).flat())]; }
+      try { roles = discoveredRoles ? [...new Set(await discoveredRoles)] : [...new Set((await Promise.all([rpc('operational_tabs'),rpc('native_cash_tabs')])).flat())]; }
       catch (error) {
         if (token === revision) feedback('#access-status',error.message,true);
         return;

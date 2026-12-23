@@ -35,7 +35,7 @@
 .dashboard-chart-metrics div{min-width:0;max-width:100%;border:1px solid #dce6ef;background:#f4f8fb;border-radius:.4rem;padding:.22rem .5rem}
 .dashboard-chart-metrics dt{font-size:.74rem;color:#37536d}
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
-.chart-axis-labels{font-size:.76rem;margin:.35rem 0}
+.chart-axis-labels{font-size:.76rem;margin:.35rem 0}.dashboard-filter-menu{max-height:24rem;overflow:auto;display:grid;gap:5px;margin:5px 0;padding:10px}.dashboard-filter-menu>button{text-align:left}.dashboard-filter-menu summary{cursor:pointer}
 </style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=3">
 <script defer src="./workspace-user-name.js?v=1"></script>
 </head><body>
@@ -48,7 +48,7 @@
 <dialog id="budget-merge-dialog" aria-labelledby="budget-merge-title" style="width:min(76rem,96vw);max-height:92vh;overflow:auto">
   <div class="actions"><h2 id="budget-merge-title">Merge Budgets</h2><button type="button" id="budget-merge-close">Close</button></div>
   <p class="muted">Compare estimates before approval, or consolidate individually approved budgets. The report never changes original references, approvals or owners.</p>
-  <label class="field">Merge mode<select id="budget-merge-mode"><option value="approved">Approved Consolidation</option><option value="comparison">Comparison (before or after approval)</option></select></label><div id="budget-merge-list"></div><button type="button" class="primary" id="budget-merge-preview">Merge selected budgets</button>
+  <label class="field">Merge mode<select id="budget-merge-mode"><option value="approved">Approved Consolidation</option><option value="comparison">Comparison (before or after approval)</option></select></label><div class="actions"><label class="field">Search eligible budgets<input id="budget-merge-search" type="search" maxlength="240" autocomplete="off" placeholder="Budget, client, project, PO or department"></label><button type="button" id="budget-merge-find">Search</button><button type="button" id="budget-merge-matching" disabled>Show matching reference</button><button type="button" id="budget-merge-clear" disabled>Clear selection</button></div><p id="budget-merge-count" class="muted" aria-live="polite"></p><div id="budget-merge-list"></div><div class="actions"><button id="budget-merge-prev" type="button">Previous</button><button id="budget-merge-next" type="button">Next</button></div><button type="button" class="primary" id="budget-merge-preview">Merge selected budgets</button>
   <p id="budget-merge-status" role="status"></p><div id="budget-merge-result" aria-live="polite"></div>
 </dialog>
 <dialog id="budget-behalf-dialog" aria-labelledby="budget-behalf-title" aria-describedby="budget-behalf-context">
@@ -79,6 +79,8 @@ let registerSearch='',registerStage='',registerPageRows=[],registerAfter=null,re
 
 const DAY=86400000, classes=['Fixed OPEX','Variable OPEX','CAPEX / investment'];
 let saveNotice='', scope='request', scopeValue='', detail=false;
+let requestReportGeneration=0, requestReportState=null;
+let dashboardGeneration=0,dashboardState=null,dashboardOptionState={},dashboardOpen='',dashboardLabels={customer:'',project:'',request:''};
 
 const STATUS_PO='Purchase order received',STATUS_PRE='Preliminary — awaiting purchase order';
 const documentStatus=o=>o.orderStatus||(o.po?.trim()?STATUS_PO:STATUS_PRE);
@@ -247,24 +249,6 @@ function filteredCents(part,range=datesFor()){
   if(!n)return 0;
   const before=a>part.start?count(part.start,addDays(a,-1)):0;
   return Math.round(part.cents*count(part.start,b)/n)-Math.round(part.cents*before/n);
-}
-function dashSelection(){
-  const records=reportRecords('company');
-  for(const dimension of ['customer','project']){
-    const parents=dimension==='customer'?records:records.filter(o=>!dashFilters.customer||norm(o.customer)===dashFilters.customer);
-    if(dashFilters[dimension]&&!parents.some(o=>norm(o[dimension])===dashFilters[dimension]))dashFilters[dimension]='';
-  }
-  const matches=records.filter(o=>(!dashFilters.customer||norm(o.customer)===dashFilters.customer)&&(!dashFilters.project||norm(o.project)===dashFilters.project));
-  if(dashFilters.request&&!matches.some(o=>o.id===dashFilters.request))dashFilters.request='';
-  return dashFilters.request?matches.filter(o=>o.id===dashFilters.request):matches;
-}
-function filterOptions(rows,key){
-  return [...new Map(rows.map(o=>[norm(o[key]),o[key]])).entries()].sort((a,b)=>a[1].localeCompare(b[1]));
-}
-function dashControls(){
-  const records=reportRecords('company'),f=dashFilters, parents=records.filter(o=>!f.customer||norm(o.customer)===f.customer), requests=parents.filter(o=>!f.project||norm(o.project)===f.project);
-  const sel=(k,title,any,opts)=>'<label class="field">'+title+'<select id="dash-'+k+'">'+option('',any,f[k])+opts.map(([v,l])=>option(v,l,f[k])).join('')+'</select></label>';
-  return sel('customer','Customer','All customers',filterOptions(records,'customer'))+sel('project','Project','All matching projects',filterOptions(parents,'project'))+sel('request','Purchase order / preliminary reference','All matching requests',requests.map(o=>[o.id,requestTitle(o)]))+periodFilter();
 }
 function pct(actual,plan){
   if(plan===0)return '—';
@@ -1612,11 +1596,11 @@ const modes={request:'Request Comparison',department:'Department Comparison',cus
 // The database determines report kinds per account and per budget; operational register rows are not report grants.
 const allowedReportKinds=()=>Object.keys(modes).filter(k=>Array.isArray(liveCatalog?.access?.report_scopes)&&liveCatalog.access.report_scopes.includes(k));
 const mayReport=(row,kind)=>Array.isArray(row?.mayViewReportKinds)&&row.mayViewReportKinds.includes(kind);
-const reportRecords=kind=>allowedReportKinds().includes(kind)?(reportSaved||[]).filter(row=>mayReport(row,kind)):[];
+const reportRecords=kind=>allowedReportKinds().includes(kind)?(kind==='request'&&page==='reports'&&scope==='request'?(requestReportState?.record?[requestReportState.record]:[]):(reportSaved||[]).filter(row=>mayReport(row,kind))):[];
 const mayPrintReport=()=>selectedReportOrders().length>0&&selectedReportOrders().every(row=>row.mayExportReports===true);
 const typeOptions=(m)=>{
   const records=reportRecords(m);
-  if(m==='request')return records.map(r=>[r.id,requestTitle(r)]);
+  if(m==='request')return (page==='reports'&&scope==='request'?requestReportState?.choices||[]:records).map(r=>[r.id,requestTitle(r)+' · '+budgetNumber(r)]);
   if(m==='company')return [];
   if(m==='department')return departmentOptions(records);
   const values=records.map(o=>o[m]);
@@ -1648,7 +1632,7 @@ function report(){
   const {from,to}=datesFor(), selectedOrder=scope==='request'?reportRecords('request').find(o=>o.id===scopeValue):null;
   const selection=scope==='company'?'All report-authorized requests':groupedScopes.includes(scope)&&!scopeValue?'All '+scopeNoun[scope]:typeOptions(scope).find(x=>x[0]===scopeValue)?.[1]||'No saved records';
   const dateText=(from||'First date')+' to '+(to||'Latest date'), note=dept?'Department billing and collections use each purchase order’s saved allocation. Shared amounts without a complete allocation appear only under Unallocated, not under individual departments.':'Billing totals show regular invoices; advance invoices are tracked separately so prepayments are not counted twice. Collections use receipt dates. Estimates include report-authorized approved and unapproved budgets. Totals are limited to the permitted scope.';
-  return '<section class="panel"><h2>Reports · '+modes[scope]+'</h2><div class="actions report-buttons">'+allowed.map(button).join('')+'</div><div class="grid repeat">'+(scope!=='company'?'<label class="field">Select '+scope+'<select id="scope-value">'+((groupedScopes.includes(scope)?option('','All '+scopeNoun[scope],scopeValue):'')+(typeOptions(scope).map(x=>option(...x,scopeValue)).join('')||(!groupedScopes.includes(scope)?'<option>None saved</option>':'')))+'</select></label>':'')+periodFilter()+'</div><div class="actions"><button id="toggle-detail" aria-pressed="'+detail+'">'+(detail?'Show summary':'Show details')+'</button>'+(mayPrintReport()?'<button id="print-report">Print / PDF</button>':'')+'<button id="clear-filters">Reset dates</button></div></section>'+
+  return '<section class="panel"><h2>Reports · '+modes[scope]+'</h2><div class="actions report-buttons">'+allowed.map(button).join('')+'</div><div class="grid repeat">'+(scope!=='company'?'<label class="field">Select '+scope+'<select id="scope-value">'+((groupedScopes.includes(scope)?option('','All '+scopeNoun[scope],scopeValue):'')+(typeOptions(scope).map(x=>option(...x,scopeValue)).join('')||(!groupedScopes.includes(scope)?'<option>None saved</option>':'')))+'</select></label>':'')+periodFilter()+'</div>'+(scope==='request'?requestReportControls():'')+'<div class="actions"><button id="toggle-detail" aria-pressed="'+detail+'">'+(detail?'Show summary':'Show details')+'</button>'+(mayPrintReport()?'<button id="print-report">Print / PDF</button>':'')+'<button id="clear-filters">Reset dates</button></div></section>'+
   '<section class="panel"><h2>'+modes[scope]+'</h2><p class="muted">'+esc(selection)+(selectedOrder?.department?' · Budget department: '+esc(selectedOrder.department):'')+(selectedOrder?' · '+esc(documentStatus(selectedOrder))+(selectedOrder.projectStart||selectedOrder.projectEnd?' · Project dates: '+esc(selectedOrder.projectStart||'—')+' to '+esc(selectedOrder.projectEnd||'—'):''):'')+' · '+esc(dateText)+'</p><p class="muted">'+note+'</p>'+
   (selectedOrder?reportOrderDetails(selectedOrder):'')+
   (filterError()||kpis(tot,false)+billingSection(tot)+'<p class="muted">Variance = actual minus estimate. Percentage uses the estimate as its base. “—” means no estimate, so no percentage can be calculated.</p>'+
@@ -1680,21 +1664,84 @@ function chart([title,x,y,running],points,metrics=[]){
   }).join('');
   return '<section class="panel"><h3>'+title+'</h3><p class="legend"><span>'+measure[x]+'</span> <span>'+measure[y]+'</span></p>'+labels+'<p class="muted chart-axis-labels">Horizontal: Month · Vertical: '+(running?'Cumulative amount':'Amount')+' (SAR)</p><div class="table"><svg width="'+w+'" height="193" role="img" aria-label="'+title+' by month, in SAR"><line x1="0" x2="'+w+'" y1="162" y2="162" stroke="#93abc0"/>'+plot+xLabels+'</svg></div><details><summary>Chart values</summary>'+table(['Month',measure[x],measure[y]],ps.map(p=>[p.m,sar(p.a/100),sar(p.b/100)]))+'</details></section>';
 }
+function dashboardServerControls(){
+  const title={customer:'Customer',project:'Project',request:'Purchase order / preliminary reference'},any={customer:'All customers',project:'All matching projects',request:'All matching requests'};
+  return ['customer','project','request'].map(k=>{
+    const s=dashboardOptionState[k],isOpen=dashboardOpen===k;
+    return '<details class="field" data-dashboard-option="'+k+'"'+(isOpen?' open':'')+'><summary>'+title[k]+': '+esc(dashboardLabels[k]||any[k])+'</summary><div class="panel dashboard-filter-menu"><div class="actions"><input type="search" data-dashboard-query="'+k+'" maxlength="240" placeholder="Search '+title[k]+'" value="'+esc(s?.query||'')+'"><button type="button" data-dashboard-search="'+k+'">Search</button></div><button type="button" data-dashboard-choose="'+k+'" data-dashboard-key="" data-dashboard-label="">'+any[k]+'</button>'+
+      (s?.loading?'<p role="status">Loading authorized options…</p>':s?.error?'<p role="alert" class="danger">'+esc(s.error)+'</p>':(s?.records||[]).map(o=>'<button type="button" data-dashboard-choose="'+k+'" data-dashboard-key="'+esc(o.key)+'" data-dashboard-label="'+esc(o.label)+'" aria-pressed="'+(dashFilters[k]===o.key)+'">'+esc(o.label)+'</button>').join('')||'<p class="muted">No matching options.</p>')+
+      '<div class="actions"><button type="button" data-dashboard-prev="'+k+'"'+(s?.loading||!(s?.cursors?.length>1)?' disabled':'')+'>Previous</button><button type="button" data-dashboard-next="'+k+'"'+(s?.loading||!s?.after?' disabled':'')+'>Next</button></div></div></details>';
+  }).join('')+periodFilter();
+}
+async function loadDashboardOptions(k,cursors=[null],query=''){
+  const state={cursors,query,loading:true,records:[],after:null,error:null};dashboardOptionState[k]=state;render();
+  try{
+    const result=await liveRpc('project_budget_legacy_portfolio_options',{p_dimension:k,p_customer:dashFilters.customer||null,p_project:dashFilters.project||null,p_after:cursors.at(-1),p_search:query||null,p_limit:50});
+    if(page!=='dashboard'||dashboardOptionState[k]!==state)return;
+    if(!Array.isArray(result?.records)||result.records.length>50||new Set(result.records.map(o=>o.key)).size!==result.records.length||result.records.some(o=>typeof o.key!=='string'||!o.key||typeof o.label!=='string')||(result.after&&(!result.records.length||result.after===cursors.at(-1)||result.records.at(-1)?.key!==result.after)))throw Error('Invalid dashboard options. Search again.');
+    Object.assign(state,{records:result.records,after:result.after||null});
+  }catch(e){state.error=e.message;}
+  finally{if(page==='dashboard'&&dashboardOptionState[k]===state){state.loading=false;render();}}
+}
+function bindDashboardServer(){
+  for(const el of document.querySelectorAll('[data-dashboard-option]'))el.ontoggle=()=>{
+    const k=el.dataset.dashboardOption;
+    if(page!=='dashboard'||!el.isConnected)return;
+    if(el.open){dashboardOpen=k;for(const other of document.querySelectorAll('[data-dashboard-option]'))if(other!==el)other.open=false;if(!dashboardOptionState[k])loadDashboardOptions(k);}
+    else if(dashboardOpen===k)dashboardOpen='';
+  };
+  for(const b of document.querySelectorAll('[data-dashboard-search]'))b.onclick=()=>loadDashboardOptions(b.dataset.dashboardSearch,[null],document.querySelector('[data-dashboard-query="'+b.dataset.dashboardSearch+'"]').value.trim());
+  for(const b of document.querySelectorAll('[data-dashboard-prev]'))b.onclick=()=>{const k=b.dataset.dashboardPrev,s=dashboardOptionState[k];if(s?.cursors.length>1)loadDashboardOptions(k,s.cursors.slice(0,-1),s.query);};
+  for(const b of document.querySelectorAll('[data-dashboard-next]'))b.onclick=()=>{const k=b.dataset.dashboardNext,s=dashboardOptionState[k];if(s?.after)loadDashboardOptions(k,[...s.cursors,s.after],s.query);};
+  for(const b of document.querySelectorAll('[data-dashboard-choose]'))b.onclick=()=>{
+    const k=b.dataset.dashboardChoose;
+    if(dashFilters[k]!==b.dataset.dashboardKey){
+      dashFilters[k]=b.dataset.dashboardKey;dashboardLabels[k]=b.dataset.dashboardLabel;
+      for(const dependent of k==='customer'?['project','request']:k==='project'?['request']:[]){dashFilters[dependent]='';dashboardLabels[dependent]='';delete dashboardOptionState[dependent];}
+    }
+    dashboardOpen='';loadDashboardSummary();
+  };
+}
+async function loadDashboardSummary(){
+  const token=++dashboardGeneration,filters={...dashFilters},range={...dashDates};
+  dashboardState={loading:true,result:null,record:null,error:null,detailError:null};
+  if(range.from&&range.to&&range.from>range.to){dashboardState.loading=false;render();return;}
+  render();
+  const current=()=>page==='dashboard'&&token===dashboardGeneration;
+  try{
+    const r=await liveRpc('project_budget_legacy_portfolio_summary',{p_kind:'company',p_customer:filters.customer||null,p_project:filters.project||null,p_request:filters.request||null,p_from:range.from||null,p_to:range.to||null});
+    if(!current())return;
+    const metrics=['plan','actual','expect','received','invoicePlan','invoiceActual','advancePlan','advanceActual','unscheduled'];
+    if(!r?.tot||metrics.some(k=>!Number.isSafeInteger(r.tot[k]))||!Array.isArray(r.points)||r.points.length>360||r.points.some(p=>!/^\d{4}-\d{2}$/.test(p.month)||metrics.filter(k=>k!=='unscheduled').some(k=>!Number.isSafeInteger(p[k])))||!Number.isSafeInteger(r.count)||r.count<0||(r.count===1&&typeof r.singleId!=='string'))throw Error('Dashboard totals could not be verified. Refresh and try again.');
+    if(!r.overflow&&metrics.filter(k=>k!=='unscheduled').some(k=>r.points.reduce((sum,p)=>sum+p[k],0)!==r.tot[k]))throw Error('Dashboard monthly totals do not reconcile. Refresh and try again.');
+    Object.assign(dashboardState,{loading:false,result:r});render();
+    if(r.count===1){
+      try{const row=await liveRpc('project_budget_legacy_portfolio_open',{p_id:r.singleId});if(!current())return;
+        if(!row||row.id!==r.singleId||!mayReport(row,'company')||!row.data?.plan||!row.data?.actual)throw Error('Selected request detail not available.');
+        dashboardState.record=row;render();
+      }catch(e){if(current()){dashboardState.detailError=e.message;render();}}
+    }
+  }catch(e){if(current()){Object.assign(dashboardState,{loading:false,error:e.message});render();}}
+}
 function dashboard(){
-  const selected=dashSelection(), {tot,points,overflow}=analytics(selected);
-  const rental=selected.length===1&&!filterError()?rentalCashSnapshot(selected[0],dashDates):null;
-  const metrics=rental?rentalCashLabels(rental):[];
-  return '<section class="panel"><h2>Dashboard</h2><div class="grid filter-grid">'+dashControls()+'</div><button id="clear-filters">Clear filters</button><p class="muted chart-count">'+selected.length+' matching '+(selected.length===1?'request':'requests')+'</p><p class="muted repeat">Dates are inclusive. Billings and collections are separate. Cumulative totals start at the first displayed date.'+(tot.unscheduled?' Undated expected receipts excluded: '+sar(tot.unscheduled/100)+'.':'')+'</p>'+kpis(tot,false)+'</section>'+
-  (filterError()||(overflow?'<section class="panel">Choose a date range no longer than 360 months.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,metrics)).join('')+'</div>'));
+  const state=dashboardState, result=state?.result, invalid=filterError(), selected=state?.record;
+  const controls='<section class="panel"><h2>Dashboard</h2><div class="grid filter-grid">'+dashboardServerControls()+'</div><button id="clear-filters">Clear filters</button>';
+  if(invalid)return controls+invalid+'</section>';
+  if(!result)return controls+'<p role="status">'+esc(state?.error||'Calculating authorized dashboard totals…')+'</p></section>';
+  const {tot,points,overflow,count}=result,rental=selected?rentalCashSnapshot(selected,dashDates):null,metrics=rental?rentalCashLabels(rental):[];
+  return controls+'<p class="muted chart-count">'+count+' matching '+(count===1?'request':'requests')+'</p><p class="muted repeat">Dates are inclusive. Billings and collections are separate. Cumulative totals start at the first displayed date.'+(tot.unscheduled?' Undated expected receipts excluded: '+sar(tot.unscheduled/100)+'.':'')+'</p>'+kpis(tot,false)+(state.detailError?'<p class="muted">'+esc(state.detailError)+'</p>':'')+'</section>'+
+  (overflow?'<section class="panel">Choose a date range no longer than 360 months.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,metrics)).join('')+'</div>')+
+  (selected?rentalReport(selected,dashDates):'');
 }
 function bindResults(){
-  E('filter-from').onchange=e=>{editDates().from=e.target.value;render();};E('filter-to').onchange=e=>{editDates().to=e.target.value;render();};
-  E('clear-filters').onclick=()=>{Object.assign(editDates(),{from:'',to:''});if(page==='dashboard')Object.assign(dashFilters,{customer:'',project:'',request:''});render();};
+  E('filter-from').onchange=e=>{editDates().from=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};E('filter-to').onchange=e=>{editDates().to=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};
+  E('clear-filters').onclick=()=>{Object.assign(editDates(),{from:'',to:''});if(page==='dashboard'){Object.assign(dashFilters,{customer:'',project:'',request:''});dashboardLabels={customer:'',project:'',request:''};dashboardOptionState={};dashboardOpen='';loadDashboardSummary();}else render();};
   if(page==='reports'){
-    document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});E('scope-value')?.addEventListener('change',e=>{scopeValue=e.target.value;Object.assign(reportDates,{from:'',to:''});render();});
+    document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});E('scope-value')?.addEventListener('change',e=>{scopeValue=e.target.value;Object.assign(reportDates,{from:'',to:''});if(scope==='request')loadRequestReportDetail(scopeValue);else render();});
+    if(scope==='request')bindRequestReportControls();
     E('toggle-detail').onclick=()=>{detail=!detail;render();};if(E('print-report'))E('print-report').onclick=()=>{if(mayPrintReport())window.print();};
   }else{
-    for(const k of ['customer','project','request'])E('dash-'+k).onchange=e=>{dashFilters[k]=e.target.value;render();};
+    bindDashboardServer();
   }
 }
 const n=(v)=>Math.max(0,Number(v)||0);
@@ -1769,6 +1816,8 @@ function result(k,r,lane=page){
 
 function go(p,s='header'){
  if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;clearTimeout(registerSearchTimer);}
+ if(page==='dashboard'&&p!=='dashboard'){++dashboardGeneration;dashboardState=null;dashboardOptionState={};dashboardOpen='';}
+ if(page==='reports'&&p!=='reports'){++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
  if(['reports','dashboard','master-budget'].includes(page)&&!['reports','dashboard','master-budget'].includes(p)){++reportVersion;reportSaved=null;reportLoad=null;}
  page=p;section=s;
  if(p==='plan'&&s==='register'&&registerDirty){registerPageRows=[];render();loadBudgetRegister({reset:true}).catch(showRegisterError);return;}
@@ -2015,7 +2064,20 @@ function renderWorkspace(){
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
   if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input))){if(summaryFromRegister){summaryFromRegister=false;readOnly=false;page='plan';section='register';}else section='header';}
   nav();const w=E('workspace');
-  if(['reports','dashboard'].includes(page)&&reportSaved===null){
+  if(page==='reports'){
+    const allowed=allowedReportKinds();
+    if(!allowed.includes(scope)){scope=allowed[0];scopeValue='';}
+    if(scope==='request'){
+      if(requestReportState===null){loadRequestReportPage([null],'');return;}
+      if(requestReportState.loading||requestReportState.error){
+        w.innerHTML='<section class="panel"><h2>Reports · Request Comparison</h2><div class="actions report-buttons">'+allowed.map(k=>'<button data-scope="'+k+'" aria-pressed="'+(k===scope)+'">'+modes[k]+'</button>').join('')+'</div>'+requestReportControls()+'<p id="request-report-status" role="status">'+esc(requestReportState.error||'Loading the selected authorized request…')+'</p></section>';
+        document.querySelectorAll('[data-scope]').forEach(b=>b.onclick=()=>{++requestReportGeneration;requestReportState=null;scope=b.dataset.scope;scopeValue='';Object.assign(reportDates,{from:'',to:''});render();});
+        bindRequestReportControls();return;
+      }
+    }
+  }
+  if(page==='dashboard'&&dashboardState===null){loadDashboardSummary();return;}
+  if(page==='reports'&&scope!=='request'&&reportSaved===null){
     const requested=page;
     w.innerHTML='<section class="panel"><h2>Loading report data</h2><p role="status" id="report-load-status">Verifying authorized records…</p></section>';
     getReportBudgets().then(()=>{if(page===requested)render();}).catch(e=>{if(page===requested&&E('report-load-status'))E('report-load-status').textContent=e.message;});
@@ -2030,7 +2092,7 @@ function renderWorkspace(){
   }
   if(['reports','dashboard'].includes(page)){
     w.innerHTML=page==='reports'?report():dashboard();bindResults();
-    const orders=page==='reports'?(scope==='request'&&scopeValue?selectedReportOrders():[]):dashSelection();
+    const orders=page==='reports'&&scope==='request'&&scopeValue?selectedReportOrders():[];
     if(orders.length===1&&!filterError())w.insertAdjacentHTML('beforeend',rentalReport(orders[0],page==='reports'?reportDates:dashDates));
     return;
   }
@@ -2188,9 +2250,45 @@ async function openBudgetDetail(id,callback){
   saved=[row];callback(row);
  }catch(e){showRegisterError(e);}
 }
-// Legacy reports still require the complete authorized dataset for parity.
-// They are fetched only by explicit report/merge navigation, not register startup.
-// Server financial aggregation replaces this path only after exact parity testing.
+// Grouped legacy comparisons still require complete authorized records for
+// exact details and department allocations. Request, merge and portfolio
+// dashboard no longer enumerate every budget. Master Budget uses its own RPCs.
+function requestReportControls(){
+ const s=requestReportState||{query:'',cursors:[null]},off=s.loading?' disabled':'';
+ return '<div class="actions"><label class="field">Search purchase orders / budgets<input type="search" id="request-report-search" maxlength="240" value="'+esc(s.query||'')+'"></label><button id="request-report-find" type="button"'+off+'>Search</button><button id="request-report-prev" type="button"'+(s.loading||s.cursors.length<2?' disabled':'')+'>Previous</button><button id="request-report-next" type="button"'+(s.loading||!s.after?' disabled':'')+'>Next</button><span class="muted">Page '+s.cursors.length+'</span></div>';
+}
+function bindRequestReportControls(){
+ const s=requestReportState,search=E('request-report-search'),find=E('request-report-find');
+ find.onclick=()=>loadRequestReportPage([null],search.value.trim());
+ search.onkeydown=e=>{if(e.key==='Enter'&&!find.disabled){e.preventDefault();find.click();}};
+ E('request-report-prev').onclick=()=>loadRequestReportPage(s.cursors.slice(0,-1),s.query);
+ E('request-report-next').onclick=()=>loadRequestReportPage([...s.cursors,s.after],s.query);
+}
+const requestReportCurrent=token=>token===requestReportGeneration&&page==='reports'&&scope==='request';
+async function loadRequestReportPage(cursors,query){
+ const token=++requestReportGeneration;
+ requestReportState={loading:true,error:null,record:null,choices:[],after:null,cursors,query};
+ scopeValue='';Object.assign(reportDates,{from:'',to:''});render();
+ try{
+   const resp=await liveRpc('project_budget_request_report_candidates',{p_after:cursors.at(-1),p_limit:50,p_search:query||null});
+   if(!requestReportCurrent(token))return;
+   if(!Array.isArray(resp?.records)||resp.records.length>50||new Set(resp.records.map(o=>o.id)).size!==resp.records.length||(resp.after&&(!resp.records.length||resp.after===cursors.at(-1)||resp.records.at(-1)?.id!==resp.after)))throw Error('Invalid request comparison page. Search again.');
+   Object.assign(requestReportState,{choices:resp.records,after:resp.after||null});
+   if(resp.records.length){scopeValue=resp.records[0].id;await loadRequestReportDetail(scopeValue);}
+   else{requestReportState.loading=false;render();}
+ }catch(e){if(requestReportCurrent(token)){Object.assign(requestReportState,{loading:false,error:e.message});render();}}
+}
+async function loadRequestReportDetail(id){
+ const token=++requestReportGeneration,s=requestReportState;
+ if(!s?.choices.some(o=>o.id===id))return;
+ Object.assign(s,{loading:true,error:null,record:null});render();
+ try{
+  const row=await liveRpc('project_budget_request_report_open',{p_id:id});
+  if(!requestReportCurrent(token))return;
+  if(!row||row.id!==id||!mayReport(row,'request')||!row.data?.plan||!row.data?.actual)throw Error('Request comparison permission or details could not be verified.');
+  Object.assign(s,{record:row,loading:false});render();
+ }catch(e){if(requestReportCurrent(token)){Object.assign(s,{loading:false,error:e.message});render();}}
+}
 async function fetchReportBudgets(isCurrent=()=>true){
  const all=[],seen=new Set();let after=null,limit=50;
  do{
@@ -2408,12 +2506,14 @@ function openBudgetSummary(o){
   go('plan','budget-summary');window.scrollTo({top:0,behavior:'instant'});
 }
 function mergeCostSummary(records,approvedOnly){
-  const labels=new Map([...Object.entries(groups).filter(([k])=>k!=='billing'),...Object.entries(overheadGroups)]);
+  const labels=new Map([...Object.entries(groups).filter(([k])=>k!=='billing'&&!customCategoryKey(k)),...Object.entries(overheadGroups)]);
   const totals=new Map([...labels].map(([key])=>[key,{plan:0,actual:0}]));
   const rows=records.map(o=>{
     let planned=0,actual=0;
     for(const lane of ['plan','actual'])for(const line of costLines(o,lane).lines){
-      const value=totals.get(line.key);if(value)value[lane]+=line.cents;
+      const key=customCategoryKey(line.key)?String(o.companyId??budgetCompany(o))+':'+line.key:line.key;
+      if(!totals.has(key)){totals.set(key,{plan:0,actual:0});labels.set(key,customCategoryKey(line.key)?costCategoryLabel(o,line.key)+' · '+(budgetCompany(o)||'Owner company'):costCategoryLabel(o,line.key));}
+      totals.get(key)[lane]+=line.cents;
       if(lane==='plan')planned+=line.cents;else actual+=line.cents;
     }
     return [budgetNumber(o),budgetCompany(o)||'—',o.department||'—',liveStatus(o),sar(planned/100),sar(actual/100),sar((actual-planned)/100),budgetValue(o)===null?'—':sar(budgetValue(o)),budgetValue(o,true)===null?'—':sar(budgetValue(o,true))];
@@ -2424,39 +2524,76 @@ function mergeCostSummary(records,approvedOnly){
     '<h3>Cost categories</h3>'+table(['Category','Estimated','Actual','Variance'],[...totals].map(([k,v])=>[labels.get(k),sar(v.plan/100),sar(v.actual/100),sar((v.actual-v.plan)/100)]))+
     '<h3>Billing &amp; collections by budget</h3>'+table(['Budget No.','Planned billing excl. VAT','Actual billing excl. VAT','Expected collections','Actual collections'],records.map(o=>{const t=analytics([o],'',{from:'',to:''}).tot;return [budgetNumber(o),sar(t.invoicePlan/100),sar(t.invoiceActual/100),sar(t.expect/100),sar(t.received/100)];}))+'<p class="muted">The client purchase order value, billing and collections are not added across budgets; their underlying commercial references may overlap. The amounts above are each owner’s declared values, not a duplicated contract total.</p></section>';
 }
+let mergeGeneration=0;
 async function openBudgetMerge(){
   if(!allowedReportKinds().includes('project'))return;
   const d=E('budget-merge-dialog'),status=E('budget-merge-status'),result=E('budget-merge-result'),host=E('budget-merge-list'),action=E('budget-merge-preview');
-  const mode=E('budget-merge-mode');mode.value='approved';
-  status.textContent='Checking complete report data…';host.replaceChildren();result.replaceChildren();action.disabled=true;d.showModal();try{await getReportBudgets();}catch(e){status.textContent=e.message;action.disabled=true;return;}if(!d.open)return;
-  function renderChoices(){
-   const approvedOnly=mode.value==='approved';
-   const records=reportSaved.filter(o=>mergeEligible(o,approvedOnly));const counts=new Map();
-   records.forEach(o=>{const k=budgetMergeKey(o);counts.set(k,(counts.get(k)||0)+1);});
-   const choices=records.filter(o=>counts.get(budgetMergeKey(o))>1);
-  host.innerHTML=choices.length?'<div class="cost-scroll"><table><thead><tr><th>Select</th><th>Budget No.</th><th>Company</th><th>Department</th><th>Project</th><th>Client PO</th><th>Status</th></tr></thead><tbody>'+choices.map(o=>'<tr><td><input type="checkbox" data-merge-id="'+esc(o.id)+'" aria-label="Merge '+esc(budgetNumber(o))+'"></td><td>'+esc(budgetNumber(o))+'</td><td>'+esc(budgetCompany(o)||'—')+'</td><td>'+esc(o.department||'—')+'</td><td>'+esc(o.project)+'</td><td>'+esc(o.po||'Preliminary')+'</td><td>'+esc(liveStatus(o))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No two eligible, report-authorized budgets share the same registered reference in this mode.</p>';
-   result.innerHTML='';status.textContent='';action.disabled=choices.length<2;
+  const mode=E('budget-merge-mode'),search=E('budget-merge-search'),find=E('budget-merge-find'),matching=E('budget-merge-matching'),clear=E('budget-merge-clear'),count=E('budget-merge-count'),prev=E('budget-merge-prev'),next=E('budget-merge-next');
+  const selected=new Map();
+  let choices=[],cursors=[null],after=null,reference=null,query='',busy=false;
+  mode.value='approved';search.value='';host.replaceChildren();result.replaceChildren();status.textContent='';
+  d.showModal();
+  function controls(){
+    count.textContent=selected.size+' selected (2–50 budgets) · Page '+cursors.length+(reference?' · Matching reference only':'');
+    action.disabled=busy||selected.size<2;
+    clear.disabled=busy||selected.size===0;
+    matching.disabled=busy||selected.size===0;
+    matching.textContent=reference?'Show all references':'Show matching reference';
+    prev.disabled=busy||cursors.length<2;
+    next.disabled=busy||!after;
+    mode.disabled=busy;find.disabled=busy;
+    for(const checkbox of host.querySelectorAll('[data-merge-id]')){
+      const row=choices.find(o=>o.id===checkbox.dataset.mergeId);
+      checkbox.disabled=busy||(!selected.has(row.id)&&(selected.size>=50||(selected.size>0&&selected.values().next().value.mergeKey!==row.mergeKey)));
+    }
   }
-  mode.onchange=renderChoices;renderChoices();
+  function renderChoices(){
+    host.innerHTML=choices.length?'<div class="cost-scroll"><table><thead><tr><th>Select</th><th>Budget No.</th><th>Company</th><th>Department</th><th>Project</th><th>Client PO</th><th>Status</th></tr></thead><tbody>'+choices.map(o=>'<tr><td><input type="checkbox" data-merge-id="'+esc(o.id)+'" aria-label="Merge '+esc(budgetNumber(o))+'"'+(selected.has(o.id)?' checked':'')+'></td><td>'+esc(budgetNumber(o))+'</td><td>'+esc(budgetCompany(o)||'—')+'</td><td>'+esc(o.department||'—')+'</td><td>'+esc(o.project)+'</td><td>'+esc(o.po||'Preliminary')+'</td><td>'+esc(liveStatus(o))+'</td></tr>').join('')+'</tbody></table></div>':'<p>No eligible, report-authorized budgets match these filters in this mode.</p>';
+    for(const checkbox of host.querySelectorAll('[data-merge-id]'))checkbox.onchange=()=>{
+      const row=choices.find(o=>o.id===checkbox.dataset.mergeId);
+      if(checkbox.checked&&selected.size<50&&(!selected.size||selected.values().next().value.mergeKey===row.mergeKey))selected.set(row.id,row);
+      else if(!checkbox.checked)selected.delete(row.id);
+      else checkbox.checked=false;
+      result.replaceChildren();status.textContent='';controls();
+    };
+    controls();
+  }
+  async function load(c){
+    const mine=++mergeGeneration;
+    busy=true;status.textContent='Loading eligible budget references…';controls();
+    try{
+      const resp=await liveRpc('project_budget_merge_candidates',{p_approved_only:mode.value==='approved',p_after:c.at(-1),p_limit:50,p_search:query||null,p_reference:reference});
+      if(!d.open||mine!==mergeGeneration)return;
+      if(!Array.isArray(resp?.records)||resp.records.length>50||new Set(resp.records.map(o=>o.id)).size!==resp.records.length||resp.records.some(o=>!o.id||typeof o.mergeKey!=='string'||!o.mergeKey||(reference&&o.mergeKey!==reference))||(resp.after&&(!resp.records.length||resp.after===c.at(-1)||resp.records.at(-1)?.id!==resp.after)))throw Error('Invalid merge candidate page. Search again.');
+      choices=resp.records;cursors=c;after=resp.after||null;status.textContent='';
+    }catch(e){if(d.open&&mine===mergeGeneration){choices=[];after=null;status.textContent=e.message;}}
+    finally{if(d.open&&mine===mergeGeneration){busy=false;renderChoices();}}
+  }
+  function reset(){selected.clear();reference=null;query='';search.value='';result.replaceChildren();load([null]);}
+  mode.onchange=reset;
+  find.onclick=()=>{query=search.value.trim();result.replaceChildren();load([null]);};
+  search.onkeydown=e=>{if(e.key==='Enter'&&!busy){e.preventDefault();find.click();}};
+  matching.onclick=()=>{reference=reference?null:selected.values().next().value?.mergeKey||null;query='';search.value='';result.replaceChildren();load([null]);};
+  clear.onclick=()=>{selected.clear();reference=null;result.replaceChildren();load([null]);};
+  prev.onclick=()=>{if(cursors.length>1)load(cursors.slice(0,-1));};
+  next.onclick=()=>{if(after)load([...cursors,after]);};
   action.onclick=async()=>{
-    const ids=[...host.querySelectorAll('[data-merge-id]:checked')].map(x=>x.dataset.mergeId);
-    const approvedOnly=mode.value==='approved';
-    const selected=reportSaved.filter(o=>ids.includes(o.id)&&mergeEligible(o,approvedOnly));
-    result.innerHTML='';
-    if(selected.length<2||selected.length!==ids.length){status.textContent='Select at least two eligible, report-authorized budgets.';return;}
-    if(new Set(selected.map(budgetMergeKey)).size!==1){status.textContent='Choose budgets sharing the same registered client purchase order, or the same preliminary project.';return;}
-    action.disabled=true;mode.disabled=true;status.textContent='Checking current budget stages and report permissions…';
+    const ids=[...selected.keys()],approvedOnly=mode.value==='approved';
+    if(ids.length<2||ids.length>50||new Set([...selected.values()].map(o=>o.mergeKey)).size!==1)return;
+    const mine=++mergeGeneration;
+    busy=true;controls();result.replaceChildren();status.textContent='Checking current budget stages and report permissions…';
     try{
       const merged=await liveRpc('project_budget_merge_preview',{p_ids:ids,p_approved_only:approvedOnly});
-      if(!d.open)return;
-      if(!Array.isArray(merged?.records)||merged.records.length!==ids.length)throw Error('The selected budgets could not be verified.');
+      if(!d.open||mine!==mergeGeneration)return;
+      if(!Array.isArray(merged?.records)||merged.records.length!==ids.length||new Set(merged.records.map(o=>o.id)).size!==ids.length||merged.records.some(o=>!selected.has(o.id)||!mergeEligible(o,approvedOnly)||budgetMergeKey(o)!==selected.get(o.id).mergeKey))throw Error('The selected budgets could not be verified.');
       status.textContent='Merged for reporting only. No budget was changed.';result.innerHTML=mergeCostSummary(merged.records,approvedOnly);
-    }catch(e){if(d.open)status.textContent=e.message;}
-    finally{mode.disabled=false;if(d.open)action.disabled=false;}
+    }catch(e){if(d.open&&mine===mergeGeneration)status.textContent=e.message;}
+    finally{if(d.open&&mine===mergeGeneration){busy=false;controls();}}
   };
+  await load([null]);
 }
 E('budget-merge-close').onclick=()=>E('budget-merge-dialog').close();
-E('budget-merge-dialog').onclose=()=>{if(page==='plan'&&section==='register'){++reportVersion;reportSaved=null;reportLoad=null;}};
+E('budget-merge-dialog').onclose=()=>{++mergeGeneration;};
 function liveRegister(){
   const rows=registerPageRows.map(o=>{
     const before=budgetValue(o),after=budgetValue(o,true);
