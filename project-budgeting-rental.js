@@ -49,10 +49,16 @@
     validate(o);
     const p=o.rentalPlan, days=Number(p.days);
     const fixed=p.revenueMode===modes[1]?0:Number(p.fixed), variable=p.revenueMode===modes[0]?0:Number(p.rate);
-    return periods(p).map(({month,to})=>{
-      const gross=cents(fixed+variable*Number(p.forecast||0));
+    const lifecycle=globalThis.ProjectBudgetLifecycle?.enabled(o), cap=lifecycle&&variable>0?Number(o.projectLifecycle.contractQuantity):null;
+    if(lifecycle&&variable>0&&!(cap>0))throw Error('Enter a positive contracted production quantity.');
+    let remaining=cap;
+    return periods(p).map(({month,from,to})=>{
+      const quantity=variable>0?(remaining===null?Number(p.forecast||0):Math.min(remaining,Number(p.forecast||0))):0;
+      if(remaining!==null)remaining-=quantity;
+      const gross=cents(fixed+variable*quantity);
+      let phaseId;if(lifecycle&&gross>0){const matching=globalThis.ProjectBudgetLifecycle.phaseRows(o).filter(x=>x.kind==='Operating'&&x.start<=from&&x.end>=to);if(matching.length!==1)throw Error('Each rental billing month must belong to one operating phase. Split the phase or enter its invoice manually.');phaseId=matching[0].code;}
       if(!Number.isSafeInteger(gross)||gross>1e11)throw Error('Rental: monthly billed amount is above the supported limit.');
-      return {mode:'Detailed',kind:'Invoice',invoice:prefix+'-RENT-'+month,date:to,basis:'After invoice',creditDays:days,terms:days+' days after invoice',gross:gross/100,rentalForecast:true};
+      return {mode:'Detailed',kind:'Invoice',invoice:prefix+'-RENT-'+month,date:to,basis:'After invoice',creditDays:days,terms:days+' days after invoice',gross:gross/100,rentalForecast:true,...(phaseId?{phaseId}:{}),...(lifecycle?{forecastQuantity:quantity}: {})};
     }).filter(r=>r.gross>0);
   }
   function cashSeries({plannedCosts,actualPayments,expected,receipts,from,to}){

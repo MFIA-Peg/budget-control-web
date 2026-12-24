@@ -45,7 +45,7 @@
  const deptFor=s=>depts(s).find(d=>same(d.id,s.department));
  const allowedDepartment=s=>!!deptFor(s)?.can_start;
  const canCreateBudget=d=>!!(d.can_create_budget??d.can_start);
- const hasCostData=()=>Object.values(work.data?.plan||{}).some(rows=>Array.isArray(rows)&&rows.length)||!!work.rentalPlan||Object.values(work.rates?.plan||{}).some(v=>Number(v)>0);
+ const hasCostData=()=>Object.values(work.data?.plan||{}).some(rows=>Array.isArray(rows)&&rows.length)||!!work.rentalPlan||!!work.projectLifecycle?.phases?.length||!!work.projectLifecycle?.payments?.length||Object.values(work.rates?.plan||{}).some(v=>Number(v)>0);
  const scoped=(record,s)=>!!s.department&&same(record.department_id,s.department)&&(!model?.companies?.length||same(record.company_id,s.company));
  function setDepartment(s,value){
   if(same(s.department,value)||(!s.department&&!value)||(!work.version&&hasCostData()))return;

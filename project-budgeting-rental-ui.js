@@ -10,14 +10,14 @@ function rentalPanel() {
   const months=(()=>{try{return R.periods({...p,plannedStart:a.commissioned||p.plannedStart})}catch{return []}})();
   const rows=(a.payments||[]).map((r,i)=>'<tr><th scope="row">'+(i+1)+'</th>'+F(['ref','Payment reference'],['date','Paid date','date'],['phase','Cost stage',p.startMode===R.starts[0]?['Operations']:R.phases],['amount','Cash paid excl. VAT (SAR)','number']).map(f=>'<td>'+input(f,r[f[0]],'data-rental-payment="'+i+'"').replace('<label class="field">'+f[1],'<label class="field"><span class="sr-only">'+esc(f[1])+' · payment '+(i+1)+'</span>')+'</td>').join('')+'<td><button type="button" data-rental-remove="'+i+'">Remove</button></td></tr>').join('');
   return '<section class="panel"><h2>Rental Actuals</h2><p>Record production accepted by the client and cash actually paid. Neither creates an invoice or duplicates recorded costs.</p><div class="grid">'+dateFields+'</div><h3>Accepted production</h3>'+
-    (months.length?'<div class="grid">'+months.map(({month:m})=>input(spec(m,'Accepted m³ · '+m,'number'),a.output?.[m],'data-rental-month="'+m+'"')).join('')+'</div>':'<p>No operating months are configured.</p>')+
+    (months.length?'<div class="grid">'+months.map(({month:m})=>input(spec(m,'Accepted '+(work.projectLifecycle?.unit||'m³')+' · '+m,'number'),a.output?.[m],'data-rental-month="'+m+'"')).join('')+'</div>':'<p>No operating months are configured.</p>')+
     '</section><section class="panel"><h3>Actual cash payments</h3><p class="muted">Enter only paid amounts. Keep capital purchases separate from accounting depreciation. Exclude VAT to match the collection figures.</p>'+
     (rows?'<div class="cost-scroll" tabindex="0" aria-label="Actual payment lines"><table class="cost-entry"><thead><tr><th>Line</th><th>Payment reference</th><th>Paid date</th><th>Cost stage</th><th>Cash paid excl. VAT (SAR)</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>No cash payments recorded.</p>')+
-    '<div class="actions"><button type="button" id="rental-payment-add">Add cash payment</button><button type="button" id="rental-billing">Billing &amp; Collections</button></div></section>';
+    '<div class="actions">'+(LC.enabled(work)?'<button type="button" id="go-phase-payments">Progress &amp; Payments</button>':'<button type="button" id="rental-payment-add">Add cash payment</button>')+'<button type="button" id="rental-billing">Billing &amp; Collections</button></div></section>';
 }
 function bindRental() {
   const R=ProjectBudgetRental,w=E('workspace');
-  E('rental-billing')?.addEventListener('click',()=>go(page,'billing'));
+  E('rental-billing')?.addEventListener('click',()=>go(page,'billing'));E('go-phase-payments')?.addEventListener('click',()=>go(page,'phase-payments'));
   if(page==='plan'){
     const sync=()=>{
       const q=k=>w.querySelector('[data-key="'+k+'"]');
@@ -79,6 +79,7 @@ function rentalCashSnapshot(order,range={}){
     }else if(!Object.hasOwn(overheadGroups,x.key)&&x.cents>0)planned.push({date:x.r.due||x.last,cents:x.cents});
   }
   for(const r of a.payments||[])actual.push({date:r.date,cents:R.cents(r.amount)});
+  if(LC.enabled(order)){planned.length=0;for(const r of order.projectLifecycle.payments||[])planned.push({date:r.date,cents:R.cents(r.amount)});for(const r of order.projectLifecycleActual?.payments||[])actual.push({date:r.date,cents:R.cents(r.amount)});}
   const billed=order.data.plan.billing||[], posted=order.data.actual.billing||[];
   let undatedExpected=0;
   const push=(d,v)=>{if(v<=0)return;if(d)expected.push({date:d,cents:v});else undatedExpected+=v;};
@@ -111,7 +112,7 @@ function rentalReport(order,range={}){
   const operatingInvoices=posted.filter(r=>r.kind===REG&&outputMonths.includes(r.rentalServiceMonth));
   const billedOp=operatingInvoices.reduce((s,r)=>s+grossC(r),0);
   const billedCoverage=outputMonths.every(m=>operatingInvoices.some(r=>r.rentalServiceMonth===m));
-  const fmtMoney=v=>v==null?'—':sar(v/100), facts=[['Planned commissioning',p.plannedStart],['Actual commissioning',a.commissioned||'Not recorded'],['Planned setup cost',fmtMoney(sizes('plan','Setup'))],['Planned operating cost',fmtMoney(sizes('plan','Operations'))],['Actual setup cost',fmtMoney(sizes('actual','Setup'))],['Actual operating cost',fmtMoney(sizes('actual','Operations'))],...rentalCashLabels(snapshot),['Accepted production (m³)',outputMonths.length?fmt(totalQty):'Not recorded'],['Actual direct OPEX per accepted m³',covered?fmtMoney(opCost/totalQty):'Not enough matched data'],['Billing less direct OPEX (matched months)',billedOp>0&&opCost&&covered&&billedCoverage?fmtMoney(billedOp-opCost):'Not enough data']];
+  const fmtMoney=v=>v==null?'—':sar(v/100), facts=[['Planned commissioning',p.plannedStart],['Actual commissioning',a.commissioned||'Not recorded'],['Planned setup cost',fmtMoney(sizes('plan','Setup'))],['Planned operating cost',fmtMoney(sizes('plan','Operations'))],['Actual setup cost',fmtMoney(sizes('actual','Setup'))],['Actual operating cost',fmtMoney(sizes('actual','Operations'))],...rentalCashLabels(snapshot),['Accepted production ('+(order.projectLifecycle?.unit||'m³')+')',outputMonths.length?fmt(totalQty):'Not recorded'],['Actual direct OPEX per accepted '+(order.projectLifecycle?.unit||'m³'),covered?fmtMoney(opCost/totalQty):'Not enough matched data'],['Billing less direct OPEX (matched months)',billedOp>0&&opCost&&covered&&billedCoverage?fmtMoney(billedOp-opCost):'Not enough data']];
   const max=Math.max(1,...rows.flatMap(r=>[r.plan,r.actual??0])),min=Math.min(0,...rows.flatMap(r=>[r.plan,r.actual??0]));
   const w=Math.max(280,rows.length*62+44), xx=i=>22+i*62,yy=v=>14+(max-v)/(max-min)*125;
   const line=(k,color)=>{const ps=rows.flatMap((r,i)=>r[k]==null?[]:[xx(i)+','+yy(r[k])]);return ps.length?'<polyline points="'+ps.join(' ')+'" fill="none" stroke="'+color+'" stroke-width="3"/>'+ps.map(pt=>{const [x,y]=pt.split(',');return '<circle cx="'+x+'" cy="'+y+'" r="3" fill="'+color+'"/>';}).join(''):'';};

@@ -6,8 +6,10 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 <script src="./vendor/exceljs-4.4.0.min.js"></script>
 <script src="./project-budget-commercial.js?v=2"></script>
-<script src="./project-budgeting-rental.js?v=1"></script>
-<script src="./project-budgeting-rental-ui.js?v=3"></script>
+<script src="./project-budgeting-rental.js?v=2"></script>
+<script src="./project-budgeting-rental-ui.js?v=4"></script>
+<script src="./project-budget-lifecycle.js?v=1"></script>
+<script src="./project-budget-lifecycle-ui.js?v=1"></script>
 <script src="./project-master-budget.js?v=3"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -391,6 +393,7 @@ function record(workspace){
     }
   }
   if(Object.values(workspace.departmentAllocation||{}).some(v=>v!==''&&allocationBp(v)===null))throw Error('Department shares must be between 0% and 100% with no more than two decimals.');
+  LC.validate(workspace,{auto:true});
   validateDetailReferences(workspace);
   validateLinkedTerms(workspace);
   if(workspace.rentalPlan||workspace.rentalActual)ProjectBudgetRental.validate(workspace);
@@ -726,10 +729,11 @@ function flexibleWorkbookTabs(estimate,o,all=false){
    tabs.push([k,customCostSheet(c),estimate?[...columns,'lineRef']:['movementType','lineRef',...columns]]);
  }
  if(new Set(tabs.map(t=>t[1].toLowerCase())).size!==tabs.length)throw Error('Cost category worksheet names collide; contact Finance to resolve.');
- return [...tabs,billing];
+ return [...tabs,billing].map(([k,n,cols])=>[k,n,LC.enabled(o)?[...cols,'phaseId']:cols]);
 }
 const ACTUAL_BILL_KINDS=['Issued invoice','Issued advance invoice','Actual receipt','Advance received','Retention collected','Apply advance'];
 const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('life','Useful Life (Years)');ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');ESTIMATE_NAMES.set('billingPercent','Progress (%)');ESTIMATE_NAMES.set('milestone','Milestone Date');
+ESTIMATE_NAMES.set('phaseId','Execution Phase Code');
 const ACTUAL_NAMES=new Map(ESTIMATE_NAMES);ACTUAL_NAMES.set('lineRef','Movement Number');ACTUAL_NAMES.set('movementType','Movement Type');
 const INPUT_TOTAL_GROUPS=new Set(['contract','administrative']);
 const INTERVAL_GROUPS=new Set(['labor','equipment','contract','assets']);
@@ -843,7 +847,7 @@ async function readExcel(file){
     const advanceRow=simpleEstimate&&xmlns(info,'row').find(x=>x.getAttribute('r')==='8');
     if(advanceRow){const parsed=cells(advanceRow);if(parsed.bad.length||parsed.formulas.length)badXlsx('Budget Information · row 8: Enter an expected advance receipt date as a value.');advanceReceiptInput=parsed.values.get(1)||null;}
   }
-  const metadata=new Set(['ref','lane','key','lineRef','movementType','department','class']);
+  const metadata=new Set(['ref','lane','key','lineRef','movementType','department','class','phaseId']);
   for(const [category,name,expected] of tabs){
     const xml=await sheetXml(name),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
     if(!h||h.bad.length||h.formulas.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
@@ -852,10 +856,10 @@ async function readExcel(file){
     if(category==='labor'){for(const k of ['laborBasis','laborRate','laborHours','monthly','divisor','hours','workers'])optional.add(k);}
     if(simpleActual&&category!=='actual-billing')optional.add('movementType');
     const costSheet=category!=='billing'&&category!=='actual-billing';
-    const modernCost=simple&&costSheet;
+    const modernCost=simple&&costSheet;optional.add('phaseId');
     if(costSheet){optional.add('department');optional.add('class');}
-    const allowedHeaders=[...expected,...(modernCost?['class','department']:[]),...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
-    const names=category==='actual-billing'?new Map(ACTUAL_BILL_HEADERS):headerByKey;
+    const allowedHeaders=[...expected,...(modernCost?['class','department']:[]),...(simple?['phaseId']:[]),...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
+    const names=category==='actual-billing'?new Map([...ACTUAL_BILL_HEADERS,['phaseId','Execution Phase Code']]):headerByKey;
     const keys=new Map(allowedHeaders.map(k=>[norm(names.get(k)),k])),mapped=new Map();
     let lifeInYears=false;
     if(simpleActual&&category!=='actual-billing'){keys.set(norm('Posting Document Reference'),'lineRef');keys.set(norm('رقم الحركة'),'lineRef');keys.set(norm('نوع الحركة'),'movementType');}
@@ -961,7 +965,7 @@ function sameActualCost(a,b,key){
   return costSignature(a,key)===costSignature(b,key)&&norm(a.rentalPhase)===norm(b.rentalPhase);
 }
 function sameActualBilling(a,b){
-  const fields=['kind','invoice','date','link','milestone','rentalServiceMonth'];
+  const fields=['kind','invoice','date','link','milestone','rentalServiceMonth','phaseId'];
   return fields.every(k=>norm(a[k])===norm(b[k]))&&money(n(a.gross))===money(n(b.gross));
 }
 function calculateExcelBilling(workspace,invoices,advanceInput,prior){
@@ -1030,6 +1034,7 @@ function checkUpload(raw,workspace=work,orders=saved){
         if(values.link)problems.push('An issued invoice has no linked invoice reference.');
         if(kind===ADV&&values.billingPercent)problems.push('Enter the advance invoice amount, not progress.');
         if(kind===REG){
+          if(LC.enabled(workspace))try{row.phaseId=LC.assignPhase(workspace,{...row,phaseId:values.phaseId},'billing',true);}catch(e){problems.push(e.message);}
           row.invoiceInputMode=values.billingPercent?'Percentage':'Amount';row.billingPercent=values.billingPercent||'';
           if(values.serviceMonth){if(!/^\d{4}-\d\d$/.test(values.serviceMonth)||Number(values.serviceMonth.slice(5))<1||Number(values.serviceMonth.slice(5))>12)problems.push('Operating Service Month must be YYYY-MM.');else row.rentalServiceMonth=values.serviceMonth;}
         }
@@ -1071,8 +1076,9 @@ function checkUpload(raw,workspace=work,orders=saved){
       if(money(n(values.gross))<=0)problems.push('Enter a positive invoice value or progress percentage.');
       if(values.collectionDate&&values.collectionDate<values.date||values.retentionDue&&values.retentionDue<values.date)problems.push('Collection and retention dates cannot precede the invoice date.');
       if((workspace.data.plan.billing||[]).some(row=>norm(row.invoice)===norm(values.invoice))||good.some(x=>x.key==='billing'&&norm(x.row.invoice)===norm(values.invoice)))problems.push('Invoice reference already exists in this budget or workbook.');
+      let phaseId='';if(LC.enabled(workspace))try{phaseId=LC.assignPhase(workspace,{date:values.date,phaseId:values.phaseId},'billing',true);}catch(e){problems.push(e.message);}
       if(problems.length)errors.push([sheet,number,[...new Set(problems)].join(' ')]);
-      else good.push({sheet,number,lane:'plan',key:'billing',row:{mode:'Detailed',kind:'Invoice',invoice:values.invoice,date:values.date,gross:values.gross,milestone:values.milestone||'',basis:'Fixed date',... (ProjectBudgetCommercial.enabled(workspace)?{invoiceInputMode:values.billingPercent?'Percentage':'Amount',billingPercent:values.billingPercent||'',excelDueCheck:values.collectionDate||'',excelRetentionCheck:values.retentionDue||''}:{due:values.collectionDate||'',retentionDue:values.retentionDue||''})},amount:n(values.gross)});
+      else good.push({sheet,number,lane:'plan',key:'billing',row:{...(phaseId?{phaseId}:{}),mode:'Detailed',kind:'Invoice',invoice:values.invoice,date:values.date,gross:values.gross,milestone:values.milestone||'',basis:'Fixed date',... (ProjectBudgetCommercial.enabled(workspace)?{invoiceInputMode:values.billingPercent?'Percentage':'Amount',billingPercent:values.billingPercent||'',excelDueCheck:values.collectionDate||'',excelRetentionCheck:values.retentionDue||''}:{due:values.collectionDate||'',retentionDue:values.retentionDue||''})},amount:n(values.gross)});
       continue;
     }
     const key=categoryId&&costKeys.includes(categoryId)?categoryId:groupBy.get(norm(values.key));
@@ -1100,8 +1106,9 @@ function checkUpload(raw,workspace=work,orders=saved){
     }
     if(key){
       const allowed=[...new Set([...EXCEL_ALLOWED[key],'amount'])];
-      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date',...(lane==='actual'?['movementType']:[])].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
+      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date','phaseId',...(lane==='actual'?['movementType']:[])].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
       for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
+      if(LC.enabled(workspace))try{row.phaseId=LC.assignPhase(workspace,{...row,phaseId:values.phaseId},key,true);LC.syncCostPhase(workspace,row);}catch(e){problems.push(e.message);}
       for(const k of EXCEL_REQ[key])if(!values[k]&&!(simpleEstimate&&key==='labor'&&k==='hours'))problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
       if(monthlyOnly&&key==='equipment'&&!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Monthly Rate and Days per Monthly Rate.');
       else if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
@@ -1210,16 +1217,18 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
   if(estimate){info.getCell('B8').numFmt='yyyy-mm-dd';info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};}
   info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
   info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};info.getCell('B2').numFmt='@';
+  if(LC.enabled(work))for(const p of LC.phaseRows(work))info.addRow(['Execution Phase Code '+p.code,p.name+' · '+p.kind+' · '+(p.start||'')+' – '+(p.end||'')]);
   for(const [key,name,columns] of flexibleWorkbookTabs(estimate,work)){
     if(customCategoryKey(key)||costKeys.includes(key)&&costCategoryLabel(work,key)!==groups[key]){const row=info.addRow(['Cost category: '+costCategoryLabel(work,key),name]);row.getCell(2).alignment={wrapText:true};}
 
-    const names=key==='actual-billing'?new Map(ACTUAL_BILL_HEADERS):estimate?ESTIMATE_NAMES:ACTUAL_NAMES;
+    const names=key==='actual-billing'?new Map([...ACTUAL_BILL_HEADERS,['phaseId','Execution Phase Code']]):estimate?ESTIMATE_NAMES:ACTUAL_NAMES;
     const ws=wb.addWorksheet(name);ws.views=[{state:'frozen',ySplit:1}];
     ws.addRow(columns.map(k=>names.get(k)));ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
     columns.forEach((k,i)=>{
       const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,names.get(k).length+4);
       if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(['invoice','link','lineRef','movementType','serviceMonth'].includes(k))c.numFmt='@';
       if(k==='workers'){c.numFmt='0';for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'whole',operator:'between',formulae:[1,1000000000000],allowBlank:true,showErrorMessage:true};}
+      if(k==='phaseId'){c.numFmt='@';const codes=LC.phaseRows(work).map(p=>p.code).join(',');if(codes&&codes.length<=250)for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+codes+'"'],showErrorMessage:true};}
       if(['class','pattern','laborBasis','kind'].includes(k)){const list=k==='class'?classes:k==='laborBasis'?['Monthly','Daily','Hourly']:k==='kind'?ACTUAL_BILL_KINDS:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
     });
   }
@@ -1227,7 +1236,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
 }
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan',filename=estimate?'Project-Budget-Estimated-Costs.xlsx':'Project-Budget-Actual-Costs.xlsx';
-  const fallback=()=>{const keys=categoryKeysFor(work,estimate?'plan':'actual');if(keys.length!==defaultCostKeys.length||defaultCostKeys.some(k=>!keys.includes(k))){E('excel-preview').textContent='Could not generate the current configured workbook. Refresh and retry; the fixed template is not appropriate for this budget.';return;}link.href='./'+filename+'?v=9';link.download=filename;link.click();};
+  const fallback=()=>{if(LC.enabled(work)){E('excel-preview').textContent='Reload to generate the phase-specific workbook.';return;}const keys=categoryKeysFor(work,estimate?'plan':'actual');if(keys.length!==defaultCostKeys.length||defaultCostKeys.some(k=>!keys.includes(k))){E('excel-preview').textContent='Could not generate the current configured workbook. Refresh and retry; the fixed template is not appropriate for this budget.';return;}link.href='./'+filename+'?v=9';link.download=filename;link.click();};
   if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
   try{
@@ -1455,10 +1464,10 @@ function billingDisplay(){
     const dueField=planned?f('due','Expected collection date','date',i,plannedDate(r),calcPlan?'readonly':''):commercial?f('due','Expected collection date','date',i,plannedDate(r),'readonly'):'';
     const taxFields=commercial?'<td id="vat-rate-'+i+'" class="amount"></td><td id="vat-'+i+'" class="amount"></td><td id="gross-vat-'+i+'" class="amount"></td><td id="advance-vat-'+i+'" class="amount"></td><td id="net-vat-'+i+'" class="amount"></td>':'';
     const retentionField=commercial?esc(r.retentionDue||'—'):retenDate;
-    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td><td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+grossField+'</td>'+ (commercial?'<td>'+progressField+'</td>':'')+(milestoneRequired?'<td>'+milestoneField+'</td>':'')+((planned||commercial)?'<td>'+dueField+'</td>':'')+'<td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned||commercial?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td id="retention-date-'+i+'">'+retentionField+'</td><td id="net-'+i+'" class="amount"></td>'+taxFields+'<td>'+(calcPlan&&advance?'Edit in Budget Information':rem(i))+'</td></tr>';
+    return '<tr><th scope="row">'+(i+1)+'<small>'+badge+'</small></th><td>'+f('invoice','Invoice reference','text',i,r.invoice)+'</td>'+(LC.enabled(work)?'<td>'+(advance?'Contract level':f('phaseId','Execution Phase',LC.choices(work),i,r.phaseId))+'</td>':'')+'<td>'+plannedDateField+'</td>'+(rentalActual?'<td>'+(advance?'—':f('rentalServiceMonth','Operating service month','month',i,r.rentalServiceMonth))+'</td>':'')+'<td>'+grossField+'</td>'+ (commercial?'<td>'+progressField+'</td>':'')+(milestoneRequired?'<td>'+milestoneField+'</td>':'')+((planned||commercial)?'<td>'+dueField+'</td>':'')+'<td id="adv-'+i+'" class="amount"></td><td>'+(advance?'—':planned||commercial?'<span id="held-'+i+'" class="amount"></span>':f('retentionAmount','Retention amount','number',i,r.retentionAmount??''))+'</td><td id="retention-date-'+i+'">'+retentionField+'</td><td id="net-'+i+'" class="amount"></td>'+taxFields+'<td>'+(calcPlan&&advance?'Edit in Budget Information':rem(i))+'</td></tr>';
   });
   const cashBody=cash.map(({r,i})=>'<tr><th scope="row">'+(i+1)+'<small>'+esc(r.kind)+'</small></th><td>'+f('invoice','Collection reference','text',i,r.invoice)+'</td><td>'+f('link','Linked invoice reference','text',i,r.link,'list="issued-invoice-references"')+'</td><td>'+f('date','Collection date','date',i,r.date)+'</td><td>'+(r.kind==='Apply advance'?'—':f('gross','Received amount excluding VAT','number',i,r.gross))+'</td><td>'+rem(i)+'</td></tr>');
-  const tableInvoice=inv.length?table(['Line','Invoice Reference','Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)',...(commercial?['Progress (%)']:[]),...(milestoneRequired?['Milestone Date']:[]),...(planned||commercial?['Expected Collection Date']:[]),'Advance Applied','Retention Amount','Retention Due Date','Net Collectible (Excl. VAT)',...(commercial?['VAT Rate (%)','VAT','Invoice Total Incl. VAT','VAT on Advance Applied','Net Collectible Incl. VAT']:[]),'Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
+  const tableInvoice=inv.length?table(['Line','Invoice Reference',...(LC.enabled(work)?['Execution Phase']:[]),'Invoice Date',...(rentalActual?['Operating service month']:[]),'Invoice Total (Excl. VAT)',...(commercial?['Progress (%)']:[]),...(milestoneRequired?['Milestone Date']:[]),...(planned||commercial?['Expected Collection Date']:[]),'Advance Applied','Retention Amount','Retention Due Date','Net Collectible (Excl. VAT)',...(commercial?['VAT Rate (%)','VAT','Invoice Total Incl. VAT','VAT on Advance Applied','Net Collectible Incl. VAT']:[]),'Action'],invBody,'Invoice lines'):'<p class="muted repeat">No invoices yet.</p>';
   const secondary=planned?
     (legacy.length?'<p class="muted repeat">Saved retention schedule is preserved. Use Apply budget rates to move its due date into the invoice lines.</p>':'') :
     '<section class="panel"><h3>Collections and advance applications</h3><p class="muted">Record the cash received against its invoice. Only cash received against an advance invoice can be applied to a regular invoice. Use Apply advance without cash if a regular invoice is fully settled with the advance.</p><div class="actions">'+btn('Actual receipt','Add collection')+btn('Retention collected','Add retention collection')+btn('Apply advance','Apply advance without cash')+'</div><datalist id="issued-invoice-references">'+inv.filter(({r})=>r.invoice).map(({r})=>'<option value="'+esc(r.invoice)+'"></option>').join('')+'</datalist>'+
@@ -1520,7 +1529,7 @@ function updateBilling(){
 function bindBilling(){
   const w=E('workspace'),rows=work.data[page].billing||[];
   w.querySelectorAll('[data-bill-add]').forEach(b=>b.onclick=()=>{
-    const kind=b.dataset.billAdd, preset=kind==='Invoice'||kind===REG?{hold:n(work.retentionPct)}:{};
+    const kind=b.dataset.billAdd, preset=kind==='Invoice'||kind===REG?{hold:n(work.retentionPct),...(LC.enabled(work)&&LC.phaseRows(work).length===1?{phaseId:LC.phaseRows(work)[0].code}:{})}:{};
     if(ProjectBudgetCommercial.enabled(work)){
       if(page==='plan'&&kind==='Invoice')Object.assign(preset,{invoiceInputMode:'Amount'});
       if(page==='actual'&&[REG,ADV].includes(kind))Object.assign(preset,{vatRate:work.projectVatRate,...(kind===REG?{recoveryPct:work.advanceEnabled==='Yes'?work.advanceRecoveryPct:0}:{})});
@@ -1531,6 +1540,7 @@ function bindBilling(){
   w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{
     const r=rows[x.dataset.row];if(page==='plan'&&r.kind===PLAN_ADV&&x.dataset.key==='date'&&(!r.due||r.due===r.date))r.due=x.value;
     r[x.dataset.key]=x.value;
+    if(x.dataset.key==='phaseId'&&!r.milestone){r.milestone=LC.phase(work,r.phaseId)?.end||'';const m=w.querySelector('[data-row="'+x.dataset.row+'"][data-key="milestone"]');if(m)m.value=r.milestone;}
     if(ProjectBudgetCommercial.enabled(work)&&['Invoice',REG].includes(r.kind)){
       if(x.dataset.key==='billingPercent')r.invoiceInputMode='Percentage';
       if(x.dataset.key==='gross')r.invoiceInputMode='Amount';
@@ -1881,7 +1891,7 @@ function dashboard(){
   const {tot,points,overflow,count}=result,rental=selected?rentalCashSnapshot(selected,dashDates):null,metrics=rental?rentalCashLabels(rental):[];
   return controls+'<p class="muted chart-count">'+count+' matching '+(count===1?'request':'requests')+'</p><p class="muted repeat">Dates are inclusive. Billings and collections are separate. Cumulative totals start at the first displayed date.'+(tot.unscheduled?' Undated expected receipts excluded: '+sar(tot.unscheduled/100)+'.':'')+'</p>'+kpis(tot,false)+(state.detailError?'<p class="muted">'+esc(state.detailError)+'</p>':'')+'</section>'+
   (overflow?'<section class="panel">Choose a date range no longer than 360 months.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,metrics)).join('')+'</div>')+
-  (selected?rentalReport(selected,dashDates):'');
+  (selected?rentalReport(selected,dashDates)+lifecycleReport(selected):'');
 }
 function bindResults(){
   E('filter-from').onchange=e=>{editDates().from=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};E('filter-to').onchange=e=>{editDates().to=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};
@@ -1901,7 +1911,7 @@ function esc(t){return String(t??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&l
 const spec=(key,label,type='text')=>[key,label,type];
 const label=([key,title,type], value, props='')=>{
   const v=esc(value);
-  if(Array.isArray(type))return '<label class="field">'+title+'<select '+props+' data-key="'+key+'"><option value="">Select…</option>'+type.map(t=>'<option'+(t===value?' selected':'')+'>'+esc(t)+'</option>').join('')+'</select></label>';
+  if(Array.isArray(type))return '<label class="field">'+title+'<select '+props+' data-key="'+key+'"><option value="">Select…</option>'+type.map(t=>{const v=typeof t==='object'?t.value:t,caption=typeof t==='object'?t.label:t;return '<option value="'+esc(v)+'"'+(v===value?' selected':'')+'>'+esc(caption)+'</option>';}).join('')+'</select></label>';
   return '<label class="field">'+title+'<input type="'+type+'" '+(type==='number'?(key==='workers'?'min="1" step="1" required ':'min="0" step="any" '):'')+props+' data-key="'+key+'" value="'+v+'" autocomplete="off"></label>';
 };
 const F=(...fields)=>fields.map(f=>spec(...f));
@@ -1913,7 +1923,7 @@ function fields(key,row){
   const d=spec('department','Executing department'), c=spec('class','Cost class',classes);
   const br=page==='actual'?[spec('movementType','Movement Type'),spec('source','Movement Number')]:[];
   const rental=work.type===ProjectBudgetRental.TYPE&&work.rentalPlan;
-  const stage=rental?[spec('rentalPhase','Cost stage',work.rentalPlan.startMode===ProjectBudgetRental.starts[0]?['Operations']:ProjectBudgetRental.phases)]:[];
+  const stage=LC.enabled(work)?[spec('phaseId','Execution Phase',LC.choices(work))]:rental?[spec('rentalPhase','Cost stage',work.rentalPlan.startMode===ProjectBudgetRental.starts[0]?['Operations']:ProjectBudgetRental.phases)]:[];
   if(key==='billing')return [];
   if(row.mode!=='Detailed')return [d,c,...stage,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
   const cols={
@@ -1994,7 +2004,7 @@ function closeBudgetEditor(){
   readOnly=false;summaryFromRegister=false;editorBaseline='';go('plan','register');
 }
 function nav(){
-  const kinds=allowedReportKinds(),major=[['plan','Budget Register','register'],...(kinds.includes('company')?[['dashboard','Portfolio Dashboard','header']]:[]),...(kinds.length?[['reports','Reports','header']]:[]),...(kinds.some(k=>['project','department','company'].includes(k))?[['master-budget','Master Budget','header']]:[])];
+  const kinds=allowedReportKinds(),major=[['plan','Budget Register','register'],...(kinds.includes('company')?[['phase-portfolio','Phase Portfolio','header']]:[]),...(kinds.includes('company')?[['dashboard','Portfolio Dashboard','header']]:[]),...(kinds.length?[['reports','Reports','header']]:[]),...(kinds.some(k=>['project','department','company'].includes(k))?[['master-budget','Master Budget','header']]:[])];
   E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('')+'</div>';
   E('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));
   const tabs=E('budget-detail-tabs');tabs.hidden=summaryFromRegister;
@@ -2009,7 +2019,7 @@ function nav(){
   const relevant=categoryKeysFor(work,page==='actual'?'actual':'plan');
   const costTab=page==='actual'&&work.mayEnterActualCosts===false?'billing':relevant[0]||(page==='plan'?'cost-template':'billing');
   const items=[...(page==='plan'?[['cost-template','Select Cost Items']]:[]),...relevant.map(k=>[k,costCategoryLabel(work,k)]),['billing',groups.billing],['excel','Excel Import']];
-  const advanced=[...(work.type===ProjectBudgetRental.TYPE?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),['overhead','Allocation Rates'],...(mayBudgetSummary(work)||!work.version&&(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input)?[['budget-summary','Budget Summary']]:[]),...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
+  const advanced=[...(work.type===ProjectBudgetRental.TYPE&&(!LC.enabled(work)||page==='actual')?[[page==='plan'?'rental-setup':'rental-actual',page==='plan'?'Rental Setup':'Rental Actuals']]:[]),...(LC.enabled(work)?[['phase-payments',page==='plan'?'Payment Schedule':'Progress & Payments']]:[]),['overhead','Allocation Rates'],...(mayBudgetSummary(work)||!work.version&&(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input)?[['budget-summary','Budget Summary']]:[]),...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
   const button=([k,v],pressed=section===k)=>'<button type="button" data-sec="'+k+'" aria-pressed="'+pressed+'">'+esc(v)+'</button>';
   tabs.innerHTML=page==='actual'?'<div class="sub">'+[['header','Details'],...items,...advanced].map(item=>button(item)).join('')+'</div>':'<div class="budget-top-tabs">'+button(['header',primary])+button([costTab,secondary],section!=='header')+'</div>'
     +(section!=='header'?'<div class="sub" aria-label="Cost items">'+items.map(item=>button(item)).join('')+'</div>':'')
@@ -2052,15 +2062,18 @@ function commercialTermsPanel(){
     ['Advance payment',F(['advanceEnabled','Advance payment?',['No','Yes']],['advancePct','Advance invoice (% of project value)','number'],['advanceRecoveryPct','Advance recovery (% per regular invoice)','number'],['advanceInvoiceDate','Advance invoice date','date'],['advancePaymentDays','Advance payment days','number'])],
     ['Retention',F(['retentionPct','Retention (%)','number'],['retentionBasis','Retention release condition',C.bases],['retentionDays','Retention days','number'],['retentionFixedDate','Fixed retention release date','date'],['retentionTerms','Retention terms / conditions'])]
   ];
-  return formGroups(fields.map(([title,rows])=>formGroup(title,rows.map(f=>label(f,work[f[0]]??'')).join(''))))+'<p id="commercial-preview" class="muted erp-note" role="status"></p>';
+  const context=LC.enabled(work)?'<p class="muted"><strong>Billing model: '+esc(work.projectLifecycle.billingModel)+'</strong> · '+esc(work.type===LC.TYPES[0]?'Rental invoices are forecast from the fixed fee and/or contracted production.':work.type===LC.TYPES[1]?'Use phase percentages and certification dates for milestone invoices.':work.type===LC.TYPES[2]?'Use delivery batches and acceptance dates for supply invoices.':'Use service completion or recurring visit / period dates for invoicing.')+'</p><label class="field">Retention applicable?<select id="phase-retention-enabled" '+(page!=='plan'||budgetEditorLocked()?'disabled':'')+'><option'+(work.projectLifecycle.retentionEnabled!=='Yes'?' selected':'')+'>No</option><option'+(work.projectLifecycle.retentionEnabled==='Yes'?' selected':'')+'>Yes</option></select></label>':'';
+  return context+formGroups(fields.map(([title,rows])=>formGroup(title,rows.map(f=>label(f,work[f[0]]??'')).join(''))))+'<p id="commercial-preview" class="muted erp-note" role="status"></p>';
 }
 
 function syncCommercialHeader(){
   if(!ProjectBudgetCommercial.enabled(work))return;
   const q=k=>E('workspace').querySelector('[data-key="'+k+'"]'),C=ProjectBudgetCommercial,show=(k,ok)=>{const x=q(k);if(x){x.closest('label').style.display=ok?'':'none';}};
   for(const k of ['advancePct','advanceRecoveryPct','advanceInvoiceDate','advancePaymentDays'])show(k,work.advanceEnabled==='Yes');
-  show('retentionFixedDate',work.retentionBasis==='Fixed date'&&Number(work.retentionPct)>0);show('paymentFixedDate',work.paymentBasis==='Fixed date');
-  for(const k of ['retentionBasis','retentionDays','retentionTerms'])show(k,Number(work.retentionPct)>0);
+  const retains=LC.enabled(work)?work.projectLifecycle.retentionEnabled==='Yes':Number(work.retentionPct)>0;
+  show('retentionFixedDate',work.retentionBasis==='Fixed date'&&retains);show('paymentFixedDate',work.paymentBasis==='Fixed date');show('paymentDays',work.paymentBasis!=='Fixed date');
+  if(LC.enabled(work))show('retentionPct',retains);
+  for(const k of ['retentionBasis','retentionDays','retentionTerms'])show(k,retains);
   try{
     const c=C.contract(work),t=C.terms(work);
     work.projectVatAmount=c.tax===null?'':c.tax/100;work.projectValueAfterVat=c.total===null?'':c.total/100;
@@ -2071,12 +2084,13 @@ function syncCommercialHeader(){
   }catch(e){E('commercial-preview').textContent=e.message;if(q('projectVatAmount'))q('projectVatAmount').value='';if(q('projectValueAfterVat'))q('projectValueAfterVat').value='';}
 }
 function header(){
+  if(page==='plan'&&!work.version&&LC.typeConfig(work)&&!LC.enabled(work))work.projectLifecycle=LC.create(work);
   const legend=page==='plan'?'Select the client, project and purchase reference above. Trial pricing uses an automatic estimate reference.':'Open the same request used for the budget, then choose actual costs or issued invoices and receipts.';
   const renderField=f=>label(f,f[0]==='orderStatus'?documentStatus(work):f[0]==='requestRef'?requestReference(work):f[0].startsWith('projectValue')?(budgetValue(work,f[0]==='projectValueAfterVat')??''):work[f[0]],f[0]==='po'?'aria-describedby="order-reference-help"':ProjectBudgetCommercial.enabled(work)&&['projectVatAmount','projectValueAfterVat'].includes(f[0])?'readonly aria-readonly="true"':['advancePct','retentionPct'].includes(f[0])?'max="100" aria-describedby="billing-terms-help"':'');
   const identity=F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['type','Budget Cost / Project Category',projects],['requestRef','Client Purchase Request Number (ERP / estimate reference)']).map(renderField).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist>';
   const schedule=F(['poDate','Client Purchase Order Date','date'],['projectStart','Project Start Date','date'],['projectDelivery','Customer Delivery Date','date'],['projectFinalPayment','Expected Final Payment Date','date'],['projectEnd','Project Closure Date','date']).map(renderField).join('');
   const values=F(['projectValueBeforeVat','Project Value Before VAT','number'],...commercialHeaderFields(),...(ProjectBudgetCommercial.enabled(work)?[]:[['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']])).map(renderField).join('');
-  return '<section class="panel erp-information"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p>'+formGroups([formGroup('Project reference',identity),formGroup('Project schedule',schedule),formGroup('Contract value',values)])+'<div class="erp-note"><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, enter its date. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are based on pre-tax amounts. VAT on an already taxed advance is adjusted separately; receipts remain distinct.</p></div></section>'+ (ProjectBudgetCommercial.enabled(work)?'<section class="panel erp-commercial"><h3>Commercial Terms</h3>'+commercialTermsPanel()+'</section>':page==='plan'&&!budgetEditorLocked()?'<section class="panel"><button type="button" id="upgrade-commercial">Use calculated commercial terms</button><p class="muted">Upgrade this editable draft without changing its issued invoices or actual receipts.</p></section>':'');
+  return '<section class="panel erp-information"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p>'+formGroups([formGroup('1. Project reference',identity)])+'</section>'+lifecyclePanel()+'<section class="panel erp-information">'+formGroups([formGroup('2. Project schedule',schedule),formGroup('3. Contract value',values)])+'<div class="erp-note"><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, enter its date. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are based on pre-tax amounts. VAT on an already taxed advance is adjusted separately; receipts remain distinct.</p></div></section>'+ (ProjectBudgetCommercial.enabled(work)?'<section class="panel erp-commercial"><h3>Commercial Terms</h3>'+commercialTermsPanel()+'</section>':page==='plan'&&!budgetEditorLocked()?'<section class="panel"><button type="button" id="upgrade-commercial">Use calculated commercial terms</button><p class="muted">Upgrade this editable draft without changing its issued invoices or actual receipts.</p></section>':'');
 }
 
 function totals(){
@@ -2143,7 +2157,7 @@ function entries(){
 }
 function budgetGuideView(){
   if(page==='dashboard')return 'budgetDashboard';
-  if(page==='reports'||page==='master-budget')return 'budgetReports';
+  if(page==='reports'||page==='master-budget'||page==='phase-portfolio')return 'budgetReports';
   if(section==='register'){
     const actions=[...(liveCatalog.access.can_input?['add']:[]),...E('workspace').querySelectorAll('[data-live-id]')].map(x=>typeof x==='string'?x:x.dataset.action);
     return 'budgetRegister:'+Array.from(new Set(actions)).join(',');
@@ -2212,10 +2226,12 @@ function render(){
   try{renderWorkspace();layoutBudgetRecordTables();renderBudgetMaterialHistory();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
 function renderWorkspace(){
+  if(page==='plan'&&section==='header'&&!work.version&&LC.typeConfig(work)&&!LC.enabled(work))work.projectLifecycle=LC.create(work);
   if(page==='reports'&&!allowedReportKinds().length||page==='dashboard'&&!allowedReportKinds().includes('company')){page='plan';section='register';}
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
   if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input))){if(summaryFromRegister){summaryFromRegister=false;readOnly=false;page='plan';section='register';}else section='header';}
   nav();const w=E('workspace');
+  if(page==='phase-portfolio'){if(!allowedReportKinds().includes('company')){go('plan','register');return;}lifecyclePortfolio();return;}
   if(page==='reports'){
     const allowed=allowedReportKinds();
     if(!allowed.includes(scope)){scope=allowed[0];scopeValue='';}
@@ -2243,7 +2259,7 @@ function renderWorkspace(){
   if(['reports','dashboard'].includes(page)){
     w.innerHTML=page==='reports'?report():dashboard();bindResults();
     const orders=page==='reports'&&scope==='request'&&scopeValue?selectedReportOrders():[];
-    if(orders.length===1&&!filterError())w.insertAdjacentHTML('beforeend',rentalReport(orders[0],page==='reports'?reportDates:dashDates));
+    if(orders.length===1&&!filterError())w.insertAdjacentHTML('beforeend',rentalReport(orders[0],page==='reports'?reportDates:dashDates)+lifecycleReport(orders[0]));
     return;
   }
   if(section==='register'){
@@ -2252,14 +2268,14 @@ function renderWorkspace(){
     if(E('register-merge'))E('register-merge').onclick=openBudgetMerge;if(E('register-cost-catalog'))E('register-cost-catalog').onclick=openCostCategorySetup;bindLiveRegister();return;
   }
   if(section==='budget-summary'){
-    w.innerHTML='<section class="panel budget-summary-page">'+(summaryFromRegister?'':'<h2>Budget Summary</h2>')+budgetSummary(work,!summaryFromRegister&&editorBaseline!==JSON.stringify(work))+'</section>';
+    w.innerHTML='<section class="panel budget-summary-page">'+(summaryFromRegister?'':'<h2>Budget Summary</h2>')+budgetSummary(work,!summaryFromRegister&&editorBaseline!==JSON.stringify(work))+lifecycleReport(work)+'</section>';
     if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='budget-dashboard'){
     const {tot,points,overflow}=analytics([work]);
     w.innerHTML='<section class="panel"><h2>Budget Dashboard</h2><p class="muted">This budget only. Includes values in the current editor.</p>'+kpis(tot,false)+'</section>'+
       (filterError()||(overflow?'<section class="panel">The budget exceeds the supported chart period.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,[])).join('')+'</div>'));
-    if(!filterError())w.insertAdjacentHTML('beforeend',rentalReport(work,dashDates));if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
+    if(!filterError())w.insertAdjacentHTML('beforeend',rentalReport(work,dashDates)+lifecycleReport(work));if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='header'){
     w.innerHTML=recordPanel()+(page==='plan'?'<section id="budget-project-intake" class="panel"></section>':'')+header()+(page==='plan'?'<details class="panel"><summary>Advanced allocations</summary><div id="allocation-panel">'+allocationPanel()+'</div></details>':'');
@@ -2279,6 +2295,7 @@ function renderWorkspace(){
       render();
     });
     w.querySelectorAll('[data-key]').forEach(x=>x.oninput=()=>{work[x.dataset.key]=x.value;syncCommercialHeader();});
+    E('phase-retention-enabled')?.addEventListener('change',e=>{if(page!=='plan'||budgetEditorLocked())return;work.projectLifecycle.retentionEnabled=e.target.value;if(e.target.value==='No'){work.retentionPct=0;const f=w.querySelector('[data-key="retentionPct"]');if(f)f.value='0';}syncCommercialHeader();});
     syncCommercialHeader();
     const preliminary=documentStatus(work)===STATUS_PRE;
     const poDate=w.querySelector('[data-key="poDate"]');
@@ -2304,26 +2321,29 @@ function renderWorkspace(){
       const note=document.createElement('small');note.className='muted';note.textContent='Taken from the selected client purchase order.';value.closest('label').append(note);
     }
     const category=w.querySelector('[data-key="type"]');
-    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=()=>{work.type=category.value;work.projectCategory=category.value;};category.onchange=()=>nav();}
-    if(page==='actual')w.querySelectorAll('[data-key]').forEach(x=>x.disabled=true);
+    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=null;category.onchange=()=>{const prior=work.type;work.type=category.value;try{if(LC.enabled(work))LC.resetType(work);else if(!work.version&&LC.typeConfig(work))work.projectLifecycle=LC.create(work);if(prior===ProjectBudgetRental.TYPE&&work.type!==prior&&!LC.populated(work))delete work.rentalPlan;work.projectCategory=work.type;render();}catch(e){work.type=prior;category.value=prior;E('save-status').textContent=e.message;}};}
+    if(page==='actual')w.querySelectorAll('[data-key],[data-lifecycle],#lifecycle-definition button').forEach(x=>x.disabled=true);
+    bindLifecycle();
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
   }else if(section==='cost-template'){
     w.innerHTML=recordPanel()+costTemplatePanel();bindRecord();bindCostTemplate();
   }else if(section==='excel'){
     w.innerHTML=recordPanel()+excelPanel();bindRecord();bindExcel();
+  }else if(section==='phase-payments'&&LC.enabled(work)){
+    w.innerHTML=recordPanel()+lifecyclePaymentsPanel();bindRecord();bindLifecyclePayments();
   }else if(section==='rental-setup'||section==='rental-actual'){
     w.innerHTML=recordPanel()+rentalPanel();bindRecord();bindRental();
   }else if(section==='billing'){
     if(page==='plan'&&ProjectBudgetCommercial.enabled(work)&&!budgetEditorLocked()){
       try{work.data.plan.billing=ProjectBudgetCommercial.prepare(work,work.data.plan.billing||[],{strict:false}).rows;}catch{}
     }
-    w.innerHTML=recordPanel()+rentalGeneratePanel()+billingDisplay();bindRecord();bindSchedule();bindBilling();bindRentalGenerate();
+    w.innerHTML=recordPanel()+rentalGeneratePanel()+lifecycleInvoicePanel()+billingDisplay();bindRecord();bindSchedule();bindBilling();bindRentalGenerate();bindLifecycleInvoices();
   }else if(section==='overhead'){
     w.innerHTML=recordPanel()+overheadPanel();bindRecord();bindOverhead();
   }else{
     w.innerHTML=recordPanel()+entries();bindRecord();bindSchedule();
     const rows=work.data[page][section]||[];
-    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(page==='actual'?{movementType:''}:{}),...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
+    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{(work.data[page][section]??=rows).push({mode:x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(LC.enabled(work)&&LC.phaseRows(work).length===1?{phaseId:LC.phaseRows(work)[0].code}:{}),...(page==='actual'?{movementType:''}:{}),...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(rows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{rows.splice(Number(x.dataset.remove),1);render();});
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{const r=rows[x.dataset.row],key=x.dataset.key;
       if(section==='labor'&&key==='laborBasis'){
@@ -2333,7 +2353,7 @@ function renderWorkspace(){
         if(x.value==='Daily')r.pattern='All days';
         const left=x.closest('.cost-scroll')?.scrollLeft||0;render();const table=w.querySelector('.erp-cost-grid');if(table)table.scrollLeft=left;return;
       }
-      r[key]=section==='assets'&&key==='life'&&x.value!==''?String(Number(x.value)*12):section==='labor'&&key==='workers'&&validLaborWorkers({workers:x.value})?String(Number(x.value)):x.value;totals();});totals();
+      r[key]=section==='assets'&&key==='life'&&x.value!==''?String(Number(x.value)*12):section==='labor'&&key==='workers'&&validLaborWorkers({workers:x.value})?String(Number(x.value)):x.value;if(key==='phaseId')LC.syncCostPhase(work,r);totals();});totals();
   }
   if(page==='plan'){const actions=w.querySelector('.record-bar');if(actions){actions.classList.add('budget-editor-actions');w.append(actions);}}
   if(page==='plan'&&section!=='header'&&!work.department?.trim()&&!budgetEditorLocked()){
@@ -2452,7 +2472,7 @@ function isActualCostSection(key){return key==='excel'||costKeys.includes(key);}
 function budgetEditorLocked(){
   if(readOnly)return true;
   if(page==='actual'&&typeof work.mayEnterActualCosts==='boolean'&&section==='excel')return !work.mayEnterActualCosts&&!work.mayEditOtherActuals;
-  if(page==='actual'&&typeof work.mayEnterActualCosts==='boolean')return ['billing','rental-actual','overhead'].includes(section)?!work.mayEditOtherActuals:!work.mayEnterActualCosts||!isActualCostSection(section);
+  if(page==='actual'&&typeof work.mayEnterActualCosts==='boolean')return ['billing','rental-actual','overhead','phase-payments'].includes(section)?!work.mayEditOtherActuals:!work.mayEnterActualCosts||!isActualCostSection(section);
   return (work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
 }
 async function liveSave(){
@@ -2474,7 +2494,7 @@ async function liveSave(){
   try{
     const verified=record(work,false);
     const actualOnly=page==='actual'&&typeof work.mayEnterActualCosts==='boolean';
-    let extra=actualOnly&&({billing:'save_billing_actuals','rental-actual':'save_rental_actuals',overhead:'save_overhead_actuals'})[section];
+    let extra=actualOnly&&({billing:'save_billing_actuals','rental-actual':'save_rental_actuals',overhead:'save_overhead_actuals','phase-payments':'save_project_payments'})[section];
     const actualRows=key=>(verified.data.actual[key]||[]).map(row=>{if(!actualExcelBatchIds.has(row.excelImportId))return row;const clean={...row};delete clean.excelImportId;delete clean.excelImportName;return clean;});
     const actualKeys=[...new Set([...categoryKeysFor(verified,'actual'),...Object.keys(verified.data.actual).filter(k=>k!=='billing')])];
     const costs=Object.fromEntries(actualKeys.map(key=>[key,actualRows(key)]));
@@ -2491,6 +2511,7 @@ async function liveSave(){
     }
     if(actualOnly&&(extra==='save_actual_excel'?(!work.mayEditOtherActuals||!work.mayEnterActualCosts):extra?!work.mayEditOtherActuals:!work.mayEnterActualCosts||(!isActualCostSection(section)&&!actualExcelPending)))throw Error('Actual entry is not assigned for this section.');
     const payload=!actualOnly?verified:extra==='save_actual_excel'?{costs,billing}:extra==='save_billing_actuals'?billing:
+      extra==='save_project_payments'?verified.projectLifecycleActual||{payments:[],progress:{}}:
       extra==='save_rental_actuals'?verified.rentalActual||{}:
       extra==='save_overhead_actuals'?verified.rates?.actual||{}:costs;
     const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:extra||(actualOnly?'save_actual_costs':'save'),p_payload:payload});
@@ -2779,5 +2800,5 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=15"></script></body></html>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=16"></script></body></html>
 
