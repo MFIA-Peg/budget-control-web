@@ -539,14 +539,14 @@ const origin='https://mock-budget.test';
       const w=new ExcelJS.Workbook();await w.xlsx.load(new Uint8Array(bytes));
       const ref=w.getWorksheet('Budget Information').getCell('B2').value;w.getWorksheet('Budget Information').getCell('B8').value='2027-01-01';
       const sample={
-       'Materials':{'Description':'Steel bolts','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30,'Payment Terms':'30 days','Supplier Due Date':'2027-02-02'},
-       'Direct Labor':{'Description':'Welder','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-07','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Benefits (%)':10,'Number of Workers':3},
-       'Rented Equipment':{'Description':'Crane','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Monthly Rate (SAR)':6000,'Days per Monthly Rate':30},
-       'Logistics & Services':{'Description':'Delivery','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':3,'Unit Price (SAR)':50},
-       'Subcontractors':{'Description':'Installation','Cost Class':'Variable OPEX','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250,'Payment Terms':'Upon completion','Supplier Due Date':'2027-01-10'},
-       'Project Assets':{'Description':'Machine','Cost Class':'CAPEX / investment','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Years)':1},
-       'Tools & Safety':{'Description':'Safety gloves','Cost Class':'Variable OPEX','Date':'2027-01-03','Quantity':4,'Unit Price (SAR)':15},
-       'Administrative & General':{'Description':'Site permit','Cost Class':'Fixed OPEX','Date':'2027-01-03','Lump Sum (SAR)':300},
+       'Materials':{'Description':'Steel bolts','Date':'2027-01-03','Quantity':2,'Unit Price (SAR)':30,'Payment Terms':'30 days','Supplier Due Date':'2027-02-02'},
+       'Direct Labor':{'Description':'Welder','Start Date':'2027-01-03','End Date':'2027-01-07','Labor Pay Basis':'Monthly','Labor Rate (SAR)':3000,'Benefits (%)':10,'Number of Workers':3},
+       'Rented Equipment':{'Description':'Crane','Start Date':'2027-01-03','End Date':'2027-01-05','Monthly Rate (SAR)':6000,'Days per Monthly Rate':30},
+       'Logistics & Services':{'Description':'Delivery','Date':'2027-01-03','Quantity':3,'Unit Price (SAR)':50},
+       'Subcontractors':{'Description':'Installation','Start Date':'2027-01-03','End Date':'2027-01-05','Lump Sum (SAR)':250,'Payment Terms':'Upon completion','Supplier Due Date':'2027-01-10'},
+       'Project Assets':{'Description':'Machine','Start Date':'2027-01-01','End Date':'2027-01-31','Historical Cost (SAR)':12000,'Useful Life (Years)':1},
+       'Tools & Safety':{'Description':'Safety gloves','Date':'2027-01-03','Quantity':4,'Unit Price (SAR)':15},
+       'Administrative & General':{'Description':'Site permit','Date':'2027-01-03','Lump Sum (SAR)':300},
        'Billing & Collections':{'Invoice Reference':'CLIENT-INV-1','Date':'2027-02-01','Progress (%)':50}
       };
       let formulaCount=0,headers={};
@@ -561,7 +561,7 @@ const origin='https://mock-budget.test';
       return {ref,formulaCount,headers,bytes:Array.from(new Uint8Array(await w.xlsx.writeBuffer()))};
     },Array.from(downloaded));
     assert.match(fixture.ref,/^EST-/);assert.equal(fixture.formulaCount,0);
-    assert(!fixture.headers['Rented Equipment'].includes('Daily Rent (SAR)'));assert(fixture.headers.Materials.includes('Payment Terms'));assert(fixture.headers.Subcontractors.includes('Supplier Due Date'));assert(!fixture.headers.Materials.includes('Amount (SAR)'));assert(!fixture.headers.Materials.includes('Department'));assert(!fixture.headers.Materials.includes('Budget Reference'));
+    assert(!fixture.headers['Rented Equipment'].includes('Daily Rent (SAR)'));assert(fixture.headers.Materials.includes('Payment Terms'));assert(fixture.headers.Subcontractors.includes('Supplier Due Date'));assert(!fixture.headers.Materials.includes('Amount (SAR)'));assert(!fixture.headers.Materials.includes('Department'));for(const headers of Object.values(fixture.headers)){assert(!headers.includes('Department'));assert(!headers.includes('Cost Class'));}assert(!fixture.headers.Materials.includes('Budget Reference'));
     const upload=page.locator('#excel-file'),contentType='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet';
     await upload.setInputFiles(path.join(root,'Project-Budget-Estimated-Costs.xlsx'));
     await page.getByText('Enter the open budget reference once in Budget Information, cell B2.',{exact:true}).waitFor();
@@ -590,6 +590,7 @@ const origin='https://mock-budget.test';
     await page.locator('#excel-file').setInputFiles({name:'estimate.xlsx',mimeType:contentType,buffer:Buffer.from(fixture.bytes)});
     await page.getByText('9 row(s) need correction. No costs were added.',{exact:true}).waitFor();
     await page.locator('#save-close-record').click();await page.getByText('Budget draft saved.',{exact:true}).waitFor();
+    assert.equal(draft.data.plan.materials[0].class,'Variable OPEX');assert.equal(draft.data.plan.assets[0].class,'CAPEX / investment');assert.equal(draft.data.plan.administrative[0].class,'Fixed OPEX');assert.equal(draft.data.plan.materials[0].department,draft.department);
     assert.equal(draft.data.plan.materials[0].qty,'2');assert.equal(draft.data.plan.materials[0].rate,'30');assert.equal(draft.data.plan.materials[0].amount,undefined);
     assert.equal(draft.data.plan.contract[0].amount,'250');assert.equal(draft.data.plan.labor[0].date,'2027-01-03');assert.equal(draft.data.plan.labor[0].workers,'3');
     assert.equal(draft.data.plan.materials.length,1);
@@ -673,8 +674,8 @@ const origin='https://mock-budget.test';
       let seq=0;
       for(const [name,values] of Object.entries(sample)){
         const sheet=wb.getWorksheet(name),ix=new Map();sheet.getRow(1).eachCell((c,i)=>ix.set(c.value,i));
-        for(const disallowed of ['Amount (SAR)','Budget Reference','Entry Type','Department'])if(ix.has(disallowed))throw Error('Repeated or computed field '+disallowed+' in '+name);
-        for(const [k,v] of Object.entries({...values,'Cost Class':name==='Project Assets'?'CAPEX / investment':'Variable OPEX','Date':'2027-01-05','Movement Type':'Issue','Movement Number':'SIMPLE-'+(++seq)}))sheet.getCell(2,ix.get(k)).value=v;
+        for(const disallowed of ['Amount (SAR)','Budget Reference','Entry Type','Department','Cost Class'])if(ix.has(disallowed))throw Error('Repeated or computed field '+disallowed+' in '+name);
+        for(const [k,v] of Object.entries({...values,'Date':'2027-01-05','Movement Type':'Issue','Movement Number':'SIMPLE-'+(++seq)}))sheet.getCell(2,ix.get(k)).value=v;
       }
       const valid=Array.from(new Uint8Array(await wb.xlsx.writeBuffer()));
       const sheet=wb.getWorksheet('Materials'),ix=new Map();sheet.getRow(1).eachCell((c,i)=>ix.set(c.value,i));

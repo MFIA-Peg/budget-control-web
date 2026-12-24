@@ -699,19 +699,19 @@ const EXCEL_CATEGORY_TABS=[["materials", "Materials", ["vendor", "unit", "qty", 
 const CATEGORY_COMMON=["ref", "lane", "lineRef", "date", "item", "department", "class"];
 // Input-only estimate workbook: category comes from the sheet, owner and entry lane from the open budget.
 const ESTIMATE_TABS=[
- ['materials','Materials',['item','class','date','unit','qty','rate','vendor','terms','due','lineRef']],
- ['labor','Direct Labor',['item','class','start','end','laborBasis','laborRate','pattern','days','laborHours','benefits','workers','lineRef']],
- ['equipment','Rented Equipment',['item','class','start','end','monthly','divisor','vendor','terms','due','lineRef']],
- ['services','Logistics & Services',['item','class','date','unit','qty','rate','lineRef']],
- ['contract','Subcontractors',['item','class','start','end','amount','terms','due','lineRef']],
- ['assets','Project Assets',['item','class','start','end','cost','life','residual','allocation','lineRef']],
- ['supplies','Tools & Safety',['item','class','date','unit','qty','rate','vendor','lineRef']],
- ['administrative','Administrative & General',['item','class','date','amount','lineRef']],
+ ['materials','Materials',['item','date','unit','qty','rate','vendor','terms','due','lineRef']],
+ ['labor','Direct Labor',['item','start','end','laborBasis','laborRate','pattern','days','laborHours','benefits','workers','lineRef']],
+ ['equipment','Rented Equipment',['item','start','end','monthly','divisor','vendor','terms','due','lineRef']],
+ ['services','Logistics & Services',['item','date','unit','qty','rate','lineRef']],
+ ['contract','Subcontractors',['item','start','end','amount','terms','due','lineRef']],
+ ['assets','Project Assets',['item','start','end','cost','life','residual','allocation','lineRef']],
+ ['supplies','Tools & Safety',['item','date','unit','qty','rate','vendor','lineRef']],
+ ['administrative','Administrative & General',['item','date','amount','lineRef']],
  ['billing','Billing & Collections',['invoice','date','gross','billingPercent','milestone']]
 ];
 const ACTUAL_BILL_HEADERS=[['ref','Budget Reference'],['kind','Transaction Type'],['invoice','Document Reference'],['link','Linked Invoice Reference'],['date','Date'],['gross','Amount Excl. VAT (SAR)'],['billingPercent','Progress (%)'],['milestone','Milestone Date'],['serviceMonth','Operating Service Month']];
 // Actual workbooks use the same input-only categories as estimates, with an explicit posting reference and date.
-const ACTUAL_TABS=ESTIMATE_TABS.filter(([key])=>key!=='billing').map(([key,name,fields])=>[key,name,['movementType','lineRef',...(fields.includes('date')?fields:[...fields.slice(0,2),'date',...fields.slice(2)]).filter(k=>k!=='lineRef')]]);
+const ACTUAL_TABS=ESTIMATE_TABS.filter(([key])=>key!=='billing').map(([key,name,fields])=>[key,name,['movementType','lineRef',...(fields.includes('date')?fields:[...fields.slice(0,1),'date',...fields.slice(1)]).filter(k=>k!=='lineRef')]]);
 ACTUAL_TABS.push(['actual-billing','Billing & Collections',ACTUAL_BILL_HEADERS.map(([k])=>k).filter(k=>k!=='ref')]);
 function customCostSheet(c){
   const k=c.category_key,slug=String(c.label).replace(/[^a-zA-Z0-9؀-ۿ _-]/g,'').trim().slice(0,16)||'Cost';
@@ -722,7 +722,7 @@ function flexibleWorkbookTabs(estimate,o,all=false){
  const tabs=prior.filter(([k])=>k==='billing'||k==='actual-billing'||keys.has(k));
  const billing=tabs.pop();
  for(const c of companyCategoryRows(o).filter(c=>customCategoryKey(c.category_key)&&keys.has(c.category_key))){
-   const k=c.category_key,columns=['item','class','date',...(amountCategory(k)?['amount']:['unit','qty','rate'])];
+   const k=c.category_key,columns=['item','date',...(amountCategory(k)?['amount']:['unit','qty','rate'])];
    tabs.push([k,customCostSheet(c),estimate?[...columns,'lineRef']:['movementType','lineRef',...columns]]);
  }
  if(new Set(tabs.map(t=>t[1].toLowerCase())).size!==tabs.length)throw Error('Cost category worksheet names collide; contact Finance to resolve.');
@@ -851,7 +851,10 @@ async function readExcel(file){
     const optional=simpleEstimate&&category==='billing'?new Set(['billingPercent','milestone']):simpleEstimate&&['materials','equipment','contract'].includes(category)?new Set(['terms','due',...(category==='equipment'?['vendor','monthly','divisor']:[])]):new Set();
     if(category==='labor'){for(const k of ['laborBasis','laborRate','laborHours','monthly','divisor','hours','workers'])optional.add(k);}
     if(simpleActual&&category!=='actual-billing')optional.add('movementType');
-    const allowedHeaders=[...expected,...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
+    const costSheet=category!=='billing'&&category!=='actual-billing';
+    const modernCost=simple&&costSheet;
+    if(costSheet){optional.add('department');optional.add('class');}
+    const allowedHeaders=[...expected,...(modernCost?['class','department']:[]),...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
     const names=category==='actual-billing'?new Map(ACTUAL_BILL_HEADERS):headerByKey;
     const keys=new Map(allowedHeaders.map(k=>[norm(names.get(k)),k])),mapped=new Map();
     let lifeInYears=false;
@@ -950,8 +953,8 @@ function isoExcel(x,is1904){
   if(!/^\d{4}-\d\d-\d\d$/.test(s)||!Number.isFinite(Date.parse(s))||new Date(s+'T00:00:00Z').toISOString().slice(0,10)!==s)throw Error('use an Excel date or YYYY-MM-DD');
   return s;
 }
-function costSignature(r,key){
-  const fields=['department','class',...(['labor','equipment','contract','assets'].includes(key)?[]:['date']),...EXCEL_ALLOWED[key].filter(k=>k!=='workers'||laborWorkers(r)!==1).map(k=>k==='item'&&key==='labor'?'job':k)];
+function costSignature(r,key,omitClass=false){
+  const fields=['department',...(omitClass?[]:['class']),...(['labor','equipment','contract','assets'].includes(key)?[]:['date']),...EXCEL_ALLOWED[key].filter(k=>k!=='workers'||laborWorkers(r)!==1).map(k=>k==='item'&&key==='labor'?'job':k)];
   return JSON.stringify(fields.map(k=>EXCEL_NUM.has(k)?(r[k]===undefined||r[k]===''?'':String(Number(r[k]))):norm(r[k])));
 }
 function sameActualCost(a,b,key){
@@ -995,6 +998,9 @@ function calculateExcelBilling(workspace,invoices,advanceInput,prior){
   }
   if(inv.length>500)throw Error('The billing schedule is limited to 500 entries.');
   return inv;
+}
+function defaultExcelCostClass(key){
+  return key==='assets'?'CAPEX / investment':key==='administrative'?'Fixed OPEX':'Variable OPEX';
 }
 function checkUpload(raw,workspace=work,orders=saved){
   const good=[],errors=[],skipped=[],lookup=recordedRefs(workspace,orders),externalActual=actualOtherKeys(workspace,orders),batch=new Map();let billingSchedule=null,actualBillingSchedule=null;
@@ -1070,7 +1076,10 @@ function checkUpload(raw,workspace=work,orders=saved){
       continue;
     }
     const key=categoryId&&costKeys.includes(categoryId)?categoryId:groupBy.get(norm(values.key));
-    if(simpleEstimate||simpleActual){values.department=workspace.department||'';}
+    const implicitClass=!values.class;
+    if(simpleEstimate||simpleActual||!values.department)values.department=workspace.department||'';
+    // Preserve explicit legacy classifications. Missing values use the budget owner and category default.
+    if(implicitClass&&key)values.class=defaultExcelCostClass(key);
     if(lane==='plan'&&key&&INTERVAL_GROUPS.has(key)&&!values.date)values.date=values.start||'';
     for(const k of ['ref','lane','key',...(!simpleEstimate?['lineRef']:[]),'date','item','department','class',...((lane!=='plan'&&!simpleActual)||INPUT_TOTAL_GROUPS.has(key)?['amount']:[])]){
       if(!values[k])problems.push((simpleActual?ACTUAL_NAMES:EXCEL_NAMES).get(k)+' is required.');
@@ -1083,7 +1092,7 @@ function checkUpload(raw,workspace=work,orders=saved){
     if(values.key&&!key)problems.push('Cost Category / Group must match a cost sheet.');
     if(key&&lane&&!categoryKeysFor(workspace,lane).includes(key))problems.push('Cost category is not selected in this budget or is disabled. Download the current template.');
     const cls=classes.find(x=>norm(x)===norm(values.class));
-    if(values.class&&!cls)problems.push('Choose a Cost Class from the template.');
+    if(values.class&&!cls)problems.push('The legacy Cost Class is invalid. Use the current template or a valid class.');
     const row={mode:'Detailed',department:values.department,class:cls,date:values.date};
     if(lane&&values.lineRef){
       if(lane==='actual'){row.source=values.lineRef;if(values.movementType)row.movementType=values.movementType;}else row.lineRef=values.lineRef;
@@ -1110,7 +1119,8 @@ function checkUpload(raw,workspace=work,orders=saved){
       if(key==='assets'&&(n(row.allocation)>100||n(row.residual)>n(row.cost)))problems.push('Check Project Allocation (%) and Residual Value.');
       const old=lane?workspace.data[lane][key]||[]:[];
       if(old.some(x=>x.mode!=='Detailed'))problems.push('This category already uses summary entries in the open budget for this entry type.');
-      if(old.some(x=>!costReference(x,lane)&&x.mode==='Detailed'&&costSignature(x,key)===costSignature(row,key)))problems.push('This row matches an older detailed entry without a reference.');
+      if(old.some(x=>!costReference(x,lane)&&x.mode==='Detailed'&&costSignature(x,key,implicitClass)===costSignature(row,key,implicitClass)))problems.push('This row matches an older detailed entry without a reference.');
+      if(lane==='plan'&&implicitClass&&!values.lineRef&&old.some(x=>x.mode==='Detailed'&&costSignature(x,key,true)===costSignature(row,key,true)))problems.push('This cost matches an existing estimated line. Enter its distinct line reference only if this is a separate cost.');
       const amount=result(key,row,lane||'plan')[0];
       if(!Number.isFinite(amount)||money(amount)<=0)problems.push('The detailed line must calculate to a positive amount.');
       if(lane==='actual'&&values.amount&&money(Number(values.amount))!==money(amount))problems.push('Amount (SAR) does not match the calculated line total.');
@@ -1179,7 +1189,7 @@ function excelPanel(){
   return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter quantities, monthly rates, payment terms, dates and invoice values before VAT. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'Enter actual quantities, rates, dates and posting document references only. The system calculates costs; enter direct lump sums only for subcontractors and administrative expenses. The budget reference is filled once in Actual Cost Information. Enter actual invoices and receipts before VAT in Billing & Collections, with unique document references and linked invoices for receipts. Project terms determine VAT, retention, advance recovery and due dates.')+'</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label><button type="button" id="excel-clear" class="danger" hidden>Remove Excel file</button></div>'+
-    '<p class="muted repeat">Leave unused sheets blank. '+(estimate?'No rows are added if any entered row is invalid or repeated.':'Enter Movement Type and Movement Number. Matching movement type, number and amount requires your selection before adding; saved rows remain unchanged. A changed amount on the same item requires correction of the saved line.')+' Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
+    '<p class="muted repeat">Leave unused sheets blank. '+(estimate?'No rows are added if any entered row is invalid or repeated.':'Enter Movement Type and Movement Number. Matching movement type, number and amount requires your selection before adding; saved rows remain unchanged. A changed amount on the same item requires correction of the saved line.')+' The open budget supplies the department; cost class defaults by category and can be changed in the cost screen. Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
 }
 function buildCostWorkbook(estimate,ref='',advanceDate=''){
   const wb=new window.ExcelJS.Workbook(),info=wb.addWorksheet(estimate?'Budget Information':'Actual Cost Information');
@@ -1189,11 +1199,12 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
   info.addRow(['Lump sums','Enter the agreed or posted amount for subcontractors and administrative expenses. Other costs are calculated.']);
   info.addRow([estimate?'Line Reference':'Movement Type / Movement Number',estimate?'Optional. A stable reference is generated if omitted.':'Enter ERP movement type and number. When type, number and amount match, choose which incoming lines to add. Previously saved lines remain. Correct a changed amount on an existing item in Actual Costs instead of re-importing it.']);
   info.addRow(['Labor calendar','Daily basis defaults to All days; choose Sun–Thu, Mon–Fri or a day override.']);
-  info.addRow(estimate?['Expected Advance Receipt Date (reference only)',advanceDate]:['Department','The department of the open budget is used for imported cost lines.']);
+  info.addRow(estimate?['Expected Advance Receipt Date (reference only)',advanceDate]:['Cost ownership','Imported costs use the open budget.']);
   info.addRow(['Billing & Collections',estimate?'Enter invoice value before VAT OR progress percentage. Enter milestone date only if required in Budget Information. Collection, retention and advance dates are calculated from project terms.':'Enter actual transaction type, document reference, linked invoice for collections/applications and date. Use amount before VAT or progress for normal invoices. Project terms calculate VAT, retention, recovery and due dates.']);
   info.addRow(['Labor pay basis','For each job, enter Number of Workers (blank = 1) and rate per worker. Monthly: salary ÷ 30 × calendar days; Daily: wage × workdays; Hourly: rate × Total Hours per worker. Multiply by headcount and add other labor costs (%).']);
+  info.addRow(['Automatic defaults','The system uses the open budget department. Project Assets: CAPEX / investment; Administrative & General: Fixed OPEX; all other categories: Variable OPEX. Review or change the class in the cost screen if needed.']);
   info.getColumn(1).width=34;info.getColumn(2).width=100;
-  for(let j=2;j<=10;j++){info.getCell(j,2).alignment={wrapText:true,vertical:'middle'};info.getRow(j).height=j>=9?46:30;}
+  for(let j=2;j<=11;j++){info.getCell(j,2).alignment={wrapText:true,vertical:'middle'};info.getRow(j).height=j>=9?46:30;}
   if(estimate){info.getCell('B8').numFmt='yyyy-mm-dd';info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};}
   info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
   info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};info.getCell('B2').numFmt='@';
@@ -1214,7 +1225,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
 }
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan',filename=estimate?'Project-Budget-Estimated-Costs.xlsx':'Project-Budget-Actual-Costs.xlsx';
-  const fallback=()=>{const keys=categoryKeysFor(work,estimate?'plan':'actual');if(keys.length!==defaultCostKeys.length||defaultCostKeys.some(k=>!keys.includes(k))){E('excel-preview').textContent='Could not generate the current configured workbook. Refresh and retry; the fixed template is not appropriate for this budget.';return;}link.href='./'+filename+'?v=8';link.download=filename;link.click();};
+  const fallback=()=>{const keys=categoryKeysFor(work,estimate?'plan':'actual');if(keys.length!==defaultCostKeys.length||defaultCostKeys.some(k=>!keys.includes(k))){E('excel-preview').textContent='Could not generate the current configured workbook. Refresh and retry; the fixed template is not appropriate for this budget.';return;}link.href='./'+filename+'?v=9';link.download=filename;link.click();};
   if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
   try{
