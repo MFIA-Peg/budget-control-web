@@ -10,7 +10,7 @@
 <script src="./project-budget-commercial.js?v=2"></script>
 <script src="./project-budgeting-rental.js?v=2"></script>
 <script src="./project-budgeting-rental-ui.js?v=4"></script>
-<script src="./project-budget-lifecycle.js?v=1"></script>
+<script src="./project-budget-lifecycle.js?v=2"></script>
 <script src="./project-budget-lifecycle-ui.js?v=1"></script>
 <script src="./project-master-budget.js?v=3"></script>
 <style>
@@ -2323,7 +2323,7 @@ function renderWorkspace(){
       const note=document.createElement('small');note.className='muted';note.textContent='Taken from the selected client purchase order.';value.closest('label').append(note);
     }
     const category=w.querySelector('[data-key="type"]');
-    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=null;category.onchange=()=>{const prior=work.type;work.type=category.value;try{if(LC.enabled(work))LC.resetType(work);else if(!work.version&&LC.typeConfig(work))work.projectLifecycle=LC.create(work);if(prior===ProjectBudgetRental.TYPE&&work.type!==prior&&!LC.populated(work))delete work.rentalPlan;work.projectCategory=work.type;render();}catch(e){work.type=prior;category.value=prior;E('save-status').textContent=e.message;}};}
+    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=null;category.onchange=()=>{const prior=work.type;try{if(!LC.resetType(work,category.value))return;render();E('save-status').textContent='Project type changed. Previous phase definitions and type-specific settings have been cleared. Define new phases, then save.';}catch(e){category.value=prior;render();E('save-status').textContent=e.message;}};}
     if(page==='actual')w.querySelectorAll('[data-key],[data-lifecycle],#lifecycle-definition button').forEach(x=>x.disabled=true);
     bindLifecycle();
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});

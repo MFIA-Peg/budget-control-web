@@ -23,7 +23,18 @@
   return {version:1,type:o.type,mode:TYPES[2]===o.type?'Local supply':TYPES[3]===o.type?'One-time':'',billingModel:o.type===TYPES[0]?({'Fixed monthly':'Monthly rental','Production quantity':'Production quantity','Fixed + production':'Fixed + production'})[o.rentalPlan?.revenueMode]||c.billing[0]:c.billing[0],retentionEnabled:Number(o.retentionPct||0)>0?'Yes':'No',deliveryTerms:'',acceptanceCriteria:'',incoterm:'',origin:'',contractQuantity:'',unit:'',contractUnitPrice:'',frequency:'',serviceVisits:'',serviceRate:'',scope:'',phases:[],nextPhase:1,payments:[]};
  }
  function populated(o){return ['plan','actual'].some(l=>Object.values(o.data?.[l]||{}).some(r=>Array.isArray(r)&&r.length));}
- function resetType(o){if(enabled(o)&&o.projectLifecycle.type!==o.type){if(phaseRows(o).length||populated(o)||o.projectLifecycle.payments?.length)throw Error('Project type is locked once phases or costs are entered. Remove draft phase and cost lines before changing type.');o.projectLifecycle=create(o);}}
+ function resetType(o,next){
+  if(next===o.type)return false;
+  if(!TYPES.includes(next))throw Error('Choose a project type.');
+  // Phase definitions are draft configuration, not financial transactions.
+  // Never reuse old phase codes for a different type when entries already depend on them.
+  const actual=o.projectLifecycleActual;
+  if(populated(o)||o.projectLifecycle?.payments?.length||actual?.payments?.length||Object.keys(actual?.progress||{}).length||o.rentalActual)throw Error('This budget contains cost, billing, payment or progress entries. Reconcile those entries before changing the project type.');
+  const nextDefinition=create({...o,type:next,rentalPlan:undefined});
+  delete o.rentalPlan;
+  o.type=next;o.projectCategory=next;o.projectLifecycle=nextDefinition;
+  return true;
+ }
  function addPhase(o,kind='',name=''){
   const l=o.projectLifecycle,c=typeConfig(o);if(!l||!c||l.phases.length>=50||l.nextPhase>999)throw Error('Up to 50 project phases are supported.');
   const code='P'+String(l.nextPhase++).padStart(3,'0');
