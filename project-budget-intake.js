@@ -56,13 +56,6 @@
   if(!work.version&&!work.sharedOrderId)Object.assign(work,{customer:'',project:'',department:deptFor(s)?.name||'',po:'',poDate:'',projectCategory:'',type:'',projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:'',projectValueBeforeVat:undefined,projectValueAfterVat:undefined});
   for(const k of ['customer','project','cpr']){delete s[k+'Request'];delete s[k+'Pending'];}
  }
- function attachPickerSearch(label,select,placeholder){
-  if(select.disabled||select.options.length<3)return;
-  const search=el('input');search.type='search';search.autocomplete='off';search.placeholder=placeholder;search.setAttribute('aria-label',placeholder);
-  search.oninput=()=>{const q=search.value.trim().toLocaleLowerCase();for(const o of select.options)o.hidden=!!(o.value&&o.value!==select.value&&q&&!o.textContent.toLocaleLowerCase().includes(q));};
-  search.onkeydown=e=>{if(e.key==='ArrowDown'){e.preventDefault();select.focus();}};
-  label.append(search);
- }
  function showOrganization(host,s,onChange=null){
   const group=el('div');group.className='budget-intake-fields erp-intake-organization';
   const companyLabel=el('label','Company');companyLabel.className='field';
@@ -73,14 +66,14 @@
   company.value=current?String(current.id||'')||'home':company.options.length>1&&!onChange?'recorded':'';
   company.disabled=!onChange||!!work.version||hasCostData();
   company.onchange=()=>{if(work.version||hasCostData())return;const next=companies().find(c=>String(c.id||'')===company.value||(company.value==='home'&&!c.id));if(next&&!same(s.company,next.id)){s.company=next.id||null;setDepartment(s,null);delete work.selectedCostCategories;work.companyId=next.id||undefined;work.companyName=next.name;onChange();}};
-  attachPickerSearch(companyLabel,company,'Search companies');companyLabel.append(company);group.append(companyLabel);
+  companyLabel.append(company);group.append(companyLabel);
   const deptLabel=el('label','Department'),dept=el('select');deptLabel.className='field';dept.id=host.id==='budget-project-intake'?'budget-department':'';
   dept.required=true;dept.add(new Option('Choose department',''));
   for(const row of depts(s)){const option=new Option(row.name+(canCreateBudget(row)?'':' · No budget entry access'),String(row.id));option.disabled=!canCreateBudget(row)&&!same(row.id,s.department);dept.add(option);}
   if(!onChange&&work.department&&!s.department)dept.add(new Option(work.department,'recorded'));
   dept.value=s.department?String(s.department):!onChange&&work.department?'recorded':'';
   dept.disabled=!onChange||!!work.version||!current||hasCostData();dept.onchange=()=>{setDepartment(s,dept.value);onChange();};
-  attachPickerSearch(deptLabel,dept,'Search departments');deptLabel.append(dept);group.append(deptLabel);host.append(group);if(onChange&&hasCostData())host.append(el('p','Company and department are locked after entering budget costs. Start a separate budget for a different scope.'));
+  deptLabel.append(dept);group.append(deptLabel);host.append(group);if(onChange&&hasCostData())host.append(el('p','Company and department are locked after entering budget costs. Start a separate budget for a different scope.'));
  }
  function categorySelect(form){
   const label=el('label','Budget Cost / Project Category'),type=el('select');label.className='field';type.name='cost_category';type.required=true;type.add(new Option('Choose project category',''));for(const name of projects)type.add(new Option(name,name));label.append(type);form.append(label);return type;
@@ -92,27 +85,22 @@
   type.value=value||'';label.append(type);form.append(label);return type;
  }
  function lookup(host,title,choices,selected,onSelect,{required=false,help=''}={}){
-  const wrap=el('div'),label=el('label',title),inp=el('input'),list=el('select');
-  label.className='field';inp.type='search';inp.autocomplete='off';inp.required=required;inp.placeholder='Type to search…';
+  const wrap=el('div'),label=el('label',title),list=el('select');
+  label.className='field';list.required=required;list.setAttribute('aria-label',title);
   const counts=new Map();for(const o of choices)counts.set(o.label,(counts.get(o.label)||0)+1);
-  const values=new Map();for(const o of choices){const name=counts.get(o.label)>1?o.label+' · #'+o.id:o.label;values.set(name,o);if(same(o.id,selected))inp.value=name;}
-  let chosen=selected==null?null:[...values.values()].find(o=>same(o.id,selected));
-  const key=txt=>String(txt||'').trim().toLowerCase();
-  const exact=()=>{const matches=[...values].filter(([name,o])=>key(name)===key(inp.value)||(o.aliases||[]).some(a=>key(a)===key(inp.value)));return matches.length===1?matches[0]:null;};
-  const paint=()=>{
-   const query=key(inp.value),matches=[...values].filter(([name,o])=>!query||key(name).includes(query)||(o.aliases||[]).some(a=>key(a).includes(query)));
-   list.replaceChildren(new Option(matches.length?'Select from matching records':'No matching records',''));
-   for(const [name,o] of matches)list.add(new Option(name,String(o.id)));
-   list.value=chosen?String(chosen.id):'';list.hidden=!!chosen;
-  };
-  const select=(o,name)=>{chosen=o||null;inp.value=o?name:'';inp.setCustomValidity('');onSelect(o);};
-  inp.onfocus=()=>{list.hidden=false;};
-  inp.oninput=()=>{chosen=null;inp.setCustomValidity(inp.value?'Select a record from the list.':'');paint();};
-  inp.onchange=()=>{const match=exact();if(match){inp.setCustomValidity('');setTimeout(()=>{if(inp.isConnected&&exact()?.[0]===match[0]&&!same(chosen?.id,match[1].id))select(match[1],match[0]);},0);}};
-  inp.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();const match=exact();if(match)select(match[1],match[0]);else list.focus();}};
-  list.onchange=()=>{const match=[...values].find(([name,o])=>same(o.id,list.value));if(match)select(match[1],match[0]);else if(!list.value)select(null,'');};
-  list.setAttribute('aria-label',title+' results');label.append(inp);wrap.append(label,list);if(help)wrap.append(el('small',help));host.append(wrap);paint();
-  return ()=>chosen&&key([...values].find(([name,o])=>same(o.id,chosen.id))?.[0])===key(inp.value)?chosen:exact()?.[1];
+  const values=new Map();
+  list.add(new Option('Select '+title,''));
+  for(const o of choices){
+   const name=counts.get(o.label)>1?o.label+' · #'+o.id:o.label;
+   const option=new Option(name,String(o.id));
+   option.dataset.searchAliases=(o.aliases||[]).filter(Boolean).join(' ');
+   values.set(String(o.id),o);list.add(option);
+  }
+  list.value=selected==null?'':String(selected);
+  if(!values.has(list.value))list.value='';
+  list.onchange=()=>onSelect(values.get(list.value)||null);
+  label.append(list);wrap.append(label);if(help)wrap.append(el('small',help));host.append(wrap);
+  return ()=>values.get(list.value)||null;
  }
  const oldCustomerOptions=s=>[...(model?.customers||[]).filter(c=>scoped(c,s)),
   ...(liveCatalog?.orders||[]).filter(o=>scoped(o,s)&&o.customer_id).map(o=>({id:o.customer_id,name:o.customer}))]

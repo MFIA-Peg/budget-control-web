@@ -53,7 +53,7 @@
       list.replaceChildren();
       const term=search.value.trim().toLowerCase();
       for (const option of select.options) {
-        if (option.hidden || option.disabled || (select.required && !option.value) || !option.text.toLowerCase().includes(term)) continue;
+        if (option.hidden || option.disabled || (select.required && !option.value) || !(option.text+' '+(option.dataset.searchAliases||'')).toLowerCase().includes(term)) continue;
         const item=document.createElement('button');
         item.type='button';item.className='portal-dropdown__option';item.textContent=option.text;
         item.setAttribute('role','option');item.setAttribute('aria-selected',String(option.selected));
