@@ -2064,8 +2064,10 @@ function commercialTermsPanel(){
     ['Advance payment',F(['advanceEnabled','Advance payment?',['No','Yes']],['advancePct','Advance invoice (% of project value)','number'],['advanceRecoveryPct','Advance recovery (% per regular invoice)','number'],['advanceInvoiceDate','Advance invoice date','date'],['advancePaymentDays','Advance payment days','number'])],
     ['Retention',F(['retentionPct','Retention (%)','number'],['retentionBasis','Retention release condition',C.bases],['retentionDays','Retention days','number'],['retentionFixedDate','Fixed retention release date','date'],['retentionTerms','Retention terms / conditions'])]
   ];
-  const context=LC.enabled(work)?'<p class="muted"><strong>Billing model: '+esc(work.projectLifecycle.billingModel)+'</strong> · '+esc(work.type===LC.TYPES[0]?'Rental invoices are forecast from the fixed fee and/or contracted production.':work.type===LC.TYPES[1]?'Use phase percentages and certification dates for milestone invoices.':work.type===LC.TYPES[2]?'Use delivery batches and acceptance dates for supply invoices.':'Use service completion or recurring visit / period dates for invoicing.')+'</p><label class="field">Retention applicable?<select id="phase-retention-enabled" '+(page!=='plan'||budgetEditorLocked()?'disabled':'')+'><option'+(work.projectLifecycle.retentionEnabled!=='Yes'?' selected':'')+'>No</option><option'+(work.projectLifecycle.retentionEnabled==='Yes'?' selected':'')+'>Yes</option></select></label>':'';
-  return context+formGroups(fields.map(([title,rows])=>formGroup(title,rows.map(f=>label(f,work[f[0]]??'')).join(''))))+'<p id="commercial-preview" class="muted erp-note" role="status"></p>';
+  const phaseBased=LC.enabled(work);
+  const context=phaseBased?'<p class="muted"><strong>Billing model: '+esc(work.projectLifecycle.billingModel)+'</strong> · '+esc(work.type===LC.TYPES[0]?'Rental invoices are forecast from the fixed fee and/or contracted production.':work.type===LC.TYPES[1]?'Use phase percentages and certification dates for milestone invoices.':work.type===LC.TYPES[2]?'Use delivery batches and acceptance dates for supply invoices.':'Use service completion or recurring visit / period dates for invoicing.')+'</p>':'';
+  const retentionChoice=phaseBased?'<label class="field">Retention applicable?<select id="phase-retention-enabled" '+(page!=='plan'||budgetEditorLocked()?'disabled':'')+'><option'+(work.projectLifecycle.retentionEnabled!=='Yes'?' selected':'')+'>No</option><option'+(work.projectLifecycle.retentionEnabled==='Yes'?' selected':'')+'>Yes</option></select></label><small class="muted" id="retention-entry-help">Select Yes to enter retention and release conditions.</small>':'';
+  return context+formGroups(fields.map(([title,rows])=>formGroup(title,(title==='Retention'?retentionChoice:'')+rows.map(f=>label(f,work[f[0]]??'')).join(''))))+'<p id="commercial-preview" class="muted erp-note" role="status"></p>';
 }
 
 function syncCommercialHeader(){
@@ -2074,7 +2076,11 @@ function syncCommercialHeader(){
   for(const k of ['advancePct','advanceRecoveryPct','advanceInvoiceDate','advancePaymentDays'])show(k,work.advanceEnabled==='Yes');
   const retains=LC.enabled(work)?work.projectLifecycle.retentionEnabled==='Yes':Number(work.retentionPct)>0;
   show('retentionFixedDate',work.retentionBasis==='Fixed date'&&retains);show('paymentFixedDate',work.paymentBasis==='Fixed date');show('paymentDays',work.paymentBasis!=='Fixed date');
-  if(LC.enabled(work))show('retentionPct',retains);
+  if(LC.enabled(work)){
+    show('retentionPct',true);
+    const pct=q('retentionPct');if(pct)pct.disabled=!retains||page!=='plan'||budgetEditorLocked();
+    const help=E('retention-entry-help');if(help)help.hidden=retains;
+  }
   for(const k of ['retentionBasis','retentionDays','retentionTerms'])show(k,retains);
   try{
     const c=C.contract(work),t=C.terms(work);
