@@ -587,12 +587,12 @@ function budgetValue(o,inclusive=false){
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(page==='actual'?'<button type="button" id="save-record" class="primary">Save actuals</button>':!budgetEditorLocked()?'<button type="button" id="save-close-record" class="primary">Save &amp; Close</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save & Close keeps the draft. Complete the required project values and PO date before submission.')+'</p></section>';
+  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':'Save')+'</button>':'')+'<button type="button" id="close-record">Close</button>'+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save keeps the draft open. Close returns to the register; unsaved changes require confirmation.')+'</p></section>';
 }
 function bindRecord(){
- E('save-record')?.addEventListener('click',()=>liveSave(false));
- E('save-close-record')?.addEventListener('click',()=>liveSave(true));
- E('save-budget-on-behalf')?.addEventListener('click',()=>openBudgetBehalf(work,[['save',page==='actual'?'Save actuals':'Save draft budget']],true));
+ E('save-record')?.addEventListener('click',liveSave);
+ E('close-record')?.addEventListener('click',closeBudgetEditor);
+ E('save-budget-on-behalf')?.addEventListener('click',()=>{if(pendingExcelUpload){E('save-status').textContent='Add validated rows or remove the selected workbook before acting on behalf.';return;}openBudgetBehalf(work,[['save',page==='actual'?'Save actuals':'Save draft budget']],true);});
 }
 function validTerms(o){
   if(ProjectBudgetCommercial.enabled(o)){const t=ProjectBudgetCommercial.terms(o);return {advance:t.advance/100,retention:t.retention/100};}
@@ -1181,11 +1181,13 @@ function budgetExcelImports(lane='plan'){
     const batch=batches.get(row.excelImportId)||{id:row.excelImportId,name:row.excelImportName||'Excel workbook',count:0};
     batch.count++;batches.set(batch.id,batch);
   }
+  const stored=saved.find(o=>o.id===work.id)?.data?.[lane]||{};
+  for(const batch of batches.values())batch.savedCount=Object.values(stored).flat().filter(row=>row?.excelImportId===batch.id).length;
   return [...batches.values()];
 }
 function excelPanel(){
   const ref=budgetUploadReference(work),estimate=page==='plan', batches=budgetExcelImports(page);
-  const imports=batches.length?'<div class="repeat"><h3>'+(estimate?'Imported estimated cost files':'Unsaved actual cost files')+'</h3><p class="muted">'+(estimate?'Remove a file to remove only its imported cost and invoice rows from this editable budget. Save &amp; Close to keep the change. Other files and manual rows remain.':'Remove an unsaved file to replace its imported rows. Saved actual costs and manual rows remain.')+'</p>'+batches.map(batch=>'<div class="row actions"><strong style="overflow-wrap:anywhere">'+esc(batch.name)+'</strong><span class="muted">'+batch.count+' imported row(s)</span><button class="danger" type="button" data-excel-remove="'+esc(batch.id)+'"'+(budgetEditorLocked()?' disabled':'')+'>Remove imported file</button></div>').join('')+'</div>':'';
+  const imports=batches.length?'<div class="repeat"><h3>'+(estimate?'Imported estimated cost files':'Unsaved actual cost files')+'</h3><p class="muted">'+(estimate?'Remove a file to remove only its imported cost and invoice rows from this editable budget. Save to keep the change. Other files and manual rows remain.':'Remove an unsaved file to replace its imported rows. Saved actual costs and manual rows remain.')+'</p>'+batches.map(batch=>'<div class="row actions"><strong style="overflow-wrap:anywhere">'+esc(batch.name)+'</strong><span class="muted">'+batch.count+' imported row(s) · '+(estimate&&batch.savedCount===batch.count?'Saved':'Not yet saved')+'</span><button class="danger" type="button" data-excel-remove="'+esc(batch.id)+'"'+(budgetEditorLocked()?' disabled':'')+'>Remove imported file</button></div>').join('')+'</div>':'';
   return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter quantities, monthly rates, payment terms, dates and invoice values before VAT. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'Enter actual quantities, rates, dates and posting document references only. The system calculates costs; enter direct lump sums only for subcontractors and administrative expenses. The budget reference is filled once in Actual Cost Information. Enter actual invoices and receipts before VAT in Billing & Collections, with unique document references and linked invoices for receipts. Project terms determine VAT, retention, advance recovery and due dates.')+'</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label><button type="button" id="excel-clear" class="danger" hidden>Remove Excel file</button></div>'+
@@ -1239,11 +1241,12 @@ function bindExcel(){
   const input=E('excel-file'), clear=E('excel-clear'), target=work, laneAtOpen=page;
   const nextSelection=()=>input.dataset.selection=String(Number(input.dataset.selection||0)+1);
   clear.onclick=()=>{
-    nextSelection();input.value='';clear.hidden=true;
+    nextSelection();pendingExcelUpload=null;input.value='';clear.hidden=true;
     E('excel-preview').textContent='File removed. Choose another Excel workbook.';
   };
   E('workspace').querySelectorAll('[data-excel-remove]').forEach(button=>button.onclick=()=>{
     if(work!==target||page!==laneAtOpen||budgetEditorLocked()||liveBusy)return;
+    if(pendingExcelUpload){E('excel-preview').insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected workbook first.</p>');return;}
     const batch=budgetExcelImports(page).find(x=>x.id===button.dataset.excelRemove);
     if(page==='actual'){
       if(!batch||!actualExcelBatchIds.has(batch.id)||!confirm('Remove '+batch.count+' unsaved imported actual row(s) from "'+batch.name+'"? Saved actuals and manual entries will remain.'))return;
@@ -1254,7 +1257,7 @@ function bindExcel(){
       actualExcelBatchIds.delete(batch.id);actualExcelPending=actualExcelBatchIds.size>0;nextSelection();saveNotice=batch.count+' unsaved imported Excel row(s) removed. Saved actuals remain.';
       render();E('excel-preview').textContent=saveNotice;return;
     }
-    if(!batch||!confirm('Remove '+batch.count+' imported estimated cost or invoice row(s) from "'+batch.name+'"? Other files and manual entries will remain. Calculated advance and retention will be adjusted if invoice rows are removed. Save & Close to keep the change.'))return;
+    if(!batch||!confirm('Remove '+batch.count+' imported estimated cost or invoice row(s) from "'+batch.name+'"? Other files and manual entries will remain. Calculated advance and retention will be adjusted if invoice rows are removed. Save to keep the change.'))return;
     const prior=work.data.plan.billing||[],removedInvoice=prior.some(r=>r.kind==='Invoice'&&r.excelImportId===batch.id);
     let billing;
     if(removedInvoice)try{billing=calculateExcelBilling(work,prior.filter(r=>r.kind==='Invoice'&&r.excelImportId!==batch.id),'',prior);}
@@ -1268,7 +1271,8 @@ function bindExcel(){
   input.onchange=async()=>{
     const file=input.files[0], box=E('excel-preview'),serial=nextSelection();
     clear.hidden=!file;
-    if(!file){box.textContent='';return;}
+    if(!file){pendingExcelUpload=null;box.textContent='';return;}
+    const pending={state:'reading',apply:null};pendingExcelUpload=pending;
     box.textContent='Reading workbook and validating rows…';
     const active=()=>work===target&&page===laneAtOpen&&E('excel-file')===input&&input.dataset.selection===serial;
     let raw;
@@ -1290,7 +1294,7 @@ function bindExcel(){
       }
       show(checked);
     }
-    catch(err){if(active())box.textContent=err.message;}
+    catch(err){if(active()){pending.state='invalid';box.textContent=err.message;}}
     function laneOnly(result){
       const opposite=[...result.good,...result.skipped,...result.review.flatMap(g=>g.entries)].filter(x=>x.lane!==page);
       return {billingSchedule:result.billingSchedule,actualBillingSchedule:result.actualBillingSchedule,good:result.good.filter(x=>x.lane===page),review:page==='actual'?result.review:[],skipped:result.skipped.filter(x=>x.lane===page),errors:[...result.errors,...opposite.map(x=>[x.sheet,x.number,'This tab accepts only '+(page==='actual'?'Actual':'Budget')+' entries.'])]};
@@ -1299,13 +1303,15 @@ function bindExcel(){
       const {good,errors,skipped,review,billingSchedule,actualBillingSchedule}=laneOnly(result);
       const skippedSummary=skipped.length?'<p class="muted"><strong>'+skipped.length+' duplicate row(s) skipped.</strong> Existing records are unchanged.</p><details class="repeat"><summary>Show skipped rows</summary><div class="import-preview">'+table(['Sheet','Excel row','Document reference','Reason'],skipped.map(x=>[x.sheet,x.number,x.ref,x.reason]))+'</div></details>':'';
       if(errors.length){
+        pending.state='invalid';
         box.innerHTML='<p class="danger"><strong>'+errors.length+' row(s) need correction. No costs were added.</strong></p><div class="import-preview">'+table(['Sheet','Excel row','Issue'],errors)+'</div>'+skippedSummary;
         return;
       }
-      if(!good.length&&!review.length){box.innerHTML='<p><strong>No new rows to import.</strong></p>'+skippedSummary;return;}
+      if(!good.length&&!review.length){pending.state='empty';box.innerHTML='<p><strong>No new rows to import.</strong></p>'+skippedSummary;return;}
+      pending.state=review.length?'review':'ready';
       const planned=good.filter(i=>i.lane==='plan');
       const billingSummary=billingSchedule?'<p class="muted"><strong>Billing &amp; Collections:</strong> invoice values are revenue, not costs. After applying the budget rates: regular invoices '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r),0)/100)+' · Expected advance '+sar(billingSchedule.filter(r=>r.kind===PLAN_ADV).reduce((a,r)=>a+grossC(r),0)/100)+' · Retention '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+holdC(r),0)/100)+' · Net regular collections '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r)-holdC(r)-money(n(r.advance)),0)/100)+'</p>':'';
-      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+(review.length?'':'<p class="muted">Press Save to import and save these validated rows, or Add validated rows to review them before saving.</p>')+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
       const selectGroup=document.createElement('section');selectGroup.id='movement-review';selectGroup.className='panel';selectGroup.hidden=!review.length;
       if(review.length){
         const heading=document.createElement('h3');heading.textContent='Review matching movements';selectGroup.append(heading);
@@ -1323,13 +1329,13 @@ function bindExcel(){
         const count=()=>{const chosen=selectGroup.querySelectorAll('input:checked').length;E('excel-import').disabled=!good.length&&!chosen;E('excel-import').textContent='Add '+(good.length+chosen)+' selected row(s)';};
         selectGroup.addEventListener('change',count);count();
       }
-      E('excel-import').onclick=()=>{
-        if(!active()||budgetEditorLocked()||liveBusy)return;
+      pending.apply=()=>{
+        if(!active()||budgetEditorLocked()||liveBusy)return false;
         const chosen=new Set([...selectGroup.querySelectorAll('[data-movement-review]:checked')].map(x=>x.dataset.movementReview));
-        const check=laneOnly(checkUpload(raw));if(check.errors.length){show(checkUpload(raw));return;}
+        const check=laneOnly(checkUpload(raw));if(check.errors.length){show(checkUpload(raw));return false;}
         const acceptedReview=check.review.flatMap(g=>g.entries.filter(x=>chosen.has(x.selectionKey)));
-        if(acceptedReview.length!==chosen.size){show(checkUpload(raw));return;}
-        const accepted=[...check.good,...acceptedReview];if(!accepted.length)return;
+        if(acceptedReview.length!==chosen.size){show(checkUpload(raw));return false;}
+        const accepted=[...check.good,...acceptedReview];if(!accepted.length)return false;
         const actualBases=new Set(actualCostEntries(work).map(x=>baseDetailKey(x.row,'actual',x.key)));
         for(const x of accepted){
           if(x.lane==='actual'&&x.key!=='billing'){
@@ -1355,8 +1361,9 @@ function bindExcel(){
         }
         if(page==='actual'){actualExcelPending=true;actualExcelBatchIds.add(importId);}
         saveNotice=accepted.length+' Excel row(s) added to the draft. Save to keep them.';
-        render();E('excel-preview').textContent=saveNotice;
+        pendingExcelUpload=null;render();E('excel-preview').textContent=saveNotice;return true;
       };
+      E('excel-import').onclick=pending.apply;
     }
   };
 }
@@ -1958,6 +1965,8 @@ function result(k,r,lane=page){
 }
 
 function go(p,s='header'){
+ if(liveBusy)return;
+ if(pendingExcelUpload){E('excel-preview').insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected Excel workbook before leaving Excel Import.</p>');return;}
  if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;clearTimeout(registerSearchTimer);}
  if(page==='dashboard'&&p!=='dashboard'){++dashboardGeneration;dashboardState=null;dashboardOptionState={};dashboardOpen='';}
  if(page==='reports'&&p!=='reports'){resetCompanyReport();++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
@@ -1966,9 +1975,9 @@ function go(p,s='header'){
  render();
 }
 function inBudgetEditor(){return (page==='plan'||page==='actual')&&section!=='register';}
-let actualExcelPending=false,summaryFromRegister=false;const actualExcelBatchIds=new Set();
+let pendingExcelUpload=null,actualExcelPending=false,summaryFromRegister=false;const actualExcelBatchIds=new Set();
 function beginBudgetEditor(o,lane){
-  actualExcelPending=false;actualExcelBatchIds.clear();summaryFromRegister=false;work=structuredClone(o||fresh());
+  pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();summaryFromRegister=false;work=structuredClone(o||fresh());
   readOnly=lane==='plan'&&!!o&&!(o.mayEdit&&o.workflow==='draft');
   if(lane==='plan'&&o&&!readOnly&&!ProjectBudgetCommercial.enabled(work)&&!(work.data.plan.billing||[]).length&&!(work.data.actual.billing||[]).length)Object.assign(work,ProjectBudgetCommercial.defaults(work));
   editorBaseline=JSON.stringify(work);saveNotice='';
@@ -1977,7 +1986,8 @@ function beginBudgetEditor(o,lane){
 }
 function closeBudgetEditor(){
   if(liveBusy)return;
-  if(editorBaseline!==JSON.stringify(work)&&!confirm('Discard unsaved changes and return to the Budget Register?'))return;
+  if((pendingExcelUpload||editorBaseline!==JSON.stringify(work))&&!confirm('Discard unsaved changes and the selected Excel workbook, and return to the Budget Register?'))return;
+  pendingExcelUpload=null;
   E('budget-detail-editor').hidden=true;
   if(E('budget-actual-shell').open)E('budget-actual-shell').close();
   work=structuredClone(saved.find(o=>o.id===work.id)||fresh());
@@ -2445,12 +2455,22 @@ function budgetEditorLocked(){
   if(page==='actual'&&typeof work.mayEnterActualCosts==='boolean')return ['billing','rental-actual','overhead'].includes(section)?!work.mayEditOtherActuals:!work.mayEnterActualCosts||!isActualCostSection(section);
   return (work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
 }
-async function liveSave(closeAfterSave=false){
-  if(liveBusy)return;
-  const status=E('save-status'), b=E('save-record')||E('save-close-record');if(!b)return;
+async function liveSave(){
+  if(liveBusy||budgetEditorLocked())return;
+  let status=E('save-status'), b=E('save-record');if(!b)return;
+  if(pendingExcelUpload){
+    const pending=pendingExcelUpload;
+    const error=message=>{status.textContent=message;status.setAttribute('role','alert');};
+    if(pending.state!=='ready'){
+      error(pending.state==='reading'?'Wait for Excel validation to finish.':pending.state==='review'?'Review matching movements and click Add selected rows, or remove the workbook.':'Correct or remove the selected Excel workbook before saving.');return;
+    }
+    try{if(!pending.apply?.()){status=E('save-status');error('Excel rows could not be added. Check the import preview before saving.');return;}}
+    catch(e){status=E('save-status');error(e.message);return;}
+    status=E('save-status');b=E('save-record');if(!b||!status)return;
+  }
   const invalid=[...(E('budget-project-intake')?.querySelectorAll('input:invalid')||[])].find(el=>el.getClientRects().length>0);
   if(invalid){const name=invalid.closest('label')?.textContent?.trim()||'the search field';status.textContent='Select a valid record in '+name+' from the results or clear the search.';status.setAttribute('role','alert');invalid.focus();invalid.reportValidity();return;}
-  liveBusy=true;b.disabled=true;status.textContent='Saving…';status.setAttribute('role','status');
+  liveBusy=true;const controls=[...E('budget-detail-editor').querySelectorAll('button,input,select,textarea')].filter(el=>!el.disabled);controls.forEach(el=>el.disabled=true);status.textContent='Saving…';status.setAttribute('role','status');
   try{
     const verified=record(work,false);
     const actualOnly=page==='actual'&&typeof work.mayEnterActualCosts==='boolean';
@@ -2474,9 +2494,16 @@ async function liveSave(closeAfterSave=false){
       extra==='save_rental_actuals'?verified.rentalActual||{}:
       extra==='save_overhead_actuals'?verified.rates?.actual||{}:costs;
     const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:extra||(actualOnly?'save_actual_costs':'save'),p_payload:payload});
-    work=fresh;actualExcelPending=false;actualExcelBatchIds.clear();editorBaseline=JSON.stringify(work);upsertLive(fresh);saveNotice=page==='actual'?'Actuals saved.':'Budget draft saved.';if(closeAfterSave){readOnly=false;editorBaseline='';go('plan','register');}else render();
+    if(!fresh||fresh.id!==work.id||!Number.isInteger(fresh.version)||fresh.version<=(work.version||0)||!fresh.data?.plan||!fresh.data?.actual)throw Error('The server did not confirm a saved budget version. Keep this screen open and verify the saved record before retrying.');
+    if(page==='plan'){
+      const importedCounts=o=>{const batches=new Map();for(const [key,rows] of Object.entries(o.data.plan))for(const row of rows||[])if(row.excelImportId){const batch=JSON.stringify([key,row.excelImportId]);batches.set(batch,(batches.get(batch)||0)+1);}return JSON.stringify([...batches].sort());};
+      if(importedCounts(verified)!==importedCounts(fresh))throw Error('The server did not confirm all imported Excel rows. Keep this screen open and verify the saved record before retrying.');
+    }else if(actualExcelPending){
+      if(Object.entries(verified.data.actual).some(([key,rows])=>(rows||[]).length!==(fresh.data.actual[key]||[]).length))throw Error('The server did not confirm all imported actual rows. Keep this screen open and verify the saved record before retrying.');
+    }
+    work=fresh;actualExcelPending=false;actualExcelBatchIds.clear();editorBaseline=JSON.stringify(work);upsertLive(fresh);saveNotice=page==='actual'?'Actuals saved.':'Budget draft saved.';render();
   }catch(e){status.textContent=e.message;status.setAttribute('role','alert');saveNotice=e.message;}
-  finally{liveBusy=false;if(b.isConnected)b.disabled=false;}
+  finally{liveBusy=false;controls.forEach(el=>{if(el.isConnected)el.disabled=false;});}
 }
 function upsertLive(o){
  saved=o.workflow==='archived'?[]:[o];registerDirty=true;
