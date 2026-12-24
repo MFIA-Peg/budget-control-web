@@ -22,7 +22,7 @@
 .budget-top-tabs button{padding:.75rem 1.15rem}
 .budget-advanced-controls{justify-content:flex-end}
 .budget-advanced-controls button{font-size:.88rem;padding:.3rem .6rem}
-#budget-detail-editor #save-close-record{font-weight:750}
+#budget-detail-editor #save-record{font-weight:750}
 #budget-actual-shell{width:min(96vw,90rem);max-height:94dvh;background:#f1f5f9;border:1px solid #b9cfdf;border-radius:14px;padding:clamp(12px,2.4vw,24px);color:#132742}
 #budget-actual-shell::backdrop{background:rgb(17 43 71/.58)}
 #budget-detail-anchor:empty{display:none}
