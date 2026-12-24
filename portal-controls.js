@@ -31,6 +31,16 @@
     wrapper.append(button,menu);
     select.classList.add('portal-dropdown-native');
     select.tabIndex=-1;
+    // The native select is retained for form values, not for a second picker.
+    // A click on its associated label otherwise invokes the native browser list.
+    for(const fieldLabel of select.labels||[]){
+      fieldLabel.addEventListener('click',event=>{
+        if(event.target.closest('button,input,select,textarea,a,summary,[contenteditable]'))return;
+        event.preventDefault();
+        if(!button.disabled)button.focus({preventScroll:true});
+      });
+    }
+    select.addEventListener('click',event=>event.preventDefault());
     function sync() {
       const value=select.selectedOptions[0]?.textContent?.trim() || 'Select';
       button.textContent=value;
