@@ -50,7 +50,7 @@
 <script src="./project-budget-lifecycle.js?v=unit-rate-quantity-20261226"></script>
 <script src="./project-budget-lifecycle-ui.js?v=unit-rate-quantity-20261226"></script>
 <script src="./project-master-budget.js?v=3"></script>
-<link rel="stylesheet" href="./project-budget-boq.css?v=fullpage-20261226"><script src="./project-budget-boq-excel.js?v=item-rate-20261226"></script><script src="./project-budget-boq-ui.js?v=quantities-below-info-20261226"></script><script src="./project-budget-po-quantities.js?v=billing-table-totals-20261226"></script><script src="./project-budget-expected-billing.js?v=billing-table-totals-20261226"></script>
+<link rel="stylesheet" href="./project-budget-boq.css?v=fullpage-20261226"><script src="./project-budget-boq-excel.js?v=item-rate-20261226"></script><script src="./project-budget-boq-ui.js?v=independent-screens-20261226"></script><script src="./project-budget-po-quantities.js?v=independent-screens-20261226"></script><script src="./project-budget-expected-billing.js?v=independent-screens-20261226"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 #workspace,.charts .panel{min-width:0}.primary{background:#174d86;color:#fff;border-color:#174d86}.primary:hover{background:#123f71}.record-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}.record-bar p{margin:0}.record-bar #save-status{grid-column:1/-1}.kpi{padding:10px;background:#f2f7fc;border:1px solid #dce8f3;border-radius:8px}.kpi span,.kpi strong{display:block}.kpi span{font-size:.83rem;color:#405b74}.kpis{margin-block:14px}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.charts .panel{margin-bottom:0}.legend span{display:inline-block;margin-right:10px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#1f5898;margin-right:4px}.legend span+span::before{background:#00796d}svg{display:block}.report-buttons{margin:10px 0}.record-bar .actions{align-items:end}@media(max-width:760px){.record-bar,.charts{grid-template-columns:minmax(0,1fr)}}@media print{header,nav,footer,.intro,.report-buttons,#workspace>section:first-child{display:none}.layout{display:block}.panel{border:0;box-shadow:none}.kpis{display:grid;grid-template-columns:repeat(3,1fr)}main{padding:0}}#nav{padding:10px}.main-tabs,.sub{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;white-space:nowrap;padding:4px 3px 6px}.main-tabs>button,.sub>button,#nav .sub>button{width:auto;margin:0;flex:none;white-space:nowrap}.sub{border-top:1px solid #dce5ee;margin-top:3px}.cost-scroll{max-width:100%;overflow:auto;margin-top:14px;border:1px solid #d7e3f0;border-radius:8px;scrollbar-width:auto}.cost-entry,.register{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}.cost-entry td,.cost-entry th,.register td,.register th{text-align:left;vertical-align:middle;border-bottom:1px solid #dce5ee;padding:7px 9px}.cost-entry thead th,.register thead th{background:#e7f0fa;color:#173b61}.cost-entry tbody th{position:sticky;left:0;background:#f4f8fc;z-index:1;box-shadow:1px 0 #dce5ee}.cost-entry tbody th small{display:block;font-weight:400}.cost-entry td .field{position:relative;min-width:148px;display:block}.cost-entry td .field input,.cost-entry td .field select,.cost-entry td>input{min-height:38px}.cost-entry td>input{width:115px;text-align:center;border-radius:6px;border:1px solid #aabed3}.cost-entry tbody tr:nth-child(even),.register tbody tr:nth-child(even){background:#f5f8fc}.register-head,.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}.register-head{justify-content:space-between;flex-wrap:wrap}.register-head h2{margin:0}.status{display:inline-block;padding:3px 9px;border-radius:14px;font-weight:650}.status.approved{background:#dff3e6;color:#115333}.status.pending{background:#fff0d2;color:#754700}button:disabled{opacity:.55;cursor:not-allowed}.sr-only{position:absolute;top:0;left:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}@media(max-width:760px){.main-tabs>button,#nav .sub>button{font-size:.85rem;padding:7px 9px}.main-tabs{gap:5px}}@media print{#nav{display:none}} body{min-width:0}#workspace,.panel{min-width:0}.filter-grid{grid-template-columns:repeat(auto-fit,minmax(188px,1fr));margin-bottom:12px}.report-chart{border:1px solid #dce8f3;border-radius:8px;padding:12px;margin:14px 0;break-inside:avoid}.rbar{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);gap:12px;border-top:1px solid #e3edf5;padding:7px 0;align-items:center}.bar-line{display:grid;grid-template-columns:minmax(35px,1fr) auto;align-items:center;gap:8px}.bar-line small{white-space:nowrap;font-variant-numeric:tabular-nums}.bar-track{height:10px;background:#edf2f8;border-radius:4px}.bar-track span{display:block;height:10px;border-radius:4px;background:#1f5898}.bar-line.is-actual span{background:#00796d}.table th,.table td{white-space:nowrap}.order-reference-help{font-weight:400}.chart-count{margin:5px 0 0}@media(max-width:520px){.rbar{grid-template-columns:1fr;gap:3px}.filter-grid{grid-template-columns:1fr}}.order-facts{margin:16px 0 20px;padding:14px;border:1px solid #dce8f3;border-radius:8px}.order-facts .kpi strong{font-size:.96rem;overflow-wrap:anywhere}@media print{.order-facts{break-inside:avoid}}.column-scroll{max-width:100%;overflow-x:auto;padding:20px 3px 3px}.column-frame{--plot-height:196px;width:100%;min-width:calc(68px + var(--groups) * 118px);display:grid;grid-template-columns:60px minmax(0,1fr)}.column-axis{height:var(--plot-height);position:relative;text-align:right;font-size:.76rem;color:#46617c;font-variant-numeric:tabular-nums}.axis-unit{position:absolute;right:9px;top:-20px;font-weight:700}.axis-tick{position:absolute;right:9px;transform:translateY(-50%)}.column-groups{display:grid;grid-template-columns:repeat(var(--groups),minmax(0,1fr));position:relative}.column-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);border-left:1px solid #a5bed8;pointer-events:none}.column-gridline,.column-zero{position:absolute;width:100%;border-top:1px solid #deE9f2}.column-zero{border-color:#8caac9}.column-group{display:grid;grid-template-rows:var(--plot-height) auto;min-width:0;position:relative}.column-track{position:relative}.report-column{position:absolute;width:min(28%,40px);background:#1f5898;border-radius:4px 4px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report-column.estimate{right:calc(50% + 2px)}.report-column.actual{left:calc(50% + 2px);background:#00796d}.column-caption{padding:8px 4px 0;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:.83rem;font-weight:650;color:#24415e}@media print{.column-scroll{overflow:visible}.column-frame{min-width:0;--plot-height:150px}.column-caption{font-size:8pt}.report-chart{break-inside:avoid}}
@@ -190,7 +190,13 @@
 .collection-total{font-weight:700;color:#173b61;padding:8px 10px;background:#e7f0fa;text-align:right}
 
 </style>
-</head><body>
+<style>
+#budget-detail-editor:has(#workspace > .phase-work-items-screen) > .budget-detail-head,
+#budget-detail-editor:has(#workspace > .phase-work-items-screen) > #budget-detail-tabs,
+#budget-detail-editor:has(#workspace > .boq-workspace) > .budget-detail-head,
+#budget-detail-editor:has(#workspace > .boq-workspace) > #budget-detail-tabs{display:none}
+.budget-menu-only{min-height:90px}
+</style></head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
 <header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><div><span data-workspace-user hidden aria-label="Signed-in user">Signed in as <strong></strong></span><button type="button" id="budget-demo" class="erp-demo-opener" aria-haspopup="dialog">▶ Demo</button> <a class="budget-home-button" href="./">Workspace Home</a></div></header>
 <main>
@@ -742,7 +748,7 @@ function budgetValue(o,inclusive=false){
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':section==='header'?'Save Budget':'Save')+'</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save keeps this screen open. Back to Budget Register closes the editor; unsaved changes require confirmation.')+'</p></section>';
+  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':section==='header'?'Save Budget':'Save')+'</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save keeps this screen open. Back returns to the previous screen. Leaving the editor with unsaved changes requires confirmation.')+'</p></section>';
 }
 async function applyBOQForecast(projected){
  if(page!=='plan'||budgetEditorLocked()||!work.version)throw Error('Open an editable saved budget.');
@@ -759,7 +765,7 @@ function openBudgetBOQ(phaseFilter='',advanced=false){
  if(!work.version||pendingExcelUpload||!phaseFilter||!LC.phaseRows(work).some(p=>p.code===phaseFilter))return;
  const previous=saved.find(o=>o.id===work.id);if(previous&&page==='plan'&&!work.boqPlan){const keys=['projectValueBeforeVat','advanceEnabled','advancePct','advanceRecoveryPct'];const normTerm=(o,k)=>k==='advanceEnabled'?String(o[k]||'No'):String(o[k]??0);const termsChanged=keys.some(k=>normTerm(work,k)!==normTerm(previous,k))||String(work.advanceTreatment||'Recovered from later invoices')!==String(previous.advanceTreatment||'Recovered from later invoices');if(termsChanged){if(E('save-status'))E('save-status').textContent='Save Budget Information before opening contract quantities.';return;}}
  if(!advanced&&window.ProjectBudgetPOQuantities?.openPhase){window.ProjectBudgetPOQuantities.openPhase({host:E('workspace'),rpc:liveRpc,budgetId:work.id,phaseCode:phaseFilter,onAdvanced:()=>openBudgetBOQ(phaseFilter,true)});return;}
- window.ProjectBudgetBOQ?.open({rpc:liveRpc,host:E('workspace'),budgetVersion:work.version,orderId:work.sharedReferenceOrderId??work.sharedOrderId??null,budgetId:work.id,orderLabel:work.po,budgetLabel:budgetNumber(work),contractValue:work.projectValueBeforeVat,phases:LC.phaseRows(work),phaseFilter,canonicalMatrix:!!getPOPhaseContext()?.matrix_configured,onForecast:page==='plan'&&!budgetEditorLocked()?applyBOQForecast:null});
+ window.ProjectBudgetBOQ?.open({rpc:liveRpc,host:E('workspace'),budgetVersion:work.version,orderId:work.sharedReferenceOrderId??work.sharedOrderId??null,budgetId:work.id,orderLabel:work.po,budgetLabel:budgetNumber(work),contractValue:work.projectValueBeforeVat,phases:LC.phaseRows(work),phaseFilter,canonicalMatrix:!!getPOPhaseContext()?.matrix_configured,onForecast:page==='plan'&&!budgetEditorLocked()?applyBOQForecast:null,onClose:advanced?()=>openBudgetBOQ(phaseFilter):null});
 }
 function bindRecord(){
  E('save-record')?.addEventListener('click',liveSave);
@@ -891,6 +897,7 @@ function customCostSheet(c){
   const k=c.category_key,slug=String(c.label).replace(/[^a-zA-Z0-9؀-ۿ _-]/g,'').trim().slice(0,16)||'Cost';
   return slug+'-'+k.split('_').at(-1).slice(0,14);
 }
+const eligibleCostPhases=o=>LC.phaseRows(o).filter(p=>!p.executorDepartmentId||!o.departmentId||String(p.executorDepartmentId)===String(o.departmentId));
 function flexibleWorkbookTabs(estimate,o,all=false){
  const prior=estimate?ESTIMATE_TABS:ACTUAL_TABS,keys=new Set(all?companyCategoryRows(o).map(c=>c.category_key):categoryKeysFor(o,estimate?'plan':'actual'));
  const tabs=prior.filter(([k])=>k==='billing'||k==='actual-billing'||keys.has(k));
@@ -900,7 +907,7 @@ function flexibleWorkbookTabs(estimate,o,all=false){
    tabs.push([k,customCostSheet(c),estimate?[...columns,'lineRef']:['movementType','lineRef',...columns]]);
  }
  if(new Set(tabs.map(t=>t[1].toLowerCase())).size!==tabs.length)throw Error('Cost category worksheet names collide; contact Finance to resolve.');
- return [...tabs,billing].map(([k,n,cols])=>[k,n,LC.enabled(o)?[...cols,'phaseId',...((k==='billing'||k==='actual-billing')&&ProjectBudgetCommercial.measured(o)?MEASURE_COLUMNS.filter(([k])=>k!=='fixedBillingPct'||ProjectBudgetCommercial.pricingMethod(o)==='Mixed').map(([k])=>k):[])]:cols]);
+ return [...tabs,...(estimate&&LC.enabled(o)&&!all?[]:[billing])].map(([k,n,cols])=>[k,n,LC.enabled(o)?[...cols,'phaseId',...((k==='billing'||k==='actual-billing')&&ProjectBudgetCommercial.measured(o)?MEASURE_COLUMNS.filter(([k])=>k!=='fixedBillingPct'||ProjectBudgetCommercial.pricingMethod(o)==='Mixed').map(([k])=>k):[])]:cols]);
 }
 const ACTUAL_BILL_KINDS=['Issued invoice','Issued advance invoice','Actual receipt','Advance received','Retention collected','Apply advance'];
 const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('life','Useful Life (Years)');ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');ESTIMATE_NAMES.set('billingPercent','Progress (%)');ESTIMATE_NAMES.set('milestone','Milestone Date');
@@ -1284,7 +1291,7 @@ function checkUpload(raw,workspace=work,orders=saved){
       const allowed=[...new Set([...EXCEL_ALLOWED[key],'amount'])];
       for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date','phaseId',...(lane==='actual'?['movementType']:[])].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
       for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
-      if(LC.enabled(workspace))try{row.phaseId=LC.assignPhase(workspace,{...row,phaseId:values.phaseId},key,true);LC.syncCostPhase(workspace,row);}catch(e){problems.push(e.message);}
+      if(LC.enabled(workspace))try{row.phaseId=LC.assignPhase(workspace,{...row,phaseId:values.phaseId},key,true);if(!eligibleCostPhases(workspace).some(p=>p.code===row.phaseId))throw Error('Cost elements belong to the executing department of phase '+row.phaseId+'.');LC.syncCostPhase(workspace,row);}catch(e){problems.push(e.message);}
       for(const k of EXCEL_REQ[key])if(!values[k]&&!(simpleEstimate&&key==='labor'&&k==='hours'))problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
       if(monthlyOnly&&key==='equipment'&&!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Monthly Rate and Days per Monthly Rate.');
       else if(key==='equipment'&&!(n(row.daily)>0||n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Daily Rent or Monthly Rate and Days per Monthly Rate.');
@@ -1371,7 +1378,7 @@ function budgetExcelImports(lane='plan'){
 function excelPanel(){
   const ref=budgetUploadReference(work),estimate=page==='plan', batches=budgetExcelImports(page);
   const imports=batches.length?'<div class="repeat"><h3>'+(estimate?'Imported estimated cost files':'Unsaved actual cost files')+'</h3><p class="muted">'+(estimate?'Remove a file to remove only its imported cost and invoice rows from this editable budget. Save to keep the change. Other files and manual rows remain.':'Remove an unsaved file to replace its imported rows. Saved actual costs and manual rows remain.')+'</p>'+batches.map(batch=>'<div class="row actions"><strong style="overflow-wrap:anywhere">'+esc(batch.name)+'</strong><span class="muted">'+batch.count+' imported row(s) · '+(estimate&&batch.savedCount===batch.count?'Saved':'Not yet saved')+'</span><button class="danger" type="button" data-excel-remove="'+esc(batch.id)+'"'+(budgetEditorLocked()?' disabled':'')+'>Remove imported file</button></div>').join('')+'</div>':'';
-  return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter quantities, monthly rates, payment terms, dates and invoice values before VAT. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'Enter actual quantities, rates, dates and posting document references only. The system calculates costs; enter direct lump sums only for subcontractors and administrative expenses. The budget reference is filled once in Actual Cost Information. Enter actual invoices and receipts before VAT in Billing & Collections, with unique document references and linked invoices for receipts. Project terms determine VAT, retention, advance recovery and due dates.')+'</p>'+
+  return '<section class="panel"><h2>'+(estimate?'Estimated Cost Excel Import':'Detailed Actual Cost Excel Import')+'</h2><p class="muted">'+(estimate?'Enter cost rows for all execution phases in one workbook. Select the Execution Phase Code on each row. The system calculates the cost; no Excel formulas or calculated amounts are needed. The budget reference is filled once in Budget Information.':'Enter actual quantities, rates, dates and posting document references only. The system calculates costs; enter direct lump sums only for subcontractors and administrative expenses. The budget reference is filled once in Actual Cost Information. Enter actual invoices and receipts before VAT in Billing & Collections, with unique document references and linked invoices for receipts. Project terms determine VAT, retention, advance recovery and due dates.')+'</p>'+
     '<p>Open budget: <strong>'+esc(ref||'Choose a budget first')+'</strong></p><div class="actions"><button id="excel-download" type="button">'+(estimate?'Download estimated cost template':'Download actual cost template')+'</button>'+
     '<label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"'+(!ref?' disabled':'')+'></label><button type="button" id="excel-clear" class="danger" hidden>Remove Excel file</button></div>'+
     '<p class="muted repeat">Leave unused sheets blank. '+(estimate?'No rows are added if any entered row is invalid or repeated.':'Enter Movement Type and Movement Number. Matching movement type, number and amount requires your selection before adding; saved rows remain unchanged. A changed amount on the same item requires correction of the saved line.')+' The open budget supplies the department; cost class defaults by category and can be changed in the cost screen. Previous templates remain supported.</p><div id="excel-preview" aria-live="polite"></div>'+imports+'</section>';
@@ -1379,22 +1386,22 @@ function excelPanel(){
 function buildCostWorkbook(estimate,ref='',advanceDate=''){
   const wb=new window.ExcelJS.Workbook(),info=wb.addWorksheet(estimate?'Budget Information':'Actual Cost Information');
   info.addRow([estimate?'Estimated Cost Input':'Actual Cost Input','Enter inputs only; the system calculates the cost.']);
-  info.addRow(['Budget Reference',ref]);info.addRow(['Instructions','Use one budget per workbook. Leave unused sheets blank.']);
+  info.addRow(['Budget Reference',ref]);info.addRow(['Instructions',LC.enabled(work)?'Use one budget per workbook for all execution phases. Assign each cost row its Execution Phase Code. Leave unused sheets blank.':'Use one budget per workbook. Leave unused sheets blank.']);
   info.addRow(['Dates',estimate?'Use Excel dates or YYYY-MM-DD.':'Enter the actual posting date and actual service period (Excel dates or YYYY-MM-DD).']);
   info.addRow(['Lump sums','Enter the agreed or posted amount for subcontractors and administrative expenses. Other costs are calculated.']);
   info.addRow([estimate?'Line Reference':'Movement Type / Movement Number',estimate?'Optional. A stable reference is generated if omitted.':'Enter ERP movement type and number. When type, number and amount match, choose which incoming lines to add. Previously saved lines remain. Correct a changed amount on an existing item in Actual Costs instead of re-importing it.']);
   info.addRow(['Labor calendar','Daily basis defaults to All days; choose Sun–Thu, Mon–Fri or a day override.']);
   info.addRow(estimate?['Expected Advance Receipt Date (reference only)',advanceDate]:['Cost ownership','Imported costs use the open budget.']);
-  info.addRow(['Billing & Collections',ProjectBudgetCommercial.measured(work)?'Use the measured pricing input columns for regular invoices. Use amount only for advance invoices or collections. Dates, VAT, retention and recovery come from Budget Information.':estimate?'Enter invoice value before VAT OR progress percentage. Enter milestone date only if required in Budget Information. Collection, retention and advance dates are calculated from project terms.':'Enter actual transaction type, document reference, linked invoice for collections/applications and date. Use amount before VAT or progress for normal invoices. Project terms calculate VAT, retention, recovery and due dates.']);
+  if(estimate&&LC.enabled(work))info.addRow(['Billing & Collections','Enter expected invoices in Expected Billing. Expected Collections is calculated automatically.']);else info.addRow(['Billing & Collections',ProjectBudgetCommercial.measured(work)?'Use the measured pricing input columns for regular invoices. Use amount only for advance invoices or collections. Dates, VAT, retention and recovery come from Budget Information.':estimate?'Enter invoice value before VAT OR progress percentage. Enter milestone date only if required in Budget Information. Collection, retention and advance dates are calculated from project terms.':'Enter actual transaction type, document reference, linked invoice for collections/applications and date. Use amount before VAT or progress for normal invoices. Project terms calculate VAT, retention, recovery and due dates.']);
   info.addRow(['Labor pay basis','For each job, enter Number of Workers (blank = 1) and rate per worker. Monthly: salary ÷ 30 × calendar days; Daily: wage × workdays; Hourly: rate × Total Hours per worker. Multiply by headcount and add other labor costs (%).']);
   info.addRow(['Automatic defaults','The system uses the open budget department. Project Assets: CAPEX / investment; Administrative & General: Fixed OPEX; all other categories: Variable OPEX. Review or change the class in the cost screen if needed.']);
-  if(ProjectBudgetCommercial.measured(work))info.addRow(['Invoice pricing method',ProjectBudgetCommercial.pricingMethod(work)+': enter billable quantity, unit and agreed rate for regular invoices; Mixed also accepts fixed component progress. Leave calculated amount and general progress blank for regular invoices. Advance and collection rows still use actual amount.']);
+  if(ProjectBudgetCommercial.measured(work)&&!(estimate&&LC.enabled(work)))info.addRow(['Invoice pricing method',ProjectBudgetCommercial.pricingMethod(work)+': enter billable quantity, unit and agreed rate for regular invoices; Mixed also accepts fixed component progress. Leave calculated amount and general progress blank for regular invoices. Advance and collection rows still use actual amount.']);
   info.getColumn(1).width=34;info.getColumn(2).width=100;
   for(let j=2;j<=11;j++){info.getCell(j,2).alignment={wrapText:true,vertical:'middle'};info.getRow(j).height=j>=9?46:30;}
   if(estimate){info.getCell('B8').numFmt='yyyy-mm-dd';info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};}
   info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
   info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};info.getCell('B2').numFmt='@';
-  if(LC.enabled(work))for(const p of LC.phaseRows(work))info.addRow(['Execution Phase Code '+p.code,p.name+' · '+p.kind+' · '+(p.start||'')+' – '+(p.end||'')]);
+  if(LC.enabled(work))for(const p of eligibleCostPhases(work))info.addRow(['Execution Phase Code '+p.code,p.name+' · '+p.kind+' · '+(p.start||'')+' – '+(p.end||'')]);
   for(const [key,name,columns] of flexibleWorkbookTabs(estimate,work)){
     if(customCategoryKey(key)||costKeys.includes(key)&&costCategoryLabel(work,key)!==groups[key]){const row=info.addRow(['Cost category: '+costCategoryLabel(work,key),name]);row.getCell(2).alignment={wrapText:true};}
 
@@ -1405,7 +1412,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
       const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,names.get(k).length+4);
       if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(['invoice','link','lineRef','movementType','serviceMonth'].includes(k))c.numFmt='@';
       if(k==='workers'){c.numFmt='0';for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'whole',operator:'between',formulae:[1,1000000000000],allowBlank:true,showErrorMessage:true};}
-      if(k==='phaseId'){c.numFmt='@';const codes=LC.phaseRows(work).map(p=>p.code).join(',');if(codes&&codes.length<=250)for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+codes+'"'],showErrorMessage:true};}
+      if(k==='phaseId'){c.numFmt='@';const codes=(key==='billing'||key==='actual-billing'?LC.phaseRows(work):eligibleCostPhases(work)).map(p=>p.code).join(',');if(codes&&codes.length<=250)for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+codes+'"'],showErrorMessage:true};}
       if(['class','pattern','laborBasis','kind'].includes(k)){const list=k==='class'?classes:k==='laborBasis'?['Monthly','Daily','Hourly']:k==='kind'?ACTUAL_BILL_KINDS:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
     });
   }
@@ -1497,7 +1504,7 @@ function bindExcel(){
       pending.state=review.length?'review':'ready';
       const planned=good.filter(i=>i.lane==='plan');
       const billingSummary=billingSchedule?'<p class="muted"><strong>Billing &amp; Collections:</strong> invoice values are revenue, not costs. After applying the budget rates: regular invoices '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r),0)/100)+' · Expected advance '+sar(billingSchedule.filter(r=>r.kind===PLAN_ADV).reduce((a,r)=>a+grossC(r),0)/100)+' · Retention '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+holdC(r),0)/100)+' · Net regular collections '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r)-holdC(r)-money(n(r.advance)),0)/100)+'</p>':'';
-      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+(review.length?'':'<p class="muted">Press Save to import and save these validated rows, or Add validated rows to review them before saving.</p>')+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+(review.length?'':'<p class="muted">Press Save to import and save these validated rows, or Add validated rows to review them before saving.</p>')+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category',...(LC.enabled(work)?['Execution phase']:[]),'Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,groups[key],...(LC.enabled(work)?[row.phaseId||'—']:[]),row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
       const selectGroup=document.createElement('section');selectGroup.id='movement-review';selectGroup.className='panel';selectGroup.hidden=!review.length;
       if(review.length){
         const heading=document.createElement('h3');heading.textContent='Review matching movements';selectGroup.append(heading);
@@ -2171,7 +2178,9 @@ function installAssignedPOPhases(){
  work.projectLifecycle.phases=assigned.map(p=>({code:p.code,name:p.name,kind:p.kind,start:p.start||'',end:p.end||'',executorDepartmentId:p.executorDepartmentId,billingPct:'',invoiceDate:'',deliverable:''}));
  work.projectLifecycle.nextPhase=Math.max(...assigned.map(p=>Number(p.code.slice(1))))+1;render();
 }
-let selectedCostPhase='';
+let selectedCostPhase='',budgetNavigationHistory=[],mainNavigationHistory=[];
+const groupMenuKeys=['cost-setup-menu','review-menu','phase-cost-menu','costs-menu'];
+const editorScreen=(p,s)=>(p==='plan'||p==='actual')&&s!=='register';
 function currentCostPhase(){return page==='plan'&&LC.enabled(work)&&LC.phaseRows(work).some(p=>p.code===selectedCostPhase)?selectedCostPhase:'';}
 function phaseCostRows(rows){const phase=currentCostPhase();return phase?rows.filter(r=>r.phaseId===phase):rows;}
 function unassignedPhaseCosts(){
@@ -2184,28 +2193,34 @@ function unassignedPhaseCostPanel(){
 }
 function openPhaseCostElements(code){
  if(page!=='plan'||!LC.enabled(work)||!LC.phaseRows(work).some(p=>p.code===code&&phaseIsOwn(p))||liveBusy||pendingExcelUpload)return;
- selectedCostPhase=code;
- go('plan',categoryKeysFor(work,'plan')[0]||'cost-template');
+ go('plan','phase-cost-menu',{phase:code});
 }
-function go(p,s='header'){
- if(liveBusy||!mayLeavePOQuantityScreen())return;
+function go(p,s='header',opts={}){
+ if(liveBusy||!opts.checked&&!mayLeavePOQuantityScreen())return;
  if(pendingExcelUpload){E('excel-preview').insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected Excel workbook before leaving Excel Import.</p>');return;}
  if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;clearTimeout(registerSearchTimer);}
  if(page==='dashboard'&&p!=='dashboard'){++dashboardGeneration;dashboardState=null;dashboardOptionState={};dashboardOpen='';}
  if(page==='reports'&&p!=='reports'){resetCompanyReport();++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
- if(p!=='plan'||!costKeys.includes(s)&&s!=='cost-template')selectedCostPhase='';
+ const nextPhase=opts.phase??(p==='plan'&&(costKeys.includes(s)||s==='phase-cost-menu')?selectedCostPhase:'');
+ if(!opts.back&&(page!==p||section!==s||selectedCostPhase!==nextPhase)){
+   if(editorScreen(page,section)&&editorScreen(p,s))budgetNavigationHistory.push({p:page,s:section,phase:selectedCostPhase});
+   else if(!editorScreen(page,section)&&!editorScreen(p,s))mainNavigationHistory.push({p:page,s:section,phase:''});
+ }
+ selectedCostPhase=nextPhase;
  page=p;section=s;
  if(p==='plan'&&s==='register'&&registerDirty){registerPageRows=[];render();loadBudgetRegister({reset:true}).catch(showRegisterError);return;}
  render();
 }
-function inBudgetEditor(){return (page==='plan'||page==='actual')&&section!=='register';}
+function inBudgetEditor(){return editorScreen(page,section);}
+function budgetBack(){if(liveBusy||!mayLeavePOQuantityScreen())return;if(pendingExcelUpload){const box=E('excel-preview');if(box)box.insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected Excel workbook before going back.</p>');return;}if(!budgetNavigationHistory.length||summaryFromRegister){closeBudgetEditor(true);return;}const prior=budgetNavigationHistory.pop();go(prior.p,prior.s,{phase:prior.phase,back:true,checked:true});}
+function mainBack(){const prior=mainNavigationHistory.pop();if(prior)go(prior.p,prior.s,{back:true});}
 let pendingExcelUpload=null,actualExcelPending=false,summaryFromRegister=false;const actualExcelBatchIds=new Set();
 function beginBudgetEditor(o,lane){
-  selectedCostPhase='';poPhaseContext=null;poPhaseContextKey='';poPhaseContextPending='';pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();summaryFromRegister=false;work=structuredClone(o||fresh());
+  selectedCostPhase='';budgetNavigationHistory=[];poPhaseContext=null;poPhaseContextKey='';poPhaseContextPending='';pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();summaryFromRegister=false;work=structuredClone(o||fresh());
   readOnly=lane==='plan'&&!!o&&!(o.mayEdit&&o.workflow==='draft');
   if(lane==='plan'&&o&&!readOnly&&!ProjectBudgetCommercial.enabled(work)&&!(work.data.plan.billing||[]).length&&!(work.data.actual.billing||[]).length)Object.assign(work,ProjectBudgetCommercial.defaults(work));
   editorBaseline=JSON.stringify(work);saveNotice='';
-  const first=lane==='actual'?(work.mayEnterActualCosts===false?'billing':categoryKeysFor(work,'actual')[0]||'billing'):'header';
+  const first=lane==='actual'&&work.mayEnterActualCosts===false?'billing':'header';
   go(lane,first);
 }
 function poQuantityContextSignature(o){
@@ -2220,19 +2235,19 @@ function mountEmbeddedPOQuantities(){
  window.ProjectBudgetPOQuantities.open({host:w,rpc:liveRpc,budgetId:work.id,standalone:true,embedded:true,canSave:matrixContextSaved,onSaved:()=>{poPhaseContextKey='';}});
 }
 function mayLeavePOQuantityScreen(){const panel=E('workspace')?.querySelector(':scope > .boq-page');return !panel?.canLeave||panel.canLeave();}
-function closeBudgetEditor(){
-  if(liveBusy||!mayLeavePOQuantityScreen())return;
+function closeBudgetEditor(checked=false){
+  if(liveBusy||checked!==true&&!mayLeavePOQuantityScreen())return;
   if((pendingExcelUpload||editorBaseline!==JSON.stringify(work))&&!confirm('Discard unsaved changes and the selected Excel workbook, and return to the Budget Register?'))return;
   pendingExcelUpload=null;
   E('budget-detail-editor').hidden=true;
   if(E('budget-actual-shell').open)E('budget-actual-shell').close();
   work=structuredClone(saved.find(o=>o.id===work.id)||fresh());
-  readOnly=false;summaryFromRegister=false;editorBaseline='';go('plan','register');
+  readOnly=false;summaryFromRegister=false;editorBaseline='';budgetNavigationHistory=[];go('plan','register',{back:true});
 }
 function nav(){
   const kinds=allowedReportKinds(),major=[['plan','Budget Register','register'],...(kinds.includes('company')?[['phase-portfolio','Phase Portfolio','header']]:[]),...(kinds.includes('company')?[['dashboard','Portfolio Dashboard','header']]:[]),...(kinds.length?[['reports','Reports','header']]:[]),...(kinds.some(k=>['project','department','company'].includes(k))?[['master-budget','Master Budget','header']]:[])];
-  E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('')+'</div>';
-  E('nav').querySelectorAll('button').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));
+  E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+(mainNavigationHistory.length?'<button type="button" id="budget-main-back">Back</button>':'')+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('')+'</div>';
+  E('nav').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));if(E('budget-main-back'))E('budget-main-back').onclick=mainBack;
   const tabs=E('budget-detail-tabs');tabs.hidden=summaryFromRegister;
   if(!inBudgetEditor()){
     if(E('workspace').parentElement!==E('budget-workspace-home'))E('budget-workspace-home').append(E('workspace'));
@@ -2250,26 +2265,26 @@ function nav(){
   const grouped=(key,label,items)=>{if(items.length)groups.push({key,label,items});};
   direct('header',actual?'Budget Reference':'Budget Information');
   if(phasedPlan||page==='plan'&&LC.typeConfig(work))direct('phases','Execution Phases');
-  if(phasedPlan){if(phase)grouped('phase-cost','Phase Costs · '+(LC.phase(work,phase)?.name||phase),costItems.length?costItems:[['cost-template','Select Cost Items']]);}
+  if(phasedPlan){if(phase)grouped('phase-cost','Phase Costs · '+(LC.phase(work,phase)?.name||phase),costItems);}
   else if(!actual||work.mayEnterActualCosts!==false)grouped('costs',actual?'Actual Costs':'Budget Cost Elements',costItems);
   if(actual)direct('billing','Actual Billing & Collections');
   else if(phasedPlan)direct('billing','Expected Billing');
   else direct('billing','Expected Billing');
+  if(!actual&&phasedPlan&&ProjectBudgetCommercial.enabled(work)&&!work.boqPlan)direct('collections','Expected Collections');
   if(actual&&work.type===ProjectBudgetRental.TYPE)direct('rental-actual','Rental Actuals');
   if(!actual&&!phasedPlan&&work.type===ProjectBudgetRental.TYPE)direct('rental-setup','Rental Setup');
   if(LC.enabled(work))direct('phase-payments',actual?'Progress & Payments':'Payment Schedule');
-  grouped('cost-setup',actual?'Actual Cost Setup':'Cost Setup & Import',setupItems.filter(([k])=>!(k==='cost-template'&&phase&&costItems.length===0)));
+  grouped('cost-setup',actual?'Actual Cost Setup':'Cost Setup & Import',setupItems);
   grouped('review','Reports',reportItems);
-  const active=groups.find(g=>g.items.some(([k])=>k===section));
-  let opened=active&&!active.direct?active.key:null;
+  const active=groups.find(g=>g.key+'-menu'===section||g.items.some(([k])=>k===section));
+  const isolated=active&&!active.direct;
   const button=([k,v])=>'<button type="button" class="budget-nav-button" data-sec="'+esc(k)+'" aria-pressed="'+(section===k)+'">'+esc(v)+'</button>';
-  const paintTabs=()=>{
-   const parent=groups.find(g=>g.key===opened&&!g.direct);
-   tabs.innerHTML='<div class="budget-top-tabs" aria-label="Budget screens">'+groups.map(g=>g.direct?button(g.items[0]):'<button type="button" class="budget-nav-button" data-tab-group="'+esc(g.key)+'" aria-expanded="'+(opened===g.key)+'" aria-pressed="'+(active?.key===g.key)+'">'+esc(g.label)+' <span aria-hidden="true">⌄</span></button>').join('')+'</div>'+(parent?'<div class="budget-screen-subtabs" aria-label="'+esc(parent.label)+' screens">'+parent.items.map(button).join('')+'</div>':'');
-   tabs.querySelectorAll('[data-tab-group]').forEach(b=>b.onclick=()=>{opened=opened===b.dataset.tabGroup?null:b.dataset.tabGroup;paintTabs();});
-   tabs.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{if(b.dataset.sec===section)return;if(phasedPlan&&(!costKeys.includes(b.dataset.sec)&&b.dataset.sec!=='cost-template'||b.closest('.budget-screen-subtabs')&&opened==='cost-setup'))selectedCostPhase='';go(page,b.dataset.sec);});
-  };
-  paintTabs();
+  tabs.innerHTML=isolated?'<div class="budget-screen-subtabs" aria-label="'+esc(active.label)+' screens">'+active.items.map(button).join('')+'</div>':
+   '<div class="budget-top-tabs" aria-label="Budget screens">'+groups.filter(g=>g.key!=='phase-cost').map(g=>g.direct?button(g.items[0]):'<button type="button" class="budget-nav-button" data-tab-group="'+esc(g.key)+'" aria-pressed="false">'+esc(g.label)+' <span aria-hidden="true">›</span></button>').join('')+'</div>';
+  tabs.querySelectorAll('[data-tab-group]').forEach(b=>b.onclick=()=>go(page,b.dataset.tabGroup+'-menu',{phase:''}));
+  tabs.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{if(b.dataset.sec!==section)go(page,b.dataset.sec,{phase:active?.key==='phase-cost'?phase:''});});
+  E('budget-detail-close').textContent=budgetNavigationHistory.length&&!summaryFromRegister?'Back':'Back to Budget Register';
+  E('budget-detail-close').onclick=budgetBack;
   E('budget-detail-title').textContent=summaryFromRegister?'Budget Summary':page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
   E('budget-detail-caption').textContent=[work.version?budgetNumber(work):''].filter(Boolean).join(' · ');
   if(E('workspace').parentElement!==E('budget-editor-body'))E('budget-editor-body').append(E('workspace'));
@@ -2406,7 +2421,7 @@ function entries(){
   const detailedOnly=page==='plan'&&!billing;
   const canAdd=m=>(!detailedOnly||m==='Detailed')&&(!allRows.length||modes.size===1&&modes.has(mode(m)));
   const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+(detailedOnly?'Enter each cost item on its own detailed row. Scroll the table to see additional columns.':'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Enter each cost item on its own row. Scroll the table to see additional columns.')+(section==='assets'?' Enter useful life in years (e.g. 5), not months. Depreciation = (historical cost − residual value) ÷ useful life in years ÷ 12 × months of use × project allocation.':'')+(section==='labor'?' Enter one line per job title and the number of workers. Rates and hours are per worker. Monthly: salary ÷ 30 × calendar days × workers. Daily: wage × workdays × workers. Hourly: rate × hours per worker × workers. Other labor costs apply to each calculation. Previously saved legacy rows retain their original basis until you choose a new one.':'');
-  return '<section class="panel"><h2>'+esc(costCategoryLabel(work,section))+'</h2>'+(page==='actual'&&!(work.data.plan[section]||[]).length?'<p class="muted">Unbudgeted cost category — no estimated lines.</p>':'')+'<p class="muted">'+msg+'</p>'+(detailedOnly&&modes.has('Summary')?'<p class="danger" role="alert">Historical summary lines are retained; reconcile them before adding detailed costs. No data was deleted.</p>':modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':(detailedOnly?['Detailed']:['Monthly','Weekly','Detailed']).map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>'+(detailedOnly?'Add Cost Element':'Add '+m)+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
+  return '<section class="panel"><h2>'+esc(costCategoryLabel(work,section))+(currentCostPhase()?' · '+esc(LC.phase(work,currentCostPhase())?.name||currentCostPhase()):'')+'</h2>'+(page==='actual'&&!(work.data.plan[section]||[]).length?'<p class="muted">Unbudgeted cost category — no estimated lines.</p>':'')+'<p class="muted">'+msg+'</p>'+(detailedOnly&&modes.has('Summary')?'<p class="danger" role="alert">Historical summary lines are retained; reconcile them before adding detailed costs. No data was deleted.</p>':modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':(detailedOnly?['Detailed']:['Monthly','Weekly','Detailed']).map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>'+(detailedOnly?'Add Cost Element':'Add '+m)+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
 }
 function budgetGuideView(){
   if(page==='dashboard')return 'budgetDashboard';
@@ -2427,7 +2442,7 @@ let currentMaterialHistory;
 function renderBudgetMaterialHistory(){
   currentMaterialHistory?.reset();
   currentMaterialHistory=null;
-  if(section!=='materials'||!['plan','actual'].includes(page)||!window.createBudgetMaterialHistory)return;
+  if(section!=='materials'||!['plan','actual'].includes(page)||!window.createBudgetMaterialHistory||currentCostPhase())return;
   const host=document.createElement('section');host.className='panel';
   E('workspace').append(host);
   currentMaterialHistory=window.createBudgetMaterialHistory({host,rpc:liveRpc,getScope:()=>{
@@ -2502,6 +2517,10 @@ function renderWorkspace(){
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
   if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input))){if(summaryFromRegister){summaryFromRegister=false;readOnly=false;page='plan';section='register';}else section='header';}
   nav();const w=E('workspace');
+  if(inBudgetEditor()&&groupMenuKeys.includes(section)){
+   const caption=section==='phase-cost-menu'?'Budget Cost Elements · '+(LC.phase(work,currentCostPhase())?.name||''):section==='cost-setup-menu'?(page==='actual'?'Actual Cost Setup':'Cost Setup & Import'):section==='review-menu'?'Reports':page==='actual'?'Actual Costs':'Budget Cost Elements';
+   w.innerHTML='<section class="panel budget-menu-only"><h2>'+esc(caption)+'</h2>'+ (section==='phase-cost-menu'&&!categoryKeysFor(work,'plan').length?'<p class="muted">No cost categories selected. Return to Cost Setup &amp; Import to select categories.</p>':'')+'</section>';return;
+  }
   if(page==='phase-portfolio'){if(!allowedReportKinds().includes('company')){go('plan','register');return;}lifecyclePortfolio();return;}
   if(page==='reports'){
     const allowed=allowedReportKinds();
@@ -2619,6 +2638,8 @@ function renderWorkspace(){
     w.innerHTML=recordPanel()+lifecyclePaymentsPanel();bindRecord();bindLifecyclePayments();
   }else if(section==='rental-setup'||section==='rental-actual'){
     w.innerHTML=recordPanel()+rentalPanel();bindRecord();bindRental();
+  }else if(section==='collections'&&page==='plan'&&LC.enabled(work)&&ProjectBudgetCommercial.enabled(work)&&!work.boqPlan&&window.ProjectBudgetExpectedBilling){
+    w.replaceChildren();window.ProjectBudgetExpectedBilling.renderCollections({host:w,work,rpc:liveRpc});return;
   }else if(section==='billing'){
     if(page==='plan'&&ProjectBudgetCommercial.enabled(work)&&!work.boqPlan&&window.ProjectBudgetExpectedBilling&&LC.enabled(work)){
       w.innerHTML=recordPanel();bindRecord();window.ProjectBudgetExpectedBilling.render({host:w,work,rpc:liveRpc,locked:budgetEditorLocked(),onHeader:()=>go('plan','header')});

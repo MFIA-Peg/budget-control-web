@@ -30,13 +30,6 @@ function render({host,work,rpc,locked,onRender,onHeader}){
  el('small','Commercial terms are maintained in Budget Information.',actions).className='muted';
  const help=el('p',work.advanceEnabled==='Yes'?'The advance invoice is the first row and is included in the total number of invoices.':'Enter the number of expected invoices. These are draft forecast references, not issued tax invoices.',pane);help.className='muted';
  const tableHost=el('div',null,pane),summaryHost=el('div',null,pane),foot=el('div',null,pane);summaryHost.className='expected-billing-summary';summaryHost.setAttribute('aria-live','polite');foot.className='expected-billing-totals';
- const collections=el('section',null,pane);collections.className='expected-collections';el('h3','Expected Collections',collections);
- const collectionWrap=el('div',null,collections);collectionWrap.className='cost-scroll expected-collections-scroll';
- const collectionTable=el('table',null,collectionWrap);collectionTable.className='cost-entry expected-collections-table';collectionTable.setAttribute('aria-label','Expected Collections');
- const collectionHead=el('tr',null,el('thead',null,collectionTable));['Invoice reference','Expected invoice date','Expected collection date','Expected collection (SAR)'].forEach(label=>el('th',label,collectionHead).scope='col');
- const collectionBody=el('tbody',null,collectionTable),collectionFooter=el('div',null,collections);collectionFooter.className='collection-total';collectionFooter.setAttribute('aria-live','polite');
- function collectionRows(entries){collectionBody.replaceChildren();let total=0,pending=0;for(const item of entries){const row=el('tr',null,collectionBody);[item.ref||'—',item.date||'—',item.due||'Pending',item.amount===null?'—':fmt(item.amount)].forEach(x=>el('td',x,row));if(item.amount===null)pending++;else total+=C.money(item.amount);}collectionFooter.textContent='Total expected collections: '+fmt(total/100)+' SAR'+(pending?' · '+pending+' amount(s) pending':'');}
-
  const btn=(parent,label,fn)=>{const b=el('button',label,parent);b.type='button';b.onclick=fn;return b;};
  const resizeNumeric=x=>{if(x.type==='number')x.style.minWidth=Math.max(94,Math.ceil(x.value.length*8.5+44))+'px';};
  const input=(parent,label,type,value,readOnly=false)=>{const x=el('input',null,parent);x.type=type;x.value=value??'';x.setAttribute('aria-label',label);x.disabled=locked||readOnly;if(type==='number'){x.min='0';x.step='any';resizeNumeric(x);x.addEventListener('input',()=>resizeNumeric(x));}return x;};
@@ -47,17 +40,15 @@ function render({host,work,rpc,locked,onRender,onHeader}){
  function updateBalances(){const totals=new Map();for(const r of regular(work))for(const x of r.poInvoiceItems||[]){const code=x.phaseCode||r.phaseId,key=code+':'+x.lineId;totals.set(key,(totals.get(key)||0)+num(x.quantity));}for(const {node,key,planned} of balanceNodes){const left=Math.round((planned-(totals.get(key)||0))*1e6)/1e6;node.textContent='Remaining: '+left.toLocaleString('en-US',{maximumFractionDigits:6});node.classList.toggle('exceeded',left<0);}}
  function calculate(){
   updateBalances();
-  try{const p=preparePreview(work,model),by=new Map(p.rows.map(r=>[r.invoice,r])),sum=[0,0,0,0,0,0],missing=[false,false,false,false,false,false],receipts=[];
+  try{const p=preparePreview(work,model),by=new Map(p.rows.map(r=>[r.invoice,r])),sum=[0,0,0,0,0,0],missing=[false,false,false,false,false,false];
    for(const v of views){const r=v.row,z=by.get(r.invoice)||r,adv=r.kind===ADV,amount=adv?num(z.gross??p.advance/100):num(r.gross),hold=adv?0:(nz(z.hold)?C.mul(C.money(amount),C.percent(z.hold,'Retention percentage'))/100:0),recovery=adv?0:num(z.advance),net=amount-hold-recovery,vat=nz(z.vatAmount)?num(z.vatAmount)-num(z.advanceVatApplied):null,grand=vat===null?null:net+vat;
     v.pct.value=adv?(p.contractBase?Math.round(amount*1000000/p.contractBase)/100:0):(['PO Details','Measured'].includes(r.invoiceInputMode)?(p.contractBase?Math.round(amount*1000000/p.contractBase)/100:0):v.pct.value);
     resizeNumeric(v.pct);const values=[amount,hold,recovery,net,vat,grand];v.cells.forEach((c,i)=>{c.textContent=values[i]===null?'—':fmt(values[i]);if(values[i]===null)missing[i]=true;else sum[i]+=C.money(values[i]);});
-    const invoiceDate=adv?work.advanceInvoiceDate:r.date,dates=C.dateTerms(work,{...r,date:invoiceDate},adv),due=invoiceDate&&dates.due>=invoiceDate?dates.due:'';
-    receipts.push({ref:r.invoice,date:invoiceDate,due,amount:amount>0&&grand!==null?grand:null});
     if(v.phaseLabel)v.phaseLabel.textContent=detailPhases(r,model).map(p=>p.name).join(', ')||'Enter quantities in the details';if(v.due)v.due.textContent=z.due?'Collection '+z.due:'Collection date pending';if(v.detailTotal)v.detailTotal.textContent='Base invoice value before deductions: '+fmt(amount)+' SAR';if(v.detailTotals)v.detailTotals.forEach((cell,i)=>{const value=[net,vat,grand][i];cell.textContent=value===null?'—':fmt(value)+' SAR';});
    }
-   collectionRows(receipts);footerCells.forEach((c,i)=>c.textContent=missing[i]?'—':fmt(sum[i]/100));const excess=p.max-p.regularValue;foot.textContent='Regular invoices: '+fmt(p.regularValue/100)+' SAR · Advance invoice: '+fmt(p.advance/100)+' SAR · Remaining regular contract allocation: '+fmt(excess/100)+' SAR';
+   footerCells.forEach((c,i)=>c.textContent=missing[i]?'—':fmt(sum[i]/100));const excess=p.max-p.regularValue;foot.textContent='Regular invoices: '+fmt(p.regularValue/100)+' SAR · Advance invoice: '+fmt(p.advance/100)+' SAR · Remaining regular contract allocation: '+fmt(excess/100)+' SAR';
    status.textContent=excess<0?'Expected regular invoices exceed the contract value.':(!ready?'Loading contract quantities…':modelLoadError);status.className=excess<0||modelLoadError?'danger':'muted';
-  }catch(e){for(const v of views){v.cells.forEach(c=>c.textContent='—');v.detailTotals?.forEach(c=>c.textContent='—');if(v.detailTotal)v.detailTotal.textContent='Base invoice value unavailable';}footerCells.forEach(c=>c.textContent='—');collectionRows(views.map(({row:r})=>({ref:r.invoice,date:r.kind===ADV?work.advanceInvoiceDate:r.date,due:'',amount:null})));foot.textContent='';status.textContent=e.message;status.className='danger';}
+  }catch(e){for(const v of views){v.cells.forEach(c=>c.textContent='—');v.detailTotals?.forEach(c=>c.textContent='—');if(v.detailTotal)v.detailTotal.textContent='Base invoice value unavailable';}footerCells.forEach(c=>c.textContent='—');foot.textContent='';status.textContent=e.message;status.className='danger';}
  }
  function renderTable(){
   tableHost.replaceChildren();summaryHost.replaceChildren();views=[];footerCells=[];balanceNodes=[];const wrap=el('div',null,tableHost);wrap.className='cost-scroll expected-billing-scroll';const t=el('table',null,wrap);t.className='cost-entry expected-billing-table';const showDetailColumn=unitRate(work)||C.measured(work)||regular(work).some(r=>r.invoiceInputMode==='PO Details');const headers=['Details','Preliminary invoice no.','Type','Execution phase','Expected invoice date','Invoice % of contract','Base invoice value','Retention deduction','Advance recovery','Net before VAT','VAT on net invoice','Grand total incl. VAT'];const h=el('tr',null,el('thead',null,t));headers.forEach((x,i)=>{const th=el('th',x,h);th.scope='col';if(!showDetailColumn&&i===0)th.hidden=true;});const tb=el('tbody',null,t);
@@ -88,5 +79,32 @@ function render({host,work,rpc,locked,onRender,onHeader}){
  else{ready=true;renderTable();}
  renderTable();
 }
-root.ProjectBudgetExpectedBilling=Object.freeze({render,proposed,detailAmount,preparePreview});
+function renderCollections({host,work,rpc}){
+ const pane=el('section',null,host);pane.className='panel expected-collections';el('h2','Expected Collections',pane);
+ const status=el('p','',pane);status.setAttribute('role','status');
+ const wrap=el('div',null,pane);wrap.className='cost-scroll expected-collections-scroll';
+ const t=el('table',null,wrap);t.className='cost-entry expected-collections-table';t.setAttribute('aria-label','Expected Collections');
+ const h=el('tr',null,el('thead',null,t));['Invoice reference','Expected invoice date','Expected collection date','Expected collection (SAR)'].forEach(label=>el('th',label,h).scope='col');
+ const tb=el('tbody',null,t),foot=el('div',null,pane);foot.className='collection-total';foot.setAttribute('aria-live','polite');
+ const snapshot=structuredClone(work),rows=snapshot.data.plan.billing||[];
+ if(snapshot.advanceEnabled==='Yes'&&!rows.some(x=>x.kind===ADV)){try{const terms=C.terms(snapshot),amount=(terms.advanceTarget??C.mul(terms.before||0,terms.advance))/100;rows.unshift({mode:'Detailed',kind:ADV,invoice:'DRAFT-ADV',date:snapshot.advanceInvoiceDate||'',gross:amount});}catch{}}
+ snapshot.data.plan.billing=rows;
+ const visible=[...rows.filter(x=>x.kind===ADV),...rows.filter(x=>x.kind===INV)];
+ function paint(model){
+  if(!pane.isConnected)return;tb.replaceChildren();let total=0,pending=0,preview,calcError='';
+  try{preview=preparePreview(snapshot,model);}catch(e){calcError=e.message;}
+  const by=new Map((preview?.rows||[]).map(x=>[x.invoice,x]));
+  for(const r of visible){
+    const adv=r.kind===ADV,z=by.get(r.invoice),date=adv?snapshot.advanceInvoiceDate:r.date,dates=C.dateTerms(snapshot,{...r,date},adv),due=date&&dates.due>=date?dates.due:'';
+    const value=preview&&z&&num(r.gross)>0&&nz(z.netCollectibleWithVat)?num(z.netCollectibleWithVat):null;
+    const tr=el('tr',null,tb);[r.invoice||'—',date||'—',due||'Pending',value===null?'—':fmt(value)].forEach(x=>el('td',x,tr));if(value===null)pending++;else total+=C.money(value);
+  }
+  if(!visible.length){const tr=el('tr',null,tb);el('td','No expected invoices. Create them in Expected Billing.',tr).colSpan=4;}
+  status.textContent=calcError;status.className=calcError?'danger':'muted';foot.textContent='Total expected collections: '+fmt(total/100)+' SAR'+(pending?' · '+pending+' amount(s) pending':'');
+ }
+ const requiresMatrix=visible.some(r=>r.invoiceInputMode==='PO Details'||r.invoiceInputMode==='Contract Percentage');
+ if(work.version&&requiresMatrix){status.textContent='Loading expected collections…';rpc('project_budget_po_quantity_matrix',{p_budget:work.id}).then(m=>paint(m.configured?m:{rows:[],phases:[]})).catch(e=>{if(pane.isConnected){status.textContent=e.message;status.className='danger';}});}
+ else paint({rows:[],phases:[]});
+}
+root.ProjectBudgetExpectedBilling=Object.freeze({render,renderCollections,proposed,detailAmount,preparePreview});
 })(typeof window==='object'?window:globalThis);
