@@ -36,7 +36,9 @@
   return true;
  }
  function addPhase(o,kind='',name=''){
-  const l=o.projectLifecycle,c=typeConfig(o);if(!l||!c||l.phases.length>=50||l.nextPhase>999)throw Error('Up to 50 project phases are supported.');
+  const l=o.projectLifecycle,c=typeConfig(o);if(!l||!c||l.phases.length>=50)throw Error('Up to 50 project phases are supported.');
+  if(!l.phases.length){if(anyPhaseReference(o))throw Error('Reconcile linked phase entries before starting a new phase sequence.');l.nextPhase=1;}
+  if(l.nextPhase>999)throw Error('Up to 999 phase codes are supported.');
   const code='P'+String(l.nextPhase++).padStart(3,'0');
   l.phases.push({code,name:name||'',kind:kind||c.kinds[0],start:'',end:'',billingPct:'',invoiceDate:'',deliverable:''});
   return code;
@@ -49,7 +51,18 @@
   if(o.type===TYPES[2]&&l.mode==='Local supply')list=[['Procurement','Procurement'],['Local transport','Logistics / import'],['Delivery & acceptance','Delivery / acceptance']];
   list.forEach(([name,kind])=>addPhase(o,kind,name));
  }
- function inUse(o,code){return ['plan','actual'].some(l=>Object.values(o.data?.[l]||{}).some(rows=>Array.isArray(rows)&&rows.some(r=>r.phaseId===code)))||(o.projectLifecycle?.payments||[]).some(r=>r.phaseId===code)||(o.projectLifecycleActual?.payments||[]).some(r=>r.phaseId===code);}
+ function hasPhaseReference(o,match){
+  return ['plan','actual'].some(l=>Object.values(o.data?.[l]||{}).some(rows=>Array.isArray(rows)&&rows.some(r=>match(r.phaseId))))||(o.projectLifecycle?.payments||[]).some(r=>match(r.phaseId))||(o.projectLifecycleActual?.payments||[]).some(r=>match(r.phaseId))||Object.keys(o.projectLifecycleActual?.progress||{}).some(match);
+ }
+ function anyPhaseReference(o){return hasPhaseReference(o,Boolean);}
+ function inUse(o,code){return hasPhaseReference(o,id=>id===code);}
+ function removePhase(o,code){
+  const l=o.projectLifecycle,i=l?.phases?.findIndex(p=>p.code===code)??-1;
+  if(i<0||inUse(o,code))return false;
+  l.phases.splice(i,1);
+  if(!l.phases.length&&!anyPhaseReference(o))l.nextPhase=1;
+  return true;
+ }
  function assignPhase(o,r,key,strict=false){
   if(!enabled(o))return r.phaseId||'';
   const ps=phaseRows(o);
@@ -140,5 +153,5 @@
   if(measured)C.validatePricing(o,rows);
   return rows;
  };
- root.ProjectBudgetLifecycle=Object.freeze({TYPES,typeConfig,enabled,phaseRows,phase,choices,create,populated,resetType,addPhase,suggest,inUse,assignPhase,syncCostPhase,validate,validatePayments,validateProgress,billingRows,validDate});
+ root.ProjectBudgetLifecycle=Object.freeze({TYPES,typeConfig,enabled,phaseRows,phase,choices,create,populated,resetType,addPhase,suggest,inUse,removePhase,assignPhase,syncCostPhase,validate,validatePayments,validateProgress,billingRows,validDate});
 })(typeof window==='object'?window:globalThis);
