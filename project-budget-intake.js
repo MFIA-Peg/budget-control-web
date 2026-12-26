@@ -144,7 +144,7 @@
   if(!independentRef&&Number(o.contract_value)>0&&Number.isFinite(Number(o.contract_value)))work.projectValueBeforeVat=Number(o.contract_value);
   const ids=independentRef?{independentReference:true,sourceCustomerId:o.customer_id,sourceProjectId:o.project_id,sharedReferenceOrderId:o.id,referenceCompanyName:o.company_name||'',referenceDepartmentName:o.department_name||''}:{companyId:o.company_id||work.companyId,departmentId:o.department_id||work.departmentId,department:o.department};
   Object.assign(work,{...ids,sharedOrderId:o.id,clientPurchaseRequestNumber:o.erp_code||o.code||'',po:o.po||o.order_number,customer,project,orderStatus:STATUS_PO,
-   poDate:same(previousOrder,o.id)?(work.poDate||o.client_po_date||''):(o.client_po_date||work.poDate||''),
+   poDate:sameOrder?(work.poDate||o.client_po_date||''):(o.client_po_date||''),
    projectStart:(sameOrder&&work.projectStart)||o.project_definition_start||o.project_start||'',projectEnd:(sameOrder&&work.projectEnd)||o.project_definition_end||o.project_end||'',projectDelivery:(sameOrder&&work.projectDelivery)||o.delivery_date||'',projectFinalPayment:(sameOrder&&work.projectFinalPayment)||o.final_payment_date||'',projectCategory:sameOrder&&work.type?work.type:(o.project_category||(!previousOrder?work.type:'')||''),type:sameOrder&&work.type?work.type:(o.project_category||(!previousOrder?work.type:'')||'')});
  }
  function hydrateProject(s){
@@ -161,7 +161,9 @@
  }
  function applyEstimate(s){
   if(!hydrateProject(s))return false;
+  const wasReceived=work.sharedOrderId!=null||work.sharedReferenceOrderId!=null;
   Object.assign(work,{sharedOrderId:null,sharedReferenceOrderId:null,clientPurchaseRequestNumber:'',po:'',poDate:'',orderStatus:STATUS_PRE});
+  if(wasReceived)Object.assign(work,{projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:''});
   return true;
  }
  function reconcile(s){
@@ -307,8 +309,9 @@
   const s=state(work.id);populate(s);
   if(value===documentStatus(work))return;
   s.mode=value===STATUS_PRE?'estimate':'received';s.order=null;
+  const wasReceived=work.sharedOrderId!=null||work.sharedReferenceOrderId!=null;
   work.sharedOrderId=null;work.clientPurchaseRequestNumber=work.ref;
-  if(s.mode==='estimate'){work.orderStatus=STATUS_PRE;work.po='';work.poDate='';if(s.project)applyEstimate(s);}
+  if(s.mode==='estimate'){work.orderStatus=STATUS_PRE;work.po='';work.poDate='';if(s.project)applyEstimate(s);if(wasReceived)Object.assign(work,{projectStart:'',projectEnd:'',projectDelivery:'',projectFinalPayment:''});}
   else{work.orderStatus=STATUS_PO;work.po='';work.poDate='';if(s.project)hydrateProject(s);}
   render();
  };

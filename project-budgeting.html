@@ -11,7 +11,7 @@
 <script src="./project-budgeting-rental.js?v=2"></script>
 <script src="./project-budgeting-rental-ui.js?v=4"></script>
 <script src="./project-budget-lifecycle.js?v=3"></script>
-<script src="./project-budget-lifecycle-ui.js?v=2"></script>
+<script src="./project-budget-lifecycle-ui.js?v=4"></script>
 <script src="./project-master-budget.js?v=3"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -40,6 +40,14 @@
 .dashboard-chart-metrics dt{font-size:.74rem;color:#37536d}
 .dashboard-chart-metrics dd{margin:0;color:#14324e;font-size:.84rem;font-weight:650;overflow-wrap:anywhere}
 .chart-axis-labels{font-size:.76rem;margin:.35rem 0}.dashboard-filter-menu{max-height:24rem;overflow:auto;display:grid;gap:5px;margin:5px 0;padding:10px}.dashboard-filter-menu>button{text-align:left}.dashboard-filter-menu summary{cursor:pointer}
+
+.erp-form-groups.erp-budget-top-groups{grid-template-columns:repeat(3,minmax(0,1fr));align-items:start}
+.erp-budget-top-groups>.budget-top-commercial{grid-column:span 2}
+.budget-top-commercial>.erp-field-stack>.erp-form-groups{grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.budget-top-commercial>.erp-field-stack>.erp-form-groups>.erp-form-group:last-child{grid-column:1/-1}
+@media(min-width:1900px){.budget-top-commercial>.erp-field-stack>.erp-form-groups{grid-template-columns:repeat(3,minmax(0,1fr))}.budget-top-commercial>.erp-field-stack>.erp-form-groups>.erp-form-group:last-child{grid-column:auto}}
+@media(max-width:1150px){.erp-form-groups.erp-budget-top-groups{grid-template-columns:repeat(2,minmax(0,1fr))}.erp-budget-top-groups>.budget-top-commercial{grid-column:1/-1}}
+@media(max-width:680px){.erp-form-groups.erp-budget-top-groups,.budget-top-commercial>.erp-field-stack>.erp-form-groups{grid-template-columns:minmax(0,1fr)}.erp-budget-top-groups>.budget-top-commercial{grid-column:auto}}
 </style><link rel="stylesheet" href="./power-energy-brand.css?v=2"><link rel="stylesheet" href="./project-budget-register.css?v=2"><link rel="stylesheet" href="./project-budget-form-layout.css?v=3">
 <script defer src="./workspace-user-name.js?v=1"></script>
 </head><body>
@@ -2109,7 +2117,8 @@ function header(){
   const identity=F(['customer','Customer'],['project','Project'],['orderStatus','Purchase order status',[STATUS_PO,STATUS_PRE]],['po','Client Purchase Order No.'],['type','Budget Cost / Project Category',projects],['requestRef','Client Purchase Request Number (ERP / estimate reference)']).map(renderField).join('')+'<label class="field">Department<input type="text" data-key="department" list="department-options" aria-describedby="department-help" value="'+esc(work.department||'')+'"'+(page==='plan'?' required':' readonly')+' autocomplete="off"><small id="department-help" class="muted">'+(page==='plan'?'Default for new cost lines. You can change the executing department on each line.':'Set in the budget’s Request Details.')+'</small></label><datalist id="department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist>';
   const schedule=F(['poDate','Client Purchase Order Date','date'],['projectStart','Project Start Date','date'],['projectDelivery','Customer Delivery Date','date'],['projectFinalPayment','Expected Final Payment Date','date'],['projectEnd','Project Closure Date','date']).map(renderField).join('');
   const values=F(['projectValueBeforeVat','Project Value Before VAT','number'],...commercialHeaderFields(),...(ProjectBudgetCommercial.enabled(work)?[]:[['advancePct','Advance Payment (%)','number'],['retentionPct','Retention (%)','number']])).map(renderField).join('');
-  return '<section class="panel erp-information"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p>'+formGroups([formGroup('1. Project reference',identity)])+'</section>'+lifecyclePanel()+'<section class="panel erp-information">'+formGroups([formGroup('2. Project schedule',schedule),formGroup('3. Contract value',values)])+'<div class="erp-note"><p id="order-reference-help" class="muted order-reference-help">When the purchase order arrives, enter its date. The date starts the budget period.</p><p id="billing-terms-help" class="muted">Advance and retention are based on pre-tax amounts. VAT on an already taxed advance is adjusted separately; receipts remain distinct.</p></div></section>'+ (ProjectBudgetCommercial.enabled(work)?'<section class="panel erp-commercial"><h3>Commercial Terms</h3>'+commercialTermsPanel()+'</section>':page==='plan'&&!budgetEditorLocked()?'<section class="panel"><button type="button" id="upgrade-commercial">Use calculated commercial terms</button><p class="muted">Upgrade this editable draft without changing its issued invoices or actual receipts.</p></section>':'');
+  const commercial=ProjectBudgetCommercial.enabled(work)?'<section class="erp-form-group budget-top-commercial"><h3>Commercial Terms</h3><div class="erp-field-stack">'+commercialTermsPanel()+'</div></section>':page==='plan'&&!budgetEditorLocked()?'<section class="erp-form-group budget-top-commercial"><h3>Commercial Terms</h3><div class="erp-field-stack"><button type="button" id="upgrade-commercial">Use calculated commercial terms</button><p class="muted">Upgrade this editable draft without changing its issued invoices or actual receipts.</p></div></section>':'';
+  return '<section class="panel erp-information"><h2>'+(page==='plan'?'Budget Information':'Actual Costs Information')+'</h2><p class="muted">'+legend+'</p><div class="erp-form-groups erp-budget-top-groups">'+formGroup('1. Project reference',identity)+formGroup('2. Project schedule',schedule)+formGroup('3. Contract value',values)+lifecycleContractGroup()+commercial+'</div><p id="order-reference-help" class="muted order-reference-help">'+(documentStatus(work)===STATUS_PRE?'Enter planned dates while awaiting the client purchase order.':'Dates are taken from the selected client purchase order and can be adjusted for this budget without changing the order.')+'</p><div class="erp-note"><p id="billing-terms-help" class="muted">Advance and retention are based on pre-tax amounts. VAT on an already taxed advance is adjusted separately; receipts remain distinct.</p></div></section>'+lifecyclePanel();
 }
 
 function totals(){
@@ -2302,7 +2311,7 @@ function renderWorkspace(){
     if(!ProjectBudgetCommercial.enabled(work)){
       const termFields=['advancePct','retentionPct'].map(k=>w.querySelector('[data-key="'+k+'"]').closest('label'));
       const advanced=document.createElement('details'),summary=document.createElement('summary');summary.textContent='Advanced billing terms';
-      advanced.append(summary,...termFields);w.querySelector('[data-key="poDate"]').closest('.erp-form-groups').after(advanced);
+      advanced.append(summary,...termFields);w.querySelector('[data-key="projectValueBeforeVat"]').closest('.erp-form-groups').after(advanced);
     }
     E('upgrade-commercial')?.addEventListener('click',()=>{
       if(!confirm('Calculate this draft using the new commercial terms? Review invoice dates, rates and amounts before saving. Actual receipts will not change.'))return;
@@ -2819,7 +2828,7 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=18"></script>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=19"></script>
 <script>
 (()=>{const enhance=window.enhancePortalDropdowns;if(!enhance)return;
  const pending=new Set();let scheduled=false;
