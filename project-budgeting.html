@@ -48,9 +48,9 @@
 <script src="./project-budgeting-rental.js?v=2"></script>
 <script src="./project-budgeting-rental-ui.js?v=4"></script>
 <script src="./project-budget-lifecycle.js?v=phase-weighted-billing-20261226"></script>
-<script src="./project-budget-lifecycle-ui.js?v=screen-cleanup-20261226"></script>
+<script src="./project-budget-lifecycle-ui.js?v=quantities-below-info-20261226"></script>
 <script src="./project-master-budget.js?v=3"></script>
-<link rel="stylesheet" href="./project-budget-boq.css?v=fullpage-20261226"><script src="./project-budget-boq-excel.js?v=item-rate-20261226"></script><script src="./project-budget-boq-ui.js?v=screen-cleanup-20261226"></script><script src="./project-budget-po-quantities.js?v=screen-cleanup-20261226"></script><script src="./project-budget-expected-billing.js?v=screen-cleanup-20261226"></script>
+<link rel="stylesheet" href="./project-budget-boq.css?v=fullpage-20261226"><script src="./project-budget-boq-excel.js?v=item-rate-20261226"></script><script src="./project-budget-boq-ui.js?v=quantities-below-info-20261226"></script><script src="./project-budget-po-quantities.js?v=quantities-below-info-20261226"></script><script src="./project-budget-expected-billing.js?v=quantities-below-info-20261226"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
 #workspace,.charts .panel{min-width:0}.primary{background:#174d86;color:#fff;border-color:#174d86}.primary:hover{background:#123f71}.record-bar{display:grid;grid-template-columns:1fr auto;align-items:center;gap:10px}.record-bar p{margin:0}.record-bar #save-status{grid-column:1/-1}.kpi{padding:10px;background:#f2f7fc;border:1px solid #dce8f3;border-radius:8px}.kpi span,.kpi strong{display:block}.kpi span{font-size:.83rem;color:#405b74}.kpis{margin-block:14px}.charts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px}.charts .panel{margin-bottom:0}.legend span{display:inline-block;margin-right:10px}.legend span::before{content:"";display:inline-block;width:9px;height:9px;background:#1f5898;margin-right:4px}.legend span+span::before{background:#00796d}svg{display:block}.report-buttons{margin:10px 0}.record-bar .actions{align-items:end}@media(max-width:760px){.record-bar,.charts{grid-template-columns:minmax(0,1fr)}}@media print{header,nav,footer,.intro,.report-buttons,#workspace>section:first-child{display:none}.layout{display:block}.panel{border:0;box-shadow:none}.kpis{display:grid;grid-template-columns:repeat(3,1fr)}main{padding:0}}#nav{padding:10px}.main-tabs,.sub{display:flex;justify-content:flex-start;gap:8px;overflow-x:auto;white-space:nowrap;padding:4px 3px 6px}.main-tabs>button,.sub>button,#nav .sub>button{width:auto;margin:0;flex:none;white-space:nowrap}.sub{border-top:1px solid #dce5ee;margin-top:3px}.cost-scroll{max-width:100%;overflow:auto;margin-top:14px;border:1px solid #d7e3f0;border-radius:8px;scrollbar-width:auto}.cost-entry,.register{width:100%;border-collapse:separate;border-spacing:0;white-space:nowrap}.cost-entry td,.cost-entry th,.register td,.register th{text-align:left;vertical-align:middle;border-bottom:1px solid #dce5ee;padding:7px 9px}.cost-entry thead th,.register thead th{background:#e7f0fa;color:#173b61}.cost-entry tbody th{position:sticky;left:0;background:#f4f8fc;z-index:1;box-shadow:1px 0 #dce5ee}.cost-entry tbody th small{display:block;font-weight:400}.cost-entry td .field{position:relative;min-width:148px;display:block}.cost-entry td .field input,.cost-entry td .field select,.cost-entry td>input{min-height:38px}.cost-entry td>input{width:115px;text-align:center;border-radius:6px;border:1px solid #aabed3}.cost-entry tbody tr:nth-child(even),.register tbody tr:nth-child(even){background:#f5f8fc}.register-head,.row-actions{display:flex;flex-wrap:nowrap;align-items:center;gap:8px}.register-head{justify-content:space-between;flex-wrap:wrap}.register-head h2{margin:0}.status{display:inline-block;padding:3px 9px;border-radius:14px;font-weight:650}.status.approved{background:#dff3e6;color:#115333}.status.pending{background:#fff0d2;color:#754700}button:disabled{opacity:.55;cursor:not-allowed}.sr-only{position:absolute;top:0;left:0;clip-path:inset(50%);width:1px;height:1px;overflow:hidden;white-space:nowrap}@media(max-width:760px){.main-tabs>button,#nav .sub>button{font-size:.85rem;padding:7px 9px}.main-tabs{gap:5px}}@media print{#nav{display:none}} body{min-width:0}#workspace,.panel{min-width:0}.filter-grid{grid-template-columns:repeat(auto-fit,minmax(188px,1fr));margin-bottom:12px}.report-chart{border:1px solid #dce8f3;border-radius:8px;padding:12px;margin:14px 0;break-inside:avoid}.rbar{display:grid;grid-template-columns:minmax(125px,1fr) minmax(0,3fr);gap:12px;border-top:1px solid #e3edf5;padding:7px 0;align-items:center}.bar-line{display:grid;grid-template-columns:minmax(35px,1fr) auto;align-items:center;gap:8px}.bar-line small{white-space:nowrap;font-variant-numeric:tabular-nums}.bar-track{height:10px;background:#edf2f8;border-radius:4px}.bar-track span{display:block;height:10px;border-radius:4px;background:#1f5898}.bar-line.is-actual span{background:#00796d}.table th,.table td{white-space:nowrap}.order-reference-help{font-weight:400}.chart-count{margin:5px 0 0}@media(max-width:520px){.rbar{grid-template-columns:1fr;gap:3px}.filter-grid{grid-template-columns:1fr}}.order-facts{margin:16px 0 20px;padding:14px;border:1px solid #dce8f3;border-radius:8px}.order-facts .kpi strong{font-size:.96rem;overflow-wrap:anywhere}@media print{.order-facts{break-inside:avoid}}.column-scroll{max-width:100%;overflow-x:auto;padding:20px 3px 3px}.column-frame{--plot-height:196px;width:100%;min-width:calc(68px + var(--groups) * 118px);display:grid;grid-template-columns:60px minmax(0,1fr)}.column-axis{height:var(--plot-height);position:relative;text-align:right;font-size:.76rem;color:#46617c;font-variant-numeric:tabular-nums}.axis-unit{position:absolute;right:9px;top:-20px;font-weight:700}.axis-tick{position:absolute;right:9px;transform:translateY(-50%)}.column-groups{display:grid;grid-template-columns:repeat(var(--groups),minmax(0,1fr));position:relative}.column-grid{position:absolute;inset:0 0 auto;height:var(--plot-height);border-left:1px solid #a5bed8;pointer-events:none}.column-gridline,.column-zero{position:absolute;width:100%;border-top:1px solid #deE9f2}.column-zero{border-color:#8caac9}.column-group{display:grid;grid-template-rows:var(--plot-height) auto;min-width:0;position:relative}.column-track{position:relative}.report-column{position:absolute;width:min(28%,40px);background:#1f5898;border-radius:4px 4px 0 0;print-color-adjust:exact;-webkit-print-color-adjust:exact}.report-column.estimate{right:calc(50% + 2px)}.report-column.actual{left:calc(50% + 2px);background:#00796d}.column-caption{padding:8px 4px 0;text-align:center;line-height:1.25;overflow-wrap:anywhere;font-size:.83rem;font-weight:650;color:#24415e}@media print{.column-scroll{overflow:visible}.column-frame{min-width:0;--plot-height:150px}.column-caption{font-size:8pt}.report-chart{break-inside:avoid}}
@@ -128,6 +128,26 @@
 #budget-detail-tabs .budget-nav-button[aria-expanded=true]{box-shadow:inset 0 -2px #174d86}
 #workspace .erp-information .portal-dropdown__button{white-space:normal;overflow-wrap:anywhere;text-overflow:clip;height:auto;min-height:34px;padding-right:26px}
 #budget-detail-tabs .budget-nav-button[aria-pressed=true]{background:#174d86;color:#fff;border-color:#174d86}
+</style><style>
+/* Expected invoice quantities: compact, centered numeric fields, wrapped labels. */
+.expected-billing .expected-invoice-items th,.expected-billing .expected-invoice-items td{padding:3px 4px;line-height:1.2;vertical-align:middle}
+.expected-billing .expected-invoice-items th{white-space:normal;overflow-wrap:anywhere;word-break:normal;text-align:center}
+.expected-billing .expected-invoice-items th:nth-child(n+5){min-width:82px;max-width:118px;width:100px}
+.expected-billing .expected-invoice-items td:nth-child(n+5){min-width:82px;text-align:center;white-space:nowrap;overflow-wrap:normal;font-variant-numeric:tabular-nums}
+.expected-billing .expected-invoice-items td:nth-child(3){min-width:125px;max-width:182px;white-space:normal;text-align:left;overflow-wrap:anywhere}
+.expected-billing .expected-invoice-items td:nth-child(4){text-align:center}
+.expected-billing .expected-invoice-items .expected-active-phase input[type=number]{display:block;margin:2px auto;min-height:32px;height:32px;width:80px;padding:3px 4px;text-align:center;font-variant-numeric:tabular-nums}
+.expected-billing .expected-invoice-items .expected-active-phase small{text-align:center;white-space:nowrap;line-height:1.2}
+.expected-billing .expected-invoice-items .expected-phase-balance{margin-top:2px}
+</style>
+<style>
+.expected-billing .expected-detail-footer{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-top:8px}
+.expected-billing .expected-detail-footer>p{margin:4px 0;font-size:12px}
+.expected-billing .expected-detail-totals{width:min(100%,370px);border-collapse:collapse;background:#fff;border:1px solid #dce5ee;font-size:13px;margin-left:auto}
+.expected-billing .expected-detail-totals th,.expected-billing .expected-detail-totals td{padding:5px 8px!important;border-bottom:1px solid #dce5ee;font-size:12px}
+.expected-billing .expected-detail-totals th{text-align:left;font-weight:600;white-space:normal}
+.expected-billing .expected-detail-totals td{text-align:center;white-space:nowrap;min-width:145px;font-variant-numeric:tabular-nums}
+.expected-billing .expected-detail-totals .grand-total{background:#e7f0fa;color:#173b61;font-weight:700}
 </style></head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
 <header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><div><span data-workspace-user hidden aria-label="Signed-in user">Signed in as <strong></strong></span><button type="button" id="budget-demo" class="erp-demo-opener" aria-haspopup="dialog">▶ Demo</button> <a class="budget-home-button" href="./">Workspace Home</a></div></header>
@@ -679,7 +699,7 @@ function budgetValue(o,inclusive=false){
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':'Save')+'</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save keeps this screen open. Back to Budget Register closes the editor; unsaved changes require confirmation.')+'</p></section>';
+  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':section==='header'?'Save Budget':'Save')+'</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save keeps this screen open. Back to Budget Register closes the editor; unsaved changes require confirmation.')+'</p></section>';
 }
 async function applyBOQForecast(projected){
  if(page!=='plan'||budgetEditorLocked()||!work.version)throw Error('Open an editable saved budget.');
@@ -2145,6 +2165,17 @@ function beginBudgetEditor(o,lane){
   const first=lane==='actual'?(work.mayEnterActualCosts===false?'billing':categoryKeysFor(work,'actual')[0]||'billing'):'header';
   go(lane,first);
 }
+function poQuantityContextSignature(o){
+ const phase=(o.projectLifecycle?.phases||[]).map(p=>[p.code,p.name,p.kind,p.start||'',p.end||'',String(p.executorDepartmentId||o.departmentId||''),Number(p.billingPct||0)]);
+ return JSON.stringify([o.id,String(o.companyId||''),String(o.departmentId||''),String(o.sharedReferenceOrderId??o.sharedOrderId??''),String(o.sourceProjectId||''),o.po||'',o.type||'',Number(o.projectValueBeforeVat||0),Number(o.projectVatRate||0),o.advanceEnabled||'No',Number(o.advancePct||0),Number(o.advanceRecoveryPct||0),o.advanceTreatment||'Recovered from later invoices',phase]);
+}
+function matrixContextSaved(){try{return !!work.version&&poQuantityContextSignature(work)===poQuantityContextSignature(JSON.parse(editorBaseline));}catch{return false;}}
+function mountEmbeddedPOQuantities(){
+ if(page!=='plan'||section!=='header'||!LC.enabled(work))return;
+ const w=E('workspace');if(w.querySelector(':scope > .boq-page'))return;
+ if(!work.version||!LC.phaseRows(work).length){w.insertAdjacentHTML('beforeend','<section class="panel boq-page"><h2>Contract Quantities</h2><p class="muted">Define the execution phases and save the budget to enter contract quantities here.</p></section>');return;}
+ window.ProjectBudgetPOQuantities.open({host:w,rpc:liveRpc,budgetId:work.id,standalone:true,embedded:true,canSave:matrixContextSaved,onSaved:()=>{poPhaseContextKey='';}});
+}
 function mayLeavePOQuantityScreen(){const panel=E('workspace')?.querySelector(':scope > .boq-page');return !panel?.canLeave||panel.canLeave();}
 function closeBudgetEditor(){
   if(liveBusy||!mayLeavePOQuantityScreen())return;
@@ -2179,7 +2210,7 @@ function nav(){
   if(phasedPlan){if(phase)grouped('phase-cost','Phase Costs · '+(LC.phase(work,phase)?.name||phase),costItems.length?costItems:[['cost-template','Select Cost Items']]);}
   else if(!actual||work.mayEnterActualCosts!==false)grouped('costs',actual?'Actual Costs':'Budget Cost Elements',costItems);
   if(actual)direct('billing','Actual Billing & Collections');
-  else if(phasedPlan)grouped('expected-billing','Expected Billing',[['po-quantities','PO Quantities'],['billing','Invoice Schedule']]);
+  else if(phasedPlan)direct('billing','Expected Billing');
   else direct('billing','Expected Billing');
   if(actual&&work.type===ProjectBudgetRental.TYPE)direct('rental-actual','Rental Actuals');
   if(!actual&&!phasedPlan&&work.type===ProjectBudgetRental.TYPE)direct('rental-setup','Rental Setup');
@@ -2407,7 +2438,7 @@ function renderBOQBudgetSummary(){
  const w=E('workspace');w.innerHTML='<section class="panel" id="boq-budget-summary-report"><h2>BOQ Summary</h2><p class="muted" role="status">Loading consolidated quantities and financial totals…</p></section>';const holder=E('boq-budget-summary-report'),bid=work.id;
  const numberText=v=>Number(v||0).toLocaleString('en-US',{maximumFractionDigits:6});
  const quantities=(q,key)=>Array.isArray(q)&&q.length?q.map(x=>numberText(x[key])+' '+x.unit).join(' · '):'—';
- async function load(after=null,history=[]){const request=Symbol();holder.boqRequest=request;try{const z=await liveRpc('project_budget_boq_budget_summary',{p_budget:bid,p_after:after,p_limit:100});if(!holder.isConnected||holder.boqRequest!==request)return;if(!z.configured){holder.innerHTML='<h2>BOQ Summary</h2><p class="muted">No contract quantities are defined yet. Open PO Quantities from Expected Billing.</p>';return;}
+ async function load(after=null,history=[]){const request=Symbol();holder.boqRequest=request;try{const z=await liveRpc('project_budget_boq_budget_summary',{p_budget:bid,p_after:after,p_limit:100});if(!holder.isConnected||holder.boqRequest!==request)return;if(!z.configured){holder.innerHTML='<h2>BOQ Summary</h2><p class="muted">No contract quantities are defined yet. Open Contract Quantities below Budget Information.</p>';return;}
  const control=z.control||{},cash=control.cash_report||{},rows=control.rows||[],total=control.totals||{},phases=z.phases||{};const fm=x=>sar(Number(x||0));
  const cols=['Department','Responsibility','Allocated revenue before VAT','Planned regular billing','Certified earned','Reconciled regular invoices','Allocated cash incl. VAT'];
  const dept=rows.map(x=>[(x.department_name||departmentName(x.department_id)),x.responsibility,fm(x.allocated_revenue),fm(x.planned_regular),fm(x.certified_earned),fm(x.reconciled_regular_invoice),fm(x.allocated_cash_incl_vat)]);
@@ -2464,10 +2495,6 @@ function renderWorkspace(){
     if(E('register-merge'))E('register-merge').onclick=openBudgetMerge;if(E('register-cost-catalog'))E('register-cost-catalog').onclick=openCostCategorySetup;bindLiveRegister();return;
   }
   if(page==='plan'&&LC.enabled(work)&&costKeys.includes(section)&&!currentCostPhase()){section='header';renderWorkspace();return;}
-  if(page==='plan'&&section==='po-quantities'){
-    if(!work.version||editorBaseline!==JSON.stringify(work)||!LC.phaseRows(work).length){w.innerHTML=recordPanel()+'<section class="panel"><h2>PO Quantities</h2><p class="muted">Define and save Budget Information and Execution Phases before entering contract quantities.</p></section>';bindRecord();return;}
-    w.replaceChildren();window.ProjectBudgetPOQuantities.open({host:w,rpc:liveRpc,budgetId:work.id,standalone:true,onSaved:()=>{poPhaseContextKey='';}});return;
-  }
   if(page==='plan'&&section==='phases'){
     w.innerHTML=recordPanel()+lifecyclePanel();bindRecord();bindLifecycle();loadPOPhaseContext();
     const assignment=unassignedPhaseCostPanel();if(assignment){w.insertAdjacentHTML('beforeend',assignment);w.querySelectorAll('[data-unassigned-category]').forEach(el=>{el.oninput=null;el.onchange=()=>{if(budgetEditorLocked()||!LC.phase(work,el.value))return;const row=work.data.plan[el.dataset.unassignedCategory]?.[Number(el.dataset.unassignedRow)];if(row){row.phaseId=el.value;LC.syncCostPhase(work,row);render();}};});}
@@ -2499,7 +2526,7 @@ function renderWorkspace(){
       advanced.append(summary,...termFields);w.querySelector('[data-key="projectValueBeforeVat"]').closest('.erp-form-groups').after(advanced);
     }
     E('upgrade-commercial')?.addEventListener('click',()=>{
-      if(!confirm('Calculate this draft using the new commercial terms? Review invoice dates, rates and amounts before saving. Actual receipts will not change.'))return;
+      if(!mayLeavePOQuantityScreen()||!confirm('Calculate this draft using the new commercial terms? Review invoice dates, rates and amounts before saving. Actual receipts will not change.'))return;
       const prior=work.data.plan.billing||[], releases=prior.filter(r=>r.kind==='Retention release'), advances=prior.filter(r=>r.kind===PLAN_ADV);
       if(releases.length>1||advances.length>1){E('save-status').textContent='Reconcile multiple legacy advance/retention lines before upgrading this draft.';return;}
       Object.assign(work,ProjectBudgetCommercial.defaults(work));
@@ -2535,10 +2562,11 @@ function renderWorkspace(){
       const note=document.createElement('small');note.className='muted';note.textContent='Taken from the selected client purchase order.';value.closest('label').append(note);
     }
     const category=w.querySelector('[data-key="type"]');
-    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=null;category.onchange=()=>{const prior=work.type;try{if(!LC.resetType(work,category.value))return;render();E('save-status').textContent='Project type changed. Previous phase definitions and type-specific settings have been cleared. Define new phases, then save.';}catch(e){category.value=prior;render();E('save-status').textContent=e.message;}};}
+    if(page==='plan'&&!budgetEditorLocked()){category.disabled=false;category.oninput=null;category.onchange=()=>{const prior=work.type;if(!mayLeavePOQuantityScreen()){category.value=prior;return;}try{if(!LC.resetType(work,category.value))return;render();E('save-status').textContent='Project type changed. Previous phase definitions and type-specific settings have been cleared. Define new phases, then save.';}catch(e){category.value=prior;render();E('save-status').textContent=e.message;}};}
     if(page==='actual')w.querySelectorAll('[data-key],[data-lifecycle],#lifecycle-definition button').forEach(x=>x.disabled=true);
     bindLifecycle();
     if(page==='plan')w.querySelector('[data-key="department"]')?.addEventListener('change',()=>{E('allocation-panel').innerHTML=allocationPanel();bindAllocation();});
+    mountEmbeddedPOQuantities();
   }else if(section==='cost-template'){
     w.innerHTML=recordPanel()+costTemplatePanel();bindRecord();bindCostTemplate();
   }else if(section==='excel'){
@@ -2694,7 +2722,7 @@ function budgetEditorLocked(){
   return (work.version?!work.mayEdit:!liveCatalog.access.can_input)||(page==='plan'&&staged(work));
 }
 async function liveSave(){
-  if(liveBusy||budgetEditorLocked())return;
+  if(liveBusy||budgetEditorLocked()||section==='header'&&!mayLeavePOQuantityScreen())return;
   const invalidBilling=E('workspace').querySelector('.expected-billing input:invalid');if(invalidBilling){invalidBilling.reportValidity();return;}
   let status=E('save-status'), b=E('save-record');if(!b)return;
   if(pendingExcelUpload){
