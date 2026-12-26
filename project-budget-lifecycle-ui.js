@@ -7,21 +7,23 @@ function lifecyclePanel(){
  const l=work.projectLifecycle,c=LC.typeConfig(work),locked=budgetEditorLocked()||page!=='plan';
  if(!c)return '<section class="panel"><h3>Project Definition</h3><p>Select a project type to view its requirements.</p></section>';
  if(!LC.enabled(work))return '<section class="panel"><h3>Project Definition</h3><p class="muted">Existing budgets retain their original cost and billing structure. '+(!locked?'You may enable the new phase-based definition for this draft. Existing lines will need a phase.':'')+'</p>'+(!locked?'<button type="button" id="enable-lifecycle">Enable phase-based budgeting</button>':'')+'</section>';
- const fl=(k,t,ty='text')=>lifecycleField(k,t,ty,l[k]);
+ const fl=(k,t,ty='text')=>lifecycleField(k,t,ty,l[k]),C=ProjectBudgetCommercial,measured=C.measured(work),mixed=C.pricingMethod(work)==='Mixed';
+ const pricing=!C.enabled(work)?'<p class="muted">Enable Commercial Terms to choose an invoice pricing method.</p>':work.type===LC.TYPES[0]?'<p class="muted">Invoice pricing: fixed monthly (lump sum per period), production quantity × tariff (unit rate), or both (mixed). Defined by Rental billing method above.</p>':fl('pricingMethod','Invoice pricing method',[...(!l.pricingMethod?[{value:'',label:'Existing amount / progress'}]:[]),...C.pricingMethods])+ (mixed?fl('fixedContractValue','Fixed lump sum component (SAR excl. VAT)','number'):'')+'<p class="muted">Lump Sum: contract amount × progress. Unit Rate: certified quantity × agreed rate. Mixed: fixed progress plus measured work. Billing structure below determines timing, not pricing.</p>';
+
  const rental=()=>{
   const R=ProjectBudgetRental,p=work.rentalPlan||{};
   const fields=[['startMode','Execution path',R.starts],['setupStart','Foundation start','date'],['plannedStart','Rental / operation start','date'],['end','Contract / rental end','date'],['revenueMode','Rental billing method',R.modes],['fixed','Monthly fixed fee excl. VAT (SAR)','number'],['rate','Production tariff (SAR / unit)','number'],['forecast','Forecast production per month','number']];
   return formGroup('Setup and operation',fields.map(([k,t,ty])=>lifecycleField(k,t,ty,p[k],'rental')).join('')+fl('contractQuantity','Contracted production quantity','number')+fl('unit','Production unit'));
  };
  const extra=work.type===LC.TYPES[0]?rental():work.type===LC.TYPES[2]?formGroup('Supply definition',fl('mode','Supply route',['Local supply','Imported supply','Mixed supply'])+fl('scope','Goods / scope')+fl('contractQuantity','Contracted quantity (if applicable)','number')+fl('unit','Unit of measure')+fl('contractUnitPrice','Contract selling rate per unit (optional)','number')+fl('origin','Country / place of origin')+fl('incoterm','Incoterm / delivery responsibility')):work.type===LC.TYPES[3]?formGroup('Service definition',fl('mode','Service frequency',['One-time','Periodic'])+fl('frequency','Visit / maintenance frequency')+fl('serviceVisits','Contracted number of visits / periods (optional)','number')+fl('serviceRate','Selling fee per visit / period (optional)','number')+fl('scope','Service scope / service level')):formGroup('Construction definition',fl('scope','Scope of work / construction packages'));
- const phaseFields=(p,i)=>'<article class="panel erp-form-group" style="margin:0"><div class="actions"><strong>'+esc(p.code)+'</strong><button type="button" data-phase-remove="'+i+'" '+(locked||LC.inUse(work,p.code)?'disabled':'')+'>Remove phase</button></div>'+[['name','Phase name','text'],['kind','Phase type',c.kinds],['start','Planned start','date'],['end','Planned finish','date'],['deliverable','Deliverable / milestone','text'],['billingPct','Contract billing (%) — optional','number'],['invoiceDate','Planned invoice date — optional','date']].map(([k,t,ty])=>lifecycleField(k,t,ty,p[k],'phase-'+i)).join('')+'</article>';
- return '<section id="lifecycle-definition" class="panel erp-information"><h2>Project Definition · '+esc(work.type)+'</h2><p class="muted">'+esc(c.help)+'</p>'+formGroups([extra,formGroup('Contract & delivery',fl('billingModel','Billing structure',c.billing)+fl('deliveryTerms','Delivery conditions')+fl('acceptanceCriteria','Acceptance criteria / certification'))])+
+ const phaseFields=(p,i)=>'<article class="panel erp-form-group" style="margin:0"><div class="actions"><strong>'+esc(p.code)+'</strong><button type="button" data-phase-remove="'+i+'" '+(locked||LC.inUse(work,p.code)?'disabled':'')+'>Remove phase</button></div>'+[['name','Phase name','text'],['kind','Phase type',c.kinds],['start','Planned start','date'],['end','Planned finish','date'],['deliverable','Deliverable / milestone','text'],...(!measured||mixed?[['billingPct',mixed?'Fixed component billing (%) — optional':'Contract billing (%) — optional','number']]:[]),...(measured?[['invoiceQty','Planned billable quantity','number'],['invoiceUnit','Unit of measure','text'],['invoiceRate','Agreed selling rate (SAR / unit)','number']]:[]),['invoiceDate','Planned invoice date — optional','date']].map(([k,t,ty])=>lifecycleField(k,t,ty,p[k],'phase-'+i)).join('')+'</article>';
+ return '<section id="lifecycle-definition" class="panel erp-information"><h2>Project Definition · '+esc(work.type)+'</h2><p class="muted">'+esc(c.help)+'</p>'+formGroups([extra,formGroup('Contract & delivery',pricing+fl('billingModel','Billing schedule / timing',l.pricingMethod?c.billing.filter(m=>!['Fixed lump sum','Mixed'].includes(m)||m===l.billingModel):c.billing)+fl('deliveryTerms','Delivery conditions')+fl('acceptanceCriteria','Acceptance criteria / certification'))])+
  '<h3>Execution Phases</h3><p class="muted">Use stable phase codes on costs, invoices and payment schedules. Define a separate phase for every work package or recurring service period you want to measure. Planned and actual cost dates remain independent.</p><div class="actions">'+(!locked?'<button type="button" id="phase-add">Add phase</button><button type="button" id="phase-suggest" '+(l.phases.length?'disabled':'')+'>Suggest phases for this type</button>':'')+'</div><div class="grid">'+l.phases.map(phaseFields).join('')+'</div><p id="lifecycle-status" role="status" class="muted"></p></section>';
 }
 function bindLifecycle(){
  const host=E('lifecycle-definition');E('enable-lifecycle')?.addEventListener('click',()=>{work.projectLifecycle=LC.create(work);render();});
  if(!host||budgetEditorLocked()||page!=='plan')return;
- const l=work.projectLifecycle;
+ const l=work.projectLifecycle,C=ProjectBudgetCommercial;
  const sync=()=>{
   const show=(scope,key,ok)=>{const f=host.querySelector('[data-lifecycle="'+scope+'"][data-lifecycle-key="'+key+'"]');if(f)f.closest('label').hidden=!ok;};
   if(work.type===LC.TYPES[0]){
@@ -33,7 +35,22 @@ function bindLifecycle(){
  };
  host.querySelectorAll('[data-lifecycle]').forEach(el=>{el.oninput=()=>{
   const scope=el.dataset.lifecycle,k=el.dataset.lifecycleKey;
-  if(scope==='life')l[k]=el.value;
+  if(scope==='life'){
+   if(k==='pricingMethod'){
+    const prev=l.pricingMethod||'';
+    if(prev===el.value)return;
+    if(!C.pricingMethods.includes(el.value)){el.value=prev;return;}
+    if(['plan','actual'].some(lane=>(work.data?.[lane]?.billing||[]).some(r=>['Invoice','Issued invoice'].includes(r.kind)))){
+     el.value=prev;E('lifecycle-status').textContent='Reconcile existing regular invoices before changing the pricing method.';return;
+    }
+    if(l.phases.some(p=>p.billingPct||p.invoiceQty||p.invoiceRate||p.invoiceUnit)&&!confirm('Change the invoice pricing method and clear phase billing inputs? Phase dates and costs remain.')){el.value=prev;return;}
+    l.pricingMethod=el.value;delete l.fixedContractValue;
+    if(['Fixed lump sum','Mixed'].includes(l.billingModel))l.billingModel=LC.typeConfig(work).billing[0];
+    for(const p of l.phases)for(const k of ['billingPct','invoiceQty','invoiceRate','invoiceUnit'])delete p[k];
+    render();return;
+   }
+   l[k]=el.value;
+  }
   else if(scope==='rental'){work.rentalPlan??={days:'0'};work.rentalPlan[k]=el.value;if(k==='startMode'&&el.value==='Operate from start')delete work.rentalPlan.setupStart;if(k==='revenueMode'){l.billingModel=({'Fixed monthly':'Monthly rental','Production quantity':'Production quantity','Fixed + production':'Fixed + production'})[el.value]||l.billingModel;const m=host.querySelector('[data-lifecycle-key="billingModel"]');if(m)m.value=l.billingModel;}}
   else l.phases[Number(scope.slice(6))][k]=el.value;
   sync();
@@ -45,7 +62,7 @@ function bindLifecycle(){
 }
 function lifecycleInvoicePanel(){
  if(page!=='plan'||!LC.enabled(work)||work.type===LC.TYPES[0])return '';
- return '<section class="panel"><h3>Billing by execution phase</h3><p class="muted">Generate regular planned invoices from the phase billing percentages. Their collection and retention dates follow Commercial Terms. Existing manual and actual invoices are not replaced.</p><button type="button" id="generate-phase-invoices">Generate phase forecast</button><p id="phase-invoice-status" role="status"></p></section>';
+ return '<section class="panel"><h3>Billing by execution phase</h3><p class="muted">Generate regular planned invoices from the phase pricing inputs (progress, measured quantities, or both). Their collection and retention dates follow Commercial Terms. Existing manual and actual invoices are not replaced.</p><button type="button" id="generate-phase-invoices">Generate phase forecast</button><p id="phase-invoice-status" role="status"></p></section>';
 }
 function bindLifecycleInvoices(){
  E('generate-phase-invoices')?.addEventListener('click',()=>{
