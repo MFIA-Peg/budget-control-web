@@ -42,71 +42,51 @@
       field(fields,'Customer Name','name',row?.name,'text',true).maxLength=180;field(fields,'Phone','phone',row?.phone,'tel');
       field(fields,'Email','approved_email',row?.approved_email,'email');field(fields,'Relationship Start Date','relationship_started_on',row?.relationship_started_on,'date');
      } else if(kind==='project'){
-      const customer=picker(fields,'Customer','customer_id',model.customer_lookup,row?.customer_id??customerFilter);if(row)customer.disabled=true;
+      const customerId=row?.customer_id??customerFilter;
+      if(customerId){const note=el('p',model.customer_lookup.find(c=>same(c.id,customerId))?.name||'Selected customer',fields);note.className='muted';}
+      else picker(fields,'Customer','customer_id',model.customer_lookup,'');
       field(fields,'Project Name','name',row?.name,'text',true).maxLength=180;
-      let memberInfo=row?await rpc('shared_project_departments',{p_company:co,p_project:row.id}):null;
-      const initial=memberInfo?.primary_department_id??row?.department_id;
-      primary=picker(fields,'Primary Department','primary_department_id',model.departments,initial);
-      if(memberInfo?.primary_locked)primary.disabled=true;
-      extraBox=el('fieldset',null,fields);extraBox.className='shared-data-departments';
-      el('legend','Additional Departments',extraBox);const existing=new Set((memberInfo?.department_ids||row?.department_ids||[]).map(String));
-      const draw=()=>{
-       const checked=new Set([...extraBox.querySelectorAll('input:checked')].map(x=>x.value));extraBox.querySelectorAll('label,small').forEach(x=>x.remove());
-       el('small','Each participating department may price the same project under its own comparison.',extraBox);
-       for(const dep of model.departments){if(same(dep.id,primary.value))continue;
-        const label=el('label',null,extraBox),box=el('input',null,label);box.type='checkbox';box.value=dep.id;box.checked=existing.has(String(dep.id))||checked.has(String(dep.id));box.disabled=existing.has(String(dep.id));label.append(' '+dep.name);
-       }
-      };primary.onchange=draw;draw();
-      picker(fields,'Budget Cost / Project Category','cost_category',categories.map(x=>({id:x,name:x})),row?.cost_category);
-      picker(fields,'Billing Type','billing_type',billing.map(([id,name])=>({id,name})),row?.billing_type,false);
-      for(const [label,key] of [['Project Start Date','start_date'],['Project Closure Date','end_date'],['Customer Delivery Date','delivery_date'],['Expected Final Payment Date','final_payment_date']])field(fields,label,key,row?.[key],'date');
+      field(fields,'End User','end_user',row?.end_user).maxLength=180;
      } else {
       const projects=model.project_lookup.filter(p=>row||!customerFilter||same(p.customer_id,customerFilter)).map(p=>({...p,name:p.name+' · '+(model.customer_lookup.find(c=>same(c.id,p.customer_id))?.name||'')}));
       const project=picker(fields,'Project','project_id',projects,row?.project_id??projectFilter);if(row)project.disabled=true;
+      primary=picker(fields,'Primary Department','primary_department_id',model.departments,row?.primary_department_id??model.project_lookup.find(p=>same(p.id,project.value))?.primary_department_id);
+      if(row?.primary_department_id)primary.disabled=true;
+      extraBox=el('fieldset',null,fields);extraBox.className='shared-data-departments';el('legend','Additional Departments',extraBox);
+      const existing=new Set((row?.department_ids||row?.secondary_department_ids||[]).map(String));
+      const draw=()=>{const checked=new Set([...extraBox.querySelectorAll('input:checked')].map(x=>x.value));extraBox.querySelectorAll('label,small').forEach(x=>x.remove());
+       el('small','Participation applies only to this client purchase order.',extraBox);
+       for(const dep of model.departments){if(same(dep.id,primary.value))continue;const lab=el('label',null,extraBox),box=el('input',null,lab);box.type='checkbox';box.value=dep.id;box.checked=existing.has(String(dep.id))||checked.has(String(dep.id));box.disabled=existing.has(String(dep.id));lab.append(' '+dep.name);}
+      };primary.onchange=draw;draw();
+      if(!row)project.onchange=()=>{primary.value=model.project_lookup.find(p=>same(p.id,project.value))?.primary_department_id??'';primary.dispatchEvent(new Event('change',{bubbles:true}));};
+      picker(fields,'Budget Cost / Project Category','cost_category',categories.map(x=>({id:x,name:x})),row?.cost_category,false);
       field(fields,'Client Purchase Order Number','order_number',row?.order_number,'text',true).maxLength=120;
       field(fields,'ERP Code','code',row?.code,'text',true).maxLength=120;
       picker(fields,'Billing Type','billing_type',billing.map(([id,name])=>({id,name})),row?.billing_type||'milestones');
-      for(const [label,key] of [['Purchase Order Date','client_po_date'],['Start Date','start_date'],['End Date','end_date']])field(fields,label,key,row?.[key],'date');
+      for(const [label,key] of [['Purchase Order Date','client_po_date'],['Project Start Date','start_date'],['Project Closure Date','end_date'],['Customer Delivery Date','delivery_date'],['Expected Final Payment Date','final_payment_date']])field(fields,label,key,row?.[key],'date');
       field(fields,'Contract Value Before VAT','contract_value',row?.contract_value,'number');
       if(model.can_assign_manager){
-       const managerRows=[...model.managers];if(row?.project_manager_id&&!managerRows.some(m=>same(m.id,row.project_manager_id)))managerRows.push({id:row.project_manager_id,name:'Current project manager'});
-       picker(fields,'Project Manager','project_manager_id',managerRows,row?.project_manager_id,false);
-       field(fields,'Reason for manager change','manager_reason','').maxLength=500;
+       const managerRows=[...model.managers];if(row?.project_manager_id&&!managerRows.some(m=>same(m.id,row.project_manager_id)))managerRows.push({id:row.project_manager_id,name:row.project_manager_name||'Current project manager'});
+       const manager=picker(fields,'Project Manager','project_manager_id',managerRows,row?.project_manager_id,false);
+       const reason=field(fields,'Reason for manager change','manager_reason','');reason.maxLength=500;
+       const sync=()=>{const changed=!same(manager.value,row?.project_manager_id);reason.required=changed&&!!row?.project_manager_id;reason.parentElement.hidden=!reason.required;};manager.onchange=sync;sync();
+       el('small','Assign an active employee in this company. Workflow and approval permissions remain independent.',fields);
+       if(!managerRows.length)el('small','No active company employees available for assignment.',fields);
       }
      }
      form.onsubmit=async e=>{
       e.preventDefault();save.disabled=close.disabled=true;note.textContent='Saving…';
       const data=Object.fromEntries(new FormData(form));
-      if(row&&kind==='project')data.customer_id=row.customer_id;
-      if(kind==='project'){data.primary_department_id=primary.value;data.additional_department_ids=[...extraBox.querySelectorAll('input:checked')].map(x=>Number(x.value));}
+      if(kind==='project')data.customer_id=row?.customer_id??customerFilter??data.customer_id;
+      if(kind==='order'){data.primary_department_id=primary.value;data.additional_department_ids=[...extraBox.querySelectorAll('input:checked')].map(x=>Number(x.value));}
       if(row&&kind==='order')data.project_id=row.project_id;
-      if(kind==='order'&&model.can_assign_manager)data.expected_project_manager_id=row?.project_manager_id||'';
+      if(kind==='order'&&model.can_assign_manager){data.expected_project_manager_id=row?.project_manager_id||'';if(!row?.project_manager_id&&data.project_manager_id)data.manager_reason='Initial project manager assignment';}
       try{await rpc('shared_customer_save',{p_company:co,p_kind:kind,p_id:row?.id||null,p_data:data});d.close();await refresh();}
       catch(err){note.textContent=err.message;save.disabled=close.disabled=false;}
      };
      window.enhancePortalDropdowns?.(d);d.showModal();
     }catch(err){d.remove();status.textContent=err.message;}
    };
-   async function editParticipation(row){
-    const co=company.value;
-    const editor=makeDialog('Participating Departments · '+row.name);
-    const {d,form,fields,note,save,close}=editor;
-    try{
-     const info=await rpc('shared_project_departments',{p_company:co,p_project:row.id});
-     const primary=picker(fields,'Primary Department','primary',info.departments,info.primary_department_id);
-     primary.disabled=!!info.primary_locked;
-     const box=el('fieldset',null,fields);box.className='shared-data-departments';el('legend','Additional Departments',box);
-     const existing=new Set(info.department_ids.map(String));
-     const draw=()=>{const checked=new Set([...box.querySelectorAll('input:checked')].map(x=>x.value));box.querySelectorAll('label,small').forEach(n=>n.remove());
-      el('small','Existing participation is preserved. Add departments to the same project and open client POs.',box);
-      for(const dep of info.departments){if(same(dep.id,primary.value))continue;const label=el('label',null,box),c=el('input',null,label);c.type='checkbox';c.value=dep.id;c.checked=existing.has(String(dep.id))||checked.has(String(dep.id));c.disabled=existing.has(String(dep.id));label.append(' '+dep.name);}
-     };draw();primary.onchange=draw;
-     form.onsubmit=async e=>{e.preventDefault();save.disabled=close.disabled=true;note.textContent='Saving…';try{
-      await rpc('shared_project_departments_save',{p_company:co,p_project:row.id,p_primary:Number(primary.value),p_additional:[...box.querySelectorAll('input:checked')].map(x=>Number(x.value))});d.close();await refresh();
-     }catch(err){note.textContent=err.message;save.disabled=close.disabled=false;}};
-     window.enhancePortalDropdowns?.(d);d.showModal();
-    }catch(e){d.remove();status.textContent=e.message;}
-   }
    function table(kind,heading,fields,labels){
     const section=el('section',null,body);section.className='shared-data-register';const top=el('header',null,section);el('h3',heading,top);
     if(model.can_add)btn(top,'Add New '+({customer:'Customer',project:'Project',order:'Client Purchase Request'}[kind]),()=>edit(kind));
@@ -122,7 +102,7 @@
       if(model.can_edit||kind!=='order'){const actions=el('div');actions.className='shared-row-actions';
        if(kind==='customer')btn(actions,'Projects',()=>{customerFilter=row.id;projectFilter=null;customerView='project';paintCustomerViews();});
        if(kind==='project')btn(actions,'Client POs',()=>{customerFilter=row.customer_id;projectFilter=row.id;customerView='order';paintCustomerViews();});
-       if(model.can_edit){const b=btn(actions,'Edit',()=>edit(kind,row));b.setAttribute('aria-label','Edit '+(row.name||row.order_number));if(kind==='project')btn(actions,'Participating Departments',()=>editParticipation(row));}values.push(actions);}return values;
+       if(model.can_edit){const b=btn(actions,'Edit',()=>edit(kind,row));b.setAttribute('aria-label','Edit '+(row.name||row.order_number));}values.push(actions);}return values;
      }));else el('p','No records.',holder);
      prev.disabled=page===0;next.disabled=(page+1)*50>=items.length;count.textContent=items.length+' records';
     }search.oninput=()=>{page=0;render();};render();
@@ -134,8 +114,8 @@
     }
     if(customerFilter||projectFilter){const scope=el('p','',body);scope.textContent=[model.customer_lookup.find(c=>same(c.id,customerFilter))?.name,model.project_lookup.find(p=>same(p.id,projectFilter))?.name].filter(Boolean).join(' / ');btn(scope,'Show all',()=>{customerFilter=projectFilter=null;paintCustomerViews();});}
     if(customerView==='customer')table('customer','Customers',['name','phone','approved_email'],['Customer','Phone','Email']);
-    if(customerView==='project')table('project','Projects',['name','customer','cost_category'],['Project','Customer','Project Category']);
-    if(customerView==='order')table('order','Client Purchase Requests',['order_number','code','project','customer'],['Client PO Number','ERP Code','Project','Customer']);
+    if(customerView==='project')table('project','Projects',['name','end_user','customer'],['Project','End User','Customer']);
+    if(customerView==='order')table('order','Client Purchase Requests',['order_number','code','project','customer','project_manager_name'],['Client PO Number','ERP Code','Project','Customer','Project Manager']);
    }
    async function permissions(){
     const co=company.value,data=await rpc('shared_data_permission_directory',{p_company:co});
