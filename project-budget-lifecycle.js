@@ -52,7 +52,7 @@
   list.forEach(([name,kind])=>addPhase(o,kind,name));
  }
  function hasPhaseReference(o,match){
-  return ['plan','actual'].some(l=>Object.values(o.data?.[l]||{}).some(rows=>Array.isArray(rows)&&rows.some(r=>match(r.phaseId))))||(o.projectLifecycle?.payments||[]).some(r=>match(r.phaseId))||(o.projectLifecycleActual?.payments||[]).some(r=>match(r.phaseId))||Object.keys(o.projectLifecycleActual?.progress||{}).some(match);
+  return ['plan','actual'].some(l=>Object.values(o.data?.[l]||{}).some(rows=>Array.isArray(rows)&&rows.some(r=>match(r.phaseId)||(r.poInvoiceItems||[]).some(x=>match(x.phaseCode)))))||(o.projectLifecycle?.payments||[]).some(r=>match(r.phaseId))||(o.projectLifecycleActual?.payments||[]).some(r=>match(r.phaseId))||Object.keys(o.projectLifecycleActual?.progress||{}).some(match);
  }
  function anyPhaseReference(o){return hasPhaseReference(o,Boolean);}
  function inUse(o,code){return hasPhaseReference(o,id=>id===code);}
