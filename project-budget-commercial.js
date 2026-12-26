@@ -67,6 +67,53 @@
    const retention=Number(o.retentionPct)>0?dayOffset(basisDate(o,r,o.retentionBasis,o.retentionFixedDate),o.retentionBasis==='Fixed date'?0:o.retentionDays):'';
    return {due:collection,retentionDue:retention};
  }
+ // Invoice pricing is independent of the payment schedule. Legacy and rental
+ // contracts keep their original calculation paths.
+ const pricingMethods=['Lump Sum','Unit Rate','Mixed'];
+ const pricingMethod=o=>o.projectLifecycle?.pricingMethod||'';
+ const measured=o=>['Unit Rate','Mixed'].includes(pricingMethod(o));
+ const present=v=>v!=null&&String(v).trim()!=='';
+ function decimal4(v,label){
+   if(!/^\d{1,12}(\.\d{1,4})?$/.test(String(v)))throw Error(label+' must be non-negative with up to four decimal places.');
+   const [whole,part='']=String(v).split('.');
+   return BigInt(whole)*10000n+BigInt((part+'0000').slice(0,4));
+ }
+ function measuredAmount(o,r,{strict=true}={}){
+   if(!measured(o))throw Error('Choose a measured invoice method.');
+   const mixed=pricingMethod(o)==='Mixed',hasUnit=present(r.invoiceQty)||present(r.invoiceRate)||present(r.invoiceUnit);
+   let fixed=0,variable=0;
+   if(mixed){
+     const base=num(o.projectLifecycle.fixedContractValue,'fixed lump sum contract portion',!strict), total=contract(o).before;
+     if(base===null||total===null){if(!strict)return null;throw Error('Enter the fixed contract portion and total contract value.');}
+     if(base<=0||base>=total)throw Error('The fixed contract portion must be positive and less than the project value.');
+     const pct=percent(r.fixedBillingPct??'0','fixed component progress',true)||0;
+     fixed=mul(base,pct);
+   }else if(present(r.fixedBillingPct)&&Number(r.fixedBillingPct)!==0)throw Error('Fixed progress is only available for Mixed billing.');
+   if(hasUnit||!mixed){
+     if(!present(r.invoiceQty)||!present(r.invoiceRate)||!present(r.invoiceUnit)){if(!strict)return null;throw Error('Enter quantity, unit and agreed selling rate.');}
+     if(String(r.invoiceUnit).trim().length>60)throw Error('Unit of measure is too long.');
+     const qty=decimal4(r.invoiceQty,'Invoice quantity'),rate=decimal4(r.invoiceRate,'Invoice unit rate');
+     if(qty<=0n||rate<=0n)throw Error('Quantity and selling rate must be positive.');
+     const cents=(qty*rate+500000n)/1000000n;
+     if(cents>99999999999999n)throw Error('Measured invoice value exceeds the supported limit.');
+     variable=Number(cents);
+   }
+   const value=fixed+variable;
+   if(value>99999999999999)throw Error('Invoice value exceeds the supported limit.');
+   if(value<=0){if(!strict)return null;throw Error('Enter a positive invoice component.');}
+   return value;
+ }
+ function applyMeasured(o,r,strict){
+   if(!measured(o))return false;
+   const value=measuredAmount(o,r,{strict});r.invoiceInputMode='Measured';
+   r.gross=value===null?'':value/100;
+   return true;
+ }
+ function validatePricing(o,rows){
+   if(pricingMethod(o)!=='Mixed')return;
+   let points=0;for(const r of rows)if(['Invoice','Issued invoice'].includes(r.kind))points+=percent(r.fixedBillingPct??'0','fixed component progress',true)||0;
+   if(points>10000)throw Error('Total fixed component billing cannot exceed 100%.');
+ }
  function actualTerms(o,r,{strict=false}={}){
    if(!['Issued invoice','Issued advance invoice'].includes(r.kind))return r;
    const advance=r.kind==='Issued advance invoice',dates=dateTerms(o,r,advance),out={...r,vatRate:o.projectVatRate,due:dates.due};
@@ -74,6 +121,7 @@
    if(advance)out.retentionDue='';else{
      out.hold=Number(o.retentionPct||0);out.recoveryPct=o.advanceEnabled==='Yes'?Number(o.advanceRecoveryPct||0):0;out.retentionDue=dates.retentionDue;
      const c=contract(o);
+     applyMeasured(o,out,strict);
      if(out.invoiceInputMode==='Percentage'){
        const p=percent(out.billingPercent,'invoice progress percentage',!strict);out.gross=p!==null&&c.before!==null?mul(c.before,p)/100:'';
      }else{const amount=num(out.gross,'invoice amount',!strict);out.billingPercent=amount!==null&&c.before>0?Math.round(amount/c.before*10000)/100:'';}
@@ -98,9 +146,11 @@
    const advanceDue=dayOffset(advanceDate,o.advancePaymentDays);
    if(target&&!date(advanceDate)&&strict&&(regular.length||prior))throw Error('Enter the advance invoice date in Budget Information.');
    const sorted=regular.map((r,i)=>({...r,_seq:i})).sort((a,b)=>String(a.date).localeCompare(String(b.date))||a._seq-b._seq);
+   validatePricing(o,regular);
    let recovered=0,recoveredVat=0;const seen=new Set();
    for(const r of sorted){
      for(const k of ['paymentBasis','paymentDays','collectionOverride','retentionOverride'])delete r[k];
+     applyMeasured(o,r,strict);
      if(r.invoiceInputMode==='Percentage'){
        const p=percent(r.billingPercent,'invoice percentage',!strict);r.gross=p!==null?mul(t.before,p)/100:'';
      }
@@ -128,6 +178,6 @@
    }
    return {rows:final,terms:t,unrecovered:target-recovered};
  }
- root.ProjectBudgetCommercial={VERSION,bases,enabled,defaults,contract,terms,prepare,actualTerms,invoiceValue,dateTerms,dayOffset,mul,money,percent};
+ root.ProjectBudgetCommercial={VERSION,bases,enabled,defaults,contract,terms,prepare,actualTerms,invoiceValue,dateTerms,dayOffset,mul,money,percent,pricingMethods,pricingMethod,measured,measuredAmount,applyMeasured,validatePricing};
  if(typeof module==='object'&&module.exports)module.exports=root.ProjectBudgetCommercial;
 })(typeof window==='object'?window:globalThis);
