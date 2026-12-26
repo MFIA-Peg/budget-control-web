@@ -116,6 +116,7 @@
    return value;
  }
  function applyMeasured(o,r,strict){
+   if(r.kind==='Invoice'&&r.invoiceInputMode==='PO Details')return false;
    if(!measured(o))return false;
    const value=measuredAmount(o,r,{strict});r.invoiceInputMode='Measured';
    r.gross=value===null?'':value/100;
@@ -178,6 +179,7 @@
      if(recovery&&(!advanceDue||advanceDue>dates.due)){if(strict)throw Error('The advance must be expected before the invoice collection that consumes it.');}
      recovered+=recovery;const advanceVat=mul(recovered,t.rate)-recoveredVat;recoveredVat+=advanceVat;
      const v=invoiceValue(o,r,t.rate,recovery,hold,advanceVat);
+     if(r.invoiceInputMode==='PO Details'){const netBefore=amount-hold-recovery,netVat=mul(netBefore,t.rate);r.forecastRetentionVat=(v.vat-advanceVat-netVat)/100;v.vat=netVat+advanceVat;v.total=amount+v.vat;v.net=netBefore+netVat;}else delete r.forecastRetentionVat;
      Object.assign(r,{hold:t.retention/100,advance:recovery/100,vatRate:t.rate/100,vatAmount:v.vat/100,totalWithVat:v.total/100,
        advanceVatApplied:v.appliedTax/100,netCollectibleWithVat:v.net/100,due:dates.due,retentionDue:dates.retentionDue,
        basis:'Fixed date',creditDays:o.paymentDays});
