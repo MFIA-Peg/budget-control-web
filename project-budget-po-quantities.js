@@ -52,8 +52,8 @@
  }
  async function openPhase({host,rpc,budgetId,phaseCode,onAdvanced}){
  const old=[...host.children].map(e=>[e,e.hidden]);old.forEach(([e])=>e.hidden=true);
- const pane=$('section',null,host);pane.className='panel boq-page';const a=$('div',null,pane);a.className='actions';
- const back=$('button','Back to Budget',a);back.type='button';const close=()=>{pane.remove();old.forEach(([e,h])=>e.hidden=h);};back.onclick=close;
+ const pane=$('section',null,host);pane.className='panel boq-page phase-work-items-screen';const a=$('div',null,pane);a.className='actions';
+ const back=$('button','Back',a);back.type='button';const close=()=>{pane.remove();old.forEach(([e,h])=>e.hidden=h);};back.onclick=close;
  const advanced=$('button','Advanced controls',a);advanced.type='button';advanced.onclick=()=>{close();onAdvanced?.();};
  const title=$('h2','Phase Work Items',pane),status=$('p','Loading phase quantities…',pane);status.setAttribute('role','status');
  try{const data=await rpc('project_budget_po_phase_items',{p_budget:budgetId,p_phase:phaseCode});if(!pane.isConnected)return;if(!data.configured){status.textContent=data.reason;return;}
