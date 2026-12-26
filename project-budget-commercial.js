@@ -31,7 +31,7 @@
    }
    const legacyAdvance=(o.data?.plan?.billing||[]).find(r=>r.kind===ADV);
    return {commercialTermsVersion:VERSION,projectVatRate:rate,advanceEnabled:Number(o.advancePct)>0?'Yes':'No',
-    advancePct:o.advancePct||0,advanceRecoveryPct:o.advancePct||0,advanceInvoiceDate:legacyAdvance?.date||'',
+    advanceTreatment:'Recovered from later invoices',advancePct:o.advancePct||0,advanceRecoveryPct:o.advancePct||0,advanceInvoiceDate:legacyAdvance?.date||'',
     advancePaymentDays:legacyAdvance?.date&&legacyAdvance?.due?Math.max(0,Math.round((Date.parse(legacyAdvance.due)-Date.parse(legacyAdvance.date))/86400000)):0,
     retentionPct:o.retentionPct||0,retentionBasis:'Customer delivery',retentionDays:0,retentionTerms:'',
     paymentBasis:'Invoice date',paymentDays:0,paymentTerms:''};
@@ -43,23 +43,26 @@
  }
  function terms(o){
    const c=contract(o),boq=o.boqPlan||null;
-   let advance,recovery,advanceTarget=null;
+   let advance,recovery,advanceTarget=null,advanceMode;
    if(boq){
      const v=num(boq.revenueValue,'allocated contract revenue'),target=num(boq.advanceAmount,'allocated advance');
      if(c.before!==v||target>v||!['none','included','recoverable'].includes(boq.advanceMode))throw Error('Refresh the BOQ forecast from the approved allocation.');
      if((o.advanceEnabled==='Yes')!==(target>0))throw Error('Advance setting must match the BOQ allocation.');
-     advanceTarget=target;advance=v>0?Math.round(target/v*10000):0;recovery=target&&boq.advanceMode==='recoverable'?percent(boq.recoveryPct,'approved advance recovery percentage'):0;
+     advanceMode=boq.advanceMode;advanceTarget=target;advance=v>0?Math.round(target/v*10000):0;recovery=target&&boq.advanceMode==='recoverable'?percent(boq.recoveryPct,'approved advance recovery percentage'):0;
    }else{
      advance=o.advanceEnabled==='Yes'?percent(o.advancePct,'advance invoice percentage'):0;
      if(!['Yes','No'].includes(o.advanceEnabled))throw Error('Choose whether the contract has an advance payment.');
-     recovery=advance?percent(o.advanceRecoveryPct,'advance recovery percentage'):0;
+     const treatment=o.advanceTreatment||'Recovered from later invoices';
+     if(!['Part of contract billing allocation','Recovered from later invoices'].includes(treatment))throw Error('Choose the advance treatment.');
+     advanceMode=advance?(treatment==='Part of contract billing allocation'?'included':'recoverable'):'none';
+     recovery=advanceMode==='recoverable'?percent(o.advanceRecoveryPct,'advance recovery percentage'):0;
      if(o.advanceEnabled==='Yes'&&advance===0)throw Error('Enter a positive advance invoice percentage, or select No.');
    }
    const retention=percent(o.retentionPct??0,'retention percentage');
    if(!bases.includes(o.paymentBasis)||!bases.includes(o.retentionBasis))throw Error('Choose payment and retention date bases.');
    for(const [v,l] of [[o.paymentDays,'payment days'],[o.retentionDays,'retention days'],[o.advancePaymentDays,'advance payment days']])if(!/^\d{1,4}$/.test(String(v??0))||Number(v??0)>3650)throw Error('Enter '+l+' from 0 to 3650.');
-   if(advance&&recovery===0&&!boq)throw Error('Enter a positive advance recovery percentage.');
-   return {...c,advance,recovery,retention,advanceTarget,advanceMode:boq?.advanceMode||'recoverable'};
+   if(advance&&recovery===0&&!boq&&advanceMode==='recoverable')throw Error('Enter a positive advance recovery percentage.');
+   return {...c,advance,recovery,retention,advanceTarget,advanceMode};
  }
  function basisDate(o,r,basis,fixed){
    if(basis==='Invoice date')return r.date;
@@ -180,6 +183,7 @@
        basis:'Fixed date',creditDays:o.paymentDays});
      delete r.retentionAmount;
    }
+   if(t.advanceMode==='included'&&strict&&sorted.reduce((s,r)=>s+(num(r.gross,'regular invoice value',true)||0),0)+target>t.before)throw Error('Regular invoices plus included advance cannot exceed the contract value.');
    const final=sorted.sort((a,b)=>a._seq-b._seq).map(({_seq,...r})=>r);
    if(target&&date(advanceDate)){
      const invoice=prior?.invoice?.trim()||prefix+'-ADV';if(seen.has(invoice.toLowerCase()))throw Error('Advance invoice reference duplicates a regular invoice.');
