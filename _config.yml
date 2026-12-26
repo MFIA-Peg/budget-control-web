@@ -1,0 +1,9 @@
+# Keep development and database material in Git, not on the production Pages site.
+exclude:
+  - tests
+  - supabase
+  - docs
+  - access-model
+  - README.md
+  - Project-Budget-Detail-By-Category.xlsx
+  - Project-Budget-Detail-Import.xlsx

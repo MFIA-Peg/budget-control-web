@@ -39,7 +39,7 @@
  const originLabel=(text,o)=>[text,origin(o)].filter(Boolean).join(' · ');
  const billingTypes=[['milestones','Milestones'],['monthly_rental','Monthly Rental'],['mixed','Mixed']];
  const billingLabel=v=>billingTypes.find(x=>x[0]===v)?.[1]||'Not specified';
- const companies=()=>Array.isArray(model?.companies)&&model.companies.length?model.companies:(model?.company?[{id:model.company_id||'',name:typeof model.company==='string'?model.company:model.company.name,departments:model.departments||[]}]:[]);
+ const companies=()=>Array.isArray(model?.companies)&&model.companies.length?model.companies:Array.isArray(liveCatalog?.companies)&&liveCatalog.companies.length?liveCatalog.companies:(model?.company?[{id:model.company_id||'',name:typeof model.company==='string'?model.company:model.company.name,departments:model.departments||[]}]:[]);
  const companyFor=s=>companies().find(c=>same(c.id,s.company))||(companies().length===1?companies()[0]:null);
  const depts=s=>companyFor(s)?.departments||[];
  const deptFor=s=>depts(s).find(d=>same(d.id,s.department));
@@ -70,8 +70,8 @@
   const deptLabel=el('label','Department'),dept=el('select');deptLabel.className='field';dept.id=host.id==='budget-project-intake'?'budget-department':'';
   dept.required=true;dept.add(new Option('Choose department',''));
   for(const row of depts(s)){const option=new Option(row.name+(canCreateBudget(row)?'':' · No budget entry access'),String(row.id));option.disabled=!canCreateBudget(row)&&!same(row.id,s.department);dept.add(option);}
-  if(!onChange&&work.department&&!s.department)dept.add(new Option(work.department,'recorded'));
-  dept.value=s.department?String(s.department):!onChange&&work.department?'recorded':'';
+  if(!onChange&&work.department&&!depts(s).some(d=>same(d.id,s.department)))dept.add(new Option(work.department,'recorded'));
+  dept.value=depts(s).some(d=>same(d.id,s.department))?String(s.department):!onChange&&work.department?'recorded':'';
   dept.disabled=!onChange||!!work.version||!current||hasCostData();dept.onchange=()=>{setDepartment(s,dept.value);onChange();};
   deptLabel.append(dept);group.append(deptLabel);host.append(group);if(onChange&&hasCostData())host.append(el('p','Company and department are locked after entering budget costs. Start a separate budget for a different scope.'));
  }
@@ -299,7 +299,7 @@
    if(unresolved.length){const box=el('div');box.append(el('h4','Requests awaiting action'));for(const r of unresolved)box.append(el('p',(r.payload?.name||r.payload?.order_number||'Request')+' · '+({department:'Department review',finance:'Finance approval',returned:'Returned'}[r.state])));host.append(box);}
   };
   paint();
-  if(!budgetEditorLocked()&&!model)load().then(paint).catch(e=>{
+  if(!budgetEditorLocked()&&!work.sharedOrderId&&!model)load().then(paint).catch(e=>{
    if(host.isConnected)host.append(feedback(el('p',e.message)));
   });
  }

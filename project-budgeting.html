@@ -43,7 +43,7 @@
 .expected-billing-totals{margin-top:10px;font-weight:600;text-align:right}.expected-billing-table tfoot{background:#e7f0fa;font-weight:700}.expected-billing-table tfoot td,.expected-billing-table tfoot th{padding:7px 4px}
 </style>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
-<script src="./vendor/exceljs-4.4.0.min.js"></script>
+
 <script src="./project-budget-commercial.js?v=phase-weighted-billing-20261226"></script>
 <script src="./project-budgeting-rental.js?v=2"></script>
 <script src="./project-budgeting-rental-ui.js?v=4"></script>
@@ -1417,12 +1417,16 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
   }
   return wb;
 }
+let budgetExcelLoad=null;
+function ensureBudgetExcel(){
+ if(window.ExcelJS?.Workbook)return Promise.resolve(window.ExcelJS);
+ return budgetExcelLoad??=new Promise((resolve,reject)=>{const script=document.createElement('script');script.src='./vendor/exceljs-4.4.0.min.js';script.onload=()=>window.ExcelJS?.Workbook?resolve(window.ExcelJS):reject(Error('Excel library unavailable'));script.onerror=()=>reject(Error('Excel library unavailable'));document.head.append(script);}).catch(e=>{budgetExcelLoad=null;throw e;});
+}
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan',filename=estimate?'Project-Budget-Estimated-Costs.xlsx':'Project-Budget-Actual-Costs.xlsx';
   const fallback=()=>{if(LC.enabled(work)){E('excel-preview').textContent='Reload to generate the phase-specific workbook.';return;}const keys=categoryKeysFor(work,estimate?'plan':'actual');if(keys.length!==defaultCostKeys.length||defaultCostKeys.some(k=>!keys.includes(k))){E('excel-preview').textContent='Could not generate the current configured workbook. Refresh and retry; the fixed template is not appropriate for this budget.';return;}link.href='./'+filename+'?v=9';link.download=filename;link.click();};
-  if(!window.ExcelJS?.Workbook){fallback();return;}
   const button=E('excel-download');button.disabled=true;
-  try{
+  try{await ensureBudgetExcel();if(!button.isConnected)return;
     const advanceDate=estimate?(ProjectBudgetCommercial.enabled(work)&&work.advanceEnabled==='Yes'?ProjectBudgetCommercial.dayOffset(work.advanceInvoiceDate,work.advancePaymentDays):(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due||''):'';
     const data=await buildCostWorkbook(estimate,budgetUploadReference(work)||'',advanceDate).xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([data],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'}));
     link.href=url;link.download=filename;link.click();setTimeout(()=>URL.revokeObjectURL(url),10000);
@@ -2197,7 +2201,7 @@ function openPhaseCostElements(code){
 function go(p,s='header',opts={}){
  if(liveBusy||!opts.checked&&!mayLeavePOQuantityScreen())return;
  if(pendingExcelUpload){E('excel-preview').insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected Excel workbook before leaving Excel Import.</p>');return;}
- if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;clearTimeout(registerSearchTimer);}
+ if(page==='plan'&&section==='register'&&(p!=='plan'||s!=='register')){++registerLoad;registerFetchController?.abort();clearTimeout(registerSearchTimer);}
  if(page==='dashboard'&&p!=='dashboard'){++dashboardGeneration;dashboardState=null;dashboardOptionState={};dashboardOpen='';}
  if(page==='reports'&&p!=='reports'){resetCompanyReport();++requestReportGeneration;requestReportState=null;if(scope==='request')scopeValue='';}
  const nextPhase=opts.phase??(p==='plan'&&(costKeys.includes(s)||s==='phase-cost-menu')?selectedCostPhase:'');
@@ -2211,11 +2215,11 @@ function go(p,s='header',opts={}){
  render();
 }
 function inBudgetEditor(){return editorScreen(page,section);}
-function budgetBack(){if(liveBusy||!mayLeavePOQuantityScreen())return;if(pendingExcelUpload){const box=E('excel-preview');if(box)box.insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected Excel workbook before going back.</p>');return;}if(!budgetNavigationHistory.length||summaryFromRegister){closeBudgetEditor(true);return;}const prior=budgetNavigationHistory.pop();go(prior.p,prior.s,{phase:prior.phase,back:true,checked:true});}
+function budgetBack(){if(liveBusy||!mayLeavePOQuantityScreen())return;if(pendingExcelUpload){const box=E('excel-preview');if(box)box.insertAdjacentHTML('beforeend','<p role="alert">Save or remove the selected Excel workbook before going back.</p>');return;}if(!budgetNavigationHistory.length){closeBudgetEditor(true);return;}const prior=budgetNavigationHistory.pop();go(prior.p,prior.s,{phase:prior.phase,back:true,checked:true});}
 function mainBack(){const prior=mainNavigationHistory.pop();if(prior)go(prior.p,prior.s,{back:true});}
-let pendingExcelUpload=null,actualExcelPending=false,summaryFromRegister=false;const actualExcelBatchIds=new Set();
+let pendingExcelUpload=null,actualExcelPending=false;const actualExcelBatchIds=new Set();
 function beginBudgetEditor(o,lane){
-  selectedCostPhase='';budgetNavigationHistory=[];poPhaseContext=null;poPhaseContextKey='';poPhaseContextPending='';pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();summaryFromRegister=false;work=structuredClone(o||fresh());
+  selectedCostPhase='';budgetNavigationHistory=[];poPhaseContext=null;poPhaseContextKey='';poPhaseContextPending='';pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();work=structuredClone(o||fresh());
   readOnly=lane==='plan'&&!!o&&!(o.mayEdit&&o.workflow==='draft');
   if(lane==='plan'&&o&&!readOnly&&!ProjectBudgetCommercial.enabled(work)&&!(work.data.plan.billing||[]).length&&!(work.data.actual.billing||[]).length)Object.assign(work,ProjectBudgetCommercial.defaults(work));
   editorBaseline=JSON.stringify(work);saveNotice='';
@@ -2241,13 +2245,13 @@ function closeBudgetEditor(checked=false){
   E('budget-detail-editor').hidden=true;
   if(E('budget-actual-shell').open)E('budget-actual-shell').close();
   work=structuredClone(saved.find(o=>o.id===work.id)||fresh());
-  readOnly=false;summaryFromRegister=false;editorBaseline='';budgetNavigationHistory=[];go('plan','register',{back:true});
+  readOnly=false;editorBaseline='';budgetNavigationHistory=[];go('plan','register',{back:true});
 }
 function nav(){
   const kinds=allowedReportKinds(),major=[['plan','Budget Register','register'],...(kinds.includes('company')?[['phase-portfolio','Phase Portfolio','header']]:[]),...(kinds.includes('company')?[['dashboard','Portfolio Dashboard','header']]:[]),...(kinds.length?[['reports','Reports','header']]:[]),...(kinds.some(k=>['project','department','company'].includes(k))?[['master-budget','Master Budget','header']]:[])];
   E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+(mainNavigationHistory.length?'<button type="button" id="budget-main-back">Back</button>':'')+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p)+'">'+label+'</button>').join('')+'</div>';
   E('nav').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));if(E('budget-main-back'))E('budget-main-back').onclick=mainBack;
-  const tabs=E('budget-detail-tabs');tabs.hidden=summaryFromRegister;
+  const tabs=E('budget-detail-tabs');tabs.hidden=false;
   if(!inBudgetEditor()){
     if(E('workspace').parentElement!==E('budget-workspace-home'))E('budget-workspace-home').append(E('workspace'));
     E('budget-detail-editor').hidden=true;E('nav').hidden=false;
@@ -2282,9 +2286,9 @@ function nav(){
    '<div class="budget-top-tabs" aria-label="Budget screens">'+groups.filter(g=>g.key!=='phase-cost').map(g=>g.direct?button(g.items[0]):'<button type="button" class="budget-nav-button" data-tab-group="'+esc(g.key)+'" aria-pressed="false">'+esc(g.label)+' <span aria-hidden="true">›</span></button>').join('')+'</div>';
   tabs.querySelectorAll('[data-tab-group]').forEach(b=>b.onclick=()=>go(page,b.dataset.tabGroup+'-menu',{phase:''}));
   tabs.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{if(b.dataset.sec!==section)go(page,b.dataset.sec,{phase:active?.key==='phase-cost'?phase:''});});
-  E('budget-detail-close').textContent=budgetNavigationHistory.length&&!summaryFromRegister?'Back':'Back to Budget Register';
+  E('budget-detail-close').textContent=budgetNavigationHistory.length?'Back':'Back to Budget Register';
   E('budget-detail-close').onclick=budgetBack;
-  E('budget-detail-title').textContent=summaryFromRegister?'Budget Summary':page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
+  E('budget-detail-title').textContent=page==='actual'?'Add Actual Costs':work.version?'Budget Details':'New Budget';
   E('budget-detail-caption').textContent=[work.version?budgetNumber(work):''].filter(Boolean).join(' · ');
   if(E('workspace').parentElement!==E('budget-editor-body'))E('budget-editor-body').append(E('workspace'));
   const isFullSummary=section==='budget-summary';
@@ -2514,7 +2518,7 @@ function renderWorkspace(){
   if(page==='plan'&&section==='header'&&!work.version&&LC.typeConfig(work)&&!LC.enabled(work))work.projectLifecycle=LC.create(work);
   if(page==='reports'&&!allowedReportKinds().length||page==='dashboard'&&!allowedReportKinds().includes('company')){page='plan';section='register';}
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
-  if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input))){if(summaryFromRegister){summaryFromRegister=false;readOnly=false;page='plan';section='register';}else section='header';}
+  if(section==='budget-summary'&&!mayBudgetSummary(work)&&(work.version||!(allowedReportKinds().includes('request')||liveCatalog?.access?.can_input))){section='header';}
   nav();const w=E('workspace');
   if(inBudgetEditor()&&groupMenuKeys.includes(section)){
    const caption=section==='phase-cost-menu'?'Budget Cost Elements · '+(LC.phase(work,currentCostPhase())?.name||''):section==='cost-setup-menu'?(page==='actual'?'Actual Cost Setup':'Cost Setup & Import'):section==='review-menu'?'Reports':page==='actual'?'Actual Costs':'Budget Cost Elements';
@@ -2570,7 +2574,7 @@ function renderWorkspace(){
     w.innerHTML=recordPanel()+'<section class="panel"><h2>BOQ Billing & Collections</h2><p class="muted">The planned schedule is generated from the contract BOQ and certified measurements. Use Phase Work Items in Execution Phases to manage billing and invoice links.</p>'+ (page==='plan'?'<h3>Expected cash receipts</h3>'+table(['Invoice','Invoice date','Due date','Before VAT','Net collectible incl. VAT'],(work.data.plan.billing||[]).map(r=>[r.invoice,r.date,r.due,sar(grossC(r)/100),sar(Number(r.netCollectibleWithVat||0))])):'<p>Use Invoice Links and Cash Collections through the relevant phase. Official invoice data remains read-only; do not enter duplicate actuals here.</p>')+'</section>';bindRecord();return;
   }
   if(section==='budget-summary'){
-    w.innerHTML='<section class="panel budget-summary-page">'+(summaryFromRegister?'':'<h2>Budget Summary</h2>')+budgetSummary(work,!summaryFromRegister&&editorBaseline!==JSON.stringify(work))+lifecycleReport(work)+'</section>';
+    w.innerHTML='<section class="panel budget-summary-page">'+'<h2>Budget Summary</h2>'+budgetSummary(work,editorBaseline!==JSON.stringify(work))+lifecycleReport(work)+'</section>';
     if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='budget-dashboard'){
@@ -2679,10 +2683,10 @@ function renderWorkspace(){
 const LIVE={"url": "https://intacxurcibujhozrxoq.supabase.co", "key": "sb_publishable_UQW6bMoj2TKdphp7bU9ldw_QzULlU4D"}, SESSION='budget-v2-session';
 let readOnly=false, liveCatalog=null, liveBusy=false, liveReady=false, liveRefresh=null;
 function liveSession(){try{return JSON.parse(sessionStorage.getItem(SESSION));}catch{return null;}}
-async function liveRequest(path,body,token){
+async function liveRequest(path,body,token,signal){
   const h={'Content-Type':'application/json',apikey:LIVE.key};
   if(token)h.Authorization='Bearer '+token;
-  const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store',signal:AbortSignal.timeout(20000)});
+  const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});
   let data;try{data=await r.json();}catch{}
   if(!r.ok){const err=Error(data?.message||data?.msg||'Connection failed ('+r.status+').');err.status=r.status;throw err;}
   return data;
@@ -2697,18 +2701,21 @@ async function liveToken(force=false){
     .finally(()=>liveRefresh=null);
   return liveRefresh;
 }
-async function liveRpc(rpc,body){
+async function liveRpc(rpc,body,signal){
   const url='/rest/v1/rpc/'+rpc;
-  try{return await liveRequest(url,body,await liveToken());}
-  catch(e){if(e.status===401)return liveRequest(url,body,await liveToken(true));throw e;}
+  try{return await liveRequest(url,body,await liveToken(),signal);}
+  catch(e){if(e.status===401&&!signal?.aborted)return liveRequest(url,body,await liveToken(true),signal);throw e;}
 }
-async function fetchBudgetPage(after=null,search='',stage='',company=null,department=null){
- const result=await liveRpc('project_budget_register_page',{p_after:after,p_limit:50,p_search:search||null,p_stage:stage||null,p_company:company,p_department:department});
+async function fetchBudgetPage(after=null,search='',stage='',company=null,department=null,signal){
+ const result=await liveRpc('project_budget_register_page',{p_after:after,p_limit:50,p_search:search||null,p_stage:stage||null,p_company:company,p_department:department},signal);
  if(!Array.isArray(result?.records)||result.records.length>50||(result.after&&(!result.records.length||result.after===after||result.records.at(-1)?.id!==result.after)))throw Error('Invalid Budget Register page. Refresh and try again.');
  return {records:result.records,after:result.after||null};
 }
 function showRegisterError(e){if(page==='plan'&&section==='register'&&E('register-status'))E('register-status').textContent=e.message;}
+let registerFetchController=null;
 async function loadBudgetRegister({reset=false,next=false,previous=false}={}){
+ if(next&&!registerAfter||previous&&registerCursors.length<2)return;
+ registerFetchController?.abort();const controller=new AbortController();registerFetchController=controller;
  const token=++registerLoad,search=registerSearch,stage=registerStage;
  const cursors=reset?[null]:next?[...registerCursors,registerAfter]:previous?registerCursors.slice(0,-1):[...registerCursors];
  if(next&&!registerAfter||previous&&registerCursors.length<2)return;
@@ -2716,19 +2723,27 @@ async function loadBudgetRegister({reset=false,next=false,previous=false}={}){
  if(E('register-match-count'))E('register-match-count').textContent='Loading authorized records…';
  for(const el of E('workspace').querySelectorAll('#register-next,#register-previous,[data-open-budget],[data-actual-budget],[data-live-id],[data-budget-behalf],[data-budget-behalf-history]'))el.disabled=true;
  try{
-  const result=await fetchBudgetPage(after,search,stage);
+  const result=await fetchBudgetPage(after,search,stage,null,null,controller.signal);
   if(token!==registerLoad||page!=='plan'||section!=='register')return;
   registerPageRows=result.records;registerAfter=result.after;registerCursors=cursors;registerDirty=false;render();
- }catch(e){if(token===registerLoad&&page==='plan'&&section==='register'){registerPageRows=[];registerAfter=null;registerCursors=[null];registerDirty=false;render();showRegisterError(e);}throw e;}
+ }catch(e){if(controller.signal.aborted)return;if(token===registerLoad&&page==='plan'&&section==='register'){registerPageRows=[];registerAfter=null;registerCursors=[null];registerDirty=false;render();showRegisterError(e);}throw e;}finally{if(registerFetchController===controller)registerFetchController=null;}
 }
+let budgetDetailOpening=false;
 async function openBudgetDetail(id,callback){
- const token=++registerLoad;
+ if(budgetDetailOpening||page!=='plan'||section!=='register')return;
+ const token=++registerLoad;budgetDetailOpening=true;const priorWork=work,priorReadOnly=readOnly,priorSaved=saved;
+ const buttons=[...E('workspace').querySelectorAll('[data-open-budget],[data-actual-budget]')],states=buttons.map(b=>b.disabled);
+ buttons.forEach(b=>b.disabled=true);if(E('register-status'))E('register-status').textContent='Opening budget…';
  try{
   const row=await liveRpc('project_budget_open',{p_id:id});
   if(token!==registerLoad||page!=='plan'||section!=='register')return;
   if(!row||row.id!==id||!row.data?.plan||!row.data?.actual)throw Error('Budget detail could not be verified.');
   saved=[row];callback(row);
- }catch(e){showRegisterError(e);}
+ }catch(e){
+  if(token!==registerLoad&&page==='plan'&&section==='register')return;
+  if(inBudgetEditor()){work=priorWork;readOnly=priorReadOnly;saved=priorSaved;budgetNavigationHistory=[];selectedCostPhase='';editorBaseline='';page='plan';section='register';render();}
+  showRegisterError(Error('Could not open budget: '+(e?.message||'Unexpected error')+'. Please retry.'));
+ }finally{budgetDetailOpening=false;buttons.forEach((b,i)=>{if(b.isConnected)b.disabled=states[i];});}
 }
 // Request Comparison, merge and portfolio use their own bounded RPCs.
 // Grouped legacy reports also use server-side pages and calculations.
@@ -3071,8 +3086,8 @@ function bindLiveRegister(){
   E('register-empty').hidden=registerPageRows.length>0;
   E('register-match-count').textContent='Page '+registerCursors.length+' · '+registerPageRows.length+' budget(s) on this page'+(registerAfter?' · more results available':'');
   function search(){
-   registerSearch=E('register-search').value;registerStage=E('register-stage').value;
-   ++registerLoad;clearTimeout(registerSearchTimer);
+   const nextSearch=E('register-search').value.trim(),nextStage=E('register-stage').value;if(nextSearch===registerSearch&&nextStage===registerStage)return;registerSearch=nextSearch;registerStage=nextStage;
+   ++registerLoad;registerFetchController?.abort();clearTimeout(registerSearchTimer);
    for(const el of E('workspace').querySelectorAll('#register-next,#register-previous,[data-open-budget],[data-actual-budget],[data-live-id],[data-budget-behalf],[data-budget-behalf-history]'))el.disabled=true;
    E('register-match-count').textContent='Searching…';registerSearchTimer=setTimeout(()=>{if(page==='plan'&&section==='register')loadBudgetRegister({reset:true}).catch(showRegisterError);},300);
   }
@@ -3104,7 +3119,7 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=19"></script>
+</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=cleanup-20261226"></script>
 <script>
 (()=>{const enhance=window.enhancePortalDropdowns;if(!enhance)return;
  const pending=new Set();let scheduled=false;
