@@ -24,8 +24,8 @@ function lifecyclePanel(){
  };
  const extra=work.type===LC.TYPES[0]?rental():work.type===LC.TYPES[2]?formGroup('Supply definition',fl('mode','Supply route',['Local supply','Imported supply','Mixed supply'])+fl('scope','Goods / scope')+fl('contractQuantity','Contracted quantity (if applicable)','number')+fl('unit','Unit of measure')+fl('contractUnitPrice','Contract selling rate per unit (optional)','number')+fl('origin','Country / place of origin')+fl('incoterm','Incoterm / delivery responsibility')):work.type===LC.TYPES[3]?formGroup('Service definition',fl('mode','Service frequency',['One-time','Periodic'])+fl('frequency','Visit / maintenance frequency')+fl('serviceVisits','Contracted number of visits / periods (optional)','number')+fl('serviceRate','Selling fee per visit / period (optional)','number')+fl('scope','Service scope / service level')):'';
  const phaseContext=getPOPhaseContext(),executorChoices=(phaseContext?.departments||[]).map(d=>({value:String(d.id),label:d.name}));
- const phaseColumns=[['name','Phase name','text'],...(phaseContext?.configured?[['executorDepartmentId','Executing department',executorChoices]]:[]),...(work.type===LC.TYPES[1]?[['scope','Scope of work / construction package','text']]:[]),['kind','Phase type',c.kinds],['start','Planned start','date'],['end','Planned finish','date'],['deliverable','Deliverable / milestone','text'],...[['billingPct','Contract billing (%) — optional','number']],...(measured?[['invoiceQty','Planned billable quantity','number'],['invoiceUnit','Unit of measure','text'],['invoiceRate','Agreed selling rate (SAR / unit)','number']]:[]),['invoiceDate','Planned invoice date — optional','date']];
- const phaseRemove=(p,i)=>(page==='plan'?'<button type="button" data-phase-cost="'+esc(p.code)+'" aria-label="Budget cost elements for '+esc(p.code)+'" '+(!phaseIsOwn(p)?'disabled title="This phase is assigned to another department"':'')+'>Budget Cost Elements</button> ':'')+(work.version&&window.ProjectBudgetBOQ?'<button type="button" data-phase-boq="'+esc(p.code)+'" aria-label="Work items for '+esc(p.code)+'">BOQ / Work Items</button> ':'')+'<button type="button" data-phase-remove="'+i+'" aria-label="Remove phase '+esc(p.code)+'" '+(locked||LC.inUse(work,p.code)?'disabled':'')+'>Remove</button>';
+ const phaseColumns=[['name','Phase name','text'],...(phaseContext?.configured?[['executorDepartmentId','Executing department',executorChoices]]:[]),...(work.type===LC.TYPES[1]?[['scope','Scope of work / construction package','text']]:[]),['kind','Phase type',c.kinds],['start','Planned start','date'],['end','Planned finish','date'],['deliverable','Deliverable / milestone','text'],...[['billingPct','Contract billing (%) — optional','number']],...(measured&&!phaseContext?.matrix_configured?[['invoiceQty','Planned billable quantity','number'],['invoiceUnit','Unit of measure','text'],['invoiceRate','Agreed selling rate (SAR / unit)','number']]:[]),['invoiceDate','Planned invoice date — optional','date']];
+ const phaseRemove=(p,i)=>(page==='plan'?'<button type="button" data-phase-cost="'+esc(p.code)+'" aria-label="Budget cost elements for '+esc(p.code)+'" '+(!phaseIsOwn(p)?'disabled title="This phase is assigned to another department"':'')+'>Budget Cost Elements</button> ':'')+(work.version&&window.ProjectBudgetBOQ?'<button type="button" data-phase-boq="'+esc(p.code)+'" aria-label="Work items for '+esc(p.code)+'">Phase Work Items</button> ':'')+'<button type="button" data-phase-remove="'+i+'" aria-label="Remove phase '+esc(p.code)+'" '+(locked||LC.inUse(work,p.code)?'disabled':'')+'>Remove</button>';
  const phaseFields=(p,i)=>'<article class="panel erp-form-group" style="margin:0"><div class="actions"><strong>'+esc(p.code)+'</strong>'+phaseRemove(p,i)+'</div>'+phaseColumns.map(([k,t,ty])=>lifecycleField(k,t,ty,k==='executorDepartmentId'?phaseExecutorOwner(p):p[k],'phase-'+i)).join('')+'</article>';
  const phaseTable=()=>{
   const headerTitles={name:'Phase name',scope:'Scope of work / construction package',kind:'Phase type',start:'Planned start',end:'Planned finish',deliverable:'Deliverable / milestone',billingPct:'Contract billing (%)',invoiceQty:'Billable quantity',invoiceUnit:'Unit',invoiceRate:'Selling rate (SAR / unit)',invoiceDate:'Invoice date (optional)'};
@@ -36,7 +36,7 @@ function lifecyclePanel(){
  const priorScope=work.type===LC.TYPES[1]&&String(l.scope||'').trim()?'<p class="muted" id="legacy-scope-reference"><strong>Previously recorded overall scope (reference):</strong> '+esc(l.scope)+'</p>':'';
  const phaseRegister=work.type===LC.TYPES[1]?priorScope+phaseTable():'<div class="grid">'+l.phases.map(phaseFields).join('')+'</div>';
  return '<section id="lifecycle-definition" class="panel erp-information"><h2>Project Definition · '+esc(work.type)+'</h2><p class="muted">'+esc(c.help)+'</p>'+(extra?formGroups([extra]):'')+
- '<h3>Execution Phases</h3><p class="muted">Use stable phase codes on costs, invoices and payment schedules. Define a separate phase for every work package or recurring service period you want to measure. Planned and actual cost dates remain independent.</p><div class="actions">'+(!locked?'<button type="button" id="phase-add">Add phase</button><button type="button" id="phase-suggest" '+(l.phases.length?'disabled':'')+'>Suggest phases for this type</button>':'')+'</div>'+(phaseContext?.configured&&!phaseContext.is_primary&&!locked&&!l.phases.length?'<button type="button" id="use-assigned-po-phases">Use assigned PO phases</button>':'')+phaseRegister+'<p id="lifecycle-status" role="status" class="muted"></p></section>';
+ '<h3>Execution Phases</h3><p class="muted">Use stable phase codes on costs, invoices and payment schedules. Define a separate phase for every work package or recurring service period you want to measure. Planned and actual cost dates remain independent.</p>'+(phaseContext?.matrix_configured?'<p class="muted">Item quantities and unit prices are maintained in Expected Billing → PO Quantities.</p>':'')+'<div class="actions">'+(!locked?'<button type="button" id="phase-add">Add phase</button><button type="button" id="phase-suggest" '+(l.phases.length?'disabled':'')+'>Suggest phases for this type</button>':'')+'</div>'+(phaseContext?.configured&&!phaseContext.is_primary&&!locked&&!l.phases.length?'<button type="button" id="use-assigned-po-phases">Use assigned PO phases</button>':'')+phaseRegister+'<p id="lifecycle-status" role="status" class="muted"></p></section>';
 }
 function bindLifecycle(){
  const host=E('lifecycle-definition'),fields=E('workspace');E('enable-lifecycle')?.addEventListener('click',()=>{work.projectLifecycle=LC.create(work);render();});
@@ -44,10 +44,10 @@ function bindLifecycle(){
  host?.querySelectorAll('[data-lifecycle-key="executorDepartmentId"]').forEach(el=>{if(!getPOPhaseContext()?.is_primary||budgetEditorLocked())el.disabled=true;});
  host?.querySelectorAll('[data-phase-cost]').forEach(b=>b.onclick=()=>openPhaseCostElements(b.dataset.phaseCost));
  host?.querySelectorAll('[data-phase-boq]').forEach(b=>b.onclick=()=>openBudgetBOQ(b.dataset.phaseBoq));
- if(!host||budgetEditorLocked()||page!=='plan')return;
+ if(!LC.enabled(work)||budgetEditorLocked()||page!=='plan')return;
  const l=work.projectLifecycle,C=ProjectBudgetCommercial;
  const sync=()=>{
-  const show=(scope,key,ok)=>{const f=host.querySelector('[data-lifecycle="'+scope+'"][data-lifecycle-key="'+key+'"]');if(f)f.closest('label').hidden=!ok;};
+  const show=(scope,key,ok)=>{const f=host?.querySelector('[data-lifecycle="'+scope+'"][data-lifecycle-key="'+key+'"]');if(f)f.closest('label').hidden=!ok;};
   if(work.type===LC.TYPES[0]){
    const p=work.rentalPlan||{};
    show('rental','setupStart',p.startMode==='Set up then operate');show('rental','fixed',p.revenueMode!=='Production quantity');show('rental','rate',p.revenueMode!=='Fixed monthly');show('rental','forecast',p.revenueMode!=='Fixed monthly');show('life','contractQuantity',p.revenueMode!=='Fixed monthly');show('life','unit',p.revenueMode!=='Fixed monthly');
@@ -63,7 +63,7 @@ function bindLifecycle(){
     if(prev===el.value)return;
     if(!C.pricingMethods.includes(el.value)){el.value=prev;return;}
     if(['plan','actual'].some(lane=>(work.data?.[lane]?.billing||[]).some(r=>['Invoice','Issued invoice'].includes(r.kind)))){
-     el.value=prev;E('lifecycle-status').textContent='Reconcile existing regular invoices before changing the pricing method.';return;
+     el.value=prev;(E('lifecycle-status')||E('save-status')).textContent='Reconcile existing regular invoices before changing the pricing method.';return;
     }
     if(l.phases.some(p=>p.billingPct||p.invoiceQty||p.invoiceRate||p.invoiceUnit)&&!confirm('Change the invoice pricing method and clear phase billing inputs? Phase dates and costs remain.')){el.value=prev;return;}
     l.pricingMethod=el.value;delete l.fixedContractValue;
@@ -79,7 +79,7 @@ function bindLifecycle(){
  };});
  E('phase-add')?.addEventListener('click',()=>{try{LC.addPhase(work);render();}catch(e){E('lifecycle-status').textContent=e.message;}});
  E('phase-suggest')?.addEventListener('click',()=>{try{LC.suggest(work);render();}catch(e){E('lifecycle-status').textContent=e.message;}});
- host.querySelectorAll('[data-phase-remove]').forEach(b=>b.onclick=()=>{const p=l.phases[+b.dataset.phaseRemove];if(p&&!budgetEditorLocked()&&!LC.inUse(work,p.code)&&confirm('Remove unused phase '+p.code+'?')&&LC.removePhase(work,p.code))render();});
+ host?.querySelectorAll('[data-phase-remove]').forEach(b=>b.onclick=()=>{const p=l.phases[+b.dataset.phaseRemove];if(p&&!budgetEditorLocked()&&!LC.inUse(work,p.code)&&confirm('Remove unused phase '+p.code+'?')&&LC.removePhase(work,p.code))render();});
  sync();
 }
 function lifecycleInvoicePanel(){
