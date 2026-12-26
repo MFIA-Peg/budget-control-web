@@ -42,15 +42,24 @@
    return {before,rate,tax,total:tax===null?null:before+tax};
  }
  function terms(o){
-   const c=contract(o),advance=o.advanceEnabled==='Yes'?percent(o.advancePct,'advance invoice percentage'):0;
-   if(!['Yes','No'].includes(o.advanceEnabled))throw Error('Choose whether the contract has an advance payment.');
-   const recovery=advance?percent(o.advanceRecoveryPct,'advance recovery percentage'):0;
-   if(o.advanceEnabled==='Yes'&&advance===0)throw Error('Enter a positive advance invoice percentage, or select No.');
+   const c=contract(o),boq=o.boqPlan||null;
+   let advance,recovery,advanceTarget=null;
+   if(boq){
+     const v=num(boq.revenueValue,'allocated contract revenue'),target=num(boq.advanceAmount,'allocated advance');
+     if(c.before!==v||target>v||!['none','included','recoverable'].includes(boq.advanceMode))throw Error('Refresh the BOQ forecast from the approved allocation.');
+     if((o.advanceEnabled==='Yes')!==(target>0))throw Error('Advance setting must match the BOQ allocation.');
+     advanceTarget=target;advance=v>0?Math.round(target/v*10000):0;recovery=target&&boq.advanceMode==='recoverable'?percent(boq.recoveryPct,'approved advance recovery percentage'):0;
+   }else{
+     advance=o.advanceEnabled==='Yes'?percent(o.advancePct,'advance invoice percentage'):0;
+     if(!['Yes','No'].includes(o.advanceEnabled))throw Error('Choose whether the contract has an advance payment.');
+     recovery=advance?percent(o.advanceRecoveryPct,'advance recovery percentage'):0;
+     if(o.advanceEnabled==='Yes'&&advance===0)throw Error('Enter a positive advance invoice percentage, or select No.');
+   }
    const retention=percent(o.retentionPct??0,'retention percentage');
    if(!bases.includes(o.paymentBasis)||!bases.includes(o.retentionBasis))throw Error('Choose payment and retention date bases.');
    for(const [v,l] of [[o.paymentDays,'payment days'],[o.retentionDays,'retention days'],[o.advancePaymentDays,'advance payment days']])if(!/^\d{1,4}$/.test(String(v??0))||Number(v??0)>3650)throw Error('Enter '+l+' from 0 to 3650.');
-   if(advance&&recovery===0)throw Error('Enter a positive advance recovery percentage.');
-   return {...c,advance,recovery,retention};
+   if(advance&&recovery===0&&!boq)throw Error('Enter a positive advance recovery percentage.');
+   return {...c,advance,recovery,retention,advanceTarget,advanceMode:boq?.advanceMode||'recoverable'};
  }
  function basisDate(o,r,basis,fixed){
    if(basis==='Invoice date')return r.date;
@@ -71,7 +80,7 @@
  // contracts keep their original calculation paths.
  const pricingMethods=['Lump Sum','Unit Rate','Mixed'];
  const pricingMethod=o=>o.projectLifecycle?.pricingMethod||'';
- const measured=o=>['Unit Rate','Mixed'].includes(pricingMethod(o));
+ const measured=o=>!o.boqPlan&&['Unit Rate','Mixed'].includes(pricingMethod(o));
  const present=v=>v!=null&&String(v).trim()!=='';
  function decimal4(v,label){
    if(!/^\d{1,12}(\.\d{1,4})?$/.test(String(v)))throw Error(label+' must be non-negative with up to four decimal places.');
@@ -110,7 +119,8 @@
    return true;
  }
  function validatePricing(o,rows){
-   if(pricingMethod(o)!=='Mixed')return;
+   if(o.boqPlan){if(rows.some(r=>['Invoice','Issued invoice'].includes(r.kind)&&r.invoiceInputMode!=='BOQ'))throw Error('Use the BOQ entitlement or certified invoice link for this budget.');return;}
+  if(pricingMethod(o)!=='Mixed')return;
    let points=0;for(const r of rows)if(['Invoice','Issued invoice'].includes(r.kind))points+=percent(r.fixedBillingPct??'0','fixed component progress',true)||0;
    if(points>10000)throw Error('Total fixed component billing cannot exceed 100%.');
  }
@@ -141,7 +151,7 @@
      return {rows:rows.map(x=>({...x})),terms:t,unrecovered:0};
    }
    if(t.advance&&t.before===0)throw Error('An advance requires a positive project value.');
-   const target=mul(t.before,t.advance), prior=advances[0], prefix=o.po?.trim()||o.ref;
+   const target=t.advanceTarget??mul(t.before,t.advance), prior=advances[0], prefix=o.po?.trim()||o.ref;
    const advanceDate=o.advanceInvoiceDate||'';
    const advanceDue=dayOffset(advanceDate,o.advancePaymentDays);
    if(target&&!date(advanceDate)&&strict&&(regular.length||prior))throw Error('Enter the advance invoice date in Budget Information.');
@@ -176,7 +186,7 @@
      const row={...prior,mode:'Detailed',kind:ADV,invoice,date:advanceDate,due:advanceDue,gross:target/100,vatRate:t.rate/100};
      const v=invoiceValue(o,row,t.rate,0,0);Object.assign(row,{vatAmount:v.vat/100,totalWithVat:v.total/100,advanceVatApplied:0,netCollectibleWithVat:v.total/100});final.push(row);
    }
-   return {rows:final,terms:t,unrecovered:target-recovered};
+   return {rows:final,terms:t,unrecovered:t.advanceMode==='included'?0:target-recovered};
  }
  root.ProjectBudgetCommercial={VERSION,bases,enabled,defaults,contract,terms,prepare,actualTerms,invoiceValue,dateTerms,dayOffset,mul,money,percent,pricingMethods,pricingMethod,measured,measuredAmount,applyMeasured,validatePricing};
  if(typeof module==='object'&&module.exports)module.exports=root.ProjectBudgetCommercial;

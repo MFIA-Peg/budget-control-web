@@ -97,11 +97,12 @@
     function render(){
      const term=search.value.trim().toLowerCase(),items=rowsFor(kind).filter(x=>fields.some(k=>String(x[k]??'').toLowerCase().includes(term)));
      holder.replaceChildren();
-     if(items.length)reportTable(holder,(model.can_edit||kind!=='order')?[...labels,'Actions']:labels,items.slice(page*50,page*50+50).map(row=>{
+     if(items.length)reportTable(holder,(model.can_edit||kind!=='order'||window.ProjectBudgetBOQ)?[...labels,'Actions']:labels,items.slice(page*50,page*50+50).map(row=>{
       const values=fields.map(k=>row[k]??'—');
-      if(model.can_edit||kind!=='order'){const actions=el('div');actions.className='shared-row-actions';
+      if(model.can_edit||kind!=='order'||window.ProjectBudgetBOQ){const actions=el('div');actions.className='shared-row-actions';
        if(kind==='customer')btn(actions,'Projects',()=>{customerFilter=row.id;projectFilter=null;customerView='project';paintCustomerViews();});
        if(kind==='project')btn(actions,'Client POs',()=>{customerFilter=row.customer_id;projectFilter=row.id;customerView='order';paintCustomerViews();});
+       if(kind==='order'&&window.ProjectBudgetBOQ)btn(actions,'Contract BOQ',()=>window.ProjectBudgetBOQ.open({rpc,orderId:row.id,orderLabel:row.order_number,contractValue:row.contract_value}));
        if(model.can_edit){const b=btn(actions,'Edit',()=>edit(kind,row));b.setAttribute('aria-label','Edit '+(row.name||row.order_number));}values.push(actions);}return values;
      }));else el('p','No records.',holder);
      prev.disabled=page===0;next.disabled=(page+1)*50>=items.length;count.textContent=items.length+' records';

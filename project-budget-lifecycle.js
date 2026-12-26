@@ -94,7 +94,7 @@
   if(!c||l.type!==o.type||!c.billing.includes(l.billingModel)||!Array.isArray(l.phases)||l.phases.length>50||!Number.isInteger(l.nextPhase)||l.nextPhase<1||l.nextPhase>1000)throw Error('Project definition does not match the selected project type.');
   const C=root.ProjectBudgetCommercial,method=C?.pricingMethod(o);
   if(method&&(!C.pricingMethods.includes(method)||o.type===TYPES[0]))throw Error('Invalid invoice pricing method.');
-  if(method==='Mixed'&&(strict||l.fixedContractValue!=='')){const c=C.contract(o);if(!amount(l.fixedContractValue)||Number(l.fixedContractValue)<=0||c.before===null||C.money(l.fixedContractValue)>=c.before)throw Error('Enter the fixed contract portion, less than the total contract value.');}
+  if(!o.boqPlan&&method==='Mixed'&&(strict||l.fixedContractValue!=='')){const c=C.contract(o);if(!amount(l.fixedContractValue)||Number(l.fixedContractValue)<=0||c.before===null||C.money(l.fixedContractValue)>=c.before)throw Error('Enter the fixed contract portion, less than the total contract value.');}
   const codes=new Set(),names=new Set();let pct=0;
   for(const p of l.phases){
    const name=txt(p.name);if(!codeFormat.test(p.code)||codes.has(p.code)||!name||name.length>100||names.has(name.toLowerCase())||!c.kinds.includes(p.kind)||+p.code.slice(1)>=l.nextPhase)throw Error('Each execution phase must have a distinct name, code and valid type.');
