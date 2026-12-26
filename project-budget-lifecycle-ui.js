@@ -74,7 +74,7 @@ function bindLifecycle(){
  };});
  E('phase-add')?.addEventListener('click',()=>{try{LC.addPhase(work);render();}catch(e){E('lifecycle-status').textContent=e.message;}});
  E('phase-suggest')?.addEventListener('click',()=>{try{LC.suggest(work);render();}catch(e){E('lifecycle-status').textContent=e.message;}});
- host.querySelectorAll('[data-phase-remove]').forEach(b=>b.onclick=()=>{const p=l.phases[+b.dataset.phaseRemove];if(!LC.inUse(work,p.code)&&confirm('Remove unused phase '+p.code+'?')){l.phases.splice(+b.dataset.phaseRemove,1);render();}});
+ host.querySelectorAll('[data-phase-remove]').forEach(b=>b.onclick=()=>{const p=l.phases[+b.dataset.phaseRemove];if(p&&!budgetEditorLocked()&&!LC.inUse(work,p.code)&&confirm('Remove unused phase '+p.code+'?')&&LC.removePhase(work,p.code))render();});
  sync();
 }
 function lifecycleInvoicePanel(){
