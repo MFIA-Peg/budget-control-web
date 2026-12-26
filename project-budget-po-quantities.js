@@ -36,6 +36,19 @@
   }
   try{model=await rpc('project_budget_po_quantity_matrix',{p_budget:budgetId});rows=structuredClone(model.rows||[]);render();}catch(e){status.textContent=e.message;}
  }
- root.ProjectBudgetPOQuantities=Object.freeze({open,compute,validate,createWorkbook,readWorkbook,phaseHeader});
+ async function openPhase({host,rpc,budgetId,phaseCode,onAdvanced}){
+ const old=[...host.children].map(e=>[e,e.hidden]);old.forEach(([e])=>e.hidden=true);
+ const pane=$('section',null,host);pane.className='panel boq-page';const a=$('div',null,pane);a.className='actions';
+ const back=$('button','Back to Budget',a);back.type='button';const close=()=>{pane.remove();old.forEach(([e,h])=>e.hidden=h);};back.onclick=close;
+ const advanced=$('button','Advanced controls',a);advanced.type='button';advanced.onclick=()=>{close();onAdvanced?.();};
+ const title=$('h2','Phase Work Items',pane),status=$('p','Loading phase quantities…',pane);status.setAttribute('role','status');
+ try{const data=await rpc('project_budget_po_phase_items',{p_budget:budgetId,p_phase:phaseCode});if(!pane.isConnected)return;if(!data.configured){status.textContent=data.reason;return;}
+ title.textContent=data.phase.name+' · Work Items';status.textContent='Executing department: '+data.executor;const wrap=$('div',null,pane);wrap.className='cost-scroll erp-cost-grid';const table=$('table',null,wrap);table.className='cost-entry';const h=$('tr',null,$('thead',null,table));['Item No.','Item Code','Item Name','Unit','Planned Quantity'].forEach(x=>$('th',x,h));const body=$('tbody',null,table);
+ for(const x of data.rows){const tr=$('tr',null,body);[x.item_no,x.item_code,x.item_name,x.unit,x.quantity].forEach(v=>$('td',v,tr));}
+ if(!data.rows.length)$('p','No quantity assigned to this phase.',pane);
+ $('p','Quantities are read directly from PO Quantities. Change them only in the original purchase order quantity matrix.',pane).className='muted';
+ }catch(e){if(pane.isConnected)status.textContent=e.message;}
+ }
+ root.ProjectBudgetPOQuantities=Object.freeze({open,openPhase,compute,validate,createWorkbook,readWorkbook,phaseHeader});
  if(typeof module==='object'&&module.exports)module.exports=root.ProjectBudgetPOQuantities;
 })(typeof window==='object'?window:globalThis);
