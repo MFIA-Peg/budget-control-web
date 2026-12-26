@@ -174,7 +174,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </section>
 <section id="shared-history" hidden>
  <div class="shared-register-heading"><h2 id="shared-area-title">Shared Data</h2><button id="shared-register-add" type="button" hidden>Add New</button></div>
- <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers">
+ <div id="shared-register-nav" class="portal-summary-grid portal-shortcuts" aria-label="Shared data registers" hidden>
   <button type="button" id="shared-companies-tab" hidden>Companies</button>
   <button type="button" id="shared-pras-setup-tab" aria-pressed="false" hidden>PRAS Settings</button>
   <button type="button" id="shared-users-tab" aria-pressed="false" hidden>Users</button>
@@ -720,28 +720,41 @@ byId('shared-supplier-list-tab').onclick=()=>openSharedRegister('suppliers');
 async function openSharedHistory(){
  if(currentAccess?.system_admin===true){await openCentralAdministration();return;}
  if(!currentSharedHistory)return;
- const workspace=byId('workspace'),url=new URL(location.href);
- workspace.dataset.view='shared-data';
- url.searchParams.set('view','shared-data');
- history.replaceState(null,'',url);
- byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('workspace-home').hidden=false;
- status.textContent='';
- byId('shared-area-title').textContent='Shared Data';
- byId('shared-users-tab').hidden=true;
- byId('shared-companies-tab').hidden=true;
- byId('shared-pras-setup-tab').hidden=true;
- for(const button of byId('shared-register-nav').querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||['item-costs','beneficiaries'].includes(button.dataset.sharedRegister);
- byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
+ const workspace=byId('workspace'),url=new URL(location.href),request=++sharedRegisterRequest;
+ const host=byId('shared-register-results'),nav=byId('shared-register-nav');
  const register=url.searchParams.get('register');
- const centralAccess=await rpc('shared_data_access',{}).catch(()=>[]);
- if(Array.isArray(centralAccess)&&centralAccess.length&&window.SharedDataManagement){
-  byId('shared-register-nav').hidden=true;
-  setSharedView(null,'shared-register-results',null,'central');
-  await window.SharedDataManagement.open({host:byId('shared-register-results'),rpc,access:centralAccess,reportTable,
-   openLegacy:()=>{byId('shared-register-nav').hidden=false;void openSharedRegister('item-costs');}});
+ // Do not expose stale or legacy shortcuts while resolving the authorized register.
+ nav.hidden=true;byId('shared-register-add').hidden=true;byId('shared-supplier-tabs').hidden=true;
+ for(const id of ['shared-history-view','shared-approval-history','shared-users-view','shared-assignment-view','shared-pras-setup-view'])byId(id).hidden=true;
+ host.replaceChildren();host.hidden=false;show('p','Loading Shared Data…',host).setAttribute('role','status');
+ workspace.dataset.view='shared-data';url.searchParams.set('view','shared-data');history.replaceState(null,'',url);
+ byId('module-hub').hidden=true;byId('shared-history').hidden=false;byId('workspace-home').hidden=false;
+ byId('sign-in-progress').hidden=true;
+ status.textContent='';byId('shared-area-title').textContent='Shared Data';
+ const current=()=>request===sharedRegisterRequest&&workspace.dataset.view==='shared-data'&&!!currentAccess;
+ let centralAccess;
+ try{
+  centralAccess=await rpc('shared_data_access',{});
+  if(!current())return;
+  if(!Array.isArray(centralAccess))throw new Error('Invalid Shared Data access response.');
+  if(centralAccess.length&&!window.SharedDataManagement)throw new Error('Shared Data module unavailable.');
+ }catch(error){
+  if(!current())return;
+  host.replaceChildren();show('p','Could not load Shared Data. Retry to reconnect.',host).setAttribute('role','alert');
+  const retry=show('button','Retry',host);retry.type='button';retry.onclick=()=>run(retry,openSharedHistory);
   return;
  }
- byId('shared-register-nav').hidden=false;
+ if(centralAccess.length){
+  setSharedView(null,'shared-register-results',null,'central');
+  await window.SharedDataManagement.open({host,rpc,access:centralAccess,reportTable,
+   openLegacy:()=>{if(!current())return;nav.hidden=false;void openSharedRegister('item-costs');}});
+  return;
+ }
+ // Legacy views are shown only after a successful empty central access result.
+ byId('shared-users-tab').hidden=true;byId('shared-companies-tab').hidden=true;byId('shared-pras-setup-tab').hidden=true;
+ for(const button of nav.querySelectorAll('[data-shared-register]'))button.hidden=!currentSharedHistory||['item-costs','beneficiaries'].includes(button.dataset.sharedRegister);
+ byId('shared-purchase-history').hidden=!currentSharedHistory||!currentPricingAccess?.can_enter;
+ nav.hidden=false;
  if(currentScopedSharedData){
   for(const button of byId('shared-register-nav').querySelectorAll('button'))button.hidden=!scopedSharedRegisters.has(button.dataset.sharedRegister);
   await openSharedRegister(register==='suppliers'?'beneficiaries':scopedSharedRegisters.has(register)?register:'beneficiaries');return;
@@ -836,8 +849,7 @@ async function openSession(){
  const prasCard=byId('pras-module');
  prasCard.hidden=!pras&&!hasAssignedWorkspace('pras');
  prasCard.href=pras?'./payments-management.html':assignedWorkspaceUrl('pras');
- byId('module-hub').hidden=false;
- byId('workspace').dataset.view='module-hub';
+ byId('module-hub').hidden=true;
  login.hidden=true;byId('sign-in-label').hidden=true;
  byId('logout').hidden=false;byId('workspace-home').hidden=false;
  status.textContent='Signed in. Choose a workspace.';
@@ -858,6 +870,7 @@ async function openSession(){
    if(access.can_view){location.replace('./project-budgeting.html?v=scoped-budget-flow-2');return;}
    requested.searchParams.delete('view');requested.searchParams.delete('module');history.replaceState(null,'',requested);
  }
+ byId('workspace').dataset.view='module-hub';byId('module-hub').hidden=false;
 }
 function showWorkspaceHub(){
  if(!currentAccess)return;
