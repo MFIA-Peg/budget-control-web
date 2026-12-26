@@ -36,7 +36,7 @@ function lifecyclePanel(){
  const priorScope=work.type===LC.TYPES[1]&&String(l.scope||'').trim()?'<p class="muted" id="legacy-scope-reference"><strong>Previously recorded overall scope (reference):</strong> '+esc(l.scope)+'</p>':'';
  const phaseRegister=work.type===LC.TYPES[1]?priorScope+phaseTable():'<div class="grid">'+l.phases.map(phaseFields).join('')+'</div>';
  return '<section id="lifecycle-definition" class="panel erp-information"><h2>Project Definition · '+esc(work.type)+'</h2><p class="muted">'+esc(c.help)+'</p>'+(extra?formGroups([extra]):'')+
- '<h3>Execution Phases</h3><p class="muted">Use stable phase codes on costs, invoices and payment schedules. Define a separate phase for every work package or recurring service period you want to measure. Planned and actual cost dates remain independent.</p>'+(phaseContext?.matrix_configured?'<p class="muted">Item quantities and unit prices are maintained in Expected Billing → PO Quantities.</p>':'')+'<div class="actions">'+(!locked?'<button type="button" id="phase-add">Add phase</button><button type="button" id="phase-suggest" '+(l.phases.length?'disabled':'')+'>Suggest phases for this type</button>':'')+'</div>'+(phaseContext?.configured&&!phaseContext.is_primary&&!locked&&!l.phases.length?'<button type="button" id="use-assigned-po-phases">Use assigned PO phases</button>':'')+phaseRegister+'<p id="lifecycle-status" role="status" class="muted"></p></section>';
+ '<h3>Execution Phases</h3><p class="muted">Use stable phase codes on costs, invoices and payment schedules. Define a separate phase for every work package or recurring service period you want to measure. Planned and actual cost dates remain independent.</p>'+(phaseContext?.matrix_configured?'<p class="muted">Item quantities and unit prices are maintained in Contract Quantities below Budget Information.</p>':'')+'<div class="actions">'+(!locked?'<button type="button" id="phase-add">Add phase</button><button type="button" id="phase-suggest" '+(l.phases.length?'disabled':'')+'>Suggest phases for this type</button>':'')+'</div>'+(phaseContext?.configured&&!phaseContext.is_primary&&!locked&&!l.phases.length?'<button type="button" id="use-assigned-po-phases">Use assigned PO phases</button>':'')+phaseRegister+'<p id="lifecycle-status" role="status" class="muted"></p></section>';
 }
 function bindLifecycle(){
  const host=E('lifecycle-definition'),fields=E('workspace');E('enable-lifecycle')?.addEventListener('click',()=>{work.projectLifecycle=LC.create(work);render();});
@@ -61,6 +61,7 @@ function bindLifecycle(){
    if(k==='pricingMethod'){
     const prev=l.pricingMethod||'';
     if(prev===el.value)return;
+    if(!mayLeavePOQuantityScreen()){el.value=prev;return;}
     if(!C.pricingMethods.includes(el.value)){el.value=prev;return;}
     if(['plan','actual'].some(lane=>(work.data?.[lane]?.billing||[]).some(r=>['Invoice','Issued invoice'].includes(r.kind)))){
      el.value=prev;(E('lifecycle-status')||E('save-status')).textContent='Reconcile existing regular invoices before changing the pricing method.';return;
