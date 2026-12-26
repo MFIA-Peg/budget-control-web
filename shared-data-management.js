@@ -102,7 +102,7 @@
       if(model.can_edit||kind!=='order'||window.ProjectBudgetBOQ){const actions=el('div');actions.className='shared-row-actions';
        if(kind==='customer')btn(actions,'Projects',()=>{customerFilter=row.id;projectFilter=null;customerView='project';paintCustomerViews();});
        if(kind==='project')btn(actions,'Client POs',()=>{customerFilter=row.customer_id;projectFilter=row.id;customerView='order';paintCustomerViews();});
-       if(kind==='order'&&window.ProjectBudgetBOQ)btn(actions,'Contract BOQ',()=>window.ProjectBudgetBOQ.open({rpc,orderId:row.id,orderLabel:row.order_number,contractValue:row.contract_value}));
+       if(kind==='order'&&window.ProjectBudgetBOQ)btn(actions,'Contract BOQ',()=>window.ProjectBudgetBOQ.open({rpc,host,orderId:row.id,orderLabel:row.order_number,contractValue:row.contract_value}));
        if(model.can_edit){const b=btn(actions,'Edit',()=>edit(kind,row));b.setAttribute('aria-label','Edit '+(row.name||row.order_number));}values.push(actions);}return values;
      }));else el('p','No records.',holder);
      prev.disabled=page===0;next.disabled=(page+1)*50>=items.length;count.textContent=items.length+' records';
