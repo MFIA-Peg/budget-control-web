@@ -34,7 +34,7 @@
  const selectedCustomer=id=>allCustomers().find(o=>same(o.id,id));
  const isLocalReference=(kind,id,s)=>(model?.[kind]||[]).some(o=>same(o.id,id)&&scoped(o,s));
  const canRegisterOrder=(s)=>!!selectedProject(s.project)?.shared_global||isLocalReference('projects',s.project,s);
- const projectFromOrder=o=>({id:o.project_id,name:o.project,customer_id:o.customer_id,department_id:o.department_id,company_id:o.company_id,cost_category:o.project_category,start_date:o.project_definition_start||o.project_start,end_date:o.project_definition_end||o.project_end,delivery_date:o.delivery_date,final_payment_date:o.final_payment_date});
+ const projectFromOrder=o=>({id:o.project_id,name:o.project,customer_id:o.customer_id,department_id:o.department_id,company_id:o.company_id});
  const origin=o=>independent()?[o?.company_name||o?.company,o?.department_name||o?.department].filter(x=>typeof x==='string'&&x).join(' / '):'';
  const originLabel=(text,o)=>[text,origin(o)].filter(Boolean).join(' · ');
  const billingTypes=[['milestones','Milestones'],['monthly_rental','Monthly Rental'],['mixed','Mixed']];
@@ -139,13 +139,13 @@
  function applyOrder(o){
   const independentRef=independent(),previousOrder=work.sharedOrderId;
   const customer=selectedCustomer(o.customer_id)?.name||o.customer,project=selectedProject(o.project_id)?.name||o.project;
-  const sameProject=work.project===project&&work.customer===customer&&(independentRef||work.department===o.department);
+  const sameOrder=same(previousOrder,o.id);
   if(previousOrder&&!same(previousOrder,o.id)){delete work.projectValueBeforeVat;delete work.projectValueAfterVat;}
   if(!independentRef&&Number(o.contract_value)>0&&Number.isFinite(Number(o.contract_value)))work.projectValueBeforeVat=Number(o.contract_value);
   const ids=independentRef?{independentReference:true,sourceCustomerId:o.customer_id,sourceProjectId:o.project_id,sharedReferenceOrderId:o.id,referenceCompanyName:o.company_name||'',referenceDepartmentName:o.department_name||''}:{companyId:o.company_id||work.companyId,departmentId:o.department_id||work.departmentId,department:o.department};
   Object.assign(work,{...ids,sharedOrderId:o.id,clientPurchaseRequestNumber:o.erp_code||o.code||'',po:o.po||o.order_number,customer,project,orderStatus:STATUS_PO,
    poDate:same(previousOrder,o.id)?(work.poDate||o.client_po_date||''):(o.client_po_date||work.poDate||''),
-   projectStart:work.projectStart||o.project_definition_start||o.project_start||'',projectEnd:work.projectEnd||o.project_definition_end||o.project_end||'',projectDelivery:work.projectDelivery||o.delivery_date||'',projectFinalPayment:work.projectFinalPayment||o.final_payment_date||'',projectCategory:sameProject&&work.type?work.type:(o.project_category||''),type:sameProject&&work.type?work.type:(o.project_category||work.type||'')});
+   projectStart:(sameOrder&&work.projectStart)||o.project_definition_start||o.project_start||'',projectEnd:(sameOrder&&work.projectEnd)||o.project_definition_end||o.project_end||'',projectDelivery:(sameOrder&&work.projectDelivery)||o.delivery_date||'',projectFinalPayment:(sameOrder&&work.projectFinalPayment)||o.final_payment_date||'',projectCategory:sameOrder&&work.type?work.type:(o.project_category||(!previousOrder?work.type:'')||''),type:sameOrder&&work.type?work.type:(o.project_category||(!previousOrder?work.type:'')||'')});
  }
  function hydrateProject(s){
   const p=selectedProject(s.project),c=selectedCustomer(s.customer);
@@ -154,10 +154,8 @@
   if(independent()&&(!work.version||work.independentReference)){Object.assign(work,{independentReference:true,sourceCustomerId:c.id,sourceProjectId:p.id,referenceCompanyName:p.company_name||'',referenceDepartmentName:p.department_name||''});}
   if(!work.version){
    const sameProject=work.customer===c.name&&work.project===p.name&&work.department===deptFor(s).name;
-   Object.assign(work,{customer:c.name,project:p.name,department:deptFor(s).name,projectCategory:sameProject&&work.type?work.type:(p.cost_category||''),type:sameProject&&work.type?work.type:(p.cost_category||''),projectStart:sameProject&&work.projectStart?work.projectStart:(p.start_date||''),projectEnd:sameProject&&work.projectEnd?work.projectEnd:(p.end_date||''),projectDelivery:sameProject&&work.projectDelivery?work.projectDelivery:(p.delivery_date||''),projectFinalPayment:sameProject&&work.projectFinalPayment?work.projectFinalPayment:(p.final_payment_date||'')});
+   Object.assign(work,{customer:c.name,project:p.name,department:deptFor(s).name,projectCategory:sameProject?work.type||'':'',type:sameProject?work.type||'':'',projectStart:sameProject?work.projectStart||'':'',projectEnd:sameProject?work.projectEnd||'':'',projectDelivery:sameProject?work.projectDelivery||'':'',projectFinalPayment:sameProject?work.projectFinalPayment||'':''});
    if(!work.sharedOrderId)work.orderStatus=s.mode==='estimate'?STATUS_PRE:STATUS_PO;
-  }else{
-   for(const [k,v] of Object.entries({projectCategory:p.cost_category,type:p.cost_category,projectStart:p.start_date,projectEnd:p.end_date,projectDelivery:p.delivery_date,projectFinalPayment:p.final_payment_date}))if(!work[k]&&v)work[k]=v;
   }
   return true;
  }
@@ -223,7 +221,6 @@
 
   const p=lookup(pGroup,'Project Name',projectOptions(s.customer,s),s.project,o=>{setProject(s,o);renderIntake(s);},{required:true,help:'Search by project name even before choosing the customer.'});
 
-  if(selectedProject(s.project))pGroup.append(el('p','Budget Cost / Project Category: '+(selectedProject(s.project).cost_category||'Not specified')));
   const ml=el('label','Purchase Order Status'),m=el('select');ml.className='field';m.add(new Option('Purchase Order Received','received'));m.add(new Option('Not Received / Trial Pricing','estimate'));
   m.value=s.mode||'received';m.onchange=()=>{s.mode=m.value;s.order=null;if(s.project){if(s.mode==='estimate')applyEstimate(s);else if(!work.sharedOrderId){hydrateProject(s);work.orderStatus=STATUS_PO;work.po='';work.poDate='';}}renderIntake(s);};ml.append(m);rGroup.append(ml);
   let r=()=>null;
@@ -233,14 +230,6 @@
    const options=s.customer&&s.project?orderOptions(s.customer,s.project,s):[];
    r=lookup(rGroup,'Client Purchase Order Number / ERP Code',options,s.order,o=>{s.order=o?.id;});
 
-  }
-  const project=selectedProject(s.project);
-  if(project){
-   const dates=el('div');dates.className='budget-intake-fields';
-   for(const [label,value] of [['Project Start Date',project.start_date],['Project Closure Date',project.end_date],['Customer Delivery Date',project.delivery_date],['Expected Final Payment Date',project.final_payment_date]]){
-    const wrap=el('label',label),input=el('input');wrap.className='field';input.type='date';input.readOnly=true;input.value=value||'';wrap.append(input);dates.append(wrap);
-   }
-   picker.append(dates);
   }
   const note=feedback(el('p'));
   const status=()=>['customer','project','cpr'].filter(k=>s[k+'Pending']).map(k=>{const item=model?.requests?.find(r=>r.id===s[k+'Request']);return s[k+'Pending']+(item?.state==='returned'?' · Returned for correction':item?.state==='finance'?' · Pending finance approval':' · Pending approval');}).join(' · ');
