@@ -15,7 +15,7 @@ const headers=[
  ['Item Title','Date','QTY','UOM','Unit Rate',...purchaseCommon],
  ['Asset Required Title','Date','QTY','UNIT VALUE','Purchase Reference',...purchaseCommon],
  ['Item Title','Date','QTY','UOM','Unit Rate',...purchaseCommon],
- ['Invoice Reference','Date','Invoice Type','Contract Percentage (%)','Amount Excl. VAT (SAR)','Execution Phase Code','Collection Days']
+ ['Invoice Reference','Date','Invoice Type','Contract Percentage (%)','Amount Excl. VAT (SAR)','Collection Days']
 ];
 const combinedAssetName='3- PEG Assets & Purchases';
 const combinedAssetHeaders=['Asset Type','Asset Required Title','QTY','Unit Asset Value','Useful Life (Years)','Residual Value per Unit','From Date','To Date','Project Allocation (%)','Purchase Date','Purchase Reference',...purchaseCommon];
@@ -136,7 +136,7 @@ function parse(wb,options={}){
     const direct=isLegacy?null:num(g('Amount Excl. VAT (SAR)'),'invoice amount',{optional:true});
     if(percentage===null&&direct===null||percentage!==null&&direct!==null)throw Error('Enter contract percentage OR invoice amount');
     if(result.revenue.some(x=>norm(x.invoice)===norm(ref)))throw Error('Duplicate invoice reference');
-    result.revenue.push({invoice:ref,kind,date:date0,billingPercent:percentage,gross:direct,phaseId:txt(g('Execution Phase Code')),forecastCollectionDays:num(g('Collection Days','Payment Days'),'collection days',{optional:true,integer:true,max:3650})});
+    result.revenue.push({invoice:ref,kind,date:date0,billingPercent:percentage,gross:direct,forecastCollectionDays:num(g('Collection Days','Payment Days'),'collection days',{optional:true,integer:true,max:3650})});
    },e);
   }
   else {
@@ -171,7 +171,6 @@ function applyBudget(work,parsed,{replace=false,fileName='Workbook',importId,com
  if(parsed.errors.length)throw Error(parsed.errors[0]);
  if(!work.department)throw Error('Select the budget department first');
  if(!commercial||!commercial.enabled(work))throw Error('Complete Budget Information before importing');
- if(work.boqPlan)throw Error('This budget uses an approved BOQ entitlement forecast; reconcile separately');
  if(!importId)throw Error('Import identifier required');
  const out=structuredClone(work);out.constructionBudgetVersion=1;
  const original=out.data.plan,prior=original.billing||[];
@@ -207,16 +206,12 @@ function applyBudget(work,parsed,{replace=false,fileName='Workbook',importId,com
   if(!!advance!==(target>0))throw Error('Advance in Revenue must agree with Budget Information');
   if(advance){const val=advance.billingPercent!==null?commercial.mul(base,commercial.percent(advance.billingPercent,'advance percentage')):money(advance.gross);if(val!==target)throw Error('Advance amount in Revenue does not match the contract advance terms');if(out.advanceInvoiceDate&&out.advanceInvoiceDate!==advance.date)throw Error('Advance invoice date in Revenue ('+advance.date+') differs from Budget Information ('+out.advanceInvoiceDate+'). Correct the date in Budget Information or Excel, then reselect the workbook.');out.advanceInvoiceDate=advance.date;}
   const regular=parsed.revenue.filter(x=>x.kind==='Invoice');
-  const phases=(out.projectLifecycle?.phases||[]).map(p=>Number(p.billingPct)).filter(x=>Number.isFinite(x)&&x>0);
-  const schedule=parsed.revenue.map(r=>r.billingPercent).filter(x=>x!==null);
-  if(phases.length&&schedule.length&&(phases.length!==schedule.length||phases.some((x,i)=>Math.abs(x-schedule[i])>0.00001)))warnings.push('Workbook forecast invoice percentages differ from contractual execution-phase billing percentages. Contract milestones remain unchanged; review the forecast collection dates.');
   const existing=(original.billing||[]).filter(r=>r.kind==='Invoice');
   if(existing.length)throw Error('Existing expected invoices remain; clear or reconcile them before importing a new revenue schedule');
   const input=regular.map(r=>{
    const isPercent=r.billingPercent!==null,amt=isPercent?commercial.mul(base,commercial.percent(r.billingPercent,'invoice percentage')):money(r.gross);
    if(amt<=0)throw Error('Expected invoice amount must be positive');
-   const rr={mode:'Detailed',kind:'Invoice',invoice:r.invoice,date:r.date,phaseId:r.phaseId||'',invoiceInputMode:isPercent?'Percentage':'Fixed Amount',gross:amt/100,billingPercent:isPercent?r.billingPercent:Math.round(amt/base*10000)/100,constructionForecast:true,constructionImport:true,excelImportId:importId,excelImportName:fileName,...(r.forecastCollectionDays===null?{}:{forecastCollectionDays:r.forecastCollectionDays})};
-   if(r.phaseId){const ph=(out.projectLifecycle?.phases||[]).find(p=>p.code===r.phaseId);if(!ph)throw Error('Unknown invoice phase '+r.phaseId);rr.milestone=ph.end||'';}
+   const rr={mode:'Detailed',kind:'Invoice',invoice:r.invoice,date:r.date,invoiceInputMode:isPercent?'Percentage':'Fixed Amount',gross:amt/100,billingPercent:isPercent?r.billingPercent:Math.round(amt/base*10000)/100,constructionForecast:true,constructionImport:true,excelImportId:importId,excelImportName:fileName,...(r.forecastCollectionDays===null?{}:{forecastCollectionDays:r.forecastCollectionDays})};
    return rr;
   });
   const existingAdvance=(original.billing||[]).find(r=>r.kind==='Advance expected');
