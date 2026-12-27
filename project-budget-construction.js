@@ -205,7 +205,7 @@ function applyBudget(work,parsed,{replace=false,fileName='Workbook',importId,com
  if(parsed.revenue.length){
   const advance=parsed.revenue.find(r=>r.kind==='Advance expected'),target=c.advanceTarget??commercial.mul(base,c.advance);
   if(!!advance!==(target>0))throw Error('Advance in Revenue must agree with Budget Information');
-  if(advance){const val=advance.billingPercent!==null?commercial.mul(base,commercial.percent(advance.billingPercent,'advance percentage')):money(advance.gross);if(val!==target)throw Error('Advance amount in Revenue does not match the contract advance terms');if(out.advanceInvoiceDate&&out.advanceInvoiceDate!==advance.date)throw Error('Advance invoice date in Revenue differs from Budget Information');out.advanceInvoiceDate=advance.date;}
+  if(advance){const val=advance.billingPercent!==null?commercial.mul(base,commercial.percent(advance.billingPercent,'advance percentage')):money(advance.gross);if(val!==target)throw Error('Advance amount in Revenue does not match the contract advance terms');if(out.advanceInvoiceDate&&out.advanceInvoiceDate!==advance.date)throw Error('Advance invoice date in Revenue ('+advance.date+') differs from Budget Information ('+out.advanceInvoiceDate+'). Correct the date in Budget Information or Excel, then reselect the workbook.');out.advanceInvoiceDate=advance.date;}
   const regular=parsed.revenue.filter(x=>x.kind==='Invoice');
   const phases=(out.projectLifecycle?.phases||[]).map(p=>Number(p.billingPct)).filter(x=>Number.isFinite(x)&&x>0);
   const schedule=parsed.revenue.map(r=>r.billingPercent).filter(x=>x!==null);
