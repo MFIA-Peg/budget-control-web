@@ -31,10 +31,10 @@
   // Phase definitions are draft configuration, not financial transactions.
   // Never reuse old phase codes for a different type when entries already depend on them.
   const actual=o.projectLifecycleActual;
-  if(populated(o)||o.projectLifecycle?.payments?.length||actual?.payments?.length||Object.keys(actual?.progress||{}).length||o.rentalActual)throw Error('This budget contains cost, billing, payment or progress entries. Reconcile those entries before changing the project type.');
+  if(populated(o)||o.constructionPurchases?.length||o.projectLifecycle?.payments?.length||actual?.payments?.length||Object.keys(actual?.progress||{}).length||o.rentalActual)throw Error('This budget contains cost, billing, payment or progress entries. Reconcile those entries before changing the project type.');
   const nextDefinition=create({...o,type:next,rentalPlan:undefined});
   delete o.rentalPlan;
-  o.type=next;o.projectCategory=next;o.projectLifecycle=nextDefinition;
+  o.type=next;o.projectCategory=next;o.projectLifecycle=nextDefinition;delete o.constructionBudgetVersion;delete o.constructionPurchases;delete o.constructionPricingReference;if(next===TYPES[1])o.constructionBudgetVersion=1;
   return true;
  }
  function addPhase(o,kind='',name=''){
@@ -130,6 +130,7 @@
    for(const [key,rows] of Object.entries(o.data?.[lane]||{})){
     for(const r of rows||[]){
      if(key==='billing'&&!['Invoice','Issued invoice'].includes(r.kind))continue;
+     if(o.type===TYPES[1]&&o.constructionBudgetVersion===1&&!r.phaseId&&(key!=='billing'||lane==='plan'&&r.constructionForecast===true&&['Percentage','Fixed Amount'].includes(r.invoiceInputMode)))continue;
      const id=assignPhase(o,r,key,true);if(auto)r.phaseId=id;
      if(!r.phaseId&&!auto)throw Error('Select the execution phase on every cost and regular invoice.');
      if(key!=='billing'&&o.type===TYPES[0]&&auto)syncCostPhase(o,r);
