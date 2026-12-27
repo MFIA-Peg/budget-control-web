@@ -2686,10 +2686,15 @@ function liveSession(){try{return JSON.parse(sessionStorage.getItem(SESSION));}c
 async function liveRequest(path,body,token,signal){
   const h={'Content-Type':'application/json',apikey:LIVE.key};
   if(token)h.Authorization='Bearer '+token;
-  const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store',signal:signal?AbortSignal.any([signal,AbortSignal.timeout(20000)]):AbortSignal.timeout(20000)});
-  let data;try{data=await r.json();}catch{}
-  if(!r.ok){const err=Error(data?.message||data?.msg||'Connection failed ('+r.status+').');err.status=r.status;throw err;}
-  return data;
+  const controller=new AbortController(),cancel=()=>controller.abort(signal?.reason);
+  if(signal?.aborted)cancel();else signal?.addEventListener('abort',cancel,{once:true});
+  const timeout=setTimeout(()=>controller.abort(new DOMException('Request timed out','TimeoutError')),20000);
+  try{
+    const r=await fetch(LIVE.url+path,{method:'POST',headers:h,body:JSON.stringify(body),cache:'no-store',signal:controller.signal});
+    let data;try{data=await r.json();}catch(e){if(controller.signal.aborted)throw e;}
+    if(!r.ok){const err=Error(data?.message||data?.msg||'Connection failed ('+r.status+').');err.status=r.status;throw err;}
+    return data;
+  }finally{clearTimeout(timeout);signal?.removeEventListener('abort',cancel);}
 }
 async function liveToken(force=false){
   const s=liveSession();
@@ -2731,19 +2736,19 @@ async function loadBudgetRegister({reset=false,next=false,previous=false}={}){
 let budgetDetailOpening=false;
 async function openBudgetDetail(id,callback){
  if(budgetDetailOpening||page!=='plan'||section!=='register')return;
- const token=++registerLoad;budgetDetailOpening=true;const priorWork=work,priorReadOnly=readOnly,priorSaved=saved;
+ const token=++registerLoad;budgetDetailOpening=true;let callbackStarted=false;const priorWork=work,priorReadOnly=readOnly,priorSaved=saved;
  const buttons=[...E('workspace').querySelectorAll('[data-open-budget],[data-actual-budget]')],states=buttons.map(b=>b.disabled);
  buttons.forEach(b=>b.disabled=true);if(E('register-status'))E('register-status').textContent='Opening budget…';
  try{
   const row=await liveRpc('project_budget_open',{p_id:id});
   if(token!==registerLoad||page!=='plan'||section!=='register')return;
   if(!row||row.id!==id||!row.data?.plan||!row.data?.actual)throw Error('Budget detail could not be verified.');
-  saved=[row];callback(row);
+  saved=[row];callbackStarted=true;callback(row);
  }catch(e){
-  if(token!==registerLoad&&page==='plan'&&section==='register')return;
+  if(!callbackStarted&&(token!==registerLoad||page!=='plan'||section!=='register'))return;
   if(inBudgetEditor()){work=priorWork;readOnly=priorReadOnly;saved=priorSaved;budgetNavigationHistory=[];selectedCostPhase='';editorBaseline='';page='plan';section='register';render();}
   showRegisterError(Error('Could not open budget: '+(e?.message||'Unexpected error')+'. Please retry.'));
- }finally{budgetDetailOpening=false;buttons.forEach((b,i)=>{if(b.isConnected)b.disabled=states[i];});}
+ }finally{budgetDetailOpening=false;buttons.forEach((b,i)=>{if(token===registerLoad&&b.isConnected)b.disabled=states[i];});}
 }
 // Request Comparison, merge and portfolio use their own bounded RPCs.
 // Grouped legacy reports also use server-side pages and calculations.
