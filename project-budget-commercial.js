@@ -116,7 +116,7 @@
    return value;
  }
  function applyMeasured(o,r,strict){
-   if(r.kind==='Invoice'&&r.invoiceInputMode==='PO Details')return false;
+   if(r.kind==='Invoice'&&(r.invoiceInputMode==='PO Details'||o.type==='Industrial Construction & Fabrication'&&o.constructionBudgetVersion===1&&r.constructionForecast===true&&['Percentage','Fixed Amount'].includes(r.invoiceInputMode)))return false;
    if(!measured(o))return false;
    const value=measuredAmount(o,r,{strict});r.invoiceInputMode='Measured';
    r.gross=value===null?'':value/100;
