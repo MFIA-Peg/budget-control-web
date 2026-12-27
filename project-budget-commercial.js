@@ -42,14 +42,8 @@
    return {before,rate,tax,total:tax===null?null:before+tax};
  }
  function terms(o){
-   const c=contract(o),boq=o.boqPlan||null;
+   const c=contract(o);
    let advance,recovery,advanceTarget=null,advanceMode;
-   if(boq){
-     const v=num(boq.revenueValue,'allocated contract revenue'),target=num(boq.advanceAmount,'allocated advance');
-     if(c.before!==v||target>v||!['none','included','recoverable'].includes(boq.advanceMode))throw Error('Refresh the BOQ forecast from the approved allocation.');
-     if((o.advanceEnabled==='Yes')!==(target>0))throw Error('Advance setting must match the BOQ allocation.');
-     advanceMode=boq.advanceMode;advanceTarget=target;advance=v>0?Math.round(target/v*10000):0;recovery=target&&boq.advanceMode==='recoverable'?percent(boq.recoveryPct,'approved advance recovery percentage'):0;
-   }else{
      advance=o.advanceEnabled==='Yes'?percent(o.advancePct,'advance invoice percentage'):0;
      if(!['Yes','No'].includes(o.advanceEnabled))throw Error('Choose whether the contract has an advance payment.');
      const treatment=o.advanceTreatment||'Recovered from later invoices';
@@ -57,11 +51,10 @@
      advanceMode=advance?(treatment==='Part of contract billing allocation'?'included':'recoverable'):'none';
      recovery=advanceMode==='recoverable'?percent(o.advanceRecoveryPct,'advance recovery percentage'):0;
      if(o.advanceEnabled==='Yes'&&advance===0)throw Error('Enter a positive advance invoice percentage, or select No.');
-   }
    const retention=percent(o.retentionPct??0,'retention percentage');
    if(!bases.includes(o.paymentBasis)||!bases.includes(o.retentionBasis))throw Error('Choose payment and retention date bases.');
    for(const [v,l] of [[o.paymentDays,'payment days'],[o.retentionDays,'retention days'],[o.advancePaymentDays,'advance payment days']])if(!/^\d{1,4}$/.test(String(v??0))||Number(v??0)>3650)throw Error('Enter '+l+' from 0 to 3650.');
-   if(advance&&recovery===0&&!boq&&advanceMode==='recoverable')throw Error('Enter a positive advance recovery percentage.');
+   if(advance&&recovery===0&&advanceMode==='recoverable')throw Error('Enter a positive advance recovery percentage.');
    return {...c,advance,recovery,retention,advanceTarget,advanceMode};
  }
  function basisDate(o,r,basis,fixed){
@@ -74,7 +67,7 @@
  }
  function forecastDays(o,r){
    if(r.forecastCollectionDays==null||r.forecastCollectionDays==='')return null;
-   if(o.type!=='Industrial Construction & Fabrication'||o.constructionBudgetVersion!==1||o.boqPlan||![INV,ADV].includes(r.kind))throw Error('Collection Days applies only to construction forecast invoices.');
+   if(o.type!=='Industrial Construction & Fabrication'||o.constructionBudgetVersion!==1||![INV,ADV].includes(r.kind))throw Error('Collection Days applies only to construction forecast invoices.');
    const value=r.forecastCollectionDays;if(!/^\d{1,4}$/.test(String(value))||Number(value)>3650)throw Error('Enter collection days from 0 to 3650.');
    return Number(value);
  }
@@ -90,7 +83,7 @@
  // contracts keep their original calculation paths.
  const pricingMethods=['Lump Sum','Unit Rate','Mixed'];
  const pricingMethod=o=>o.projectLifecycle?.pricingMethod||'';
- const measured=o=>!o.boqPlan&&['Unit Rate','Mixed'].includes(pricingMethod(o));
+ const measured=o=>['Unit Rate','Mixed'].includes(pricingMethod(o));
  const present=v=>v!=null&&String(v).trim()!=='';
  function decimal4(v,label){
    if(!/^\d{1,12}(\.\d{1,4})?$/.test(String(v)))throw Error(label+' must be non-negative with up to four decimal places.');
@@ -123,14 +116,13 @@
    return value;
  }
  function applyMeasured(o,r,strict){
-   if(r.kind==='Invoice'&&(r.invoiceInputMode==='PO Details'||o.type==='Industrial Construction & Fabrication'&&o.constructionBudgetVersion===1&&r.constructionForecast===true&&['Percentage','Fixed Amount'].includes(r.invoiceInputMode)))return false;
+   if(r.kind==='Invoice'&&(o.type==='Industrial Construction & Fabrication'&&o.constructionBudgetVersion===1&&r.constructionForecast===true&&['Percentage','Fixed Amount'].includes(r.invoiceInputMode)))return false;
    if(!measured(o))return false;
    const value=measuredAmount(o,r,{strict});r.invoiceInputMode='Measured';
    r.gross=value===null?'':value/100;
    return true;
  }
  function validatePricing(o,rows){
-   if(o.boqPlan){if(rows.some(r=>['Invoice','Issued invoice'].includes(r.kind)&&r.invoiceInputMode!=='BOQ'))throw Error('Use the BOQ entitlement or certified invoice link for this budget.');return;}
   if(pricingMethod(o)!=='Mixed')return;
    let points=0;for(const r of rows)if(['Invoice','Issued invoice'].includes(r.kind))points+=percent(r.fixedBillingPct??'0','fixed component progress',true)||0;
    if(points>10000)throw Error('Total fixed component billing cannot exceed 100%.');
@@ -186,7 +178,7 @@
      if(recovery&&(!advanceDue||advanceDue>dates.due)){if(strict)throw Error('The advance must be expected before the invoice collection that consumes it.');}
      recovered+=recovery;const advanceVat=mul(recovered,t.rate)-recoveredVat;recoveredVat+=advanceVat;
      const v=invoiceValue(o,r,t.rate,recovery,hold,advanceVat);
-     if(r.invoiceInputMode==='PO Details'){const netBefore=amount-hold-recovery,netVat=mul(netBefore,t.rate);r.forecastRetentionVat=(v.vat-advanceVat-netVat)/100;v.vat=netVat+advanceVat;v.total=amount+v.vat;v.net=netBefore+netVat;}else delete r.forecastRetentionVat;
+     delete r.forecastRetentionVat;
      Object.assign(r,{hold:t.retention/100,advance:recovery/100,vatRate:t.rate/100,vatAmount:v.vat/100,totalWithVat:v.total/100,
        advanceVatApplied:v.appliedTax/100,netCollectibleWithVat:v.net/100,due:dates.due,retentionDue:dates.retentionDue,
        basis:'Fixed date',creditDays:forecastDays(o,r)??o.paymentDays});
