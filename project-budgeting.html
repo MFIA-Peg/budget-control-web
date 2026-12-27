@@ -488,7 +488,13 @@ function record(workspace){
     const c=ProjectBudgetCommercial.contract(workspace);
     workspace.projectVatAmount=c.tax===null?'':c.tax/100;workspace.projectValueAfterVat=c.total===null?'':c.total/100;
     if(page==='plan'){
-      const schedule=ProjectBudgetCommercial.prepare(workspace,workspace.data.plan.billing||[]);
+      let planned=workspace.data.plan.billing||[];
+      // Construction intake may be saved with only a pending advance date. A
+      // standalone synthetic advance schedule row is derived from that date,
+      // and is regenerated from Excel or a manual date; never discard imports,
+      // regular invoices or actual billing.
+      if(workspace.type===ProjectBudgetConstruction.TYPE&&!workspace.boqPlan&&(!workspace.version||workspace.workflow==='draft')&&workspace.advanceEnabled==='Yes'&&!String(workspace.advanceInvoiceDate||'').trim()&&planned.length===1&&planned[0].kind===PLAN_ADV&&!planned[0].constructionImport&&!planned[0].excelImportId&&!(workspace.data.actual.billing||[]).length)planned=[];
+      const schedule=ProjectBudgetCommercial.prepare(workspace,planned);
       workspace.data.plan.billing=schedule.rows;
       if(workspace.advanceEnabled==='No'){workspace.advancePct=0;workspace.advanceRecoveryPct=0;}else if(workspace.advanceTreatment==='Part of contract billing allocation')workspace.advanceRecoveryPct=0;
     }else if(section==='billing'){workspace.data.actual.billing=(workspace.data.actual.billing||[]).map(r=>ProjectBudgetCommercial.actualTerms(workspace,r,{strict:true}));}
@@ -2437,7 +2443,7 @@ function commercialTermsPanel(){
   if(!C.enabled(work))return '';
   const fields=[
     ['Payment terms',F(['paymentBasis','Regular invoice payment basis',C.bases],['paymentDays','Payment days','number'],['paymentFixedDate','Fixed collection date','date'],['paymentTerms','Payment terms'])],
-    ['Advance payment',F(['advanceEnabled','Advance payment?',['No','Yes']],['advanceTreatment','Advance treatment',['Recovered from later invoices','Part of contract billing allocation']],['advancePct','Advance invoice (% of project value)','number'],['advanceRecoveryPct','Advance recovery (% per regular invoice)','number'],['advanceInvoiceDate','Advance invoice date','date'],['advancePaymentDays','Advance payment days','number'])],
+    ['Advance payment',F(['advanceEnabled','Advance payment?',['No','Yes']],['advanceTreatment','Advance treatment',['Recovered from later invoices','Part of contract billing allocation']],['advancePct','Advance invoice (% of project value)','number'],['advanceRecoveryPct','Advance recovery (% per regular invoice)','number'],['advanceInvoiceDate',work.type===ProjectBudgetConstruction.TYPE?'Advance invoice date (manual or Excel)':'Advance invoice date','date'],['advancePaymentDays','Advance payment days','number'])],
     ['Retention',F(['retentionPct','Retention (%)','number'],['retentionBasis','Retention release condition',C.bases],['retentionDays','Retention days','number'],['retentionFixedDate','Fixed retention release date','date'],['retentionTerms','Retention terms / conditions'])]
   ];
   const phaseBased=LC.enabled(work);
@@ -2466,7 +2472,7 @@ function syncCommercialHeader(){
     if(q('projectVatAmount'))q('projectVatAmount').value=work.projectVatAmount;
     if(q('projectValueAfterVat'))q('projectValueAfterVat').value=work.projectValueAfterVat;
     const adv=c.before===null?null:(t.advanceTarget??C.mul(c.before,t.advance)),due=C.dayOffset(work.advanceInvoiceDate,work.advancePaymentDays);
-    E('commercial-preview').textContent=(adv===null?'Enter the project value.':'Advance invoice before VAT: '+sar(adv/100)+(adv&&due?' · Expected receipt: '+due:''))+(c.total===null?' · Enter VAT rate to calculate gross value.':'');
+    E('commercial-preview').textContent=(adv===null?'Enter the project value.':'Advance invoice before VAT: '+sar(adv/100)+(adv&&due?' · Expected receipt: '+due:adv&&work.type===ProjectBudgetConstruction.TYPE?' · Advance date pending: enter manually or import Revenue from Excel before submission.':''))+(c.total===null?' · Enter VAT rate to calculate gross value.':'');
   }catch(e){E('commercial-preview').textContent=e.message;if(q('projectVatAmount'))q('projectVatAmount').value='';if(q('projectValueAfterVat'))q('projectValueAfterVat').value='';}
 }
 function header(){
