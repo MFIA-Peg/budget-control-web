@@ -72,10 +72,17 @@
    if(basis==='Fixed date')return fixed;
    return '';
  }
+ function forecastDays(o,r){
+   if(r.forecastCollectionDays==null||r.forecastCollectionDays==='')return null;
+   if(o.type!=='Industrial Construction & Fabrication'||o.constructionBudgetVersion!==1||o.boqPlan||![INV,ADV].includes(r.kind))throw Error('Collection Days applies only to construction forecast invoices.');
+   const value=r.forecastCollectionDays;if(!/^\d{1,4}$/.test(String(value))||Number(value)>3650)throw Error('Enter collection days from 0 to 3650.');
+   return Number(value);
+ }
  function dateTerms(o,r,advance=false){
-   if(advance)return {due:dayOffset(r.date,o.advancePaymentDays),retentionDue:''};
+   const forecast=forecastDays(o,r);
+   if(advance)return {due:dayOffset(r.date,forecast??o.advancePaymentDays),retentionDue:''};
    const basis=o.paymentBasis,days=o.paymentDays;
-   const collection=dayOffset(basisDate(o,r,basis,o.paymentFixedDate),basis==='Fixed date'?0:days);
+   const collection=forecast!==null?dayOffset(r.date,forecast):dayOffset(basisDate(o,r,basis,o.paymentFixedDate),basis==='Fixed date'?0:days);
    const retention=Number(o.retentionPct)>0?dayOffset(basisDate(o,r,o.retentionBasis,o.retentionFixedDate),o.retentionBasis==='Fixed date'?0:o.retentionDays):'';
    return {due:collection,retentionDue:retention};
  }
@@ -157,7 +164,7 @@
    if(t.advance&&t.before===0)throw Error('An advance requires a positive project value.');
    const target=t.advanceTarget??mul(t.before,t.advance), prior=advances[0], prefix=o.po?.trim()||o.ref;
    const advanceDate=o.advanceInvoiceDate||'';
-   const advanceDue=dayOffset(advanceDate,o.advancePaymentDays);
+   const advanceDue=dayOffset(advanceDate,forecastDays(o,prior||{kind:ADV})??o.advancePaymentDays);
    if(target&&!date(advanceDate)&&strict&&(regular.length||prior))throw Error('Enter the advance invoice date in Budget Information.');
    const sorted=regular.map((r,i)=>({...r,_seq:i})).sort((a,b)=>String(a.date).localeCompare(String(b.date))||a._seq-b._seq);
    validatePricing(o,regular);
@@ -182,7 +189,7 @@
      if(r.invoiceInputMode==='PO Details'){const netBefore=amount-hold-recovery,netVat=mul(netBefore,t.rate);r.forecastRetentionVat=(v.vat-advanceVat-netVat)/100;v.vat=netVat+advanceVat;v.total=amount+v.vat;v.net=netBefore+netVat;}else delete r.forecastRetentionVat;
      Object.assign(r,{hold:t.retention/100,advance:recovery/100,vatRate:t.rate/100,vatAmount:v.vat/100,totalWithVat:v.total/100,
        advanceVatApplied:v.appliedTax/100,netCollectibleWithVat:v.net/100,due:dates.due,retentionDue:dates.retentionDue,
-       basis:'Fixed date',creditDays:o.paymentDays});
+       basis:'Fixed date',creditDays:forecastDays(o,r)??o.paymentDays});
      delete r.retentionAmount;
    }
    if(t.advanceMode==='included'&&strict&&sorted.reduce((s,r)=>s+(num(r.gross,'regular invoice value',true)||0),0)+target>t.before)throw Error('Regular invoices plus included advance cannot exceed the contract value.');
