@@ -45,7 +45,7 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 
 <script src="./project-budget-commercial.js?v=construction-labor-revenue-days-20261227"></script>
-<script src="./project-budget-construction.js?v=construction-reference-scope-20261227"></script>
+<script src="./project-budget-construction.js?v=construction-save-guidance-20261227"></script>
 <script src="./project-budgeting-rental.js?v=2"></script>
 <script src="./project-budgeting-rental-ui.js?v=4"></script>
 <script src="./project-budget-lifecycle.js?v=construction-budget-candidate"></script>
@@ -1394,7 +1394,7 @@ function bindConstructionImport(){
  E('construction-download').onclick=async()=>{try{await ensureBudgetExcel();if(work!==target)return;const buffer=await B.build(window.ExcelJS,budgetUploadReference(work)||work.po||'').xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='Construction-Project-Budget.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){box.textContent=e.message;}};
  clear.onclick=()=>{serial.n++;input.value='';pendingExcelUpload=null;host.replaceChildren();box.textContent='Selected workbook removed.';clear.hidden=true;};
  input.onchange=async()=>{
-  const file=input.files[0],id=++serial.n;if(!file)return;clear.hidden=false;const pending={state:'reading',apply:null};pendingExcelUpload=pending;
+  const file=input.files[0],id=++serial.n;if(!file)return;clear.hidden=false;const pending={state:'reading',apply:null,error:'',reviewMessage:'Review the calculated totals and contract terms, then click Add validated rows to draft or Save.'};pendingExcelUpload=pending;
   const active=()=>serial.n===id&&work===target&&section==='excel'&&pendingExcelUpload===pending;
   host.replaceChildren();box.textContent='Checking workbook…';
   try{
@@ -1402,11 +1402,11 @@ function bindConstructionImport(){
    await ensureBudgetExcel();const workbook=new window.ExcelJS.Workbook();await workbook.xlsx.load(await file.arrayBuffer());if(!active())return;
    const parsed=B.parse(workbook,{start:work.projectStart,end:work.projectEnd});if(xmlns(content,'Override').some(x=>/externalLink/i.test(x.getAttribute('ContentType'))))parsed.warnings.push('Workbook contains external link metadata. No external workbook was opened; only local validated saved values are used.');const refs=[work.po,work.ref,budgetUploadReference(work)].filter(Boolean).map(norm);
    if(!parsed.sourceRef||!refs.includes(norm(parsed.sourceRef)))parsed.errors.push('The workbook reference is missing or differs from the open budget. Use the template for the open budget or verify the PO number.');
-   if(parsed.errors.length){pending.state='error';box.textContent='No rows imported. Correct the following errors.';for(const m of parsed.errors){const p=document.createElement('p');p.className='danger';p.textContent=m;host.append(p);}return;}
+   if(parsed.errors.length){pending.state='error';pending.error=parsed.errors[0];box.textContent='No rows imported. Correct the following errors.';for(const m of parsed.errors){const p=document.createElement('p');p.className='danger';p.textContent=m;host.append(p);}return;}
    const replace=Object.values(work.data.plan).flat().some(r=>r.constructionImport===true)||(work.constructionPurchases||[]).some(r=>r.constructionImport===true);
    const opts={replace:false,fileName:file.name.slice(0,180),importId:uid()};
    const label=document.createElement('label');const check=document.createElement('input');check.type='checkbox';label.append(check,' Replace previous imported construction workbook only (manual costs are preserved)');if(replace)host.append(label);
-   const calculate=()=>{opts.replace=check.checked;try{return B.applyBudget(work,parsed,opts);}catch(e){box.textContent=e.message;return null;}};
+   const calculate=()=>{opts.replace=check.checked;try{const next=B.applyBudget(work,parsed,opts);pending.error='';return next;}catch(e){pending.error=e.message;box.textContent=e.message;return null;}};
    const ready=()=>{const proposed=calculate();const summary=document.createElement('div');summary.className='construction-import-check';host.querySelector('.construction-import-check')?.remove();
     if(!proposed){pending.state='error';host.append(summary);return;}
     box.textContent=parsed.costs.length+' cost rows, '+parsed.purchases.length+' asset purchases, '+parsed.revenue.length+' expected invoices.';
@@ -1419,7 +1419,7 @@ function bindConstructionImport(){
     pending.state='review';pending.apply=()=>{if(!active()||!agree.checked)return false;const next=calculate();if(!next)return false;work=next.document;pendingExcelUpload=null;saveNotice='Construction workbook added to draft. Save to keep the changes.';render();return true;};button.onclick=pending.apply;host.append(summary);
    };
    check.onchange=ready;ready();
-  }catch(e){if(active()){pending.state='error';box.textContent=e.message;}}
+  }catch(e){if(active()){pending.state='error';pending.error=e.message;box.textContent=e.message;}}
  };
 }
 function constructionPurchasesPanel(){
@@ -2901,9 +2901,9 @@ async function liveSave(){
     const pending=pendingExcelUpload;
     const error=message=>{status.textContent=message;status.setAttribute('role','alert');};
     if(pending.state!=='ready'){
-      error(pending.state==='reading'?'Wait for Excel validation to finish.':pending.state==='review'?'Review matching movements and click Add selected rows, or remove the workbook.':'Correct or remove the selected Excel workbook before saving.');return;
+      error(pending.state==='reading'?'Wait for Excel validation to finish.':pending.state==='review'?(pending.reviewMessage||'Review matching movements and click Add selected rows, or remove the workbook.'):(pending.error||'Correct or remove the selected Excel workbook before saving.'));return;
     }
-    try{if(!pending.apply?.()){status=E('save-status');error('Excel rows could not be added. Check the import preview before saving.');return;}}
+    try{if(!pending.apply?.()){status=E('save-status');error(pending.error||'Excel rows could not be added. Check the import preview before saving.');return;}}
     catch(e){status=E('save-status');error(e.message);return;}
     status=E('save-status');b=E('save-record');if(!b||!status)return;
   }
