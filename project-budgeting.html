@@ -762,7 +762,8 @@ function budgetValue(o,inclusive=false){
   return raw!==''&&raw!=null&&Number.isFinite(Number(raw))?Number(raw):null;
 }
 function recordPanel(){
-  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':section==='header'?'Save Budget':'Save')+'</button>':'')+(canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(saveNotice||'Save keeps this screen open. Back returns to the previous screen. Leaving the editor with unsaved changes requires confirmation.')+'</p></section>';
+  const constructionImportOnly=page==='plan'&&section==='excel'&&work.type===ProjectBudgetConstruction.TYPE;
+  return '<section class="panel record-bar"><div><strong>'+esc(work.version?'Budget actions':'Unsaved budget')+'</strong><p class="muted">'+esc(liveStatus(work))+'</p></div><div class="actions">'+(!constructionImportOnly&&!budgetEditorLocked()?'<button type="button" id="save-record" class="primary">'+(page==='actual'?'Save actuals':section==='header'?'Save Budget':'Save')+'</button>':'')+(!constructionImportOnly&&canActForBudget()&&work.version&&work.mayEdit&&!readOnly&&(page==='actual'||work.workflow==='draft')?'<button type="button" id="save-budget-on-behalf">Act on Behalf</button>':'')+'</div><p id="save-status" role="status" class="muted">'+esc(constructionImportOnly?'Review the workbook, then Add validated rows to draft to return to Budget Information and save there.':saveNotice||'Save keeps this screen open. Back returns to the previous screen. Leaving the editor with unsaved changes requires confirmation.')+'</p></section>';
 }
 async function applyBOQForecast(projected){
  if(page!=='plan'||budgetEditorLocked()||!work.version)throw Error('Open an editable saved budget.');
@@ -1394,7 +1395,7 @@ function constructionMode(o=work){return o.type===ProjectBudgetConstruction.TYPE
 function constructionImportPanel(){
  const locked=budgetEditorLocked(),batches=budgetExcelImports('plan');
  const applied=constructionMode()&&(batches.length||(work.constructionPurchases||[]).some(r=>r.constructionImport===true));
- const appliedTotals=applied?'<section id="construction-applied-totals" class="panel" aria-label="Project financial totals" style="margin-top:12px"><p role="status"><strong>'+esc(editorBaseline!==JSON.stringify(work)?'Rows are in the draft. Press Save to store changes.':'Imported budget rows saved.')+'</strong></p>'+constructionImportTotals(work)+'</section>':'';
+ const appliedTotals=applied?'<section id="construction-applied-totals" class="panel" aria-label="Imported workbook status" style="margin-top:12px"><p role="status"><strong>'+esc(editorBaseline!==JSON.stringify(work)?'Rows are in the draft. Press Save to store changes.':'Imported budget rows saved.')+'</strong></p><p class="muted">Open Budget Summary in Reports for the financial study.</p></section>':'';
  return '<section class="panel"><h2>Construction Budget Workbook</h2><p class="muted">One workbook: manpower, other costs, asset purchases and expected revenue. The official contract quantities and actual invoices are unchanged.</p><div class="actions"><button id="construction-download">Download Construction Budget Template</button><label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx" '+(locked?'disabled':'')+'></label><button id="excel-clear" type="button" hidden class="danger">Remove selected file</button></div><p id="excel-preview" role="status"></p><div id="construction-preview"></div>'+appliedTotals+'</section>';
 }
 function bindConstructionImport(){
@@ -1402,7 +1403,7 @@ function bindConstructionImport(){
  E('construction-download').onclick=async()=>{try{await ensureBudgetExcel();if(work!==target)return;const buffer=await B.build(window.ExcelJS,budgetUploadReference(work)||work.po||'').xlsx.writeBuffer(),url=URL.createObjectURL(new Blob([buffer],{type:'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'})),a=document.createElement('a');a.href=url;a.download='Construction-Project-Budget.xlsx';a.click();setTimeout(()=>URL.revokeObjectURL(url),10000);}catch(e){box.textContent=e.message;}};
  clear.onclick=()=>{serial.n++;input.value='';pendingExcelUpload=null;host.replaceChildren();box.textContent='Selected workbook removed.';clear.hidden=true;if(E('construction-applied-totals'))E('construction-applied-totals').hidden=false;};
  input.onchange=async()=>{
-  const file=input.files[0],id=++serial.n;if(!file)return;clear.hidden=false;if(E('construction-applied-totals'))E('construction-applied-totals').hidden=true;const pending={state:'reading',apply:null,error:'',reviewMessage:'Review the calculated totals and contract terms, then click Add validated rows to draft or Save.'};pendingExcelUpload=pending;
+  const file=input.files[0],id=++serial.n;if(!file)return;clear.hidden=false;if(E('construction-applied-totals'))E('construction-applied-totals').hidden=true;const pending={state:'reading',apply:null,error:'',reviewMessage:'Review the calculated totals and contract terms, then click Add validated rows to draft.'};pendingExcelUpload=pending;
   const active=()=>serial.n===id&&work===target&&section==='excel'&&pendingExcelUpload===pending;
   host.replaceChildren();box.textContent='Checking workbook…';
   try{
@@ -1420,14 +1421,12 @@ function bindConstructionImport(){
     box.textContent=parsed.costs.length+' cost rows, '+parsed.purchases.length+' asset purchases, '+parsed.revenue.length+' expected invoices.';
     const by=new Map();for(const r of parsed.costs)by.set(r.costElement,(by.get(r.costElement)||0)+B.amount(r));const entries=[...by].map(([k,v])=>[k,sar(v/100)]);const vat=parsed.costs.reduce((sum,r)=>sum+B.purchaseTax(r,B.amount(r)),0)+parsed.purchases.reduce((sum,p)=>sum+B.purchaseTax(p,Math.round(p.qty*p.rate*100)),0);entries.push(['Project cost excluding purchase VAT (incl. depreciation)',sar([...by.values()].reduce((a,b)=>a+b,0)/100)],['Asset purchase value excluding VAT',sar(parsed.purchases.reduce((a,p)=>a+p.qty*p.rate,0))],['Purchase VAT included in expected cash payments',sar(vat/100)]);
     summary.innerHTML=table(['Cost element','Calculated value'],entries);
-    // Display the existing Budget Summary and weekly cash-flow values for the candidate,
-    // including any retained manual rows. No workbook or financial calculation is changed.
-    const totals=document.createElement('section');totals.setAttribute('aria-label','Project financial totals');totals.className='panel';totals.style.marginTop='12px';totals.innerHTML=constructionImportTotals(proposed.document);summary.append(totals);
+    // Financial study belongs in Budget Summary; this panel shows import checks only.
     if(parsed.pricingReference.length){const total=parsed.pricingReference.reduce((a,r)=>a+r.amount,0),p=document.createElement('p');p.textContent='Unit Rates reference only: '+sar(total)+' · Official budget value: '+sar(Number(work.projectValueBeforeVat));summary.append(p);}
     for(const m of proposed.warnings){const p=document.createElement('p');p.textContent=m;p.className='muted';summary.append(p);}
     const confirmLabel=document.createElement('label'),agree=document.createElement('input');agree.type='checkbox';confirmLabel.append(agree,' I reviewed the calculated totals, date warnings and contract terms.');summary.append(confirmLabel);
     const button=document.createElement('button');button.type='button';button.textContent='Add validated rows to draft';button.disabled=true;summary.append(button);agree.onchange=()=>{button.disabled=!agree.checked;pending.state=agree.checked?'ready':'review';};
-    pending.state='review';pending.apply=()=>{if(!active()||!agree.checked)return false;const next=calculate();if(!next)return false;work=next.document;pendingExcelUpload=null;saveNotice='Construction workbook added to draft. Save to keep the changes.';render();return true;};button.onclick=event=>{event.preventDefault();event.stopPropagation();if(pending.apply()){const applied=E('construction-applied-totals');if(applied)applied.scrollIntoView({block:'nearest'});}};host.append(summary);
+    pending.state='review';pending.apply=()=>{if(!active()||!agree.checked)return false;const next=calculate();if(!next)return false;work=next.document;pendingExcelUpload=null;saveNotice='Construction workbook added to draft. Review Budget Information and click Save Budget to store the changes.';go('plan','header');return true;};button.onclick=event=>{event.preventDefault();event.stopPropagation();pending.apply();};host.append(summary);
    };
    check.onchange=ready;ready();
   }catch(e){if(active()){pending.state='error';pending.error=e.message;box.textContent=e.message;}}
@@ -1455,27 +1454,18 @@ function constructionPlannedCurve(o){
   const curve=B.weekly(eligible,o.constructionPurchases||[],receipts,{start:o.projectStart,end:o.projectEnd});
   return curve;
 }
-function constructionImportTotals(o){
+function constructionFundingSummary(o){
  try{
-  const m=budgetSummaryModel(o),curve=constructionPlannedCurve(o),last=curve.at(-1),cash=last?last.cumulativePayment:null,collections=last?last.cumulativeCollection:null,peak=last?Math.max(0,-Math.min(0,...curve.map(r=>r.cashBalance))):null;
-  const amount=v=>v==null?'—':sar(v/100),ratio=v=>v==null?'—':new Intl.NumberFormat('en',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v)+'%';
+  const curve=constructionPlannedCurve(o),last=curve.at(-1),cash=last?last.cumulativePayment:null,collections=last?last.cumulativeCollection:null,peak=last?Math.max(0,-Math.min(0,...curve.map(r=>r.cashBalance))):null;
+  const amount=v=>v==null?'—':sar(v/100);
   const rows=[
-   ['Contract sales excl. VAT',amount(m.estimated.sales)],
-   ['Total project costs excl. VAT (incl. depreciation and allocated overhead)',amount(m.total.plan)],
-   ['Estimated project profit / (loss)',amount(m.estimated.profit)],
-   ['Profit % (on sales)',ratio(m.estimated.margin)],
-   ['Mark-Up % (on costs)',ratio(m.estimated.markup)],
-   ['Expected regular billing excl. VAT',amount(m.financial.invoicePlan)],
-   ['Expected advance billing excl. VAT',amount(m.financial.advancePlan)],
-   ['Total expected billing excl. VAT (regular + advance)',amount(m.financial.invoicePlan+m.financial.advancePlan)],
-   ['Total expected collections excl. VAT',amount(m.financial.expect+m.financial.unscheduled)],
    ['Scheduled cash collections incl. VAT and retention release',amount(collections)],
    ['Total cash required for dated costs and asset purchases incl. VAT',amount(cash)],
    ['Peak funding gap (weekly cash flow)',amount(peak)],
    ['Closing expected cash balance',amount(last?.cashBalance)]
   ];
-  return '<h3>Project Financial Totals</h3><p class="muted">Proposed full budget, including retained manual entries. Profit and Mark-Up use contract sales before VAT; advance billing is not additional sales. Cash figures match the weekly S-Curve: dated outflows including asset purchases and purchase VAT, excluding depreciation, undated overhead allocations and VAT settlement. Funding gap is the maximum negative weekly closing balance.</p>'+table(['Financial metric','Value (SAR / %)'],rows);
- }catch(e){return '<h3>Project Financial Totals</h3><p role="alert">'+esc('Totals preview unavailable: '+e.message)+'</p>';}
+  return '<section aria-label="Cash Flow &amp; Funding"><h3>Cash Flow &amp; Funding</h3><p class="muted">Expected cash figures match the weekly S-Curve: dated outflows including asset purchases and purchase VAT, excluding depreciation, undated overhead allocations and VAT settlement. Funding gap is the maximum negative weekly closing balance.</p><div class="budget-summary-table" tabindex="0"><table><thead><tr><th scope="col">Financial metric</th><th scope="col">Expected (SAR)</th></tr></thead><tbody>'+rows.map(([label,value])=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(value)+'</td></tr>').join('')+'</tbody></table></div></section>';
+ }catch(e){return '<h3>Cash Flow &amp; Funding</h3><p role="alert">'+esc('Cash flow summary unavailable: '+e.message)+'</p>';}
 }
 function constructionCurvePanel(){
  const B=ProjectBudgetConstruction;try{
@@ -3112,7 +3102,8 @@ function budgetSummary(o,unsaved=false){
    ].map(([label,value])=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(value)+'</td></tr>').join(''))+
    '<p class="muted">This is not final actual profit: future costs and unbilled work may remain.</p>'+
    '<h3>Billing &amp; Collections</h3>'+wrap(['Metric','Estimated','Actual'],
-     metric('Regular invoices excl. VAT',m.financial.invoicePlan,m.financial.invoiceActual)+metric('Advance invoices excl. VAT',m.financial.advancePlan,m.financial.advanceActual)+metric('Collections excl. VAT',m.financial.expect+m.financial.unscheduled,m.financial.received)+(m.financial.unscheduled?metric('Expected receipts without scheduled date',m.financial.unscheduled,null):''))+
+     metric('Regular invoices excl. VAT',m.financial.invoicePlan,m.financial.invoiceActual)+metric('Advance invoices excl. VAT',m.financial.advancePlan,m.financial.advanceActual)+(constructionMode(o)?metric('Total billing excl. VAT (regular + advance)',m.financial.invoicePlan+m.financial.advancePlan,m.financial.invoiceActual+m.financial.advanceActual):'')+metric('Collections excl. VAT',m.financial.expect+m.financial.unscheduled,m.financial.received)+(m.financial.unscheduled?metric('Expected receipts without scheduled date',m.financial.unscheduled,null):''))+
+   (constructionMode(o)?constructionFundingSummary(o):'')+
    '</section>';
 }
 function mergeCostSummary(records,approvedOnly){
