@@ -3,7 +3,7 @@ function rentalPanel() {
   const R=ProjectBudgetRental, actual=page==='actual', p=work.rentalPlan||{}, a=work.rentalActual||{};
   const input=(config,v,attrs='')=>label(config,v,attrs);
   if(actual&&!work.rentalPlan)return '<section class="panel"><h2>Rental actuals</h2><p>Save the rental setup in New Budget → Rental Setup first. Existing cost and invoice entry is unchanged.</p></section>';
-  if(!actual) return '<section class="panel"><h2>Rental Setup</h2><p>Choose operation from day one, or a separate setup phase before commissioning. Record each cost in its usual category and select its stage. Costs and invoices stay on this purchase order.</p><div class="grid">'+
+  if(!actual) return '<section class="panel"><h2>Rental Setup</h2><p>Choose operation from day one, or a separate setup period before commissioning. Record each cost in its usual category and select its stage. Costs and invoices stay on this purchase order.</p><div class="grid">'+
     F(['startMode','Start path',R.starts],['setupStart','Setup start','date'],['plannedStart','Planned commissioning / operating start','date'],['end','Operating end','date'],['revenueMode','Billing method',R.modes],['fixed','Monthly fixed fee excl. VAT (SAR)','number'],['rate','Tariff per cubic metre (SAR)','number'],['forecast','Planned monthly output (m³)','number'],...(ProjectBudgetCommercial.enabled(work)?[]:[['days','Collection days after invoice','number']])).map(x=>input(x,p[x[0]]??(x[0]==='days'?0:''))).join('')+
     '</div><p class="muted">No terminal sale proceeds are assumed. Forecast billing uses the full monthly rate for each included month; adjust partial-month invoices in Billing &amp; Collections to match the contract.</p><div class="actions"><button id="rental-billing" type="button">Billing &amp; Collections</button></div></section>';
   const dateFields=input(spec('commissioned','Actual commissioning / operating start','date'),a.commissioned);
@@ -13,11 +13,11 @@ function rentalPanel() {
     (months.length?'<div class="grid">'+months.map(({month:m})=>input(spec(m,'Accepted '+(work.projectLifecycle?.unit||'m³')+' · '+m,'number'),a.output?.[m],'data-rental-month="'+m+'"')).join('')+'</div>':'<p>No operating months are configured.</p>')+
     '</section><section class="panel"><h3>Actual cash payments</h3><p class="muted">Enter only paid amounts. Keep capital purchases separate from accounting depreciation. Exclude VAT to match the collection figures.</p>'+
     (rows?'<div class="cost-scroll" tabindex="0" aria-label="Actual payment lines"><table class="cost-entry"><thead><tr><th>Line</th><th>Payment reference</th><th>Paid date</th><th>Cost stage</th><th>Cash paid excl. VAT (SAR)</th><th>Action</th></tr></thead><tbody>'+rows+'</tbody></table></div>':'<p>No cash payments recorded.</p>')+
-    '<div class="actions">'+(LC.enabled(work)?'<button type="button" id="go-phase-payments">Progress &amp; Payments</button>':'<button type="button" id="rental-payment-add">Add cash payment</button>')+'<button type="button" id="rental-billing">Billing &amp; Collections</button></div></section>';
+    '<div class="actions">'+(LC.enabled(work)?'<button type="button" id="go-project-payments">Actual Payments</button>':'<button type="button" id="rental-payment-add">Add cash payment</button>')+'<button type="button" id="rental-billing">Billing &amp; Collections</button></div></section>';
 }
 function bindRental() {
   const R=ProjectBudgetRental,w=E('workspace');
-  E('rental-billing')?.addEventListener('click',()=>go(page,'billing'));E('go-phase-payments')?.addEventListener('click',()=>go(page,'phase-payments'));
+  E('rental-billing')?.addEventListener('click',()=>go(page,'billing'));E('go-project-payments')?.addEventListener('click',()=>go(page,'project-payments'));
   if(page==='plan'){
     const sync=()=>{
       const q=k=>w.querySelector('[data-key="'+k+'"]');
