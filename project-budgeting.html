@@ -46,7 +46,7 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
-<script src="./project-budget-construction.js?v=project-level-budget-20261227"></script>
+<script src="./project-budget-construction.js?v=cash-flow-modes-20261227"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle.js?v=project-level-budget-20261227"></script>
@@ -1409,17 +1409,23 @@ function bindConstructionPurchases(){
  E('construction-purchase-rows').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{const row=el.closest('tr'),r=work.constructionPurchases[Number(row.dataset.index)];r[el.dataset.field]=el.value;const due=row.querySelector('[data-purchase-due]');if(due)due.textContent=ProjectBudgetConstruction.paymentDateLabel(r);row.querySelector('[data-cash]').textContent=sar(n(r.qty)*n(r.rate)*(1+Number(r.purchaseVatRate??15)/100));});
  E('construction-purchase-rows').querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{const i=Number(el.dataset.remove),ref=work.constructionPurchases[i].ref;if((work.data.plan.assets||[]).some(a=>norm(a.assetPurchaseRef)===norm(ref))){E('save-status').textContent='Remove or change the linked asset usage first.';return;}work.constructionPurchases.splice(i,1);render();});
 }
-function constructionPlannedCurve(o){
+function constructionPlannedCashEvents(o,includeVat=true){
  const B=ProjectBudgetConstruction,C=ProjectBudgetCommercial;
   const rows=Object.entries(o.data.plan).filter(([key])=>key!=='billing').flatMap(([key,rs])=>rs.filter(r=>r.mode==='Detailed').map(r=>({...r,kind:key,qty:r.qty??1,otHours:n(r.otHours),otRate:n(r.otRate),benefits:n(r.benefits),pattern:r.pattern||'All days',days:r.days??'',allocation:r.allocation??100,paymentDays:n(r.paymentDays),due:r.due||''})));
   const eligible=rows.filter(r=>['labor','equipment','assets','materials','services','supplies'].includes(r.kind)&&r.constructionLineVersion===1);
   // Manual legacy rows are included as project cost events using the existing calculated amount, without reinterpreting their rate fields.
   for(const r of rows.filter(r=>!eligible.includes(r))){const k=r.kind,rate=result(k,r,'plan')[0];if(!(rate>0)||!(r.date||r.start))continue;eligible.push({kind:'legacy',qty:1,rate,start:r.start,end:r.end,date:r.date||r.start,due:r.due||'',paymentDays:n(r.paymentDays),nonCash:k==='assets'});}
   const prep=C.prepare(structuredClone(o),structuredClone(o.data.plan.billing||[]),{strict:false}),receipts=[];
-  for(const r of prep.rows){if(r.due&&n(r.netCollectibleWithVat)>0)receipts.push({date:r.due,amount:n(r.netCollectibleWithVat)});const retained=n(r.gross)*n(r.hold)/100;if(r.retentionDue&&retained>0)receipts.push({date:r.retentionDue,amount:retained+n(r.forecastRetentionVat)});}
-  const curve=B.weekly(eligible,o.constructionPurchases||[],receipts,{start:o.projectStart,end:o.projectEnd});
-  return curve;
+  for(const r of prep.rows){
+   const retained=holdC(r),net=includeVat?money(n(r.netCollectibleWithVat)):Math.max(0,grossC(r)-retained-money(n(r.advance)));
+   if(r.due&&net>0)receipts.push({date:r.due,amount:net/100});
+   if(r.retentionDue&&retained>0)receipts.push({date:r.retentionDue,amount:(retained+(includeVat?money(n(r.forecastRetentionVat)):0))/100});
+  }
+  const events=B.cashEvents(eligible,o.constructionPurchases||[],receipts);
+  if(!includeVat)for(const v of events.values())v.payment-=v.purchaseVat||0;
+  return events;
 }
+function constructionPlannedCurve(o){return ProjectBudgetConstruction.cashPeriods(constructionPlannedCashEvents(o),{start:o.projectStart,end:o.projectEnd,frequency:'weekly'});}
 function constructionFundingSummary(o){
  try{
   const curve=constructionPlannedCurve(o),last=curve.at(-1),cash=last?last.cumulativePayment:null,collections=last?last.cumulativeCollection:null,peak=last?Math.max(0,-Math.min(0,...curve.map(r=>r.cashBalance))):null;
@@ -1433,15 +1439,31 @@ function constructionFundingSummary(o){
   return '<section aria-label="Cash Flow &amp; Funding"><h3>Cash Flow &amp; Funding</h3><p class="muted">Expected cash figures match the weekly S-Curve: dated outflows including asset purchases and purchase VAT, excluding depreciation, undated overhead allocations and VAT settlement. Funding gap is the maximum negative weekly closing balance.</p><div class="budget-summary-table" tabindex="0"><table><thead><tr><th scope="col">Financial metric</th><th scope="col">Expected (SAR)</th></tr></thead><tbody>'+rows.map(([label,value])=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(value)+'</td></tr>').join('')+'</tbody></table></div></section>';
  }catch(e){return '<h3>Cash Flow &amp; Funding</h3><p role="alert">'+esc('Cash flow summary unavailable: '+e.message)+'</p>';}
 }
-function constructionCurvePanel(){
- const B=ProjectBudgetConstruction;try{
-  const curve=constructionPlannedCurve(work);
-  if(!curve.length)return '<section class="panel"><h2>Weekly Cash Flow / S-Curve</h2><p>No dated planned movements.</p></section>';
-  const actualRows=Object.entries(work.data.actual||{}).filter(([k])=>k!=='billing').flatMap(([k,rs])=>rs.filter(r=>r.date||r.start).map(r=>({kind:'legacy',qty:1,rate:result(k,r,'actual')[0],start:r.start,end:r.end,date:r.date||r.start})));
-  const recordedPayments=(work.projectLifecycleActual?.payments||[]).filter(p=>p.date&&n(p.amount)>0).map(p=>({date:p.date,amount:n(p.amount)})),recordedReceipts=(work.data.actual.billing||[]).filter(r=>isCash(r)&&r.date&&n(r.gross)>0).map(r=>({date:r.date,amount:n(r.gross)}));
-  const actual=B.weekly(actualRows.filter(r=>r.rate>0&&r.date),[],recordedReceipts,{start:curve[0].from,end:curve.at(-1).to,actualPayments:recordedPayments});
-  const actualTable=actualRows.length||recordedPayments.length||recordedReceipts.length?table(['Week','From','Actual cost','Recorded payments','Recorded receipts (excl. VAT)','Cumulative actual cost','Cumulative recorded payments','Cumulative recorded receipts (excl. VAT)'],actual.map(r=>[r.week,r.from,...[r.cost,r.payment,r.collection,r.cumulativeCost,r.cumulativePayment,r.cumulativeCollection].map(x=>sar(x/100))])):'<p class="muted">No dated actual costs, payments or collections recorded in this budget.</p>';
-  const last=curve.at(-1),min=Math.min(0,...curve.map(r=>r.cashBalance)),max=Math.max(1,...curve.flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]));
+const cashFlowView={mode:'budgeted',frequency:'weekly'};
+function cashFlowInputs(o,{includeVat=false,includePlan=true,includeActual=true}={}){
+ const B=ProjectBudgetConstruction,planned=o.data.plan.billing||[],actual=o.data.actual.billing||[],legacy=planned.some(r=>r.kind==='Retention release'),expected=[];
+ // Construction forecasts derive dated purchase and labor cash from cost inputs;
+ // other project types use the independent Payment Schedule.
+ if(includePlan&&!constructionMode(o)){
+  for(const r of planned){
+   if(r.kind==='Invoice'){const net=Math.max(0,grossC(r)-holdC(r)-money(n(r.advance))),d=plannedDate(r);if(d&&net)expected.push({date:d,amount:net/100});if(!legacy&&r.retentionDue&&holdC(r)>0)expected.push({date:r.retentionDue,amount:holdC(r)/100});}
+   else if((r.kind===PLAN_ADV||r.kind==='Retention release')&&plannedDate(r)&&grossC(r)>0)expected.push({date:plannedDate(r),amount:grossC(r)/100});
+  }
+ }
+ const plannedPayments=(o.projectLifecycle?.payments||[]).filter(p=>p.date&&n(p.amount)>0);
+ const budgeted=!includePlan?new Map():constructionMode(o)?constructionPlannedCashEvents(o,includeVat):B.cashEvents([],[],expected,{actualPayments:plannedPayments});
+ // Actual cash is recorded payments and collections only, never actual costs.
+ const paid=includeActual?(o.projectLifecycleActual?.payments||[]).filter(p=>p.date&&n(p.amount)>0):[],rentalPaid=includeActual?(o.rentalActual?.payments||[]).filter(p=>p.date&&n(p.amount)>0):[];
+ const byRef=new Map(paid.map(p=>[norm(p.ref),p]));
+ for(const p of rentalPaid){const key=norm(p.ref),existing=byRef.get(key);if(key&&existing){if(existing.date!==p.date||money(n(existing.amount))!==money(n(p.amount)))throw Error('Conflicting actual rental payment reference: '+p.ref);continue;}paid.push(p);if(key)byRef.set(key,p);}
+ const received=includeActual?actual.filter(r=>isCash(r)&&r.date&&grossC(r)>0).map(r=>({date:r.date,amount:grossC(r)/100})):[];
+ const actualEvents=B.cashEvents([],[],received,{actualPayments:paid});
+ return {budgeted,actualEvents,hasActual:paid.length+received.length>0,manualPlan:plannedPayments.length,planned:constructionMode(o)||plannedPayments.length>0||expected.length>0};
+}
+const periodName=r=>r.month||'Week '+r.week;
+function cashFlowSeriesChart(curve,domain=null){
+ if(!curve.length)return '<p class="muted">No dated cash movements.</p>';
+  const min=domain?.min??Math.min(0,...curve.map(r=>r.cashBalance)),max=domain?.max??Math.max(1,...curve.flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]));
   // Three cash series only. Cash balance is collections less payments; a
   // negative balance is a funding deficit, never an additional cost/payment.
   const left=86,right=24,top=24,bottom=286,width=Math.max(1200,left+right+curve.length*13),plotWidth=width-left-right,step=plotWidth/curve.length,barWidth=Math.min(16,step*.23);
@@ -1453,7 +1475,7 @@ function constructionCurvePanel(){
   const series=[['cumulativePayment','Cumulative payments','#d28b29'],['cumulativeCollection','Cumulative collections','#16816d'],['cashBalance','Net cash balance','#365f89']];
   const bars=curve.map((r,i)=>series.map(([k,label,color],j)=>{
    const amount=r[k],height=Math.abs(yy(amount)-zero),negative=k==='cashBalance'&&amount<0,fill=negative?'#dc2626':color;
-   return '<rect data-cash-series="'+k+'" data-amount="'+amount+'" x="'+(xx(i)+(j-1)*barWidth-barWidth/2)+'" y="'+Math.min(zero,yy(amount))+'" width="'+Math.max(1,barWidth-0.8)+'" height="'+height+'" rx="2" fill="'+fill+'" opacity="'+(k==='cashBalance'?.46:.88)+'"><title>'+esc('Week '+r.week+' · '+label+' · ')+currency(amount)+'</title></rect>';
+   return '<rect data-cash-series="'+k+'" data-amount="'+amount+'" x="'+(xx(i)+(j-1)*barWidth-barWidth/2)+'" y="'+Math.min(zero,yy(amount))+'" width="'+Math.max(1,barWidth-0.8)+'" height="'+height+'" rx="2" fill="'+fill+'" opacity="'+(k==='cashBalance'?.46:.88)+'"><title>'+esc(periodName(r)+' · '+label+' · ')+currency(amount)+'</title></rect>';
   }).join('')).join('');
   const line=(a,b,xa,xb,negative)=>'<line data-cash-balance-segment="'+(negative?'deficit':'surplus')+'" x1="'+xa+'" y1="'+yy(a)+'" x2="'+xb+'" y2="'+yy(b)+'" stroke="'+(negative?'#c81e1e':'#173b5e')+'" stroke-width="3" stroke-linecap="round"/>';
   const segments=curve.slice(1).map((r,j)=>{
@@ -1461,14 +1483,46 @@ function constructionCurvePanel(){
    if((a<0&&b>0)||(a>0&&b<0)){const crossing=xa+(xb-xa)*(-a)/(b-a);return line(a,0,xa,crossing,a<0)+line(0,b,crossing,xb,b<0);}
    return line(a,b,xa,xb,a<0||b<0);
   }).join('');
-  const dots=curve.map((r,i)=>'<circle data-cash-balance-point="'+(r.cashBalance<0?'deficit':'surplus')+'" cx="'+xx(i)+'" cy="'+yy(r.cashBalance)+'" r="3.5" fill="'+(r.cashBalance<0?'#c81e1e':'#173b5e')+'" stroke="#fff" stroke-width="1"><title>'+esc('Week '+r.week+' · Net cash balance · ')+currency(r.cashBalance)+'</title></circle>').join('');
-  const labelEvery=Math.max(1,Math.ceil(curve.length/22));const labels=curve.map((r,i)=>{if(i!==0&&i!==curve.length-1&&(i%labelEvery!==0||curve.length-1-i<labelEvery*.6))return '';return '<text x="'+xx(i)+'" y="307" font-size="11" fill="#475569" text-anchor="middle">'+esc('W'+r.week)+'</text>';}).join('');
-  const chart='<div class="table" style="overflow-x:auto" tabindex="0" aria-label="Weekly cash flow chart"><svg role="img" aria-label="Cumulative payments, cumulative collections and net cash balance; deficit line in red" viewBox="0 0 '+width+' 326" style="display:block;width:100%;min-width:'+Math.max(860,left+right+curve.length*13)+'px;height:auto;background:#fff"><text x="16" y="15" font-size="11" fill="#475569">SAR</text>'+grid+bars+segments+dots+labels+'</svg></div><p style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px"><span style="color:#b36d11">■ Cumulative payments</span><span style="color:#16816d">■ Cumulative collections</span><span style="color:#173b5e">■━ Net cash balance</span><span style="color:#c81e1e">━ Cash deficit</span></p>';
-  const forecastTable='<div class="table" tabindex="0" aria-label="Weekly cumulative cash flow"><table><thead><tr><th scope="col">Week</th><th scope="col">From</th><th scope="col">To</th><th scope="col">Cumulative payments (SAR)</th><th scope="col">Cumulative collections (SAR)</th><th scope="col">Net cash balance (SAR)</th></tr></thead><tbody>'+curve.map(r=>'<tr><td>'+esc(r.week)+'</td><td>'+esc(r.from)+'</td><td>'+esc(r.to)+'</td><td style="text-align:right;font-variant-numeric:tabular-nums">'+currency(r.cumulativePayment)+'</td><td style="text-align:right;font-variant-numeric:tabular-nums">'+currency(r.cumulativeCollection)+'</td><td data-net-balance="'+r.cashBalance+'" style="text-align:right;font-variant-numeric:tabular-nums;font-weight:700;color:'+(r.cashBalance<0?'#c81e1e':'#173b5e')+'">'+currency(r.cashBalance)+'</td></tr>').join('')+'</tbody><tfoot><tr><th scope="row" colspan="3">Closing cumulative totals</th><td style="text-align:right">'+currency(last.cumulativePayment)+'</td><td style="text-align:right">'+currency(last.cumulativeCollection)+'</td><td style="text-align:right;font-weight:700;color:'+(last.cashBalance<0?'#c81e1e':'#173b5e')+'">'+currency(last.cashBalance)+'</td></tr></tfoot></table></div>';
-  const peak=Math.max(0,-min);
-  return '<section class="panel"><h2>Weekly Cash Flow / S-Curve</h2><p class="muted">Expected based on dated costs, payment terms and expected collection dates. Purchase VAT is included in cash payments, not project cost; wages and depreciation have no VAT. Legacy rows without a tax rate have no tax inferred. This excludes statutory VAT settlement/refunds. Depreciation is non-cash. Actual cash must come from dated receipt and payment records, never actual cost postings.</p><p><strong>Peak funding:</strong> '+sar(peak/100)+' · <strong>Closing expected balance:</strong> '+sar(last.cashBalance/100)+'</p>'+chart+forecastTable+'<h3>Recorded actuals</h3><p class="muted">Actual cost is not a payment. Receipts entered in this budget are recorded excluding VAT; actual cash balance is not inferred from them. Official invoice and payment source reconciliation remains separate.</p>'+actualTable+'</section>';
- }catch(e){return '<section class="panel"><h2>Weekly Cash Flow / S-Curve</h2><p role="alert">'+esc(e.message)+'</p></section>';}
+  const dots=curve.map((r,i)=>'<circle data-cash-balance-point="'+(r.cashBalance<0?'deficit':'surplus')+'" cx="'+xx(i)+'" cy="'+yy(r.cashBalance)+'" r="3.5" fill="'+(r.cashBalance<0?'#c81e1e':'#173b5e')+'" stroke="#fff" stroke-width="1"><title>'+esc(periodName(r)+' · Net cash balance · ')+currency(r.cashBalance)+'</title></circle>').join('');
+  const labelEvery=Math.max(1,Math.ceil(curve.length/(curve[0]?.month?14:22)));const labels=curve.map((r,i)=>{if(i!==0&&i!==curve.length-1&&(i%labelEvery!==0||curve.length-1-i<labelEvery*.6))return '';return '<text x="'+xx(i)+'" y="307" font-size="11" fill="#475569" text-anchor="middle">'+esc(r.month||'W'+r.week)+'</text>';}).join('');
+  const chart='<div class="table" style="overflow-x:auto" tabindex="0" aria-label="Cash flow chart"><svg role="img" aria-label="Cumulative payments, cumulative collections and net cash balance; deficit line in red" viewBox="0 0 '+width+' 326" style="display:block;width:100%;min-width:'+Math.max(860,left+right+curve.length*13)+'px;height:auto;background:#fff"><text x="16" y="15" font-size="11" fill="#475569">SAR</text>'+grid+bars+segments+dots+labels+'</svg></div><p style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px"><span style="color:#b36d11">■ Cumulative payments</span><span style="color:#16816d">■ Cumulative collections</span><span style="color:#173b5e">■━ Net cash balance</span><span style="color:#c81e1e">━ Cash deficit</span></p>';
+
+ return chart;
 }
+function cashFlowTable(budgeted,actual,mode,hasActual){
+ const keys=['payment','collection','net','cumulativePayment','cumulativeCollection','cashBalance'],values=r=>[r.payment,r.collection,r.collection-r.payment,r.cumulativePayment,r.cumulativeCollection,r.cashBalance];
+ const amount=(v,net=false)=>'<td data-cash-value="'+v+'" style="text-align:right;font-variant-numeric:tabular-nums;color:'+(net&&v<0?'#c81e1e':'#173b5e')+(net?';font-weight:700':'')+'">'+esc(sar(v/100))+'</td>';
+ const cells=(vals)=>vals.map((v,i)=>amount(v,[2,5].includes(i))).join('');
+ const both=mode==='comparison',series=mode==='actual'?actual:budgeted;
+ const body=series.map((r,i)=>{
+  const headings='<th scope="row">'+esc(periodName(r))+'</th><td>'+esc(r.from)+'</td><td>'+esc(r.to)+'</td>';
+  if(!both)return '<tr data-cash-row="'+mode+'">'+headings+cells(values(r))+'</tr>';
+  const av=values(actual[i]),bv=values(r);
+  return '<tr data-cash-row="budgeted">'+headings+'<td>Budgeted</td>'+cells(bv)+'</tr><tr data-cash-row="actual"><td></td><td></td><td></td><td>Actual</td>'+cells(av)+'</tr><tr data-cash-row="variance" style="background:#f1f5f9"><td></td><td></td><td></td><td>Variance (A − B)</td>'+cells(av.map((v,i)=>v-bv[i]))+'</tr>';
+ }).join('');
+ const last=series.at(-1),totals=rs=>{const z=rs.at(-1);return [z.cumulativePayment,z.cumulativeCollection,z.cashBalance,z.cumulativePayment,z.cumulativeCollection,z.cashBalance];};
+ const foot=last?(both?'<tr><th scope="row" colspan="3">Period totals / closing balance</th><th>Budgeted</th>'+cells(totals(budgeted))+'</tr><tr><td colspan="3"></td><th>Actual</th>'+cells(totals(actual))+'</tr><tr><td colspan="3"></td><th>Variance (A − B)</th>'+cells(totals(actual).map((v,i)=>v-totals(budgeted)[i]))+'</tr>':'<tr><th scope="row" colspan="3">Period totals / closing balance</th>'+cells(totals(series))+'</tr>'):'';
+ const heads=['Period','From','To',...(both?['View']:[]),'Payments','Collections','Net cash flow','Cumulative payments','Cumulative collections','Cumulative cash balance'];
+ return '<div class="table" tabindex="0" aria-label="Cash flow period and cumulative totals"><table><thead><tr>'+heads.map(x=>'<th scope="col" style="white-space:normal">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>';
+}
+function constructionCurvePanel(){
+ const {mode,frequency}=cashFlowView;
+ const head='<section class="panel"><h2>Weekly Cash Flow / S-Curve</h2><div class="actions" aria-label="Cash flow report options"><label>View <select id="cash-flow-mode"><option value="budgeted"'+(mode==='budgeted'?' selected':'')+'>Budgeted</option><option value="actual"'+(mode==='actual'?' selected':'')+'>Actual</option><option value="comparison"'+(mode==='comparison'?' selected':'')+'>Actual vs Budgeted</option></select></label><label>Period <select id="cash-flow-frequency"><option value="weekly"'+(frequency==='weekly'?' selected':'')+'>Weekly</option><option value="monthly"'+(frequency==='monthly'?' selected':'')+'>Monthly</option></select></label></div>';
+ try{
+ const includeVat=mode==='budgeted'&&constructionMode(work),B=ProjectBudgetConstruction,input=cashFlowInputs(work,{includeVat,includePlan:mode!=='actual',includeActual:mode!=='budgeted'});
+ const horizon=[...input.budgeted.keys(),...input.actualEvents.keys(),work.projectStart,work.projectEnd].filter(Boolean).sort(),bounds={start:horizon[0]||'',end:horizon.at(-1)||'',frequency};
+ const budgeted=B.cashPeriods(input.budgeted,bounds),actual=B.cashPeriods(input.actualEvents,bounds),active=mode==='actual'?actual:budgeted;
+ const basis=includeVat?'Amounts include modeled purchase and invoice VAT, excluding statutory VAT settlement/refunds.':'Amounts exclude VAT because actual payments and receipts are recorded before VAT. Budgeted amounts use the same basis for a like-for-like comparison.';
+ const note='<p class="muted"><strong>'+esc(includeVat?'VAT basis: Including VAT':'VAT basis: Excluding VAT')+'.</strong> '+esc(basis)+' '+(constructionMode(work)?'Budgeted cash uses dated costs and asset purchases, excluding depreciation. Manual planned payments are not added again.':'Budgeted cash uses the explicitly dated Payment Schedule.')+' Actual cash uses recorded dated payments and receipts only. Net cash = collections − payments.</p>';
+ if(!active.length)return head+note+'<p>No dated cash movements or project dates.</p></section>';
+ const summary=(rows,label)=>{const z=rows.at(-1),gap=Math.max(0,-Math.min(0,...rows.map(r=>r.cashBalance)));return '<p><strong>'+label+' peak funding:</strong> '+esc(sar(gap/100))+' · <strong>Closing balance:</strong> '+esc(sar(z.cashBalance/100))+'</p>';};
+ const noActual=mode!=='budgeted'&&!input.hasActual?'<p class="muted" role="status">No actual cash payments or collections recorded. Zero represents no recorded movements, not confirmed cash activity.</p>':'';
+ const domain={min:Math.min(0,...budgeted.map(r=>r.cashBalance),...actual.map(r=>r.cashBalance)),max:Math.max(1,...[...budgeted,...actual].flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]))};
+ const plots=mode==='comparison'?'<h3>Budgeted</h3>'+summary(budgeted,'Budgeted')+cashFlowSeriesChart(budgeted,domain)+'<h3>Actual</h3>'+summary(actual,'Actual')+cashFlowSeriesChart(actual,domain):summary(active,mode==='actual'?'Actual':'Budgeted')+cashFlowSeriesChart(active);
+ return head+note+noActual+plots+cashFlowTable(budgeted,actual,mode,input.hasActual)+'</section>';
+ }catch(e){return head+'<p role="alert">'+esc(e.message)+'</p></section>';}
+}
+function bindCashFlow(){E('cash-flow-mode')?.addEventListener('change',e=>{cashFlowView.mode=e.target.value;render();});E('cash-flow-frequency')?.addEventListener('change',e=>{cashFlowView.frequency=e.target.value;render();});}
 
 function excelPanel(){
  if(page==='plan'&&work.type===ProjectBudgetConstruction.TYPE)return constructionImportPanel();
@@ -2182,7 +2236,7 @@ function dashboard(){
   const {tot,points,overflow,count}=result,rental=selected?rentalCashSnapshot(selected,dashDates):null,metrics=rental?rentalCashLabels(rental):[];
   return controls+'<p class="muted chart-count">'+count+' matching '+(count===1?'request':'requests')+'</p><p class="muted repeat">Dates are inclusive. Billings and collections are separate. Cumulative totals start at the first displayed date.'+(tot.unscheduled?' Undated expected receipts excluded: '+sar(tot.unscheduled/100)+'.':'')+'</p>'+kpis(tot,false)+(state.detailError?'<p class="muted">'+esc(state.detailError)+'</p>':'')+'</section>'+
   (overflow?'<section class="panel">Choose a date range no longer than 360 months.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,metrics)).join('')+'</div>')+
-  (selected?rentalReport(selected,dashDates)+lifecycleReport(selected):'');
+  (selected?rentalReport(selected,dashDates):'');
 }
 function bindResults(){
   E('filter-from').onchange=e=>{editDates().from=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};E('filter-to').onchange=e=>{editDates().to=e.target.value;if(page==='dashboard')loadDashboardSummary();else render();};
@@ -2324,7 +2378,7 @@ function nav(){
   const relevant=categoryKeysFor(work,actual?'actual':'plan');
   const costItems=relevant.map(k=>[k,costCategoryLabel(work,k)]);
   const setupItems=[...(actual?[]:[['cost-template','Select Cost Items']]),['excel','Excel Import'],...(construction&&!actual?[['construction-purchases','Asset Purchases']]:[]),['overhead','Allocation Rates']];
-  const reportItems=[...(construction&&!actual?[['construction-curve','Weekly Cash Flow / S-Curve']]:[]),...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
+  const reportItems=[...((construction&&!actual||LC.enabled(work)&&(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')))?[['construction-curve','Weekly Cash Flow / S-Curve']]:[]),...(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')?[['budget-dashboard','Budget Dashboard']]:[])];
   const groups=[];
   const direct=(key,label)=>groups.push({key,label,items:[[key,label]],direct:true});
   const grouped=(key,label,items)=>{if(items.length)groups.push({key,label,items});};
@@ -2622,7 +2676,7 @@ function renderWorkspace(){
     const rangeLabel='<p data-budget-chart-period class="muted"><strong>Chart period:</strong> '+esc(range.from||points[0]?.month||'—')+' to '+esc(range.to||points.at(-1)?.month||'—')+' · '+esc(range.fromSource)+' → '+esc(range.toSource)+'</p>';
     w.innerHTML='<section class="panel"><h2>Budget Dashboard</h2><p class="muted">This budget only. Includes values in the current editor.</p>'+rangeLabel+(range.undated?'<p class="muted">Some expected collections have no date and do not extend the chart period.</p>':'')+(outside?'<p class="muted">Financial totals cover the entire budget; dated movements outside the chart period are not plotted.</p>':'')+kpis(full.tot,false)+'</section>'+
       (invalid?'<section class="panel"><p role="alert">The last collection date is earlier than the client PO or project start date. Review the budget dates.</p></section>':overflow?'<section class="panel">The budget exceeds the supported chart period.</section>':'<div class="charts">'+chartDefs.map(d=>chart(d,points,[],range)).join('')+'</div>');
-    if(!invalid)w.insertAdjacentHTML('beforeend',rentalReport(work,range)+lifecycleReport(work));if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
+    if(!invalid)w.insertAdjacentHTML('beforeend',rentalReport(work,range));if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='header'){
     w.innerHTML=recordPanel()+(page==='plan'?'<section id="budget-project-intake" class="panel"></section>':'')+header()+(page==='plan'?'<details class="panel"><summary>Advanced allocations</summary><div id="allocation-panel">'+allocationPanel()+'</div></details>':'');
@@ -2678,7 +2732,7 @@ function renderWorkspace(){
   }else if(section==='excel'){
     w.innerHTML=recordPanel()+excelPanel();bindRecord();bindExcel();
   }else if(section==='construction-purchases'&&constructionMode()&&page==='plan'){w.innerHTML=recordPanel()+constructionPurchasesPanel();bindRecord();bindConstructionPurchases();
-  }else if(section==='construction-curve'&&constructionMode()&&page==='plan'){w.innerHTML=constructionCurvePanel();
+  }else if(section==='construction-curve'&&(constructionMode()&&! (page==='actual')||LC.enabled(work)&&(mayReport(work,'request')||!work.version&&allowedReportKinds().includes('request')))){w.innerHTML=constructionCurvePanel();bindCashFlow();
   }else if(section==='project-payments'&&LC.enabled(work)){
     w.innerHTML=recordPanel()+lifecyclePaymentsPanel();bindRecord();bindLifecyclePayments();
   }else if(section==='rental-setup'||section==='rental-actual'){
