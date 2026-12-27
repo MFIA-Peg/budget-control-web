@@ -1460,7 +1460,17 @@ function cashFlowInputs(o,{includeVat=false,includePlan=true,includeActual=true}
  const actualEvents=B.cashEvents([],[],received,{actualPayments:paid});
  return {budgeted,actualEvents,hasActual:paid.length+received.length>0,manualPlan:plannedPayments.length,planned:constructionMode(o)||plannedPayments.length>0||expected.length>0};
 }
-const periodName=r=>r.month||'Week '+r.week;
+// The chart timeline is bounded by the client PO and final collection. Keep
+// pre-PO cash in opening balances without assigning it to a later period.
+function boundedCashChart(events,range,frequency){
+ if(!range.from||!range.to||range.from>range.to)return [];
+ let paid=0,received=0;const inPeriod=new Map();
+ for(const [date,v] of events){if(date<range.from){paid+=v.payment||0;received+=v.collection||0;}else if(date<=range.to)inPeriod.set(date,v);}
+ const rows=ProjectBudgetConstruction.cashPeriods(inPeriod,{start:range.from,end:range.to,frequency});
+ const opening={opening:true,week:0,from:range.from,to:range.from,payment:0,collection:0,cumulativePayment:paid,cumulativeCollection:received,cashBalance:received-paid};
+ return [opening,...rows.map(r=>({...r,to:r.to>range.to?range.to:r.to,cumulativePayment:r.cumulativePayment+paid,cumulativeCollection:r.cumulativeCollection+received,cashBalance:r.cashBalance+received-paid}))];
+}
+const periodName=r=>r.opening?'Opening · '+r.from:r.month||'Week '+r.week;
 function cashFlowSeriesChart(curve,domain=null){
  if(!curve.length)return '<p class="muted">No dated cash movements.</p>';
   const min=domain?.min??Math.min(0,...curve.map(r=>r.cashBalance)),max=domain?.max??Math.max(1,...curve.flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]));
@@ -1484,8 +1494,8 @@ function cashFlowSeriesChart(curve,domain=null){
    return line(a,b,xa,xb,a<0||b<0);
   }).join('');
   const dots=curve.map((r,i)=>'<circle data-cash-balance-point="'+(r.cashBalance<0?'deficit':'surplus')+'" cx="'+xx(i)+'" cy="'+yy(r.cashBalance)+'" r="3.5" fill="'+(r.cashBalance<0?'#c81e1e':'#173b5e')+'" stroke="#fff" stroke-width="1"><title>'+esc(periodName(r)+' · Net cash balance · ')+currency(r.cashBalance)+'</title></circle>').join('');
-  const labelEvery=Math.max(1,Math.ceil(curve.length/(curve[0]?.month?14:22)));const labels=curve.map((r,i)=>{if(i!==0&&i!==curve.length-1&&(i%labelEvery!==0||curve.length-1-i<labelEvery*.6))return '';return '<text x="'+xx(i)+'" y="307" font-size="11" fill="#475569" text-anchor="middle">'+esc(r.month||'W'+r.week)+'</text>';}).join('');
-  const chart='<div class="table" style="overflow-x:auto" tabindex="0" aria-label="Cash flow chart"><svg role="img" aria-label="Cumulative payments, cumulative collections and net cash balance; deficit line in red" viewBox="0 0 '+width+' 326" style="display:block;width:100%;min-width:'+Math.max(860,left+right+curve.length*13)+'px;height:auto;background:#fff"><text x="16" y="15" font-size="11" fill="#475569">SAR</text>'+grid+bars+segments+dots+labels+'</svg></div><p style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px"><span style="color:#b36d11">■ Cumulative payments</span><span style="color:#16816d">■ Cumulative collections</span><span style="color:#173b5e">■━ Net cash balance</span><span style="color:#c81e1e">━ Cash deficit</span></p>';
+  const labelEvery=Math.max(1,Math.ceil(curve.length/(curve.some(r=>r.month)?14:22)));const labels=curve.map((r,i)=>{if(i!==0&&i!==curve.length-1&&(i%labelEvery!==0||i*step<84||(curve.length-1-i)*step<84))return '';const first=i===0,last=i===curve.length-1,value=first?r.from:last?r.to:r.month||'W'+r.week;return '<text data-cash-axis-date="'+esc(r.to)+'" x="'+xx(i)+'" y="307" font-size="11" fill="#475569" text-anchor="'+(first?'start':last?'end':'middle')+'">'+esc(value)+'</text>';}).join('');
+  const chart='<div class="table" style="overflow-x:auto" tabindex="0" aria-label="Cash flow chart"><svg data-chart-from="'+esc(curve[0].from)+'" data-chart-to="'+esc(curve.at(-1).to)+'" role="img" aria-label="Cumulative payments, cumulative collections and net cash balance; deficit line in red" viewBox="0 0 '+width+' 326" style="display:block;width:100%;min-width:'+Math.max(860,left+right+curve.length*13)+'px;height:auto;background:#fff"><text x="16" y="15" font-size="11" fill="#475569">SAR</text>'+grid+bars+segments+dots+labels+'</svg></div><p style="display:flex;flex-wrap:wrap;gap:14px;font-size:12px"><span style="color:#b36d11">■ Cumulative payments</span><span style="color:#16816d">■ Cumulative collections</span><span style="color:#173b5e">■━ Net cash balance</span><span style="color:#c81e1e">━ Cash deficit</span></p>';
 
  return chart;
 }
@@ -1517,9 +1527,13 @@ function constructionCurvePanel(){
  if(!active.length)return head+note+'<p>No dated cash movements or project dates.</p></section>';
  const summary=(rows,label)=>{const z=rows.at(-1),gap=Math.max(0,-Math.min(0,...rows.map(r=>r.cashBalance)));return '<p><strong>'+label+' peak funding:</strong> '+esc(sar(gap/100))+' · <strong>Closing balance:</strong> '+esc(sar(z.cashBalance/100))+'</p>';};
  const noActual=mode!=='budgeted'&&!input.hasActual?'<p class="muted" role="status">No actual cash payments or collections recorded. Zero represents no recorded movements, not confirmed cash activity.</p>':'';
- const domain={min:Math.min(0,...budgeted.map(r=>r.cashBalance),...actual.map(r=>r.cashBalance)),max:Math.max(1,...[...budgeted,...actual].flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]))};
- const plots=mode==='comparison'?'<h3>Budgeted</h3>'+summary(budgeted,'Budgeted')+cashFlowSeriesChart(budgeted,domain)+'<h3>Actual</h3>'+summary(actual,'Actual')+cashFlowSeriesChart(actual,domain):summary(active,mode==='actual'?'Actual':'Budgeted')+cashFlowSeriesChart(active);
- return head+note+noActual+plots+cashFlowTable(budgeted,actual,mode,input.hasActual)+'</section>';
+ const dateRange=budgetDashboardRange(work),chartRange={from:dateRange.from||bounds.start,to:dateRange.to||bounds.end};
+ const chartBudget=boundedCashChart(input.budgeted,chartRange,frequency),chartActual=boundedCashChart(input.actualEvents,chartRange,frequency);
+ const domain={min:Math.min(0,...chartBudget.map(r=>r.cashBalance),...chartActual.map(r=>r.cashBalance)),max:Math.max(1,...[...chartBudget,...chartActual].flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]))};
+ const label='<p data-cash-chart-period class="muted"><strong>Chart period:</strong> '+esc(chartRange.from||'—')+' to '+esc(chartRange.to||'—')+' · '+esc(dateRange.fromSource)+' → '+esc(dateRange.toSource)+'. Opening balances include cash before the chart start; table totals retain the full dated schedule.</p>';
+ const chartFor=mode==='actual'?chartActual:chartBudget;
+ const plots=chartRange.from>chartRange.to?'<p role="alert">The last collection precedes the PO date. Review the budget dates.</p>':mode==='comparison'?'<h3>Budgeted</h3>'+summary(budgeted,'Budgeted')+cashFlowSeriesChart(chartBudget,domain)+'<h3>Actual</h3>'+summary(actual,'Actual')+cashFlowSeriesChart(chartActual,domain):summary(active,mode==='actual'?'Actual':'Budgeted')+cashFlowSeriesChart(chartFor);
+ return head+note+noActual+label+plots+cashFlowTable(budgeted,actual,mode,input.hasActual)+'</section>';
  }catch(e){return head+'<p role="alert">'+esc(e.message)+'</p></section>';}
 }
 function bindCashFlow(){E('cash-flow-mode')?.addEventListener('change',e=>{cashFlowView.mode=e.target.value;render();});E('cash-flow-frequency')?.addEventListener('change',e=>{cashFlowView.frequency=e.target.value;render();});}
