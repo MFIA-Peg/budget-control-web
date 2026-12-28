@@ -29,7 +29,7 @@ function setMode(o,mode){
  o.costCenterMode=mode;
 }
 function code(row){return parse(row?.[key])||unassigned;}
-function label(id){return centers.find(c=>c.code===id)?.label||(id===all?'All cost centers':'Unallocated (historical)');}
+function label(id){return centers.find(c=>c.code===id)?.label||(id===all?'All cost centers':'Main Department Costs');}
 function validate(row){if(Object.hasOwn(row,key)&&(!row[key]||parse(row[key])!==row[key]))throw Error('Select a valid Budget Cost Center.');}
 function rowsFor(rows,selected){return selected===all?rows:rows.filter(r=>code(r)===selected);}
 function summary(lines){
