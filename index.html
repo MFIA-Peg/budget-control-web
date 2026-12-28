@@ -777,8 +777,8 @@ function supplierPricingHomeDestination(pricing,assigned,projectManager,poIssuer
     pricing.scoped_technical?'project':pricing.scoped_issue?'issue':null;
   if(stage)return './supplier-workflow.html?stage='+stage;
  }
- if(pricing?.can_enter||entry)return './supplier-pricing.html?v=unified-pricing-entry-1';
- if(pricing?.scoped_issue||poIssuer)return './supplier-workflow.html?stage=issue';
+ if(pricing?.can_enter||entry)return './supplier-pricing.html?v=pricing-budget-control-20261228';
+ if(pricing?.scoped_issue||poIssuer)return './supplier-workflow.html?stage=issue&v=pricing-budget-control-20261228';
  if(projectManager)return './supplier-workflow.html?stage=project';
  return assigned?'assigned':null;
 }

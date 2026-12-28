@@ -207,15 +207,12 @@ function renderDetail(d,id){
    button('Return for Changes',()=>{if(!note.value.trim()){feedback.textContent='Enter a reason for the return.';note.focus();return;}run('return',{p_note:note.value});},true));
   controls.append(actions);
  }else if(d.can_dispose){
-  const requests=Array.isArray(d.requests)?d.requests:[],budgets=Array.isArray(d.budgets)?d.budgets:[];
+  const requests=Array.isArray(d.requests)?d.requests:[];
   controls.append(element('h2','Choose what to do with this approved pricing'),
    pick('1. Client Purchase Request','Select an open request',requests,x=>x.number,'Link to Client Purchase Request',
     'No open Client Purchase Request is available to you in this department. Register or open the request first, then refresh this comparison.',
     request=>run('link',{p_order_id:request.id}),'order'),
-   pick('2. Budget Pricing Reference','Select a budget revision',budgets,x=>x.name+' · Revision '+x.revision,'Link to Budget as Reference',
-    'No budget revision is available to you in this department. A budget revision must exist before you can link this pricing as a reference.',
-    budget=>run('budget',{p_budget_project_id:budget.project_id,p_budget_revision:budget.revision}),'budget'),
-   element('p','3. Decline linking. You can archive the pricing now and reopen it for linking later.'));
+   element('p','2. Decline linking. You can archive the pricing now and reopen it for linking later.'));
   const confirmation=element('div');
   confirmation.hidden=true;confirmation.className='actions';
   const confirmArchive=button('Confirm Archive',()=>run('archive'));

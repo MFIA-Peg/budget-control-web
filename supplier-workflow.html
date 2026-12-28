@@ -1,8 +1,9 @@
 <!doctype html>
 <html lang="en" data-erp data-erp-guide="workflow">
 <head>
+<link rel="stylesheet" href="./pricing-budget-control.css?v=1"><script src="./pricing-budget-control.js?v=1"></script>
 <meta charset="utf-8">
-<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-mGNbuGRoj8NHFZBWOPKdDPGTPEDlG0WV7eELTsUnCg8='; object-src 'none'; base-uri 'none'; worker-src 'self'">
+<meta http-equiv="Content-Security-Policy" content="script-src 'self' 'sha256-jT93j9733C3B4U+ardDzFSWYpV9WDQl/pcUl/r0pk34='; object-src 'none'; base-uri 'none'; worker-src 'self'">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Supplier Pricing Workflow</title>
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=1"></script>
@@ -348,7 +349,9 @@ function restrictedReport(lines,blind=null){
  }));
  return {comparison_no:lines[0].revision_no?workflowComparisonLabel(lines[0]):(blind?.number||lines[0].comparison),comparison_date:blind?.date||lines[0].comparison_date||'',status:stages[lines[0].stage],suppliers,items};
 }
+let workflowBudgetState=null,workflowBudgetAbort=new AbortController();
 async function openComparison(lines,button,issuanceGroup=null){
+ workflowBudgetAbort.abort();workflowBudgetAbort=new AbortController();workflowBudgetState=null;
  const request=++reportRequest,{comparison_id:id,stage}=lines[0];
  const technical=stage==='project',issuer=stage==='issue',isRevision=!!lines[0].revision_id;
  const reviewing=['project','purchasing','finance'].includes(stage);
@@ -421,6 +424,21 @@ async function openComparison(lines,button,issuanceGroup=null){
   if(!issuanceGroup)byId('comparison-title').textContent=report.title||report.comparison_no;
   comparisonFeedback.textContent=partialTechnicalReport?'Showing the assigned items only; the full technical report could not be loaded.':'';
   reportContent.innerHTML=SupplierComparisonReport.markup(report,{showTerms:!technical});
+  if(stage!=='completed'){
+   const budgetHost=node('div');budgetHost.id='workflow-budget-control';reportContent.prepend(budgetHost);
+   const budgetData=await rpc('budget_context',{p_comparison_id:id}).catch(()=>({state:'error',categories:[]}));
+   if(request!==reportRequest)return;
+   workflowBudgetState=budgetData;
+   if(['purchasing','finance'].includes(stage)&&(budgetData.state!=='approved'||!budgetData.selected_key)){
+    const hold=reportActions.querySelector('.review-submit [role="status"]');if(hold){hold.className='pbc-warning';hold.textContent='Budget approval required before forwarding. Reopen after the budget is approved; return or reject remains available.';}
+   }
+   if(issuer&&(budgetData.state!=='approved'||!budgetData.selected_key)){printIssuerFull.disabled=true;}
+   const selections=()=>{
+     let selected=0,has=false;for(const line of lines){const selection=reportActions.querySelector('select[aria-label="'+(line.stage==='finance'?'Finance Manager Approval':'Purchasing Manager Recommendation')+' for line '+line.line+'"]');if(!selection)continue;const offer=line.offers.find(o=>String(o.id)===selection.value);if(!offer)continue;has=true;selected+=Number(offer.line_total??Number(offer.unit_price)*Number(line.quantity));}
+     PricingBudgetControl.render(budgetHost,budgetData,budgetData.selected_key,budgetData.lowest,{selected:has?selected:null});
+   };
+   selections();reportActions.addEventListener('change',selections,{signal:workflowBudgetAbort.signal});
+  }
   if(stage==='finance')void SupplierVendorRegistry.notice({rpc,registry:stageVendorRegistry,comparisonId:id,host:reportContent});
   if(scopedReview)reportContent.querySelector('.report-head')?.after(node('p','This report and its totals cover only items at this review stage.'));
   if(issuer)renderIssuerDiscountTotals(lines);
@@ -669,6 +687,14 @@ function renderReviewGrid(lines,columns){
   const missing=decisions.find(item=>!item.comment.value.trim()&&item.selection.value!==item.suggestedId);
   if(missing){status.textContent='Add a comment for line '+missing.line.line+'.';missing.comment.focus();return;}
   const approved=decisions.filter(item=>!['return','cancel'].includes(item.selection.value));
+  if(approved.length&&['purchasing','finance'].includes(approved[0].line.stage)){
+   if(workflowBudgetState?.state!=='approved'||!workflowBudgetState?.selected_key){status.textContent='Budget not approved or cost element missing. Keep the comparison with the reviewer; return for correction if needed.';return;}
+   if(approved[0].line.stage==='finance'){
+    const category=workflowBudgetState.categories.find(c=>c.key===workflowBudgetState.selected_key);
+    const selected=approved.reduce((total,item)=>{const offer=item.line.offers.find(o=>String(o.id)===item.selection.value);return total+Number(offer?.line_total??Number(offer?.unit_price)*Number(item.line.quantity));},Number(category?.current_committed||0));
+    if(category&&selected>Number(category.available)&&approved.some(item=>!item.comment.value.trim())){status.textContent='Budget exceeded. Enter the reason on each selected financial approval.';approved.find(item=>!item.comment.value.trim())?.comment.focus();return;}
+   }
+  }
   const unselectedQty=draft.find(item=>!item.sent&&item.quantityInput&&Number(item.quantityInput.value)!==Number(item.line.quantity)&&!item.selection.value);
   if(unselectedQty){status.textContent='Select a decision for the revised quantity on line '+unselectedQty.line.line+'.';unselectedQty.selection.focus();return;}
   const invalidDelivery=approved.find(item=>item.delivery&&!item.delivery.checkValidity());
@@ -836,6 +862,7 @@ function renderFullDiscountOrder(lines){
  panel.append(form,status);
  form.onsubmit=async event=>{
   event.preventDefault();if(submit.disabled)return;
+  if(workflowBudgetState?.state!=='approved'||!workflowBudgetState?.selected_key){status.textContent='An approved budget is required before PO issuance.';return;}
   submit.disabled=true;++decisionWrites;
   try{
    const details={p_item_id:anchor.item_id,p_po_reference:reference.value.trim(),p_comment:comment.value.trim()};
@@ -943,6 +970,7 @@ function renderLine(line,grouped=false){
  form.onsubmit=async event=>{
   event.preventDefault();if(busy||!event.submitter)return;
   const action=event.submitter.value;
+  if(action==='issue'&&(workflowBudgetState?.state!=='approved'||!workflowBudgetState?.selected_key)){status.textContent='An approved budget is required before PO issuance.';return;}
   const needsRecipient=!!nextStage&&action==='accept';
   if(needsRecipient&&!recipient.value){void loadRecipients();recipient.focus();status.textContent='Select the user who will receive this line.';return;}
   const recipientName=needsRecipient?recipient.selectedOptions[0]?.textContent:'';
