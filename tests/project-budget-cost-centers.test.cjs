@@ -22,3 +22,11 @@ test('one amount per cost line and lane, no duplication across centers',()=>{
  assert.equal(C.rowsFor(rows,'installation').length,2);
  assert.equal(C.rowsFor(rows,C.unassigned).length,1);
 });
+test('optional cost center mode safely infers historic classification and protects assigned costs',()=>{
+ const o={data:{plan:{materials:[{amount:100}]},actual:{}}};
+ assert.equal(C.enabled(o),false);C.setMode(o,'subdivided');assert.equal(C.enabled(o),true);
+ C.setMode(o,'main');assert.equal(C.enabled(o),false);
+ const prior={data:{plan:{materials:[{costCenter:'maintenance'}]},actual:{}}};
+ assert.equal(C.enabled(prior),true);assert.throws(()=>C.setMode(prior,'main'),/preserve/);
+ const p={constructionPurchases:[{costCenter:'installation'}]};assert.equal(C.enabled(p),true);assert.throws(()=>C.setMode(p,'main'),/preserve/);
+});
