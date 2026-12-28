@@ -3,6 +3,7 @@
 (function(root){
 'use strict';
 const TYPE='Industrial Construction & Fabrication', DAY=86400000;
+const CC=root.ProjectBudgetCostCenters||(typeof require==='function'?(require('./project-budget-cost-centers.js'),root.ProjectBudgetCostCenters):null);
 const names=['1- Manpower Cost','2- Logistic Cost','3- PEG Asset required','4- Rental Asset required','5- Material Cost','6- Tools Cost','7- Other Cost','8-Purcha PEG Asset','9- Consumables Cost','Revenue'];
 const common=['Payment Days','Line Reference'],purchaseCommon=[...common,'Purchase VAT (%)'],DEFAULT_PURCHASE_VAT=15;
 const headers=[
@@ -56,7 +57,7 @@ function table(ws, marker, fn, errors){
  for(let r=headerRow+1;r<=Math.min(ws.rowCount,2000);r++){
   const row=ws.getRow(r),raw=row.getCell(col(marker)).value;
   if(!present(raw)||norm(raw)==='total'||/^subtotal\b/i.test(txt(raw)))continue;
-  const read=(...aliases)=>{const idx=col(...aliases);return idx?value(row.getCell(idx)):null;};
+  const read=(...aliases)=>{const idx=col(...aliases);return idx?value(row.getCell(idx)):null;};read.has=heading=>!!col(heading);
   try{fn(read,row,r,col);}catch(e){errors.push(ws.name+' row '+r+': '+e.message);}
  }
 }
@@ -69,10 +70,11 @@ function parse(wb,options={}){
  const info=wb.worksheets.find(s=>norm(s.name)==='budget summary'||norm(s.name)==='budget summery');
  if(info){for(let r=1;r<=30;r++){const a=info.getRow(r); if(norm(a.getCell(3).text)==='purchase order no.')result.sourceRef=txt(a.getCell(5).text);if(norm(a.getCell(1).text)==='budget reference')result.sourceRef=txt(a.getCell(2).text);if(norm(a.getCell(1).text)==='expected revenue')try{result.sourceRevenue=num(value(a.getCell(2)),'Expected revenue');}catch(err){e.push(info.name+': '+err.message);}}}
  const unknown=wb.worksheets.filter(s=>![...names,combinedAssetName,'Budget Summary','Budget Summery','Unit Rates','S Curve','Instructions'].some(n=>norm(n)===norm(s.name)));if(unknown.length)e.push('Unrecognized sheets: '+unknown.map(s=>s.name).join(', '));
+ const classification=g=>g.has(CC.heading)?{costCenter:CC.parse(g(CC.heading),{required:true})}:{};
  const timing=g=>({paymentDays:num(g('Payment Days'),'payment days',{optional:true,integer:true,max:3650})??0,constructionPaymentVersion:2});
  function reference(g,i,r){const ref=txt(g('Line Reference'))||('RAW-'+(i+1)+'-'+String(r).padStart(4,'0'));const key=i+':'+norm(ref);if(references.has(key))throw Error('Duplicate Line Reference '+ref+' within this worksheet');references.add(key);return ref;}
  function push(kind,element,g,r,i,row,col){
-  const z={mode:'Detailed',kind,costElement:element,lineRef:reference(g,i,r),...(kind==='labor'?{}:timing(g)),...row};
+  const z={mode:'Detailed',kind,costElement:element,lineRef:reference(g,i,r),...classification(g),...(kind==='labor'?{}:timing(g)),...row};
   const from=z.start||z.date,to=z.end||z.date;
   if(z.due&&z.due<from)w.push(names[i]+' row '+r+': expected payment precedes cost date (prepayment).');
   if(options.start&&from<options.start||options.end&&to>options.end)w.push(names[i]+' row '+r+': cost date outside project period; confirm the original date.');
@@ -95,8 +97,8 @@ function parse(wb,options={}){
     if(isNew&&result.purchases.some(p=>norm(p.ref)===norm(ref)))throw Error('Duplicate Purchase Reference '+ref);
     // Calculate only after every field for the row is validated, avoiding partial row insertion.
     const life=start?pos(g('Useful Life (Years)'),'useful life',{max:100}):null,residual=start?(num(g('Residual Value per Unit'),'residual value',{optional:true,max:unitCost})??0):null,allocation=start?pct(g('Project Allocation (%)'),'allocation',100):null;
-    const p=isNew?{ref,item,date:purchaseDate,qty,rate:unitCost,purchaseVatRate:pct(g('Purchase VAT (%)'),'purchase VAT',DEFAULT_PURCHASE_VAT),...timing(g)}:null;
-    if(start){const z={mode:'Detailed',kind:'assets',costElement:'PEG Asset Required',lineRef:useRef,item,start,end,date:start,qty,assetUnitCost:unitCost,cost:unitCost*qty,residual:residual*qty,assetResidualUnit:residual,life:life*12,allocation,assetPurchaseRef:ref};amount(z);result.costs.push(z);if(options.start&&start<options.start||options.end&&end>options.end)w.push(combinedAssetName+' row '+r+': cost date outside project period; confirm the original date.');}
+    const center=classification(g);const p=isNew?{...center,ref,item,date:purchaseDate,qty,rate:unitCost,purchaseVatRate:pct(g('Purchase VAT (%)'),'purchase VAT',DEFAULT_PURCHASE_VAT),...timing(g)}:null;
+    if(start){const z={...center,mode:'Detailed',kind:'assets',costElement:'PEG Asset Required',lineRef:useRef,item,start,end,date:start,qty,assetUnitCost:unitCost,cost:unitCost*qty,residual:residual*qty,assetResidualUnit:residual,life:life*12,allocation,assetPurchaseRef:ref};amount(z);result.costs.push(z);if(options.start&&start<options.start||options.end&&end>options.end)w.push(combinedAssetName+' row '+r+': cost date outside project period; confirm the original date.');}
     else w.push(combinedAssetName+' row '+r+': purchase has no project use dates; cash-only until usage is defined.');
     if(p)result.purchases.push(p);
    },e);continue;
@@ -124,7 +126,7 @@ function parse(wb,options={}){
   },e);
   else if(i===7)table(ws,'Asset Required Title',(g,row,r)=>{
    const ref=txt(g('Purchase Reference'))||reference(g,i,r);if(result.purchases.some(p=>norm(p.ref)===norm(ref)))throw Error('Duplicate Purchase Reference '+ref);
-   const p={ref,item:txt(g('Asset Required Title')),date:date(g('Date'),'purchase date'),qty:pos(g('QTY'),'quantity',{integer:true,max:1e6}),rate:pos(g('UNIT VALUE'),'unit value'),purchaseVatRate:pct(g('Purchase VAT (%)'),'purchase VAT',DEFAULT_PURCHASE_VAT),...timing(g)};
+   const p={...classification(g),ref,item:txt(g('Asset Required Title')),date:date(g('Date'),'purchase date'),qty:pos(g('QTY'),'quantity',{integer:true,max:1e6}),rate:pos(g('UNIT VALUE'),'unit value'),purchaseVatRate:pct(g('Purchase VAT (%)'),'purchase VAT',DEFAULT_PURCHASE_VAT),...timing(g)};
    result.purchases.push(p);
   },e);
   else if(i===9){
@@ -157,6 +159,7 @@ function parse(wb,options={}){
   }
  }
  if(result.costs.some(x=>x.purchaseVatRate===DEFAULT_PURCHASE_VAT)||result.purchases.some(x=>x.purchaseVatRate===DEFAULT_PURCHASE_VAT))w.push('Purchase costs are excluding VAT. Planning default: 15% purchase VAT, editable per purchase line (including 0%). Salaries, wages and depreciation carry no VAT. VAT is shown separately in expected cash payments.');
+ if(result.costs.some(r=>!r.costCenter)||result.purchases.some(r=>!r.costCenter))w.push('Older workbook: unclassified cost lines remain Unallocated. Assign their budget cost centers before submitting for approval.');
  w.push('Payment and collection due dates are calculated by the system. Dates from old workbook due-date columns are not imported.');
  if(result.revenue.filter(x=>x.kind==='Advance expected').length>1)e.push('Only one expected advance invoice may be imported');
  if(options.reference&&result.sourceRef&&norm(options.reference)!==norm(result.sourceRef))e.push('Workbook reference does not match the open budget / purchase order');
@@ -185,6 +188,7 @@ function applyBudget(work,parsed,{replace=false,fileName='Workbook',importId,com
  function remember(kind,r){const ref=norm(r.lineRef);if(!ref)return;const key=kind+':'+ref,element=norm(r.costElement);if(!allRefs.has(key))allRefs.set(key,new Set());allRefs.get(key).add(element);}
  for(const [kind,rows] of Object.entries(original))for(const r of rows)remember(kind,r);
  for(const v of parsed.costs){
+   CC.validate(v);
    const scope=allRefs.get(v.kind+':'+norm(v.lineRef)),element=norm(v.costElement);
    if(scope&&(scope.has('')||scope.has(element)||!element))throw Error('Existing cost reference '+v.lineRef+' in '+v.costElement+'; use replace previous imported workbook or review the existing row');
    remember(v.kind,v);const r={...v,department:out.department,class:v.kind==='assets'?'Fixed OPEX':'Variable OPEX',constructionLineVersion:1,constructionImport:true,excelImportId:importId,excelImportName:fileName};
@@ -194,7 +198,7 @@ function applyBudget(work,parsed,{replace=false,fileName='Workbook',importId,com
    if(Array.isArray(out.selectedCostCategories)&&!out.selectedCostCategories.includes(key))out.selectedCostCategories.push(key);
  }
  const purchases=out.constructionPurchases??=[];
- for(const p of parsed.purchases){if(purchases.some(x=>norm(x.ref)===norm(p.ref)))throw Error('Existing asset purchase reference '+p.ref);purchases.push({...p,constructionImport:true,excelImportId:importId,excelImportName:fileName});}
+ for(const p of parsed.purchases){CC.validate(p);if(purchases.some(x=>norm(x.ref)===norm(p.ref)))throw Error('Existing asset purchase reference '+p.ref);purchases.push({...p,constructionImport:true,excelImportId:importId,excelImportName:fileName});}
  out.constructionPurchases=purchases;
  const warnings=[...parsed.warnings];
  const c=commercial.terms(out),base=c.before;
@@ -279,8 +283,10 @@ function cashPeriods(events,{start='',end='',frequency='weekly'}={}){
 function weekly(costs,purchases,receipts,{start='',end='',actualPayments=null}={}){return cashPeriods(cashEvents(costs,purchases,receipts,{actualPayments}),{start,end,frequency:'weekly'});}
 function build(ExcelJS,ref=''){
  const wb=new ExcelJS.Workbook(),info=wb.addWorksheet('Budget Summary');info.addRows([['Construction & Fabrication — budget input'],['Budget Reference',ref],['Instructions','Use this workbook for Unit Rate or Lump Sum. Contract quantities remain in official PO. Enter cost inputs and expected revenue; do not enter calculated totals. Line Reference must be unique within each worksheet; numbering may restart in another worksheet.'],['PEG Assets & Purchases','Choose Existing or New Purchase. Enter the asset value per unit, quantity, useful life, residual and project use dates for depreciation. For New Purchase enter purchase date (and optional reference, payment terms and VAT); the same row also produces the cash outflow. Existing assets leave purchase fields blank. Rental assets remain separate.'],['Due dates','Enter payment days for purchases and costs. The system calculates expected payment dates from cost dates (zero days when blank), and expected collection dates from each invoice date plus Collection Days if provided (otherwise contract payment terms). Do not enter due dates.'],['Manpower','Monthly rate × calendar days ÷ 30 × workers × (1 + benefits %). Daily rate × working days × workers × (1 + benefits %). Labor cash is dated on the cost date, without purchase VAT.'],['Purchase VAT','Enter pre-tax purchase unit rates. Purchase VAT defaults to 15% if blank; override per line including zero. Salaries, wages and depreciation have no VAT. Purchase VAT is shown separately in expected cash payments.']]);info.getColumn(1).width=28;info.getColumn(2).width=85;info.getColumn(2).alignment={wrapText:true};
- for(let i=0;i<names.length;i++){if(i===7)continue;const hlist=i===2?combinedAssetHeaders:headers[i],ws=wb.addWorksheet(i===2?combinedAssetName:names[i]);ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{const col=ws.getColumn(j+1);col.width=/Title|Designation/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))col.numFmt='yyyy-mm-dd';const choices={'Asset Type':['Existing','New Purchase'],'Status':['Hired','Rental'],'Location':['Workshop','Site','Mixed'],'Category':['Direct','Indirect'],'Shift':['Day','Night','Mixed'],'Labor Pay Basis':['Monthly','Daily'],'Work Calendar':['All days','Sun–Thu','Mon–Fri'],'Invoice Type':['Advance expected','Invoice']}[h];if(choices)for(let r=2;r<=201;r++)ws.getCell(r,j+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+choices.join(',')+'"'],showErrorMessage:true};});}
+ CC.workbookGuide(info);
+ for(let i=0;i<names.length;i++){if(i===7)continue;const hlist=i===9?headers[i]:[CC.heading,...(i===2?combinedAssetHeaders:headers[i])],ws=wb.addWorksheet(i===2?combinedAssetName:names[i]);ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{const col=ws.getColumn(j+1);col.width=h===CC.heading?47:/Title|Designation/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))col.numFmt='yyyy-mm-dd';const choices={'Asset Type':['Existing','New Purchase'],'Status':['Hired','Rental'],'Location':['Workshop','Site','Mixed'],'Category':['Direct','Indirect'],'Shift':['Day','Night','Mixed'],'Labor Pay Basis':['Monthly','Daily'],'Work Calendar':['All days','Sun–Thu','Mon–Fri'],'Invoice Type':['Advance expected','Invoice']}[h];if(h===CC.heading)CC.writeValidation(ws,j+1,200);if(choices)for(let r=2;r<=201;r++)ws.getCell(r,j+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+choices.join(',')+'"'],showErrorMessage:true};});}
  return wb;
 }
 root.ProjectBudgetConstruction=Object.freeze({TYPE,names,headers,combinedAssetName,combinedAssetHeaders,parse,amount,purchaseTax,DEFAULT_PURCHASE_VAT,paymentDateLabel,datedCosts,cashEvents,cashPeriods,weekly,build,applyBudget});
 })(typeof window==='object'?window:globalThis);
+
