@@ -70,7 +70,10 @@ function parse(wb,options={}){
  const info=wb.worksheets.find(s=>norm(s.name)==='budget summary'||norm(s.name)==='budget summery');
  if(info){for(let r=1;r<=30;r++){const a=info.getRow(r); if(norm(a.getCell(3).text)==='purchase order no.')result.sourceRef=txt(a.getCell(5).text);if(norm(a.getCell(1).text)==='budget reference')result.sourceRef=txt(a.getCell(2).text);if(norm(a.getCell(1).text)==='expected revenue')try{result.sourceRevenue=num(value(a.getCell(2)),'Expected revenue');}catch(err){e.push(info.name+': '+err.message);}}}
  const unknown=wb.worksheets.filter(s=>![...names,combinedAssetName,'Budget Summary','Budget Summery','Unit Rates','S Curve','Instructions'].some(n=>norm(n)===norm(s.name)));if(unknown.length)e.push('Unrecognized sheets: '+unknown.map(s=>s.name).join(', '));
- const classification=g=>g.has(CC.heading)?{costCenter:CC.parse(g(CC.heading),{required:true})}:{};
+ const classification=g=>{
+  if(options.costCenters===false){if(present(g(CC.heading)))throw Error('This budget uses Main Department Only. Download the matching template or enable sub-departments.');return {};}
+  return g.has(CC.heading)?{costCenter:CC.parse(g(CC.heading),{required:true})}:{};
+ };
  const timing=g=>({paymentDays:num(g('Payment Days'),'payment days',{optional:true,integer:true,max:3650})??0,constructionPaymentVersion:2});
  function reference(g,i,r){const ref=txt(g('Line Reference'))||('RAW-'+(i+1)+'-'+String(r).padStart(4,'0'));const key=i+':'+norm(ref);if(references.has(key))throw Error('Duplicate Line Reference '+ref+' within this worksheet');references.add(key);return ref;}
  function push(kind,element,g,r,i,row,col){
@@ -159,7 +162,7 @@ function parse(wb,options={}){
   }
  }
  if(result.costs.some(x=>x.purchaseVatRate===DEFAULT_PURCHASE_VAT)||result.purchases.some(x=>x.purchaseVatRate===DEFAULT_PURCHASE_VAT))w.push('Purchase costs are excluding VAT. Planning default: 15% purchase VAT, editable per purchase line (including 0%). Salaries, wages and depreciation carry no VAT. VAT is shown separately in expected cash payments.');
- if(result.costs.some(r=>!r.costCenter)||result.purchases.some(r=>!r.costCenter))w.push('Older workbook: unclassified cost lines remain Unallocated. Assign their budget cost centers before submitting for approval.');
+ if(options.costCenters!==false&&(result.costs.some(r=>!r.costCenter)||result.purchases.some(r=>!r.costCenter)))w.push('Older workbook: unclassified cost lines remain Unallocated. Assign their budget cost centers before submitting for approval.');
  w.push('Payment and collection due dates are calculated by the system. Dates from old workbook due-date columns are not imported.');
  if(result.revenue.filter(x=>x.kind==='Advance expected').length>1)e.push('Only one expected advance invoice may be imported');
  if(options.reference&&result.sourceRef&&norm(options.reference)!==norm(result.sourceRef))e.push('Workbook reference does not match the open budget / purchase order');
@@ -172,6 +175,7 @@ function parse(wb,options={}){
 function applyBudget(work,parsed,{replace=false,fileName='Workbook',importId,commercial=root.ProjectBudgetCommercial}={}){
  if(work.type!==TYPE)throw Error('This workbook is for Construction & Fabrication only');
  if(parsed.errors.length)throw Error(parsed.errors[0]);
+ if(work.costCenterMode==='main'&&[...parsed.costs,...parsed.purchases].some(r=>r.costCenter))throw Error('This budget uses Main Department Only. Download the matching template or enable sub-departments.');
  if(!work.department)throw Error('Select the budget department first');
  if(!commercial||!commercial.enabled(work))throw Error('Complete Budget Information before importing');
  if(!importId)throw Error('Import identifier required');
@@ -281,10 +285,10 @@ function cashPeriods(events,{start='',end='',frequency='weekly'}={}){
  return rows;
 }
 function weekly(costs,purchases,receipts,{start='',end='',actualPayments=null}={}){return cashPeriods(cashEvents(costs,purchases,receipts,{actualPayments}),{start,end,frequency:'weekly'});}
-function build(ExcelJS,ref=''){
+function build(ExcelJS,ref='',costCenters=true){
  const wb=new ExcelJS.Workbook(),info=wb.addWorksheet('Budget Summary');info.addRows([['Construction & Fabrication — budget input'],['Budget Reference',ref],['Instructions','Use this workbook for Unit Rate or Lump Sum. Contract quantities remain in official PO. Enter cost inputs and expected revenue; do not enter calculated totals. Line Reference must be unique within each worksheet; numbering may restart in another worksheet.'],['PEG Assets & Purchases','Choose Existing or New Purchase. Enter the asset value per unit, quantity, useful life, residual and project use dates for depreciation. For New Purchase enter purchase date (and optional reference, payment terms and VAT); the same row also produces the cash outflow. Existing assets leave purchase fields blank. Rental assets remain separate.'],['Due dates','Enter payment days for purchases and costs. The system calculates expected payment dates from cost dates (zero days when blank), and expected collection dates from each invoice date plus Collection Days if provided (otherwise contract payment terms). Do not enter due dates.'],['Manpower','Monthly rate × calendar days ÷ 30 × workers × (1 + benefits %). Daily rate × working days × workers × (1 + benefits %). Labor cash is dated on the cost date, without purchase VAT.'],['Purchase VAT','Enter pre-tax purchase unit rates. Purchase VAT defaults to 15% if blank; override per line including zero. Salaries, wages and depreciation have no VAT. Purchase VAT is shown separately in expected cash payments.']]);info.getColumn(1).width=28;info.getColumn(2).width=85;info.getColumn(2).alignment={wrapText:true};
- CC.workbookGuide(info);
- for(let i=0;i<names.length;i++){if(i===7)continue;const hlist=i===9?headers[i]:[CC.heading,...(i===2?combinedAssetHeaders:headers[i])],ws=wb.addWorksheet(i===2?combinedAssetName:names[i]);ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{const col=ws.getColumn(j+1);col.width=h===CC.heading?47:/Title|Designation/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))col.numFmt='yyyy-mm-dd';const choices={'Asset Type':['Existing','New Purchase'],'Status':['Hired','Rental'],'Location':['Workshop','Site','Mixed'],'Category':['Direct','Indirect'],'Shift':['Day','Night','Mixed'],'Labor Pay Basis':['Monthly','Daily'],'Work Calendar':['All days','Sun–Thu','Mon–Fri'],'Invoice Type':['Advance expected','Invoice']}[h];if(h===CC.heading)CC.writeValidation(ws,j+1,200);if(choices)for(let r=2;r<=201;r++)ws.getCell(r,j+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+choices.join(',')+'"'],showErrorMessage:true};});}
+ if(costCenters)CC.workbookGuide(info);else info.addRow(['Budget Cost Structure','Main Department Only']);
+ for(let i=0;i<names.length;i++){if(i===7)continue;const hlist=i===9?headers[i]:[...(costCenters?[CC.heading]:[]),...(i===2?combinedAssetHeaders:headers[i])],ws=wb.addWorksheet(i===2?combinedAssetName:names[i]);ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{const col=ws.getColumn(j+1);col.width=h===CC.heading?47:/Title|Designation/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))col.numFmt='yyyy-mm-dd';const choices={'Asset Type':['Existing','New Purchase'],'Status':['Hired','Rental'],'Location':['Workshop','Site','Mixed'],'Category':['Direct','Indirect'],'Shift':['Day','Night','Mixed'],'Labor Pay Basis':['Monthly','Daily'],'Work Calendar':['All days','Sun–Thu','Mon–Fri'],'Invoice Type':['Advance expected','Invoice']}[h];if(h===CC.heading)CC.writeValidation(ws,j+1,200);if(choices)for(let r=2;r<=201;r++)ws.getCell(r,j+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+choices.join(',')+'"'],showErrorMessage:true};});}
  return wb;
 }
 root.ProjectBudgetConstruction=Object.freeze({TYPE,names,headers,combinedAssetName,combinedAssetHeaders,parse,amount,purchaseTax,DEFAULT_PURCHASE_VAT,paymentDateLabel,datedCosts,cashEvents,cashPeriods,weekly,build,applyBudget});
