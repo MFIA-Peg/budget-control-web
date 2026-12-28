@@ -184,7 +184,29 @@
 .expected-collections-table td:last-child{white-space:nowrap;min-width:150px;font-weight:600}
 .collection-total{font-weight:700;color:#173b61;padding:8px 10px;background:#e7f0fa;text-align:right}
 .budget-menu-only{min-height:90px}
-</style></head><body>
+</style>
+<style>
+/* Budget cost-center workspace: tree at left, cost items across detail pane. */
+#workspace .budget-center-shell{display:grid;grid-template-columns:clamp(205px,18vw,252px) minmax(0,1fr);gap:12px;align-items:start;min-width:0}
+#workspace .budget-center-sidebar{min-width:0;padding:12px 9px;background:#f5f8fc;border:1px solid #dce5ee;border-radius:8px}
+#workspace .budget-center-sidebar h3{margin:0 0 10px;padding:0 5px;font-size:14px}
+#workspace .budget-center-tree,#workspace .budget-center-children,#workspace .budget-center-side-costs{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+#workspace .budget-center-tree button,#workspace .budget-center-strip button{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:normal;text-align:left;line-height:1.25;min-height:34px;font-size:13px;padding:7px 9px;border-radius:5px}
+#workspace .budget-center-tree button{width:100%;min-width:0;margin:0}
+#workspace .budget-center-tree button small,#workspace .budget-center-strip button small{font-size:11px;font-variant-numeric:tabular-nums;flex:none;opacity:.85}
+#workspace .budget-center-tree button[aria-pressed="true"],#workspace .budget-center-strip button[aria-pressed="true"]{background:#174d86;color:#fff;border-color:#174d86}
+#workspace .budget-center-children{margin-left:9px;padding-left:6px;border-left:2px solid #cbd9e7}
+#workspace .budget-center-side-costs{margin:3px 0 7px 9px;padding-left:6px;border-left:2px solid #cbd9e7}
+#workspace .budget-center-side-costs button{font-size:12px;min-height:30px;padding:5px 7px}
+#workspace .budget-center-main{min-width:0;max-width:100%}
+#workspace .budget-center-strip{display:flex;flex-flow:row wrap;gap:6px;align-items:center;margin:0 0 10px;padding:8px;background:#f4f7fb;border:1px solid #dce5ee;border-radius:8px}
+#workspace .budget-center-strip button{flex:0 0 auto;width:auto;max-width:100%;margin:0}
+#workspace .budget-center-main .cost-scroll{max-width:100%;overflow:auto;position:relative}
+#workspace .budget-center-main .panel{min-width:0}
+@media print{#workspace .budget-center-shell{display:block}#workspace .budget-center-sidebar,#workspace .budget-center-strip{display:none}}
+@media(max-width:760px){#workspace .budget-center-shell{grid-template-columns:minmax(0,1fr)}#workspace .budget-center-sidebar{max-height:42vh;overflow:auto}#workspace .budget-center-strip{flex-wrap:wrap}}
+</style>
+</head><body>
 <img class="portal-brand-watermark" src="./power-energy-logo.png?v=1" alt="" aria-hidden="true" width="1374" height="637" decoding="async">
 <header><div><h1>Project Budgeting</h1><small>Project estimates, actuals and collections</small></div><div><span data-workspace-user hidden aria-label="Signed-in user">Signed in as <strong></strong></span><button type="button" id="budget-demo" class="erp-demo-opener" aria-haspopup="dialog">▶ Demo</button> <a class="budget-home-button" href="./">Workspace Home</a></div></header>
 <main>
@@ -2569,19 +2591,35 @@ function openCostCategorySetup(){
   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>dialog.remove());redraw();dialog.showModal();
 }
 function centerShortLabel(id){return id==='installation'?'Installation & Execution':id==='operations'?'Operations & Rental':CC.label(id);}
-function costCenterNavigation(){
- if(!CC.enabled(work))return '';
- const count=id=>costKeys.reduce((n,k)=>n+CC.rowsFor(work.data[page]?.[k]||[],id).length,0);
- const btn=(id,label,n=count(id))=>'<button type="button" data-budget-center="'+esc(id)+'">'+esc(label)+' <small>'+n+'</small></button>';
- if(section==='operations-menu')return '<div class="budget-center-navigation"><div class="budget-center-row">'+btn('installation','Installation & Execution')+btn('operations','Operations & Rental')+'</div></div>';
- if(section==='center-menu'){
-  return '<div class="budget-center-categories" aria-label="Cost elements">'+categoryKeysFor(work,page).map(k=>'<button type="button" data-center-category="'+esc(k)+'">'+esc(costCategoryLabel(work,k))+' <small>'+CC.rowsFor(work.data[page]?.[k]||[],budgetCostCenter).length+'</small></button>').join('')+'</div>';
- }
- return '<div class="budget-center-navigation"><h3>Sub-departments</h3><div class="budget-center-row">'+btn('maintenance','Maintenance')+btn('workshop','Workshop & Fabrication')+btn('department_admin','Department Administration')+btn('operations-group','Operations & Projects',count('installation')+count('operations'))+(count(CC.unassigned)?btn(CC.unassigned,'Unallocated (historical)'):'')+'</div></div>';
+function costCenterWorkspace(){
+ return inBudgetEditor()&&CC.enabled(work)&&
+  (page!=='actual'||work.mayEnterActualCosts!==false)&&
+  (section===rootCostMenu(page)||['center-menu','operations-menu'].includes(section)||centerDetail());
 }
-function bindCostCenterNavigation(){
- E('workspace').querySelectorAll('[data-budget-center]').forEach(b=>b.onclick=()=>go(page,b.dataset.budgetCenter==='operations-group'?'operations-menu':'center-menu',{center:b.dataset.budgetCenter}));
- E('workspace').querySelectorAll('[data-center-category]').forEach(b=>b.onclick=()=>go(page,b.dataset.centerCategory,{center:budgetCostCenter}));
+function mountCostCenterWorkspace(){
+ if(!costCenterWorkspace())return;
+ const w=E('workspace'),active=budgetCostCenter,keys=categoryKeysFor(work,page);
+ const count=(id,k)=>k?CC.rowsFor(work.data[page]?.[k]||[],id).length:costKeys.reduce((n,key)=>n+CC.rowsFor(work.data[page]?.[key]||[],id).length,0);
+ const categoryButton=(k,side)=>'<button type="button" '+(side?'data-side-category':'data-center-category')+'="'+esc(k)+'" aria-pressed="'+(section===k)+'">'+
+   '<span>'+esc(costCategoryLabel(work,k))+'</span><small>'+count(active,k)+'</small></button>';
+ const selected=id=>active===id&&section!==rootCostMenu(page);
+ const center=(id,label)=>'<button type="button" data-budget-center="'+esc(id)+'" aria-pressed="'+selected(id)+'" aria-expanded="'+selected(id)+'"><span>'+esc(label)+'</span><small>'+count(id)+'</small></button>'+
+   (selected(id)?'<div class="budget-center-side-costs" aria-label="'+esc(label)+' cost elements">'+keys.map(k=>categoryButton(k,true)).join('')+'</div>':'');
+ const operationsActive=['operations-group','installation','operations'].includes(active);
+ const ops='<button type="button" data-budget-center="operations-group" aria-pressed="'+(active==='operations-group')+'" aria-expanded="'+operationsActive+'"><span>Operations &amp; Projects</span><small>'+ (count('installation')+count('operations'))+'</small></button>'+
+   '<div class="budget-center-children">'+center('installation','Installation & Execution')+center('operations','Operations & Rental')+'</div>';
+ const sidebar=document.createElement('aside');sidebar.className='budget-center-sidebar';sidebar.setAttribute('aria-label','Sub-departments');
+ sidebar.innerHTML='<h3>Sub-departments</h3><nav class="budget-center-tree">'+center('maintenance','Maintenance')+center('workshop','Workshop & Fabrication')+center('department_admin','Department Administration')+ops+(count(CC.unassigned)||active===CC.unassigned?center(CC.unassigned,'Unallocated (historical)'):'')+'</nav>';
+ const content=document.createElement('div');content.className='budget-center-main';
+ if(CC.centers.some(c=>c.code===active)||active===CC.unassigned){
+   const strip=document.createElement('nav');strip.className='budget-center-strip';strip.setAttribute('aria-label','Cost elements');strip.innerHTML=keys.map(k=>categoryButton(k,false)).join('');content.append(strip);
+ }
+ // Move the already-bound controls, not copies: saves, edits and calculations stay unchanged.
+ const nodes=[...w.children].filter(x=>!x.classList.contains('record-bar'));
+ content.append(...nodes);
+ const shell=document.createElement('div');shell.className='budget-center-shell';shell.append(sidebar,content);w.prepend(shell);
+ sidebar.querySelectorAll('[data-budget-center]').forEach(b=>b.onclick=()=>{const id=b.dataset.budgetCenter;if(id!==active||section===rootCostMenu(page))go(page,id==='operations-group'?'operations-menu':'center-menu',{center:id});});
+ shell.querySelectorAll('[data-side-category],[data-center-category]').forEach(b=>b.onclick=()=>{const key=b.dataset.sideCategory||b.dataset.centerCategory;if(section!==key)go(page,key,{center:active});});
 }
 function entries(){
   const allRows=work.data[page][section]||[],rows=section==='billing'?allRows:visibleCostRows(allRows);
@@ -2656,7 +2694,7 @@ function renderBudgetEditorNavigation(){
 }
 function render(){
   if(!liveReady)return;
-  try{renderWorkspace();layoutBudgetRecordTables();renderBudgetEditorNavigation();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
+  try{renderWorkspace();mountCostCenterWorkspace();layoutBudgetRecordTables();renderBudgetEditorNavigation();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
 function renderWorkspace(){
   if(page==='plan'&&section==='collections')section='billing';
@@ -2670,7 +2708,7 @@ function renderWorkspace(){
   if(inBudgetEditor()&&groupMenuKeys.includes(section)){
    const nestedMenu=['center-menu','operations-menu'].includes(section);
    const caption=section==='cost-setup-menu'?(page==='actual'?'Actual Cost Setup':'Cost Setup & Import'):section==='review-menu'?'Reports':page==='actual'?'Actual Costs':'Budget Cost Elements';
-   w.innerHTML='<section class="panel budget-menu-only">'+(nestedMenu?'':'<h2>'+esc(caption)+'</h2>')+(section==='review-menu'||page==='actual'&&section==='cost-setup-menu'?'':costCenterNavigation())+'</section>';bindCostCenterNavigation();return;
+   w.innerHTML='<section class="panel budget-menu-only">'+(nestedMenu?'':'<h2>'+esc(caption)+'</h2>')+(costCenterWorkspace()?'<p class="muted">'+(section==='operations-menu'?'Select Installation &amp; Execution or Operations &amp; Rental.':section==='center-menu'?'Select a cost element to enter its details.':'Select a sub-department to enter its costs.')+'</p>':'')+'</section>';return;
   }
   if(page==='reports'){
     const allowed=allowedReportKinds();
@@ -2798,7 +2836,6 @@ function renderWorkspace(){
   }else{
     w.innerHTML=recordPanel()+entries();bindRecord();bindSchedule();
     const allRows=work.data[page][section]||[],rows=section==='billing'?allRows:visibleCostRows(allRows);
-    bindCostCenterNavigation();
     w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{if(page==='plan'&&section!=='billing'&&x.dataset.add!=='Detailed')return;(work.data[page][section]??=allRows).push({mode:page==='plan'&&section!=='billing'?'Detailed':x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{...newCenterFields(),department:work.department?.trim()||'',...(constructionMode()&&page==='plan'&&['labor','equipment','assets','materials','services','supplies'].includes(section)?{constructionLineVersion:1,...(section==='services'?{costElement:'Other Cost'}:section==='supplies'?{costElement:'Consumables Cost'}:section==='labor'?{costElement:'Manpower Cost'}:section==='assets'?{costElement:'PEG Asset Required'}:section==='equipment'?{costElement:'Rental Asset Required'}:{costElement:'Material Cost'}),class:section==='assets'?'Fixed OPEX':'Variable OPEX',qty:1,...(section==='labor'||section==='assets'?{}:{paymentDays:0,constructionPaymentVersion:2}),...(!['labor','assets'].includes(section)?{purchaseVatRate:15}:{}),...(section==='labor'?{laborStatus:'Hired',laborClass:'Direct',workLocation:'Workshop',shift:'Day',benefits:80,constructionLaborVersion:2,pattern:'All days'}:section==='equipment'?{divisor:30}:section==='assets'?{allocation:100,assetResidualUnit:0}:{})}:{}),...(page==='actual'?{movementType:''}:{}),...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(visibleCostRows(allRows).length-1)+'"]');if(next)next.focus({preventScroll:true});});
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{const target=rows[Number(x.dataset.remove)],index=allRows.indexOf(target);if(index>=0)allRows.splice(index,1);render();});
     w.querySelectorAll('[data-move-center]').forEach(x=>x.onchange=()=>{if(budgetEditorLocked()||!x.value)return;const r=rows[Number(x.dataset.moveCenter)];if(r&&CC.centers.some(c=>c.code===x.value)){r.costCenter=x.value;render();}});
