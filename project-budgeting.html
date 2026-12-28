@@ -2595,21 +2595,6 @@ function budgetGuideView(){
   if(section==='excel')return 'budgetExcel'+suffix;
   return 'budgetCost:'+section+':'+page+suffix;
 }
-let currentMaterialHistory;
-function renderBudgetMaterialHistory(){
-  currentMaterialHistory?.reset();
-  currentMaterialHistory=null;
-  if(section!=='materials'||!['plan','actual'].includes(page)||!window.createBudgetMaterialHistory)return;
-  const host=document.createElement('section');host.className='panel';
-  E('workspace').append(host);
-  currentMaterialHistory=window.createBudgetMaterialHistory({host,rpc:liveRpc,getScope:()=>{
-    const order=(liveCatalog?.orders||[]).find(r=>String(r.id)===String(work.sharedOrderId));
-    return {order:order?.id,department:order?.department_id};
-  }});
-  E('workspace').querySelectorAll('[data-key="item"]').forEach(input=>input.addEventListener('input',()=>{
-    currentMaterialHistory?.searchDescription(input.value);
-  }));
-}
 function layoutBudgetRecordTables(){
   // Preserve the live controls and their listeners, while presenting long invoice/payment rows as vertical field groups.
   for(const wrap of E('workspace').querySelectorAll('.cost-scroll[aria-label="Invoice lines"],.cost-scroll[aria-label="Collection lines"],.cost-scroll[aria-label="Actual payment lines"]')){
@@ -2648,7 +2633,7 @@ function layoutBudgetRecordTables(){
 }
 function render(){
   if(!liveReady)return;
-  try{renderWorkspace();layoutBudgetRecordTables();renderBudgetMaterialHistory();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
+  try{renderWorkspace();layoutBudgetRecordTables();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
 function renderWorkspace(){
   if(page==='plan'&&section==='collections')section='billing';
@@ -3275,7 +3260,7 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./budget-material-history.js?v=1"></script><script src="./project-budget-intake.js?v=project-level-budget-20261227"></script>
+</script><script src="./project-budget-intake.js?v=project-level-budget-20261227"></script>
 <script>
 (()=>{const enhance=window.enhancePortalDropdowns;if(!enhance)return;
  const pending=new Set();let scheduled=false;
