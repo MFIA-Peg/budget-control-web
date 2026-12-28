@@ -46,8 +46,8 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
-<script src="./project-budget-cost-centers.js?v=optional-20261228"></script>
-<script src="./project-budget-construction.js?v=optional-cost-centers-20261228"></script>
+<script src="./project-budget-cost-centers.js?v=main-costs-20261228"></script>
+<script src="./project-budget-construction.js?v=main-costs-20261228"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle.js?v=project-level-budget-20261227"></script>
@@ -190,14 +190,12 @@
 #workspace .budget-center-shell{display:grid;grid-template-columns:clamp(205px,18vw,252px) minmax(0,1fr);gap:12px;align-items:start;min-width:0}
 #workspace .budget-center-sidebar{min-width:0;padding:12px 9px;background:#f5f8fc;border:1px solid #dce5ee;border-radius:8px}
 #workspace .budget-center-sidebar h3{margin:0 0 10px;padding:0 5px;font-size:14px}
-#workspace .budget-center-tree,#workspace .budget-center-children,#workspace .budget-center-side-costs{display:flex;flex-direction:column;align-items:stretch;gap:5px}
+#workspace .budget-center-tree,#workspace .budget-center-children{display:flex;flex-direction:column;align-items:stretch;gap:5px}
 #workspace .budget-center-tree button,#workspace .budget-center-strip button{display:flex;align-items:center;justify-content:space-between;gap:8px;white-space:normal;text-align:left;line-height:1.25;min-height:34px;font-size:13px;padding:7px 9px;border-radius:5px}
 #workspace .budget-center-tree button{width:100%;min-width:0;margin:0}
 #workspace .budget-center-tree button small,#workspace .budget-center-strip button small{font-size:11px;font-variant-numeric:tabular-nums;flex:none;opacity:.85}
 #workspace .budget-center-tree button[aria-pressed="true"],#workspace .budget-center-strip button[aria-pressed="true"]{background:#174d86;color:#fff;border-color:#174d86}
 #workspace .budget-center-children{margin-left:9px;padding-left:6px;border-left:2px solid #cbd9e7}
-#workspace .budget-center-side-costs{margin:3px 0 7px 9px;padding-left:6px;border-left:2px solid #cbd9e7}
-#workspace .budget-center-side-costs button{font-size:12px;min-height:30px;padding:5px 7px}
 #workspace .budget-center-main{min-width:0;max-width:100%}
 #workspace .budget-center-strip{display:flex;flex-flow:row wrap;gap:6px;align-items:center;margin:0 0 10px;padding:8px;background:#f4f7fb;border:1px solid #dce5ee;border-radius:8px}
 #workspace .budget-center-strip button{flex:0 0 auto;width:auto;max-width:100%;margin:0}
@@ -2600,26 +2598,26 @@ function mountCostCenterWorkspace(){
  if(!costCenterWorkspace())return;
  const w=E('workspace'),active=budgetCostCenter,keys=categoryKeysFor(work,page);
  const count=(id,k)=>k?CC.rowsFor(work.data[page]?.[k]||[],id).length:costKeys.reduce((n,key)=>n+CC.rowsFor(work.data[page]?.[key]||[],id).length,0);
- const categoryButton=(k,side)=>'<button type="button" '+(side?'data-side-category':'data-center-category')+'="'+esc(k)+'" aria-pressed="'+(section===k)+'">'+
-   '<span>'+esc(costCategoryLabel(work,k))+'</span><small>'+count(active,k)+'</small></button>';
+ const badge=n=>n>0?'<small>'+n+'</small>':'';
+ const categoryButton=k=>'<button type="button" data-center-category="'+esc(k)+'" aria-pressed="'+(section===k)+'">'+
+   '<span>'+esc(costCategoryLabel(work,k))+'</span>'+badge(count(active,k))+'</button>';
  const selected=id=>active===id&&section!==rootCostMenu(page);
- const center=(id,label)=>'<button type="button" data-budget-center="'+esc(id)+'" aria-pressed="'+selected(id)+'" aria-expanded="'+selected(id)+'"><span>'+esc(label)+'</span><small>'+count(id)+'</small></button>'+
-   (selected(id)?'<div class="budget-center-side-costs" aria-label="'+esc(label)+' cost elements">'+keys.map(k=>categoryButton(k,true)).join('')+'</div>':'');
+ const center=(id,label)=>'<button type="button" data-budget-center="'+esc(id)+'" aria-pressed="'+selected(id)+'"><span>'+esc(label)+'</span>'+badge(count(id))+'</button>';
  const operationsActive=['operations-group','installation','operations'].includes(active);
- const ops='<button type="button" data-budget-center="operations-group" aria-pressed="'+(active==='operations-group')+'" aria-expanded="'+operationsActive+'"><span>Operations &amp; Projects</span><small>'+ (count('installation')+count('operations'))+'</small></button>'+
+ const ops='<button type="button" data-budget-center="operations-group" aria-pressed="'+(active==='operations-group')+'" aria-expanded="'+operationsActive+'"><span>Operations &amp; Projects</span>'+badge(count('installation')+count('operations'))+'</button>'+
    '<div class="budget-center-children">'+center('installation','Installation & Execution')+center('operations','Operations & Rental')+'</div>';
  const sidebar=document.createElement('aside');sidebar.className='budget-center-sidebar';sidebar.setAttribute('aria-label','Sub-departments');
- sidebar.innerHTML='<h3>Sub-departments</h3><nav class="budget-center-tree">'+center('maintenance','Maintenance')+center('workshop','Workshop & Fabrication')+center('department_admin','Department Administration')+ops+(count(CC.unassigned)||active===CC.unassigned?center(CC.unassigned,'Unallocated (historical)'):'')+'</nav>';
+ sidebar.innerHTML='<h3>Sub-departments</h3><nav class="budget-center-tree">'+(count(CC.unassigned)||active===CC.unassigned?center(CC.unassigned,CC.label(CC.unassigned)):'')+center('maintenance','Maintenance')+center('workshop','Workshop & Fabrication')+center('department_admin','Department Administration')+ops+'</nav>';
  const content=document.createElement('div');content.className='budget-center-main';
  if(CC.centers.some(c=>c.code===active)||active===CC.unassigned){
-   const strip=document.createElement('nav');strip.className='budget-center-strip';strip.setAttribute('aria-label','Cost elements');strip.innerHTML=keys.map(k=>categoryButton(k,false)).join('');content.append(strip);
+   const strip=document.createElement('nav');strip.className='budget-center-strip';strip.setAttribute('aria-label','Cost elements');strip.innerHTML=keys.map(categoryButton).join('');content.append(strip);
  }
  // Move the already-bound controls, not copies: saves, edits and calculations stay unchanged.
  const nodes=[...w.children].filter(x=>!x.classList.contains('record-bar'));
  content.append(...nodes);
  const shell=document.createElement('div');shell.className='budget-center-shell';shell.append(sidebar,content);w.prepend(shell);
  sidebar.querySelectorAll('[data-budget-center]').forEach(b=>b.onclick=()=>{const id=b.dataset.budgetCenter;if(id!==active||section===rootCostMenu(page))go(page,id==='operations-group'?'operations-menu':'center-menu',{center:id});});
- shell.querySelectorAll('[data-side-category],[data-center-category]').forEach(b=>b.onclick=()=>{const key=b.dataset.sideCategory||b.dataset.centerCategory;if(section!==key)go(page,key,{center:active});});
+ shell.querySelectorAll('[data-center-category]').forEach(b=>b.onclick=()=>{const key=b.dataset.centerCategory;if(section!==key)go(page,key,{center:active});});
 }
 function entries(){
   const allRows=work.data[page][section]||[],rows=section==='billing'?allRows:visibleCostRows(allRows);
@@ -2741,8 +2739,8 @@ function renderWorkspace(){
     return;
   }
   if(section==='register'){
-    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button>'+(allowedReportKinds().includes('project')?'<button type="button" id="register-merge">Merge Budgets</button>':'')+(costCategoryDirectory.some(c=>c.can_manage)?'<button type="button" id="register-cost-catalog">Cost Category Setup</button>':'')+'<button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
-    E('register-new').onclick=()=>beginBudgetEditor(null,'plan');
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button>'+(allowedReportKinds().includes('project')?'<button type="button" id="register-merge">Merge Budgets</button>':'')+(costCategoryDirectory.some(c=>c.can_manage)?'<button type="button" id="register-cost-catalog">Cost Category Setup</button>':'')+(recycleCompanies().length?'<button type="button" id="register-recycle-bin">Recycle Bin</button>':'')+'<button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    E('register-new').onclick=()=>beginBudgetEditor(null,'plan');if(E('register-recycle-bin'))E('register-recycle-bin').onclick=openBudgetRecycleBin;
     if(E('register-merge'))E('register-merge').onclick=openBudgetMerge;if(E('register-cost-catalog'))E('register-cost-catalog').onclick=openCostCategorySetup;bindLiveRegister();return;
   }
   
@@ -2907,7 +2905,7 @@ async function loadBudgetRegister({reset=false,next=false,previous=false}={}){
  if(next&&!registerAfter||previous&&registerCursors.length<2)return;
  const after=cursors.at(-1)||null;
  if(E('register-match-count'))E('register-match-count').textContent='Loading authorized records…';
- for(const el of E('workspace').querySelectorAll('#register-next,#register-previous,[data-open-budget],[data-actual-budget],[data-live-id],[data-budget-behalf],[data-budget-behalf-history]'))el.disabled=true;
+ for(const el of E('workspace').querySelectorAll('#register-next,#register-previous,[data-open-budget],[data-actual-budget],[data-live-id],[data-budget-behalf],[data-budget-behalf-history],[data-delete-budget]'))el.disabled=true;
  try{
   const result=await fetchBudgetPage(after,search,stage,null,null,controller.signal);
   if(token!==registerLoad||page!=='plan'||section!=='register')return;
@@ -3053,7 +3051,6 @@ function registryActions(o){
   if((o.workflow==='procurement_reviewed'||(o.workflow==='reviewed'&&typeof o.mayReviewSecond!=='boolean'))&&o.mayApprove)acts.push(['approve','Approve &amp; lock']);
   if(typeof o.mayReturn==='boolean'?o.mayReturn:typeof o.mayReviewSecond!=='boolean'&&['submitted','reviewed'].includes(o.workflow)&&(o.mayReview||o.mayApprove))acts.push(['return',typeof o.mayReturn==='boolean'?'Return to previous stage':'Return to draft']);
   if(o.workflow==='approved'&&o.mayReopen)acts.push(['reopen','Open budget revision']);
-  if(o.workflow==='draft'&&o.mayArchive)acts.push(['archive','Archive']);
   return acts;
 }
 function registryButtons(o){
@@ -3157,9 +3154,9 @@ function budgetSummary(o,unsaved=false){
    return costRow(label,sum.plan,sum.actual,'summary-subtotal')+[...cats].map(([k,v])=>costRow('　　'+(costKeys.includes(k)?costCategoryLabel(o,k):overheadGroups[k]+' (allocation)'),v.plan,v.actual)).join('');
   };
   const installTotal=centerTotal('installation'),runTotal=centerTotal('operations');
-  const centerTable=['maintenance','workshop','department_admin'].map(centerRows).join('')+
+  const centerTable=(sectionTotals.has(CC.unassigned)?centerRows(CC.unassigned):'')+['maintenance','workshop','department_admin'].map(centerRows).join('')+
     costRow('Operations & Projects (subtotal)',installTotal.plan+runTotal.plan,installTotal.actual+runTotal.actual,'summary-subtotal')+
-    centerRows('installation')+centerRows('operations')+(sectionTotals.has(CC.unassigned)?centerRows(CC.unassigned):'');
+    centerRows('installation')+centerRows('operations');
   const meta=[['Budget No.',budgetNumber(o)],['Customer',o.customer],['Project',o.project],['Company',budgetCompany(o)],['Department',o.department],['Client PO',o.po||'Preliminary'],['Status',liveStatus(o)]];
   return '<section aria-label="Budget summary"><div class="budget-summary-meta">'+meta.map(([label,value])=>'<span><strong>'+esc(label)+':</strong> '+esc(value||'—')+'</span>').join('')+'</div>'+
    (unsaved?'<p class="muted">Includes unsaved changes in this editor. Incomplete cost rows without valid dates may not be included.</p>':'')+
@@ -3276,12 +3273,80 @@ async function openBudgetMerge(){
 }
 E('budget-merge-close').onclick=()=>E('budget-merge-dialog').close();
 E('budget-merge-dialog').onclose=()=>{++mergeGeneration;};
+function recycleCompanies(){return Array.isArray(liveCatalog?.budget_recycle_companies)?liveCatalog.budget_recycle_companies.map(String):[];}
+function mayDeleteBudget(o){return !!(o?.companyId&&recycleCompanies().includes(String(o.companyId)));}
+async function moveBudgetToRecycleBin(o){
+ if(liveBusy||!mayDeleteBudget(o))return;
+ if(!confirm('Move '+budgetNumber(o)+' to the Recycle Bin? All of its budget records will be removed from active reports. You can restore the budget later.'))return;
+ liveBusy=true;
+ const controls=[...E('workspace').querySelectorAll('button,input,select')].filter(x=>!x.disabled);controls.forEach(x=>x.disabled=true);
+ try{
+   const r=await liveRpc('project_budget_move_to_recycle_bin',{p_id:o.id,p_version:o.version});
+   if(r?.moved!==true||r.id!==o.id)throw Error('The server did not confirm the move. Refresh the register.');
+   saved=saved.filter(x=>x.id!==o.id);
+   if(work.id===o.id){work=fresh();readOnly=false;}
+   saveNotice='Budget '+budgetNumber(o)+' moved to Recycle Bin.';
+   await loadBudgetRegister({reset:true});
+ }catch(e){showRegisterError(e);}
+ finally{liveBusy=false;controls.forEach(x=>{if(x.isConnected)x.disabled=false;});}
+}
+function openBudgetRecycleBin(){
+ if(liveBusy||!recycleCompanies().length)return;
+ const dlg=document.createElement('dialog');dlg.className='panel';dlg.style.width='min(1050px,95vw)';dlg.style.maxWidth='95vw';
+ dlg.innerHTML='<h2>Budget Recycle Bin</h2><p class="muted">Restore the full budget and its original workflow history, or permanently remove it. Active reports exclude deleted budgets. Only the Finance Manager can access this register.</p><div id="budget-trash-list"></div><p id="budget-trash-status" role="status" aria-live="polite"></p><div class="actions"><button type="button" id="budget-trash-prev">Previous page</button><button type="button" id="budget-trash-next">Next page</button><button type="button" id="budget-trash-close">Close</button></div>';
+ document.body.append(dlg);
+ const list=dlg.querySelector('#budget-trash-list'),status=dlg.querySelector('#budget-trash-status'),prev=dlg.querySelector('#budget-trash-prev'),next=dlg.querySelector('#budget-trash-next'),close=dlg.querySelector('#budget-trash-close');
+ let busy=false,rows=[],cursors=[null],after=null,generation=0;
+ function controls(){prev.disabled=busy||cursors.length===1;next.disabled=busy||!after;close.disabled=busy;list.querySelectorAll('button').forEach(b=>b.disabled=busy);}
+ function draw(){
+  list.innerHTML='<div class="cost-scroll"><table class="register"><thead><tr><th>Budget No.</th><th>Project</th><th>Company</th><th>Department</th><th>Previous status</th><th>Deleted at</th><th>Actions</th></tr></thead><tbody>'+rows.map((r,i)=>'<tr><td>'+esc(r.budgetNumber||r.ref)+'</td><td>'+esc(r.project||'—')+'</td><td>'+esc(r.company||'—')+'</td><td>'+esc(r.department||'—')+'</td><td>'+esc(liveStatus({workflow:r.stage}))+'</td><td>'+esc(new Date(r.deletedAt).toLocaleString('en-SA'))+'</td><td><div class="actions"><button type="button" data-trash-restore="'+i+'">Restore</button><button type="button" class="danger" data-trash-purge="'+i+'">Delete Permanently</button></div></td></tr>').join('')+(rows.length?'':'<tr><td colspan="7">Recycle Bin is empty.</td></tr>')+'</tbody></table></div>';
+  list.querySelectorAll('[data-trash-restore]').forEach(b=>b.onclick=()=>mutate(rows[Number(b.dataset.trashRestore)],'restore'));
+  list.querySelectorAll('[data-trash-purge]').forEach(b=>b.onclick=()=>mutate(rows[Number(b.dataset.trashPurge)],'purge'));
+  controls();
+ }
+ async function load(newCursors=cursors,message=''){
+  const mine=++generation;busy=true;controls();status.textContent='Loading authorized deleted budgets…';
+  try{
+   const cursor=newCursors.at(-1);
+   const res=await liveRpc('project_budget_recycle_bin_page',{p_after_at:cursor?.at||null,p_after_id:cursor?.id||null,p_limit:50});
+   if(!dlg.open||mine!==generation)return;
+   if(!Array.isArray(res?.records)||res.records.length>50||res.records.some(r=>!r.id||!r.token||!r.ref))throw Error('Invalid Recycle Bin response.');
+   rows=res.records;after=res.after||null;cursors=newCursors;status.textContent=message||('Page '+cursors.length+' · '+rows.length+' budget(s)');
+   draw();
+  }catch(e){if(dlg.open&&mine===generation){list.replaceChildren();rows=[];after=null;status.textContent=e.message;}}
+  finally{if(dlg.open&&mine===generation){busy=false;controls();}}
+ }
+ async function mutate(r,action){
+  if(busy||!r)return;
+  let ref=null;
+  if(action==='purge'){
+    ref=prompt('Permanently delete '+(r.budgetNumber||r.ref)+'? This cannot be undone. Type the reference '+r.ref+' to confirm.');
+    if(ref===null)return;
+    if(ref!==r.ref){status.textContent='The reference did not match. Nothing was deleted.';return;}
+  }else if(!confirm('Restore '+(r.budgetNumber||r.ref)+' with its original budget data and approval status?'))return;
+  busy=true;controls();status.textContent=action==='purge'?'Deleting permanently…':'Restoring…';
+  try{
+    const result=await liveRpc('project_budget_recycle_bin_action',{p_id:r.id,p_token:r.token,p_action:action,p_confirm_ref:ref});
+    if(result?.id!==r.id||result[action==='purge'?'purged':'restored']!==true)throw Error('The server did not confirm this action.');
+    saveNotice=action==='purge'?'Budget permanently deleted.':'Budget restored.';
+    await load([null],saveNotice);
+    await loadBudgetRegister({reset:true});
+  }catch(e){status.textContent=e.message;}
+  finally{busy=false;controls();}
+ }
+ prev.onclick=()=>{if(!busy&&cursors.length>1)load(cursors.slice(0,-1));};
+ next.onclick=()=>{if(!busy&&after)load([...cursors,after]);};
+ close.onclick=()=>{if(!busy)dlg.close();};
+ dlg.addEventListener('cancel',e=>{if(busy)e.preventDefault();});
+ dlg.addEventListener('close',()=>{++generation;dlg.remove();});
+ dlg.showModal();load([null]);
+}
 function liveRegister(){
   const rows=registerPageRows.map(o=>{
     const before=budgetValue(o),after=budgetValue(o,true);
     const query=norm([budgetNumber(o),o.project,o.customer,o.po,o.department,budgetCompany(o),liveStatus(o)].join(' '));
     return '<tr data-budget-keywords="'+esc(query)+'"><th scope="row">'+esc(budgetNumber(o))+'</th><td>'+esc(o.project)+'</td><td>'+esc(o.customer)+'</td><td>'+esc(budgetCompany(o)||'—')+'</td><td>'+esc(o.department||'—')+'</td><td class="register-value">'+(before===null?'—':sar(before))+'</td><td class="register-value">'+(after===null?'—':sar(after))+'</td><td>'+esc(o.po||'Preliminary')+'</td><td><span class="status '+(isApproved(o)?'approved':'pending')+'">'+liveStatus(o)+'</span></td><td><div class="actions row-actions"><button type="button" data-open-budget="'+esc(o.id)+'">Open</button>'+
-      '<button type="button" data-actual-budget="'+esc(o.id)+'"'+(mayOpenActual(o)?'':' disabled title="Available on approved budgets with actual-entry permission"')+'>Add Actual Costs</button>'+registryButtons(o)+(budgetBehalfActions(o).length?'<button type="button" data-budget-behalf="'+esc(o.id)+'">Act on Behalf</button>':'')+(canActForBudget()?'<button type="button" data-budget-behalf-history="'+esc(o.id)+'">Act on Behalf History</button>':'')+'</div></td></tr>';
+      '<button type="button" data-actual-budget="'+esc(o.id)+'"'+(mayOpenActual(o)?'':' disabled title="Available on approved budgets with actual-entry permission"')+'>Add Actual Costs</button>'+registryButtons(o)+(mayDeleteBudget(o)?'<button type="button" class="danger" data-delete-budget="'+esc(o.id)+'">Delete</button>':'')+(budgetBehalfActions(o).length?'<button type="button" data-budget-behalf="'+esc(o.id)+'">Act on Behalf</button>':'')+(canActForBudget()?'<button type="button" data-budget-behalf-history="'+esc(o.id)+'">Act on Behalf History</button>':'')+'</div></td></tr>';
   }).join('');
   return '<section class="panel"><h2>Budget Register</h2><label class="field budget-register-search">Search budgets<input type="search" id="register-search" placeholder="Budget number, project, customer or client PO" value="'+esc(registerSearch)+'" maxlength="240"></label><label class="field">Budget status<select id="register-stage">'+[['','All statuses'],['draft','Draft'],['submitted','Submitted'],['reviewed','Department reviewed'],['procurement_reviewed','Procurement reviewed'],['approved','Approved']].map(([k,v])=>option(k,v,registerStage)).join('')+'</select></label><div class="actions"><button id="register-previous"'+(registerCursors.length<2?' disabled':'')+'>Previous page</button><button id="register-next"'+(!registerAfter?' disabled':'')+'>Next page</button></div><p class="muted" id="register-match-count" role="status"></p><div class="cost-scroll" tabindex="0" aria-label="Budget register"><table class="register"><thead><tr><th>Budget No.</th><th>Project</th><th>Customer</th><th>Company</th><th>Department</th><th>Before VAT</th><th>Including VAT</th><th>Client PO</th><th>Budget status</th><th>Actions</th></tr></thead><tbody>'+rows+'<tr id="register-empty" hidden><td colspan="10">'+(registerSearch||registerStage?'No budgets match the search.':'No budgets on this page.')+'</td></tr></tbody></table></div><p id="register-status" role="status" class="muted">'+esc(saveNotice)+'</p></section>';
 }
@@ -3291,7 +3356,7 @@ function bindLiveRegister(){
   function search(){
    const nextSearch=E('register-search').value.trim(),nextStage=E('register-stage').value;if(nextSearch===registerSearch&&nextStage===registerStage)return;registerSearch=nextSearch;registerStage=nextStage;
    ++registerLoad;registerFetchController?.abort();clearTimeout(registerSearchTimer);
-   for(const el of E('workspace').querySelectorAll('#register-next,#register-previous,[data-open-budget],[data-actual-budget],[data-live-id],[data-budget-behalf],[data-budget-behalf-history]'))el.disabled=true;
+   for(const el of E('workspace').querySelectorAll('#register-next,#register-previous,[data-open-budget],[data-actual-budget],[data-live-id],[data-budget-behalf],[data-budget-behalf-history],[data-delete-budget]'))el.disabled=true;
    E('register-match-count').textContent='Searching…';registerSearchTimer=setTimeout(()=>{if(page==='plan'&&section==='register')loadBudgetRegister({reset:true}).catch(showRegisterError);},300);
   }
   E('register-search').oninput=search;E('register-stage').onchange=search;
@@ -3302,6 +3367,7 @@ function bindLiveRegister(){
     try{const catalog=await liveRpc('project_budget_catalog',{});liveCatalog=catalog;installCostCatalog(catalog.cost_category_directory);saveNotice='Shared records refreshed.';await loadBudgetRegister({reset:true});}
     catch(e){E('register-status').textContent=e.message;}finally{liveBusy=false;}
   };
+  E('workspace').querySelectorAll('[data-delete-budget]').forEach(b=>b.onclick=()=>{const o=registerPageRows.find(x=>x.id===b.dataset.deleteBudget);if(o)moveBudgetToRecycleBin(o);});
   E('workspace').querySelectorAll('[data-open-budget]').forEach(b=>b.onclick=()=>{openBudgetDetail(b.dataset.openBudget,o=>beginBudgetEditor(o,'plan'));});
   E('workspace').querySelectorAll('[data-actual-budget]').forEach(b=>b.onclick=()=>{openBudgetDetail(b.dataset.actualBudget,o=>{if(mayOpenActual(o))beginBudgetEditor(o,'actual');else showRegisterError(Error('Actual entry permission changed.'));});});
   document.querySelectorAll('[data-budget-behalf-history]').forEach(b=>b.onclick=()=>{
