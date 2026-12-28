@@ -162,7 +162,7 @@ function parse(wb,options={}){
   }
  }
  if(result.costs.some(x=>x.purchaseVatRate===DEFAULT_PURCHASE_VAT)||result.purchases.some(x=>x.purchaseVatRate===DEFAULT_PURCHASE_VAT))w.push('Purchase costs are excluding VAT. Planning default: 15% purchase VAT, editable per purchase line (including 0%). Salaries, wages and depreciation carry no VAT. VAT is shown separately in expected cash payments.');
- if(options.costCenters!==false&&(result.costs.some(r=>!r.costCenter)||result.purchases.some(r=>!r.costCenter)))w.push('Older workbook: unclassified cost lines remain Unallocated. Assign their budget cost centers before submitting for approval.');
+ if(options.costCenters!==false&&(result.costs.some(r=>!r.costCenter)||result.purchases.some(r=>!r.costCenter)))w.push('Older workbook: cost lines without a sub-department are shown under Main Department Costs. Assign a sub-department when applicable.');
  w.push('Payment and collection due dates are calculated by the system. Dates from old workbook due-date columns are not imported.');
  if(result.revenue.filter(x=>x.kind==='Advance expected').length>1)e.push('Only one expected advance invoice may be imported');
  if(options.reference&&result.sourceRef&&norm(options.reference)!==norm(result.sourceRef))e.push('Workbook reference does not match the open budget / purchase order');
