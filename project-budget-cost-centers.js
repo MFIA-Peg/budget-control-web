@@ -18,6 +18,16 @@ function parse(v,{required=false}={}){
  if(!found)throw Error('Invalid Budget Cost Center. Select one of the five defined cost centers.');
  return found.code;
 }
+function hasAssigned(o){
+ return ['plan','actual'].some(l=>Object.entries(o?.data?.[l]||{}).some(([k,rows])=>k!=='billing'&&Array.isArray(rows)&&rows.some(r=>!!r?.costCenter)))||(o?.constructionPurchases||[]).some(r=>!!r?.costCenter);
+}
+function enabled(o){return o?.costCenterMode==='subdivided'||(o?.costCenterMode!=='main'&&hasAssigned(o));}
+function setMode(o,mode){
+ if(!['main','subdivided'].includes(mode))throw Error('Select a Budget Cost Structure.');
+ if(mode==='main'&&hasAssigned(o))throw Error('This budget already has classified costs or asset purchases. Keep the subdivision to preserve them.');
+ if(mode==='main'){for(const l of ['plan','actual'])for(const [k,rows] of Object.entries(o.data?.[l]||{}))if(k!=='billing')for(const r of rows)if(r.costCenter==='')delete r.costCenter;for(const r of o.constructionPurchases||[])if(r.costCenter==='')delete r.costCenter;}
+ o.costCenterMode=mode;
+}
 function code(row){return parse(row?.[key])||unassigned;}
 function label(id){return centers.find(c=>c.code===id)?.label||(id===all?'All cost centers':'Unallocated (historical)');}
 function validate(row){if(Object.hasOwn(row,key)&&(!row[key]||parse(row[key])!==row[key]))throw Error('Select a valid Budget Cost Center.');}
@@ -31,5 +41,5 @@ function summary(lines){
 }
 function writeValidation(ws,col,maxRows){for(let r=2;r<=maxRows+1;r++)ws.getCell(r,col).dataValidation={type:'list',allowBlank:false,formulae:['"'+labels.join(',')+'"'],showErrorMessage:true,errorTitle:'Budget Cost Center',error:'Choose a cost center from the list.'};}
 function workbookGuide(info){info.addRow(['Budget cost centers','Select one center for each cost line. Revenue, billing and collections are entered only once for the main budget.']);for(const c of centers)info.addRow([c.group,c.label]);}
-root.ProjectBudgetCostCenters=Object.freeze({centers,key,heading,unassigned,all,labels,options,parse,code,label,validate,rowsFor,summary,writeValidation,workbookGuide});
+root.ProjectBudgetCostCenters=Object.freeze({centers,key,heading,unassigned,all,labels,options,parse,hasAssigned,enabled,setMode,code,label,validate,rowsFor,summary,writeValidation,workbookGuide});
 })(typeof window==='object'?window:globalThis);
