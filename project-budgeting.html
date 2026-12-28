@@ -4,7 +4,7 @@
 <title>Project Budgeting</title>
 <link rel="stylesheet" href="./project-budget-intake.css?v=2">
 <link rel="stylesheet" href="./portal-controls.css?v=1"><script src="./portal-controls.js?v=7"></script>
-<style>.portal-dropdown .portal-dropdown__button{position:relative;background-image:none}.portal-dropdown .portal-dropdown__button::after{content:"⌄";position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#465d77}.portal-dropdown__menu button{cursor:pointer}
+<style>.budget-center-navigation{margin:8px 0 16px;padding:12px;border:1px solid #dce5ee;border-radius:8px;background:#f5f8fc}.budget-center-navigation h3{margin:0 0 8px;font-size:15px}.budget-center-row,.budget-center-categories{display:flex;align-items:center;gap:6px;flex-wrap:wrap}.budget-center-row button,.budget-center-categories button{min-height:36px}.budget-center-row button[aria-pressed=true]{background:#173b5e;color:white;border-color:#173b5e}.budget-center-row small{margin-left:3px}.budget-center-operations{display:inline-flex;gap:5px;align-items:center;flex-wrap:wrap;padding:5px;border:1px solid #ccd8e5;border-radius:6px}.budget-center-operations strong{font-size:12px}.budget-center-categories{margin-top:12px;border-top:1px solid #dce5ee;padding-top:10px}.erp-cost-grid [data-col=costCenter]{min-width:200px}.portal-dropdown .portal-dropdown__button{position:relative;background-image:none}.portal-dropdown .portal-dropdown__button::after{content:"⌄";position:absolute;right:10px;top:50%;transform:translateY(-50%);color:#465d77}.portal-dropdown__menu button{cursor:pointer}
 /* PO quantity matrix only: compact fields and wrapping headers, no change to other registers. */
 .po-quantity-scroll{margin-top:8px;max-width:100%;overflow-x:auto}
 .po-quantity-compact.cost-entry{table-layout:fixed;white-space:normal;border-spacing:0;width:100%}
@@ -46,7 +46,8 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
-<script src="./project-budget-construction.js?v=cash-flow-modes-20261227"></script>
+<script src="./project-budget-cost-centers.js?v=1"></script>
+<script src="./project-budget-construction.js?v=budget-cost-centers-20261228"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle.js?v=project-level-budget-20261227"></script>
@@ -416,6 +417,9 @@ function reportDetail(rows){
 }
 
 
+const CC=ProjectBudgetCostCenters;
+let budgetCostCenter=CC.all;
+const visibleCostRows=rows=>CC.rowsFor(rows,budgetCostCenter);
 function fresh(){return {...ProjectBudgetCommercial.defaults({}),orderStatus:STATUS_PO,poDate:'',advancePct:0,retentionPct:0,projectStart:'',projectEnd:'',id:uid(),ref:'EST-'+uid().replace(/-/g,'').slice(0,10).toUpperCase(),customer:'',project:'',po:'',type:'',department:'',data:{plan:{},actual:{}}};}
 function uid(){return globalThis.crypto?.randomUUID?.()||Date.now().toString(36)+'-'+Math.random().toString(36).slice(2,14);}
 let saved=[];
@@ -465,7 +469,7 @@ function plannedDate(r){
 function record(workspace){
  if(workspace.type===ProjectBudgetConstruction.TYPE&&workspace.constructionBudgetVersion===1){
   workspace=structuredClone(workspace);const purchases=workspace.constructionPurchases||[],refs=new Set();
-  for(const p of purchases){if(!String(p.ref||'').trim()||!String(p.item||'').trim()||!period(p.date,p.date)||!(n(p.qty)>0)||!Number.isInteger(Number(p.qty))||!(n(p.rate)>0)||refs.has(norm(p.ref)))throw Error('Asset Purchases: enter a unique reference, description, date, quantity and unit rate.');refs.add(norm(p.ref));if(p.constructionPaymentVersion===2)delete p.due;if(!Number.isFinite(Number(p.purchaseVatRate??15))||Number(p.purchaseVatRate??15)<0||Number(p.purchaseVatRate??15)>100)throw Error('Invalid purchase VAT');if(p.due&&!period(p.due,p.due))throw Error('Invalid expected payment date');if(!Number.isInteger(Number(p.paymentDays||0))||n(p.paymentDays)>3650)throw Error('Invalid payment terms');}
+  for(const p of purchases){CC.validate(p);if(!String(p.ref||'').trim()||!String(p.item||'').trim()||!period(p.date,p.date)||!(n(p.qty)>0)||!Number.isInteger(Number(p.qty))||!(n(p.rate)>0)||refs.has(norm(p.ref)))throw Error('Asset Purchases: enter a unique reference, description, date, quantity and unit rate.');refs.add(norm(p.ref));if(p.constructionPaymentVersion===2)delete p.due;if(!Number.isFinite(Number(p.purchaseVatRate??15))||Number(p.purchaseVatRate??15)<0||Number(p.purchaseVatRate??15)>100)throw Error('Invalid purchase VAT');if(p.due&&!period(p.due,p.due))throw Error('Invalid expected payment date');if(!Number.isInteger(Number(p.paymentDays||0))||n(p.paymentDays)>3650)throw Error('Invalid payment terms');}
   for(const r of workspace.data.plan.assets||[])if(r.constructionLineVersion===1){r.cost=n(r.qty)*n(r.assetUnitCost);r.residual=n(r.qty)*n(r.assetResidualUnit);if(r.assetPurchaseRef){const p=purchases.find(x=>norm(x.ref)===norm(r.assetPurchaseRef));if(!p||r.start<p.date||n(r.qty)>n(p.qty)||money(r.assetUnitCost)!==money(p.rate))throw Error('Asset usage does not reconcile to the referenced purchase.');}}
   for(const key of costKeys)for(const r of workspace.data.plan[key]||[])if(r.constructionLineVersion===1){if(r.constructionPaymentVersion===2)delete r.due;if(!Number.isFinite(Number(r.purchaseVatRate??0))||Number(r.purchaseVatRate??0)<0||Number(r.purchaseVatRate??0)>100||(['labor','assets'].includes(key)&&Number(r.purchaseVatRate??0)!==0))throw Error('Invalid purchase VAT');if(!Number.isInteger(Number(r.paymentDays||0))||n(r.paymentDays)>3650||r.due&&!period(r.due,r.due))throw Error('Invalid expected payment date or days');if(key==='labor'&&r.constructionLaborVersion===2){if(!['Monthly','Daily'].includes(r.laborBasis))throw Error('Choose Monthly or Daily labor basis');for(const k of ['days','laborHours','otHours','otRate','paymentDays','due'])delete r[k];}if(key==='labor'&&(!['Hired','Rental'].includes(r.laborStatus)||!['Direct','Indirect'].includes(r.laborClass)||!['Workshop','Site','Mixed'].includes(r.workLocation)))throw Error('Manpower classification is required.');}
  }
@@ -533,6 +537,7 @@ function record(workspace){
       const rows=workspace.data[lane][key]||[], entries=[];
       if(new Set(rows.map(r=>r.mode==='Detailed'?'Detailed':'Summary')).size>1)throw Error(groups[key]+': use either summary or detailed entries for the whole category, not both.');
       for(const r of rows){
+        CC.validate(r);
         const [a,b]=ranges(key,r), days=period(a,b);
         if(key==='labor'&&r.mode==='Detailed'&&!validLaborWorkers(r))throw Error('Direct Labor: Number of Workers must be a positive whole number.');
         if(!r.department?.trim()||!r.class||!days||days>36600||result(key,r,lane)[0]<=0)throw Error(groups[key]+': enter the department, cost class, dates and positive cost for every row.');
@@ -675,7 +680,7 @@ function costLines(order,lane){
   for(const key of Object.keys(overheadGroups)){
     const append=(target,chargeDate='')=>splitCents(target,direct,chargeDate?direct.map(d=>d.cents):weights).forEach((p,i)=>{if(p.cents){
       const d=direct[i];
-      allocated.push({order,key,lane,...p,...(chargeDate?{month:chargeDate.slice(0,7),start:chargeDate,last:chargeDate,pattern:''}:{start:d.start,last:d.last,pattern:d.pattern}),r:{department:d.r.department,class:'Project overhead',item:overheadGroups[key]}});
+      allocated.push({order,key,lane,...p,...(chargeDate?{month:chargeDate.slice(0,7),start:chargeDate,last:chargeDate,pattern:''}:{start:d.start,last:d.last,pattern:d.pattern}),r:{department:d.r.department,...(d.r.costCenter?{costCenter:d.r.costCenter}:{}),class:'Project overhead',item:overheadGroups[key]}});
     }});
     if(key==='finance'){
       if(overheadRate(order,lane,key)>0)for(const r of financingSchedule(order,lane,base)?.rows||[])if(r.cost)append(r.cost,r.start);
@@ -858,7 +863,7 @@ const isPlanInvoice=r=>r.kind==='Invoice'||r.kind===PLAN_ADV;
 const isCash=r=>['Actual receipt','Advance received','Retention collected'].includes(r.kind);
 const grossC=r=>money(n(r.gross));
 function holdC(r){return r.retentionAmount!==''&&r.retentionAmount!==undefined?money(n(r.retentionAmount)):Math.round(grossC(r)*n(r.hold)/100);}
-const EXCEL_HEADERS=[["ref", "Budget Reference"], ["lane", "Entry Type"], ["key", "Cost Category / Group"], ["lineRef", "Line Reference"], ["department", "Department"], ["class", "Cost Class"], ["item", "Description"], ["vendor", "Supplier"], ["unit", "Unit of Measure"], ["qty", "Quantity"], ["rate", "Unit Price (SAR)"], ["amount", "Amount (SAR)"], ["date", "Date"], ["updated", "Price Last Updated"], ["start", "Start Date"], ["end", "End Date"], ["pattern", "Work Calendar"], ["days", "Workday Override"], ["hours", "Hours per Workday"], ["monthly", "Monthly Rate (SAR)"], ["divisor", "Days per Monthly Rate"], ["benefits", "Benefits (%)"], ["daily", "Daily Rent (SAR)"], ["laborBasis", "Labor Pay Basis"], ["laborRate", "Labor Rate (SAR)"], ["laborHours", "Total Hours"], ["workers", "Number of Workers"], ["cost", "Historical Cost (SAR)"], ["life", "Useful Life (Months)"], ["residual", "Residual Value (SAR)"], ["allocation", "Project Allocation (%)"], ["terms", "Payment Terms"], ["due", "Supplier Due Date"]];
+const EXCEL_HEADERS=[["costCenter",CC.heading],["ref", "Budget Reference"], ["lane", "Entry Type"], ["key", "Cost Category / Group"], ["lineRef", "Line Reference"], ["department", "Department"], ["class", "Cost Class"], ["item", "Description"], ["vendor", "Supplier"], ["unit", "Unit of Measure"], ["qty", "Quantity"], ["rate", "Unit Price (SAR)"], ["amount", "Amount (SAR)"], ["date", "Date"], ["updated", "Price Last Updated"], ["start", "Start Date"], ["end", "End Date"], ["pattern", "Work Calendar"], ["days", "Workday Override"], ["hours", "Hours per Workday"], ["monthly", "Monthly Rate (SAR)"], ["divisor", "Days per Monthly Rate"], ["benefits", "Benefits (%)"], ["daily", "Daily Rent (SAR)"], ["laborBasis", "Labor Pay Basis"], ["laborRate", "Labor Rate (SAR)"], ["laborHours", "Total Hours"], ["workers", "Number of Workers"], ["cost", "Historical Cost (SAR)"], ["life", "Useful Life (Months)"], ["residual", "Residual Value (SAR)"], ["allocation", "Project Allocation (%)"], ["terms", "Payment Terms"], ["due", "Supplier Due Date"]];
 const EXCEL_CATEGORY_TABS=[["materials", "Materials", ["vendor", "unit", "qty", "rate", "updated", "terms", "due"]], ["labor", "Direct Labor", ["start", "end", "laborBasis", "laborRate", "pattern", "days", "laborHours", "benefits", "workers"]], ["equipment", "Rented Equipment", ["vendor", "start", "end", "daily", "monthly", "divisor", "terms", "due"]], ["services", "Logistics & Services", ["unit", "qty", "rate"]], ["contract", "Subcontractors", ["start", "end", "terms", "due"]], ["assets", "Project Assets", ["start", "end", "cost", "life", "residual", "allocation"]], ["supplies", "Tools & Safety", ["vendor", "unit", "qty", "rate", "terms", "due"]], ["administrative", "Administrative & General", []]];
 const CATEGORY_COMMON=["ref", "lane", "lineRef", "date", "item", "department", "class"];
 // Input-only estimate workbook: category comes from the sheet, owner and entry lane from the open budget.
@@ -891,7 +896,7 @@ function flexibleWorkbookTabs(estimate,o,all=false){
    tabs.push([k,customCostSheet(c),estimate?[...columns,'lineRef']:['movementType','lineRef',...columns]]);
  }
  if(new Set(tabs.map(t=>t[1].toLowerCase())).size!==tabs.length)throw Error('Cost category worksheet names collide; contact Finance to resolve.');
- return [...tabs,...(estimate&&LC.enabled(o)&&!all?[]:[billing])].map(([k,n,cols])=>[k,n,[...cols,...((k==='billing'||k==='actual-billing')&&ProjectBudgetCommercial.measured(o)?MEASURE_COLUMNS.filter(([k])=>k!=='fixedBillingPct'||ProjectBudgetCommercial.pricingMethod(o)==='Mixed').map(([k])=>k):[])]]);
+ return [...tabs,...(estimate&&LC.enabled(o)&&!all?[]:[billing])].map(([k,n,cols])=>[k,n,[...(k==='billing'||k==='actual-billing'?[]:['costCenter']),...cols,...((k==='billing'||k==='actual-billing')&&ProjectBudgetCommercial.measured(o)?MEASURE_COLUMNS.filter(([k])=>k!=='fixedBillingPct'||ProjectBudgetCommercial.pricingMethod(o)==='Mixed').map(([k])=>k):[])]]);
 }
 const ACTUAL_BILL_KINDS=['Issued invoice','Issued advance invoice','Actual receipt','Advance received','Retention collected','Apply advance'];
 const ESTIMATE_NAMES=new Map(EXCEL_HEADERS);ESTIMATE_NAMES.set('life','Useful Life (Years)');ESTIMATE_NAMES.set('amount','Lump Sum (SAR)');ESTIMATE_NAMES.set('invoice','Invoice Reference');ESTIMATE_NAMES.set('gross','Invoice Value Excl. VAT (SAR)');ESTIMATE_NAMES.set('collectionDate','Expected Collection Date');ESTIMATE_NAMES.set('retentionDue','Retention Due Date');ESTIMATE_NAMES.set('billingPercent','Progress (%)');ESTIMATE_NAMES.set('milestone','Milestone Date');
@@ -1010,7 +1015,7 @@ async function readExcel(file){
     const advanceRow=simpleEstimate&&xmlns(info,'row').find(x=>x.getAttribute('r')==='8');
     if(advanceRow){const parsed=cells(advanceRow);if(parsed.bad.length||parsed.formulas.length)badXlsx('Budget Information · row 8: Enter an expected advance receipt date as a value.');advanceReceiptInput=parsed.values.get(1)||null;}
   }
-  const metadata=new Set(['ref','lane','key','lineRef','movementType','department','class']);
+  const metadata=new Set(['ref','lane','key','lineRef','movementType','department','class','costCenter']);
   for(const [category,name,expected] of tabs){
     const xml=await sheetXml(name),all=xmlns(xml,'row'),header=all.find(e=>e.getAttribute('r')==='1'),h=header&&cells(header);
     if(!h||h.bad.length||h.formulas.length)badXlsx(name+' · row 1: Keep the original column headers for this sheet.');
@@ -1021,8 +1026,8 @@ async function readExcel(file){
     const costSheet=category!=='billing'&&category!=='actual-billing';
     if(!costSheet)for(const [k] of MEASURE_COLUMNS)optional.add(k);
     const modernCost=simple&&costSheet;
-    if(costSheet){optional.add('department');optional.add('class');}
-    const allowedHeaders=[...expected,...(modernCost?['class','department']:[]),...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
+    if(costSheet){optional.add('department');optional.add('class');optional.add('costCenter');}
+    const allowedHeaders=[...expected,...(costSheet?['costCenter']:[]),...(modernCost?['class','department']:[]),...(category==='labor'?['monthly','divisor','hours','laborBasis','laborRate','laborHours','workers']:[]),...(simple&&category==='equipment'?['daily']:[]),...(simpleEstimate&&category==='billing'?['collectionDate','retentionDue']:[])];
     const names=category==='actual-billing'?new Map([...ACTUAL_BILL_HEADERS,...MEASURE_COLUMNS]):headerByKey;
     const keys=new Map(allowedHeaders.map(k=>[norm(names.get(k)),k])),mapped=new Map();
     let lifeInYears=false;
@@ -1059,7 +1064,7 @@ async function readExcel(file){
       // Ignore formatted/template rows and rows with only repeated metadata or a computed-total formula.
       if(!bad.length&&!Object.keys(r).some(k=>!metadata.has(k)))continue;
       if(output.length>=ROW_LIMIT)badXlsx('Use at most 500 detail rows across the entire workbook.');
-      output.push({number,sheet:name,r,bad,date1904,simpleEstimate,simpleActual,categoryId:category,typedMovement:simpleActual&&category!=='actual-billing'&&mappedHas('movementType'),monthlyOnly,advanceReceiptInput,actualBilling:category==='actual-billing'});
+      output.push({number,sheet:name,r,bad,date1904,simpleEstimate,simpleActual,categoryId:category,typedMovement:simpleActual&&category!=='actual-billing'&&mappedHas('movementType'),hasCostCenter:costSheet&&mappedHas('costCenter'),monthlyOnly,advanceReceiptInput,actualBilling:category==='actual-billing'});
     }
   }
   if(!output.length)badXlsx('No data rows were found in the cost sheets.');
@@ -1266,13 +1271,14 @@ function checkUpload(raw,workspace=work,orders=saved){
     const cls=classes.find(x=>norm(x)===norm(values.class));
     if(values.class&&!cls)problems.push('The legacy Cost Class is invalid. Use the current template or a valid class.');
     const row={mode:'Detailed',department:values.department,class:cls,date:values.date};
+    try{if(item.hasCostCenter||values.costCenter)row.costCenter=CC.parse(values.costCenter,{required:true});}catch(e){problems.push(e.message);}
     if(lane&&values.lineRef){
       if(lane==='actual'){row.source=values.lineRef;if(values.movementType)row.movementType=values.movementType;}else row.lineRef=values.lineRef;
 
     }
     if(key){
       const allowed=[...new Set([...EXCEL_ALLOWED[key],'amount'])];
-      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','date',...(lane==='actual'?['movementType']:[])].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
+      for(const k of Object.keys(values))if(!['ref','lane','key','lineRef','department','class','costCenter','date',...(lane==='actual'?['movementType']:[])].includes(k)&&!allowed.includes(k))problems.push(EXCEL_NAMES.get(k)+' does not belong to '+groups[key]+'.');
       for(const k of allowed)if(values[k]!==undefined)row[k==='item'&&key==='labor'?'job':k]=values[k];
       for(const k of EXCEL_REQ[key])if(!values[k]&&!(simpleEstimate&&key==='labor'&&k==='hours'))problems.push(EXCEL_NAMES.get(k)+' is required for '+groups[key]+'.');
       if(monthlyOnly&&key==='equipment'&&!(n(row.monthly)>0&&n(row.divisor)>0))problems.push('Enter Monthly Rate and Days per Monthly Rate.');
@@ -1362,7 +1368,7 @@ function constructionImportPanel(){
  const locked=budgetEditorLocked(),batches=budgetExcelImports('plan');
  const applied=constructionMode()&&(batches.length||(work.constructionPurchases||[]).some(r=>r.constructionImport===true));
  const appliedTotals=applied?'<section id="construction-applied-totals" class="panel" aria-label="Imported workbook status" style="margin-top:12px"><p role="status"><strong>'+esc(editorBaseline!==JSON.stringify(work)?'Rows are in the draft. Press Save to store changes.':'Imported budget rows saved.')+'</strong></p><p class="muted">Open Budget Summary beside Budget Information for the financial study.</p></section>':'';
- return '<section class="panel"><h2>Construction Budget Workbook</h2><p class="muted">One workbook: manpower, other costs, asset purchases and expected revenue. Actual invoices are unchanged.</p><div class="actions"><button id="construction-download">Download Construction Budget Template</button><label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx" '+(locked?'disabled':'')+'></label><button id="excel-clear" type="button" hidden class="danger">Remove selected file</button></div><p id="excel-preview" role="status"></p><div id="construction-preview"></div>'+appliedTotals+'</section>';
+ return '<section class="panel"><h2>Construction Budget Workbook</h2><p class="muted">One workbook for all budget cost centers. Select Budget Cost Center on each cost row. Enter expected revenue once. Actual invoices are unchanged.</p><div class="actions"><button id="construction-download">Download Construction Budget Template</button><label class="field">Excel workbook<input type="file" id="excel-file" accept=".xlsx" '+(locked?'disabled':'')+'></label><button id="excel-clear" type="button" hidden class="danger">Remove selected file</button></div><p id="excel-preview" role="status"></p><div id="construction-preview"></div>'+appliedTotals+'</section>';
 }
 function bindConstructionImport(){
  const B=ProjectBudgetConstruction,target=work,input=E('excel-file'),box=E('excel-preview'),host=E('construction-preview'),clear=E('excel-clear'),serial={n:0};
@@ -1385,7 +1391,7 @@ function bindConstructionImport(){
    const ready=()=>{const proposed=calculate();const summary=document.createElement('div');summary.className='construction-import-check';host.querySelector('.construction-import-check')?.remove();
     if(!proposed){pending.state='error';host.append(summary);return;}
     box.textContent=parsed.costs.length+' cost rows, '+parsed.purchases.length+' asset purchases, '+parsed.revenue.length+' expected invoices.';
-    const by=new Map();for(const r of parsed.costs)by.set(r.costElement,(by.get(r.costElement)||0)+B.amount(r));const entries=[...by].map(([k,v])=>[k,sar(v/100)]);const vat=parsed.costs.reduce((sum,r)=>sum+B.purchaseTax(r,B.amount(r)),0)+parsed.purchases.reduce((sum,p)=>sum+B.purchaseTax(p,Math.round(p.qty*p.rate*100)),0);entries.push(['Project cost excluding purchase VAT (incl. depreciation)',sar([...by.values()].reduce((a,b)=>a+b,0)/100)],['Asset purchase value excluding VAT',sar(parsed.purchases.reduce((a,p)=>a+p.qty*p.rate,0))],['Purchase VAT included in expected cash payments',sar(vat/100)]);
+    const by=new Map();for(const r of parsed.costs){const label=CC.label(CC.code(r))+' / '+r.costElement;by.set(label,(by.get(label)||0)+B.amount(r));}const entries=[...by].map(([k,v])=>[k,sar(v/100)]);const vat=parsed.costs.reduce((sum,r)=>sum+B.purchaseTax(r,B.amount(r)),0)+parsed.purchases.reduce((sum,p)=>sum+B.purchaseTax(p,Math.round(p.qty*p.rate*100)),0);entries.push(['Project cost excluding purchase VAT (incl. depreciation)',sar([...by.values()].reduce((a,b)=>a+b,0)/100)],['Asset purchase value excluding VAT',sar(parsed.purchases.reduce((a,p)=>a+p.qty*p.rate,0))],['Purchase VAT included in expected cash payments',sar(vat/100)]);
     summary.innerHTML=table(['Cost element','Calculated value'],entries);
     // Financial study belongs in Budget Summary; this panel shows import checks only.
     if(parsed.pricingReference.length){const total=parsed.pricingReference.reduce((a,r)=>a+r.amount,0),p=document.createElement('p');p.textContent='Unit Rates reference only: '+sar(total)+' · Official budget value: '+sar(Number(work.projectValueBeforeVat));summary.append(p);}
@@ -1399,13 +1405,13 @@ function bindConstructionImport(){
  };
 }
 function constructionPurchasesPanel(){
- const p=work.constructionPurchases||[],locked=budgetEditorLocked();const cols=['Reference','Asset description','Purchase date','Quantity','Unit value','Payment days','Expected payment date','Purchase VAT (%)','Cash value incl. VAT'];
+ const p=work.constructionPurchases||[],locked=budgetEditorLocked();const cols=[CC.heading,'Reference','Asset description','Purchase date','Quantity','Unit value','Payment days','Expected payment date','Purchase VAT (%)','Cash value incl. VAT'];
  const edit=(key,value,type='text')=>'<input data-field="'+key+'" type="'+type+'" value="'+esc(value??'')+'" '+(locked?'disabled':'')+' '+(type==='number'?'min="0" step="any"':'')+'>';
- const rows=p.map((r,i)=>'<tr data-index="'+i+'">'+[['ref',r.ref],['item',r.item],['date',r.date,'date'],['qty',r.qty,'number'],['rate',r.rate,'number'],['paymentDays',r.paymentDays,'number'],['due',r.due,'date'],['purchaseVatRate',r.purchaseVatRate??15,'number']].map(([k,v,t])=>k==='due'&&r.constructionPaymentVersion===2?'<td data-purchase-due>'+esc(ProjectBudgetConstruction.paymentDateLabel(r))+'</td>':'<td>'+edit(k,v,t)+'</td>').join('')+'<td data-cash>'+esc(sar(n(r.qty)*n(r.rate)*(1+Number(r.purchaseVatRate??15)/100)))+'</td><td><button data-remove="'+i+'" type="button" '+(locked?'disabled':'')+'>Remove</button></td></tr>').join('');
+ const rows=p.map((r,i)=>'<tr data-index="'+i+'"><td><select data-field="costCenter" '+(locked?'disabled':'')+'><option value="">Select…</option>'+CC.options.map(c=>'<option value="'+esc(c.value)+'" '+(c.value===r.costCenter?'selected':'')+'>'+esc(c.label)+'</option>').join('')+'</select></td>'+[['ref',r.ref],['item',r.item],['date',r.date,'date'],['qty',r.qty,'number'],['rate',r.rate,'number'],['paymentDays',r.paymentDays,'number'],['due',r.due,'date'],['purchaseVatRate',r.purchaseVatRate??15,'number']].map(([k,v,t])=>k==='due'&&r.constructionPaymentVersion===2?'<td data-purchase-due>'+esc(ProjectBudgetConstruction.paymentDateLabel(r))+'</td>':'<td>'+edit(k,v,t)+'</td>').join('')+'<td data-cash>'+esc(sar(n(r.qty)*n(r.rate)*(1+Number(r.purchaseVatRate??15)/100)))+'</td><td><button data-remove="'+i+'" type="button" '+(locked?'disabled':'')+'>Remove</button></td></tr>').join('');
  return '<section class="panel"><h2>Asset Purchases</h2><p class="muted">Purchase value including purchase VAT is a cash outflow only. Depreciation is recorded in Project Assets using the asset purchase reference.</p><div class="cost-scroll"><table class="cost-entry"><thead><tr>'+cols.concat(['']).map(c=>'<th>'+esc(c)+'</th>').join('')+'</tr></thead><tbody id="construction-purchase-rows">'+rows+'</tbody></table></div><div class="actions"><button id="construction-add-purchase" type="button" '+(locked?'disabled':'')+'>Add Asset Purchase</button></div></section>';
 }
 function bindConstructionPurchases(){
- E('construction-add-purchase').onclick=()=>{(work.constructionPurchases??=[]).push({ref:'ASSET-'+String((work.constructionPurchases?.length||0)+1).padStart(3,'0'),item:'',date:work.projectStart||'',qty:1,rate:'',paymentDays:0,constructionPaymentVersion:2,purchaseVatRate:15});render();};
+ E('construction-add-purchase').onclick=()=>{(work.constructionPurchases??=[]).push({costCenter:CC.centers.some(c=>c.code===budgetCostCenter)?budgetCostCenter:'',ref:'ASSET-'+String((work.constructionPurchases?.length||0)+1).padStart(3,'0'),item:'',date:work.projectStart||'',qty:1,rate:'',paymentDays:0,constructionPaymentVersion:2,purchaseVatRate:15});render();};
  E('construction-purchase-rows').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{const row=el.closest('tr'),r=work.constructionPurchases[Number(row.dataset.index)];r[el.dataset.field]=el.value;const due=row.querySelector('[data-purchase-due]');if(due)due.textContent=ProjectBudgetConstruction.paymentDateLabel(r);row.querySelector('[data-cash]').textContent=sar(n(r.qty)*n(r.rate)*(1+Number(r.purchaseVatRate??15)/100));});
  E('construction-purchase-rows').querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{const i=Number(el.dataset.remove),ref=work.constructionPurchases[i].ref;if((work.data.plan.assets||[]).some(a=>norm(a.assetPurchaseRef)===norm(ref))){E('save-status').textContent='Remove or change the linked asset usage first.';return;}work.constructionPurchases.splice(i,1);render();});
 }
@@ -1565,6 +1571,7 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
   if(estimate){info.getCell('B8').numFmt='yyyy-mm-dd';info.getCell('B8').fill={type:'pattern',pattern:'solid',fgColor:{argb:'FFFFF2CC'}};}
   info.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};info.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
   info.getCell('B2').font={bold:true,color:{argb:'FF173B5E'}};info.getCell('B2').numFmt='@';
+  CC.workbookGuide(info);
   for(const [key,name,columns] of flexibleWorkbookTabs(estimate,work)){
     if(customCategoryKey(key)||costKeys.includes(key)&&costCategoryLabel(work,key)!==groups[key]){const row=info.addRow(['Cost category: '+costCategoryLabel(work,key),name]);row.getCell(2).alignment={wrapText:true};}
 
@@ -1572,8 +1579,9 @@ function buildCostWorkbook(estimate,ref='',advanceDate=''){
     const ws=wb.addWorksheet(name);ws.views=[{state:'frozen',ySplit:1}];
     ws.addRow(columns.map(k=>names.get(k)));ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};
     columns.forEach((k,i)=>{
-      const c=ws.getColumn(i+1);c.width=k==='item'?36:Math.max(17,names.get(k).length+4);
+      const c=ws.getColumn(i+1);c.width=k==='costCenter'?47:k==='item'?36:Math.max(17,names.get(k).length+4);
       if(EXCEL_DATES.has(k))c.numFmt='yyyy-mm-dd';if(['invoice','link','lineRef','movementType','serviceMonth'].includes(k))c.numFmt='@';
+      if(k==='costCenter')CC.writeValidation(ws,i+1,500);
       if(k==='workers'){c.numFmt='0';for(let j=2;j<=501;j++)ws.getCell(j,i+1).dataValidation={type:'whole',operator:'between',formulae:[1,1000000000000],allowBlank:true,showErrorMessage:true};}
       if(['class','pattern','laborBasis','kind'].includes(k)){const list=k==='class'?classes:k==='laborBasis'?['Monthly','Daily','Hourly']:k==='kind'?ACTUAL_BILL_KINDS:['Sun–Thu','Mon–Fri','All days'];for(let n=2;n<=501;n++)ws.getCell(n,i+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+list.join(',')+'"'],showErrorMessage:true};}
     });
@@ -1587,7 +1595,7 @@ function ensureBudgetExcel(){
 }
 async function downloadExcel(){
   const link=document.createElement('a'),estimate=page==='plan',filename=estimate?'Project-Budget-Estimated-Costs.xlsx':'Project-Budget-Actual-Costs.xlsx';
-  const fallback=()=>{if(LC.enabled(work)){E('excel-preview').textContent='Reload to generate the configured workbook.';return;}const keys=categoryKeysFor(work,estimate?'plan':'actual');if(keys.length!==defaultCostKeys.length||defaultCostKeys.some(k=>!keys.includes(k))){E('excel-preview').textContent='Could not generate the current configured workbook. Refresh and retry; the fixed template is not appropriate for this budget.';return;}link.href='./'+filename+'?v=9';link.download=filename;link.click();};
+  const fallback=()=>{E('excel-preview').textContent='Could not generate the current cost-center workbook. Refresh and retry.';};
   const button=E('excel-download');button.disabled=true;
   try{await ensureBudgetExcel();if(!button.isConnected)return;
     const advanceDate=estimate?(ProjectBudgetCommercial.enabled(work)&&work.advanceEnabled==='Yes'?ProjectBudgetCommercial.dayOffset(work.advanceInvoiceDate,work.advancePaymentDays):(work.data.plan.billing||[]).find(r=>r.kind===PLAN_ADV)?.due||''):'';
@@ -1671,15 +1679,15 @@ function bindExcel(){
       pending.state=review.length?'review':'ready';
       const planned=good.filter(i=>i.lane==='plan');
       const billingSummary=billingSchedule?'<p class="muted"><strong>Billing &amp; Collections:</strong> invoice values are revenue, not costs. After applying the budget rates: regular invoices '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r),0)/100)+' · Expected advance '+sar(billingSchedule.filter(r=>r.kind===PLAN_ADV).reduce((a,r)=>a+grossC(r),0)/100)+' · Retention '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+holdC(r),0)/100)+' · Net regular collections '+sar(billingSchedule.filter(r=>r.kind==='Invoice').reduce((a,r)=>a+grossC(r)-holdC(r)-money(n(r.advance)),0)/100)+'</p>':'';
-      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+(review.length?'':'<p class="muted">Press Save to import and save these validated rows, or Add validated rows to review them before saving.</p>')+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
+      box.innerHTML='<p><strong>'+good.length+' validated row(s): '+planned.length+' budget, '+(good.length-planned.length)+' actual.</strong></p>'+skippedSummary+billingSummary+(review.length?'':'<p class="muted">Press Save to import and save these validated rows, or Add validated rows to review them before saving.</p>')+'<div class="import-preview">'+table(['Sheet','Excel row','Entry type','Line reference','Date','Budget Cost Center','Category','Description','Amount'],good.map(({sheet,number,lane,key,row,amount})=>[sheet,number,lane==='plan'?'Budget':'Actual',row.lineRef||(row.source?([row.movementType,row.source].filter(Boolean).join(' · ')):row.invoice),row.date,key==='billing'?'Main budget':CC.label(CC.code(row)),groups[key],row.item||row.job||(lane==='actual'?row.kind:('Invoice · collection '+(billingSchedule?.find(r=>r.invoice===row.invoice)?.due||row.due||'pending'))),sar(amount)]))+'</div><button type="button" class="primary repeat" id="excel-import">Add validated rows</button>';
       const selectGroup=document.createElement('section');selectGroup.id='movement-review';selectGroup.className='panel';selectGroup.hidden=!review.length;
       if(review.length){
         const heading=document.createElement('h3');heading.textContent='Review matching movements';selectGroup.append(heading);
         const intro=document.createElement('p');intro.textContent='Movement type, movement number and amount match. Tick only the incoming rows you accept. Leave rejected rows unchecked. Saved rows are shown for comparison and will not be removed.';selectGroup.append(intro);
         for(const group of review){
           const label=document.createElement('h4'),first=group.entries[0];label.textContent=[first.row.movementType||'Legacy (no type)',first.row.source,sar(first.amount)].join(' · ');selectGroup.append(label);
-          const existingRows=group.savedRows.map(x=>['Saved — kept','—',x.row.date||x.row.start,groups[x.key],x.row.item||x.row.job,sar(x.amount)]);
-          const candidates=group.entries.map(x=>['',''+x.sheet+' · '+x.number,x.row.date||x.row.start,groups[x.key],x.row.item||x.row.job,sar(x.amount)]);
+          const existingRows=group.savedRows.map(x=>['Saved — kept','—',x.row.date||x.row.start,groups[x.key]+' / '+CC.label(CC.code(x.row)),x.row.item||x.row.job,sar(x.amount)]);
+          const candidates=group.entries.map(x=>['',''+x.sheet+' · '+x.number,x.row.date||x.row.start,groups[x.key]+' / '+CC.label(CC.code(x.row)),x.row.item||x.row.job,sar(x.amount)]);
           const wrap=document.createElement('div');wrap.className='import-preview';wrap.innerHTML=table(['Accept','Excel row','Date','Category','Description','Amount'],[...existingRows,...candidates]);
           const list=[...wrap.querySelectorAll('tbody tr')];
           group.entries.forEach((x,i)=>{const box=document.createElement('input');box.type='checkbox';box.dataset.movementReview=x.selectionKey;box.setAttribute('aria-label','Accept '+x.sheet+' row '+x.number);list[group.savedRows.length+i].cells[0].replaceChildren(box);});
@@ -2285,7 +2293,8 @@ function fields(key,row){
   const rental=work.type===ProjectBudgetRental.TYPE&&work.rentalPlan;
   const stage=rental?[spec('rentalPhase','Cost stage',work.rentalPlan.startMode===ProjectBudgetRental.starts[0]?['Operations']:ProjectBudgetRental.phases)]:[];
   if(key==='billing')return [];
-  if(row.mode!=='Detailed')return [d,c,...stage,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
+  const center=spec('costCenter',CC.heading,CC.options);
+  if(row.mode!=='Detailed')return [center,d,c,...stage,spec('date',row.mode==='Weekly'?'Week starting':'Month',row.mode==='Weekly'?'date':'month'),amount,...br];
   const cols={
     materials:[spec('item','Item / code'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,rate,...F(['date','Purchase date','date'],['updated','Price last updated','date']),...supplier],
     labor:[spec('job','Job title'),...(constructionLine?[spec('laborStatus','Labor type',['Hired','Rental']),spec('laborClass','Labor category',['Direct','Indirect']),spec('workLocation','Work location',['Workshop','Site','Mixed']),spec('shift','Shift',['Day','Night','Mixed']),...(simpleLabor?[]:[spec('otHours','Total overtime hours per worker','number'),spec('otRate','Overtime hourly rate (SAR)','number')])]:[]),spec('workers','Number of Workers','number'),...span,spec('laborBasis','Labor pay basis',simpleLabor?['Monthly','Daily']:row.laborBasis?['Monthly','Daily','Hourly']:['Legacy monthly','Monthly','Daily','Hourly']),...(row.laborBasis?F(['laborRate','Rate per worker (SAR)','number'],...(row.laborBasis==='Daily'?[['pattern','Work calendar',['All days','Sun–Thu','Mon–Fri']],...(simpleLabor?[]:[['days','Workday override (optional)','number']])]:[]),...(row.laborBasis==='Hourly'?[['laborHours','Total hours per worker','number']]:[])):F(['pattern','Work calendar',['Sun–Thu','Mon–Fri','All days']],['days','Workday override (optional)','number'],['hours','Hours per workday','number'],['monthly','Legacy monthly pay (SAR)','number'],['divisor','Legacy payroll days per month','number'])),spec('benefits','Other labor costs (%)','number')],
@@ -2296,7 +2305,7 @@ function fields(key,row){
     administrative:[spec('item','Administrative expense'),spec('date','Document date','date'),amount],
     supplies:[spec('item','Tool, PPE or consumable'),spec('vendor','Supplier'),spec('unit','Unit of measure'),qty,spec('rate','Historical unit cost (SAR)','number'),spec('date','Purchase date','date'),...supplier]
   };
-  return [d,c,...stage,...(constructionLine&&key==='services'?[spec('costElement','Cost element',['Logistic Cost','Other Cost'])]:constructionLine&&key==='supplies'?[spec('costElement','Cost element',['Tools Cost','Consumables Cost'])]:[]),...(constructionMode()&&key!=='assets'&&!simpleLabor?[spec('paymentDays','Payment days','number'),...(calcPayment?[spec('calculatedDue','Expected payment date (calculated)','computed-date')]:['materials','equipment','contract','supplies'].includes(key)?[]:[spec('due','Expected payment date','date')])]:[]),...(constructionLine&&page==='plan'&&!['labor','assets'].includes(key)?[spec('purchaseVatRate','Purchase VAT (%)','number')]:[]),...((cols[key]||(customCategoryKey(key)?[spec('item','Description'),spec('date','Document date','date'),...(amountCategory(key)?[amount]:[spec('unit','Unit of measure'),qty,rate])]:[]))).filter(f=>!calcPayment||f[0]!=='due'),...(['labor','equipment','contract','assets'].includes(key)?[spec('date','Document Date','date')]:[]),...br,...(page==='plan'?[spec('lineRef','Line Reference')]:[])];
+  return [center,d,c,...stage,...(constructionLine&&key==='services'?[spec('costElement','Cost element',['Logistic Cost','Other Cost'])]:constructionLine&&key==='supplies'?[spec('costElement','Cost element',['Tools Cost','Consumables Cost'])]:[]),...(constructionMode()&&key!=='assets'&&!simpleLabor?[spec('paymentDays','Payment days','number'),...(calcPayment?[spec('calculatedDue','Expected payment date (calculated)','computed-date')]:['materials','equipment','contract','supplies'].includes(key)?[]:[spec('due','Expected payment date','date')])]:[]),...(constructionLine&&page==='plan'&&!['labor','assets'].includes(key)?[spec('purchaseVatRate','Purchase VAT (%)','number')]:[]),...((cols[key]||(customCategoryKey(key)?[spec('item','Description'),spec('date','Document date','date'),...(amountCategory(key)?[amount]:[spec('unit','Unit of measure'),qty,rate])]:[]))).filter(f=>!calcPayment||f[0]!=='due'),...(['labor','equipment','contract','assets'].includes(key)?[spec('date','Document Date','date')]:[]),...br,...(page==='plan'?[spec('lineRef','Line Reference')]:[])];
 }
 function laborWorkers(r){return r.workers==null?1:Number(r.workers);}
 function validLaborWorkers(r){const count=laborWorkers(r);return Number.isSafeInteger(count)&&count>=1&&count<=1e12;}
@@ -2360,7 +2369,7 @@ function budgetBack(){if(liveBusy)return;if(pendingExcelUpload){const box=E('exc
 function mainBack(){const prior=mainNavigationHistory.pop();if(prior)go(prior.p,prior.s,{back:true});}
 let pendingExcelUpload=null,actualExcelPending=false;const actualExcelBatchIds=new Set();
 function beginBudgetEditor(o,lane){
-  budgetNavigationHistory=[];pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();work=structuredClone(o||fresh());
+  budgetNavigationHistory=[];budgetCostCenter=CC.all;pendingExcelUpload=null;actualExcelPending=false;actualExcelBatchIds.clear();work=structuredClone(o||fresh());
   readOnly=lane==='plan'&&!!o&&!(o.mayEdit&&o.workflow==='draft');
   if(lane==='plan'&&o&&!readOnly&&!ProjectBudgetCommercial.enabled(work)&&!(work.data.plan.billing||[]).length&&!(work.data.actual.billing||[]).length)Object.assign(work,ProjectBudgetCommercial.defaults(work));
   editorBaseline=JSON.stringify(work);saveNotice='';
@@ -2414,7 +2423,7 @@ function nav(){
   const active=groups.find(g=>g.key+'-menu'===section||g.items.some(([k])=>k===section));
   const isolated=active&&!active.direct;
   const button=([k,v])=>'<button type="button" class="budget-nav-button" data-sec="'+esc(k)+'" aria-pressed="'+(section===k)+'">'+esc(v)+'</button>';
-  tabs.innerHTML=isolated?'<div class="budget-screen-subtabs" aria-label="'+esc(active.label)+' screens">'+active.items.map(button).join('')+'</div>':
+  tabs.innerHTML=isolated?'<div class="budget-screen-subtabs" aria-label="'+esc(active.label)+' screens">'+active.items.filter(([k])=>!(['cost-setup-menu','costs-menu'].includes(section)&&costKeys.includes(k))).map(button).join('')+'</div>':
    '<div class="budget-top-tabs" aria-label="Budget screens">'+groups.map(g=>g.direct?button(g.items[0]):'<button type="button" class="budget-nav-button" data-tab-group="'+esc(g.key)+'" aria-pressed="false">'+esc(g.label)+' <span aria-hidden="true">›</span></button>').join('')+'</div>';
   tabs.querySelectorAll('[data-tab-group]').forEach(b=>b.onclick=()=>go(page,b.dataset.tabGroup+'-menu',{}));
   tabs.querySelectorAll('[data-sec]').forEach(b=>b.onclick=()=>{if(b.dataset.sec!==section)go(page,b.dataset.sec);});
@@ -2496,7 +2505,7 @@ function header(){
 }
 
 function totals(){
-  let rows=work.data[page][section]||[];
+  let rows=work.data[page][section]||[];if(section!=='billing')rows=visibleCostRows(rows);
   const byType={};rows.forEach((r,i)=>{const dueEl=E('workspace').querySelector('[data-calc-due-row="'+i+'"]');if(dueEl)dueEl.textContent=ProjectBudgetConstruction.paymentDateLabel({...r,kind:section});const [v,msg]=result(section,r);let e=E('value'+i);if(e){if(e.classList.contains('cost-grid-amount')){e.innerHTML='<strong>'+esc(sar(v))+'</strong><small title="'+esc(msg)+'">'+esc(msg)+'</small>';e.title=msg;}else e.textContent=sar(v)+' · '+msg;}const key=section==='billing'?(page==='actual'?(r.kind||'Unclassified'):'Expected collections'):'Total';byType[key]=(byType[key]||0)+money(v);});
   E('total').textContent=Object.entries(byType).map(([k,v])=>k+': '+sar(v/100)).join('  |  ')||'No rows yet';
 }
@@ -2548,15 +2557,25 @@ function openCostCategorySetup(){
   dialog.querySelector('#cost-setup-close').onclick=()=>dialog.close();
   dialog.addEventListener('cancel',e=>{if(busy)e.preventDefault();});dialog.addEventListener('close',()=>dialog.remove());redraw();dialog.showModal();
 }
+function costCenterNavigation(compact=false){
+ const count=id=>costKeys.reduce((n,k)=>n+CC.rowsFor(work.data[page]?.[k]||[],id).length,0);
+ const btn=(id,label)=>'<button type="button" data-budget-center="'+esc(id)+'" aria-pressed="'+(budgetCostCenter===id)+'">'+esc(label)+' <small>'+count(id)+'</small></button>';
+ const grouped=compact?'':('<div class="budget-center-categories">'+categoryKeysFor(work,page).map(k=>'<button type="button" data-center-category="'+esc(k)+'">'+esc(costCategoryLabel(work,k))+'</button>').join('')+'</div>');
+ return '<div class="budget-center-navigation"><h3>Budget cost centers</h3><div class="budget-center-row">'+btn(CC.all,'All cost centers')+btn('maintenance','Maintenance')+btn('workshop','Workshop & Fabrication')+btn('department_admin','Department Administration')+'<span class="budget-center-operations"><strong>Operations & Projects</strong>'+btn('installation','Installation & Execution')+btn('operations','Operations & Rental')+'</span>'+((count(CC.unassigned)||budgetCostCenter===CC.unassigned)?btn(CC.unassigned,'Unallocated (historical)'):'')+'</div>'+grouped+'</div>';
+}
+function bindCostCenterNavigation(){
+ E('workspace').querySelectorAll('[data-budget-center]').forEach(b=>b.onclick=()=>{budgetCostCenter=b.dataset.budgetCenter;render();});
+ E('workspace').querySelectorAll('[data-center-category]').forEach(b=>b.onclick=()=>go(page,b.dataset.centerCategory));
+}
 function entries(){
-  const allRows=work.data[page][section]||[],rows=allRows;
+  const allRows=work.data[page][section]||[],rows=section==='billing'?allRows:visibleCostRows(allRows);
   const billing=section==='billing';
   const mode=(m)=>m==='Detailed'?'Detailed':'Summary';
   const modes=new Set(allRows.map(r=>mode(r.mode)));
   const detailedOnly=page==='plan'&&!billing;
-  const canAdd=m=>(!detailedOnly||m==='Detailed')&&(!allRows.length||modes.size===1&&modes.has(mode(m)));
+  const canAdd=m=>budgetCostCenter!==CC.unassigned&&(!detailedOnly||m==='Detailed')&&(!allRows.length||modes.size===1&&modes.has(mode(m)));
   const msg=billing?(page==='plan'?'The budget percentages drive expected advance, retention, recoveries and net receipts. Apply them again if you change the budget rates or planned invoice amounts.':'Record issued invoices and actual receipts separately.'):(page==='plan'?'Estimated values only. ':'Use actual postings only. ')+(detailedOnly?'Enter each cost item on its own detailed row. Scroll the table to see additional columns.':'Choose summary (monthly/weekly) or detailed for this category. A category cannot use both methods in the same request. Enter each cost item on its own row. Scroll the table to see additional columns.')+(section==='assets'?' Enter useful life in years (e.g. 5), not months. Depreciation = (historical cost − residual value) ÷ useful life in years ÷ 12 × months of use × project allocation.':'')+(section==='labor'?(constructionMode()&&page==='plan'?' Enter each job title, worker count, rate, dates, and benefits. Monthly: salary ÷ 30 × calendar days × workers. Daily: wage × working days × workers. Benefits apply to both; the system dates labor cash on the cost dates.':' Enter one line per job title and worker count. Monthly: salary ÷ 30 × calendar days × workers; Daily: wage × workdays × workers; Hourly: rate × hours per worker × workers. Other labor costs apply to each calculation.'):'');
-  return '<section class="panel"><h2>'+esc(costCategoryLabel(work,section))+'</h2>'+(page==='actual'&&!(work.data.plan[section]||[]).length?'<p class="muted">Unbudgeted cost category — no estimated lines.</p>':'')+'<p class="muted">'+msg+'</p>'+(detailedOnly&&modes.has('Summary')?'<p class="danger" role="alert">Historical summary lines are retained; reconcile them before adding detailed costs. No data was deleted.</p>':modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':(detailedOnly?['Detailed']:['Monthly','Weekly','Detailed']).map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>'+(detailedOnly?'Add Cost Element':'Add '+m)+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
+  return '<section class="panel"><h2>'+esc(costCategoryLabel(work,section))+'</h2>'+(!billing?costCenterNavigation(true):'')+(page==='actual'&&!(work.data.plan[section]||[]).length?'<p class="muted">Unbudgeted cost category — no estimated lines.</p>':'')+'<p class="muted">'+msg+'</p>'+(detailedOnly&&modes.has('Summary')?'<p class="danger" role="alert">Historical summary lines are retained; reconcile them before adding detailed costs. No data was deleted.</p>':modes.size>1&&!billing?'<p class="danger" role="alert">Older data uses both methods. Choose one method and reconcile the rows before saving. No rows were removed automatically.</p>':'')+'<div class="actions">'+(billing?'<button data-add="Detailed">Add '+(page==='plan'?'invoice schedule line':'transaction')+'</button>':(detailedOnly?['Detailed']:['Monthly','Weekly','Detailed']).map(m=>'<button data-add="'+m+'"'+(canAdd(m)?'':' disabled title="This category uses the other method"')+'>'+(detailedOnly?'Add Cost Element':'Add '+m)+'</button>').join(''))+'</div>'+(billing&&page==='plan'&&!readOnly?plannedSchedule():'')+entryTable(rows,billing)+'<datalist id="cost-department-options">'+departmentChoices().map(d=>'<option value="'+esc(d)+'"></option>').join('')+'</datalist><div class="totals" id="total" aria-live="polite"></div></section>';
 }
 function budgetGuideView(){
   if(page==='dashboard')return 'budgetDashboard';
@@ -2639,7 +2658,7 @@ function renderWorkspace(){
   nav();const w=E('workspace');
   if(inBudgetEditor()&&groupMenuKeys.includes(section)){
    const caption=section==='cost-setup-menu'?(page==='actual'?'Actual Cost Setup':'Cost Setup & Import'):section==='review-menu'?'Reports':page==='actual'?'Actual Costs':'Budget Cost Elements';
-   w.innerHTML='<section class="panel budget-menu-only"><h2>'+esc(caption)+'</h2>'+'</section>';return;
+   w.innerHTML='<section class="panel budget-menu-only"><h2>'+esc(caption)+'</h2>'+(section==='review-menu'||page==='actual'&&section==='cost-setup-menu'?'':costCenterNavigation())+'</section>';bindCostCenterNavigation();return;
   }
   if(page==='reports'){
     const allowed=allowedReportKinds();
@@ -2764,10 +2783,12 @@ function renderWorkspace(){
     w.innerHTML=recordPanel()+overheadPanel();bindRecord();bindOverhead();
   }else{
     w.innerHTML=recordPanel()+entries();bindRecord();bindSchedule();
-    const allRows=work.data[page][section]||[],rows=allRows;
-    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{if(page==='plan'&&section!=='billing'&&x.dataset.add!=='Detailed')return;(work.data[page][section]??=allRows).push({mode:page==='plan'&&section!=='billing'?'Detailed':x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{department:work.department?.trim()||'',...(constructionMode()&&page==='plan'&&['labor','equipment','assets','materials','services','supplies'].includes(section)?{constructionLineVersion:1,...(section==='services'?{costElement:'Other Cost'}:section==='supplies'?{costElement:'Consumables Cost'}:section==='labor'?{costElement:'Manpower Cost'}:section==='assets'?{costElement:'PEG Asset Required'}:section==='equipment'?{costElement:'Rental Asset Required'}:{costElement:'Material Cost'}),class:section==='assets'?'Fixed OPEX':'Variable OPEX',qty:1,...(section==='labor'||section==='assets'?{}:{paymentDays:0,constructionPaymentVersion:2}),...(!['labor','assets'].includes(section)?{purchaseVatRate:15}:{}),...(section==='labor'?{laborStatus:'Hired',laborClass:'Direct',workLocation:'Workshop',shift:'Day',benefits:80,constructionLaborVersion:2,pattern:'All days'}:section==='equipment'?{divisor:30}:section==='assets'?{allocation:100,assetResidualUnit:0}:{})}:{}),...(page==='actual'?{movementType:''}:{}),...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(allRows.length-1)+'"]');if(next)next.focus({preventScroll:true});});
+    const allRows=work.data[page][section]||[],rows=section==='billing'?allRows:visibleCostRows(allRows);
+    bindCostCenterNavigation();
+    w.querySelectorAll('[data-add]').forEach(x=>x.onclick=()=>{if(page==='plan'&&section!=='billing'&&x.dataset.add!=='Detailed')return;(work.data[page][section]??=allRows).push({mode:page==='plan'&&section!=='billing'?'Detailed':x.dataset.add,...(section==='billing'?(page==='plan'?{kind:'Invoice',hold:n(work.retentionPct)}:{}):{costCenter:CC.centers.some(c=>c.code===budgetCostCenter)?budgetCostCenter:'',department:work.department?.trim()||'',...(constructionMode()&&page==='plan'&&['labor','equipment','assets','materials','services','supplies'].includes(section)?{constructionLineVersion:1,...(section==='services'?{costElement:'Other Cost'}:section==='supplies'?{costElement:'Consumables Cost'}:section==='labor'?{costElement:'Manpower Cost'}:section==='assets'?{costElement:'PEG Asset Required'}:section==='equipment'?{costElement:'Rental Asset Required'}:{costElement:'Material Cost'}),class:section==='assets'?'Fixed OPEX':'Variable OPEX',qty:1,...(section==='labor'||section==='assets'?{}:{paymentDays:0,constructionPaymentVersion:2}),...(!['labor','assets'].includes(section)?{purchaseVatRate:15}:{}),...(section==='labor'?{laborStatus:'Hired',laborClass:'Direct',workLocation:'Workshop',shift:'Day',benefits:80,constructionLaborVersion:2,pattern:'All days'}:section==='equipment'?{divisor:30}:section==='assets'?{allocation:100,assetResidualUnit:0}:{})}:{}),...(page==='actual'?{movementType:''}:{}),...(section==='labor'&&x.dataset.add==='Detailed'?{laborBasis:'Monthly',workers:1}:{})})});render();const tb=w.querySelector('.cost-scroll');const next=tb?.querySelector('[data-row="'+(visibleCostRows(allRows).length-1)+'"]');if(next)next.focus({preventScroll:true});});
     w.querySelectorAll('[data-remove]').forEach(x=>x.onclick=()=>{const target=rows[Number(x.dataset.remove)],index=allRows.indexOf(target);if(index>=0)allRows.splice(index,1);render();});
     w.querySelectorAll('[data-key][data-row]').forEach(x=>x.oninput=()=>{const r=rows[x.dataset.row],key=x.dataset.key;
+      if(key==='costCenter'){if(x.value){r.costCenter=x.value;render();}else{x.value=r.costCenter||'';}return;}
       if(section==='labor'&&key==='laborBasis'){
         if(!(r.constructionLaborVersion===2?['Monthly','Daily']:['Monthly','Daily','Hourly']).includes(x.value)){render();return;}
         if(!r.laborBasis){r.laborRate=r.monthly||'';delete r.monthly;delete r.divisor;delete r.hours;}
@@ -2955,6 +2976,9 @@ async function liveSave(){
       extra==='save_overhead_actuals'?verified.rates?.actual||{}:costs;
     const fresh=await liveRpc('project_budget_action',{p_id:work.id,p_version:work.version||0,p_action:extra||(actualOnly?'save_actual_costs':'save'),p_payload:payload});
     if(!fresh||fresh.id!==work.id||!Number.isInteger(fresh.version)||fresh.version<=(work.version||0)||!fresh.data?.plan||!fresh.data?.actual)throw Error('The server did not confirm a saved budget version. Keep this screen open and verify the saved record before retrying.');
+    const centerFingerprint=(o,lane)=>JSON.stringify(Object.keys(o.data[lane]||{}).filter(k=>k!=='billing').sort().flatMap(k=>(o.data[lane][k]||[]).map((r,i)=>r.costCenter?[k,i,r.costCenter]:null).filter(Boolean)));
+    const checkedLane=page==='actual'?'actual':'plan';
+    if(centerFingerprint(verified,checkedLane)!==centerFingerprint(fresh,checkedLane))throw Error('The server did not confirm the saved budget cost centers. Reopen the budget before retrying.');
     if(page==='plan'){
       const importedCounts=o=>{const batches=new Map();for(const [key,rows] of Object.entries(o.data.plan))for(const row of rows||[])if(row.excelImportId){const batch=JSON.stringify([key,row.excelImportId]);batches.set(batch,(batches.get(batch)||0)+1);}return JSON.stringify([...batches].sort());};
       if(importedCounts(verified)!==importedCounts(fresh)||verified.constructionBudgetVersion===1&&(fresh.constructionBudgetVersion!==1||JSON.stringify(verified.constructionPurchases||[])!==JSON.stringify(fresh.constructionPurchases||[])||JSON.stringify(verified.constructionPricingReference||null)!==JSON.stringify(fresh.constructionPricingReference||null)))throw Error('The server did not confirm all imported Excel rows or asset purchases. Keep this screen open and verify the saved record before retrying.');
@@ -3073,6 +3097,17 @@ function budgetSummary(o,unsaved=false){
   const costRow=(label,p,a,kind='')=>'<tr class="'+kind+'"><th scope="row">'+esc(label)+'</th><td>'+esc(amount(p))+'</td><td>'+esc(amount(a))+'</td><td class="'+(a>p?'summary-unfavorable':a<p?'summary-favorable':'')+'">'+esc(amount(a-p))+'</td><td>'+esc(pct(a,p))+'</td></tr>';
   const metric=(label,p,a,r=amount)=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(r(p))+'</td><td>'+esc(r(a))+'</td></tr>';
   const wrap=(heads,body)=>'<div class="budget-summary-table" tabindex="0"><table><thead><tr>'+heads.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
+  const sectionTotals=CC.summary(['plan','actual'].flatMap(l=>costLines(o,l).lines));
+  const centerTotal=id=>[...(sectionTotals.get(id)||new Map()).values()].reduce((a,v)=>({plan:a.plan+v.plan,actual:a.actual+v.actual}),{plan:0,actual:0});
+  const centerRows=id=>{
+   const cats=sectionTotals.get(id)||new Map(),sum=centerTotal(id);
+   const label=id==='installation'?'　Installation & Execution':id==='operations'?'　Operations & Rental':CC.label(id);
+   return costRow(label,sum.plan,sum.actual,'summary-subtotal')+[...cats].map(([k,v])=>costRow('　　'+(costKeys.includes(k)?costCategoryLabel(o,k):overheadGroups[k]+' (allocation)'),v.plan,v.actual)).join('');
+  };
+  const installTotal=centerTotal('installation'),runTotal=centerTotal('operations');
+  const centerTable=['maintenance','workshop','department_admin'].map(centerRows).join('')+
+    costRow('Operations & Projects (subtotal)',installTotal.plan+runTotal.plan,installTotal.actual+runTotal.actual,'summary-subtotal')+
+    centerRows('installation')+centerRows('operations')+(sectionTotals.has(CC.unassigned)?centerRows(CC.unassigned):'');
   const meta=[['Budget No.',budgetNumber(o)],['Customer',o.customer],['Project',o.project],['Company',budgetCompany(o)],['Department',o.department],['Client PO',o.po||'Preliminary'],['Status',liveStatus(o)]];
   return '<section aria-label="Budget summary"><div class="budget-summary-meta">'+meta.map(([label,value])=>'<span><strong>'+esc(label)+':</strong> '+esc(value||'—')+'</span>').join('')+'</div>'+
    (unsaved?'<p class="muted">Includes unsaved changes in this editor. Incomplete cost rows without valid dates may not be included.</p>':'')+
@@ -3083,6 +3118,7 @@ function budgetSummary(o,unsaved=false){
      [...m.costs].filter(([key])=>key==='administrative'||!costKeys.includes(key)).map(([key,v])=>costRow((costKeys.includes(key)?costCategoryLabel(o,key):overheadGroups[key]+' (allocation)')+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
      costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total'))+
    (m.financingImpact?'<p class="muted">Actual financing through '+esc(m.financingImpact.asOf)+'. Additional financing due to collection delay (already included): <strong>'+esc(amount(m.financingImpact.delay))+'</strong>. On-time cost using the same actual principal and rate: '+esc(amount(m.financingImpact.onTime))+'.</p>':'')+
+   '<h3>Cost Centers — Budget vs Actual</h3>'+wrap(['Budget cost center / cost element','Estimated','Actual','Variance (SAR)','Variance (%)'],centerTable+costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total'))+
    '<h3>Project Profitability</h3>'+wrap(['Metric','Estimated (full project)','Actual (to date)'],
      metric('Sales / regular invoices excl. VAT',m.estimated.sales,m.actual.sales)+
      metric('Total project costs',m.estimated.cost,m.actual.cost)+
