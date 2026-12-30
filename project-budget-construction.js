@@ -261,9 +261,9 @@ function datedCosts(r){
  const sum=parts.reduce((v,p)=>v+p.weight,0);if(!sum){if(total)throw Error('No working dates for '+r.lineRef);return [];}
  let cum=0,last=0;return parts.map(p=>{cum+=p.weight;const next=Math.round(total*cum/sum);const cents=next-last;last=next;return {date:p.date,cents};}).filter(p=>p.cents);
 }
-function cashEvents(costs,purchases,receipts,{actualPayments=null}={}){
+function cashEvents(costs,purchases,receipts,{actualPayments=null,targetReduction=null}={}){
  const events=new Map(),put=(date0,key,cents)=>{if(!date0||!cents)return;date(date0,key);const a=events.get(date0)||{cost:0,payment:0,collection:0};a[key]=(a[key]||0)+cents;events.set(date0,a);};
- for(const r of costs){const parts=datedCosts(r),base=parts.reduce((sum,p)=>sum+p.cents,0),tax=purchaseTax(r,base);let cum=0,priorTax=0;for(const p of parts){put(p.date,'cost',p.cents);if(actualPayments===null&&r.kind!=='assets'&&!r.nonCash){cum+=p.cents;const nextTax=base?Math.round(tax*cum/base):0,vat=nextTax-priorTax;priorTax=nextTax;const due=paymentDate(r,p.date);put(due,'payment',p.cents+vat);put(due,'purchaseVat',vat);}}}
+ for(const r of costs){const parts=datedCosts(r),base=parts.reduce((sum,p)=>sum+p.cents,0),tax=purchaseTax(r,base);let cum=0,priorTax=0;for(const p of parts){put(p.date,'cost',p.cents);if(actualPayments===null&&r.kind!=='assets'&&!r.nonCash){cum+=p.cents;const nextTax=base?Math.round(tax*cum/base):0,vat=nextTax-priorTax;priorTax=nextTax;const due=paymentDate(r,p.date);const pct=targetReduction===null?0:Number(targetReduction(r,p.date)||0);if(!Number.isFinite(pct)||pct<0||pct>100)throw Error('Invalid approved target reduction');const paymentBase=Math.round(p.cents*(1-pct/100)),paymentVat=Math.round(vat*(1-pct/100));put(due,'payment',paymentBase+paymentVat);put(due,'purchaseVat',paymentVat);}}}
  if(actualPayments===null)for(const p of purchases){const base=money(p.qty*p.rate),tax=purchaseTax(p,base),due=paymentDate(p,p.date);put(due,'payment',base+tax);put(due,'purchaseVat',tax);}else for(const p of actualPayments)put(p.date,'payment',money(p.amount));
  for(const p of receipts)put(p.date,'collection',money(p.amount));
  return events;
@@ -293,4 +293,5 @@ function build(ExcelJS,ref='',costCenters=true){
 }
 root.ProjectBudgetConstruction=Object.freeze({TYPE,names,headers,combinedAssetName,combinedAssetHeaders,parse,amount,purchaseTax,DEFAULT_PURCHASE_VAT,paymentDateLabel,datedCosts,cashEvents,cashPeriods,weekly,build,applyBudget});
 })(typeof window==='object'?window:globalThis);
+
 
