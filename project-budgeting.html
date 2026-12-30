@@ -47,12 +47,14 @@
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-cost-centers.js?v=main-costs-20261228"></script>
-<script src="./project-budget-construction.js?v=main-costs-20261228"></script>
+<script src="./project-budget-construction.js?v=annual-erp-20261230"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-master-budget.js?v=3"></script>
+<script src="./project-budget-erp.js?v=annual-erp-20261230"></script>
+<script src="./project-budget-annual.js?v=annual-erp-20261230"></script>
 <script src="./project-budget-expected-billing.js?v=project-level-budget-20261227"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -1437,19 +1439,19 @@ function bindConstructionPurchases(){
  E('construction-purchase-rows').querySelectorAll('[data-field]').forEach(el=>el.oninput=()=>{const row=el.closest('tr'),r=work.constructionPurchases[Number(row.dataset.index)];r[el.dataset.field]=el.value;const due=row.querySelector('[data-purchase-due]');if(due)due.textContent=ProjectBudgetConstruction.paymentDateLabel(r);row.querySelector('[data-cash]').textContent=sar(n(r.qty)*n(r.rate)*(1+Number(r.purchaseVatRate??15)/100));});
  E('construction-purchase-rows').querySelectorAll('[data-remove]').forEach(el=>el.onclick=()=>{const i=Number(el.dataset.remove),ref=work.constructionPurchases[i].ref;if((work.data.plan.assets||[]).some(a=>norm(a.assetPurchaseRef)===norm(ref))){E('save-status').textContent='Remove or change the linked asset usage first.';return;}work.constructionPurchases.splice(i,1);render();});
 }
-function constructionPlannedCashEvents(o,includeVat=true){
+function constructionPlannedCashEvents(o,includeVat=true,targetReduction=null){
  const B=ProjectBudgetConstruction,C=ProjectBudgetCommercial;
   const rows=Object.entries(o.data.plan).filter(([key])=>key!=='billing').flatMap(([key,rs])=>rs.filter(r=>r.mode==='Detailed').map(r=>({...r,kind:key,qty:r.qty??1,otHours:n(r.otHours),otRate:n(r.otRate),benefits:n(r.benefits),pattern:r.pattern||'All days',days:r.days??'',allocation:r.allocation??100,paymentDays:n(r.paymentDays),due:r.due||''})));
   const eligible=rows.filter(r=>['labor','equipment','assets','materials','services','supplies'].includes(r.kind)&&r.constructionLineVersion===1);
   // Manual legacy rows are included as project cost events using the existing calculated amount, without reinterpreting their rate fields.
-  for(const r of rows.filter(r=>!eligible.includes(r))){const k=r.kind,rate=result(k,r,'plan')[0];if(!(rate>0)||!(r.date||r.start))continue;eligible.push({kind:'legacy',qty:1,rate,start:r.start,end:r.end,date:r.date||r.start,due:r.due||'',paymentDays:n(r.paymentDays),nonCash:k==='assets'});}
+  for(const r of rows.filter(r=>!eligible.includes(r))){const k=r.kind,rate=result(k,r,'plan')[0];if(!(rate>0)||!(r.date||r.start))continue;eligible.push({kind:'legacy',budgetKind:k,department:r.department,qty:1,rate,start:r.start,end:r.end,date:r.date||r.start,due:r.due||'',paymentDays:n(r.paymentDays),nonCash:k==='assets'});}
   const prep=C.prepare(structuredClone(o),structuredClone(o.data.plan.billing||[]),{strict:false}),receipts=[];
   for(const r of prep.rows){
    const retained=holdC(r),net=includeVat?money(n(r.netCollectibleWithVat)):Math.max(0,grossC(r)-retained-money(n(r.advance)));
    if(r.due&&net>0)receipts.push({date:r.due,amount:net/100});
    if(r.retentionDue&&retained>0)receipts.push({date:r.retentionDue,amount:(retained+(includeVat?money(n(r.forecastRetentionVat)):0))/100});
   }
-  const events=B.cashEvents(eligible,o.constructionPurchases||[],receipts);
+  const events=B.cashEvents(eligible,o.constructionPurchases||[],receipts,{targetReduction});
   if(!includeVat)for(const v of events.values())v.payment-=v.purchaseVat||0;
   return events;
 }
@@ -1468,7 +1470,7 @@ function constructionFundingSummary(o){
  }catch(e){return '<h3>Cash Flow &amp; Funding</h3><p role="alert">'+esc('Cash flow summary unavailable: '+e.message)+'</p>';}
 }
 const cashFlowView={mode:'budgeted',frequency:'weekly'};
-function cashFlowInputs(o,{includeVat=false,includePlan=true,includeActual=true}={}){
+function cashFlowInputs(o,{includeVat=false,includePlan=true,includeActual=true,targetReduction=null}={}){
  const B=ProjectBudgetConstruction,planned=o.data.plan.billing||[],actual=o.data.actual.billing||[],legacy=planned.some(r=>r.kind==='Retention release'),expected=[];
  // Construction forecasts derive dated purchase and labor cash from cost inputs;
  // other project types use the independent Payment Schedule.
@@ -1479,7 +1481,7 @@ function cashFlowInputs(o,{includeVat=false,includePlan=true,includeActual=true}
   }
  }
  const plannedPayments=(o.projectLifecycle?.payments||[]).filter(p=>p.date&&n(p.amount)>0);
- const budgeted=!includePlan?new Map():constructionMode(o)?constructionPlannedCashEvents(o,includeVat):B.cashEvents([],[],expected,{actualPayments:plannedPayments});
+ const budgeted=!includePlan?new Map():constructionMode(o)?constructionPlannedCashEvents(o,includeVat,targetReduction):B.cashEvents([],[],expected,{actualPayments:plannedPayments});
  // Actual cash is recorded payments and collections only, never actual costs.
  const paid=includeActual?(o.projectLifecycleActual?.payments||[]).filter(p=>p.date&&n(p.amount)>0):[],rentalPaid=includeActual?(o.rentalActual?.payments||[]).filter(p=>p.date&&n(p.amount)>0):[];
  const byRef=new Map(paid.map(p=>[norm(p.ref),p]));
@@ -1543,28 +1545,40 @@ function cashFlowTable(budgeted,actual,mode,hasActual){
  const heads=['Period','From','To',...(both?['View']:[]),'Payments','Collections','Net cash flow','Cumulative payments','Cumulative collections','Cumulative cash balance'];
  return '<div class="table" tabindex="0" aria-label="Cash flow period and cumulative totals"><table><thead><tr>'+heads.map(x=>'<th scope="col" style="white-space:normal">'+esc(x)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody><tfoot>'+foot+'</tfoot></table></div>';
 }
+let cashTargetState=null;
+async function loadCashTarget(o){
+ const key=String(o.id)+':'+String(o.version??0),co=o.companyId,project=o.sourceProjectId;
+ cashTargetState={key,status:'loading'};render();
+ try{if(!co||project==null||!o.version)throw Error('Save and link the project before using the annual target cash scenario.');
+  const dates=[o.projectStart,o.projectEnd,...Object.values(o.data.plan||{}).flatMap(rs=>Array.isArray(rs)?rs.flatMap(r=>[r.start,r.end,r.date]):[])].filter(x=>/^\d{4}-\d{2}-\d{2}$/.test(String(x||''))).sort();
+  const first=Number(dates[0]?.slice(0,4)),last=Number(dates.at(-1)?.slice(0,4));if(!Number.isInteger(first)||!Number.isInteger(last)||last-first>19)throw Error('Target scenario requires a valid project date range of up to 20 years.');
+  const rates=new Map(),depts=new Map();for(let y=first;y<=last;y++){const w=await liveRpc('project_budget_annual_workspace',{p_company:co,p_year:y});for(const d of w.departments||[]){const k=norm(d.name);if(!depts.has(k))depts.set(k,new Set());depts.get(k).add(String(d.id));}for(const r of w.targets||[])if(r.status==='approved'&&String(r.projectId)===String(project)&&['project_direct','project_overhead'].includes(r.kind))rates.set([String(r.departmentId),r.kind,r.category,String(r.month)].join('|'),Number(r.percent));}
+  if(!cashTargetState||cashTargetState.key!==key||work.id!==o.id||section!=='construction-curve')return;
+  cashTargetState={key,status:'ready',count:rates.size,resolver:(row,date)=>{let d=null;if(row.department){const matches=depts.get(norm(row.department));if(matches?.size===1)d=[...matches][0];}else if(o.departmentId!=null)d=String(o.departmentId);else if(o.department){const matches=depts.get(norm(o.department));if(matches?.size===1)d=[...matches][0];}if(!d)return 0;const category=row.budgetKind||row.kind,kind=category==='administrative'?'project_overhead':'project_direct';return rates.get([d,kind,category,date.slice(0,7)+'-01'].join('|'))||0;}};render();
+ }catch(e){if(cashTargetState?.key===key&&work.id===o.id&&section==='construction-curve'){cashTargetState={key,status:'error',message:e.message};render();}}
+}
 function constructionCurvePanel(){
  const {mode,frequency}=cashFlowView;
- const head='<section class="panel"><h2>Weekly Cash Flow / S-Curve</h2><div class="actions" aria-label="Cash flow report options"><label>View <select id="cash-flow-mode"><option value="budgeted"'+(mode==='budgeted'?' selected':'')+'>Budgeted</option><option value="actual"'+(mode==='actual'?' selected':'')+'>Actual</option><option value="comparison"'+(mode==='comparison'?' selected':'')+'>Actual vs Budgeted</option></select></label><label>Period <select id="cash-flow-frequency"><option value="weekly"'+(frequency==='weekly'?' selected':'')+'>Weekly</option><option value="monthly"'+(frequency==='monthly'?' selected':'')+'>Monthly</option></select></label></div>';
+ const head='<section class="panel"><h2>Weekly Cash Flow / S-Curve</h2><div class="actions" aria-label="Cash flow report options"><label>View <select id="cash-flow-mode"><option value="budgeted"'+(mode==='budgeted'?' selected':'')+'>Budgeted</option><option value="target"'+(mode==='target'?' selected':'')+'>Target Cash Scenario</option><option value="actual"'+(mode==='actual'?' selected':'')+'>Actual</option><option value="comparison"'+(mode==='comparison'?' selected':'')+'>Actual vs Budgeted</option></select></label><label>Period <select id="cash-flow-frequency"><option value="weekly"'+(frequency==='weekly'?' selected':'')+'>Weekly</option><option value="monthly"'+(frequency==='monthly'?' selected':'')+'>Monthly</option></select></label></div>';
  try{
- const includeVat=mode==='budgeted'&&constructionMode(work),B=ProjectBudgetConstruction,input=cashFlowInputs(work,{includeVat,includePlan:mode!=='actual',includeActual:mode!=='budgeted'});
+ const targetMode=mode==='target',targetKey=String(work.id)+':'+String(work.version??0);if(targetMode&&!constructionMode(work))return head+'<p class="muted">Target costs are available in Annual Master Budget. This payment schedule has no cost-category links, so no speculative cash reduction was applied.</p></section>';if(targetMode&&(!cashTargetState||cashTargetState.key!==targetKey)){setTimeout(()=>{if(section==='construction-curve'&&cashFlowView.mode==='target')loadCashTarget(work);},0);return head+'<p role="status">Loading approved project targets…</p></section>';}if(targetMode&&cashTargetState.status!=='ready')return head+'<p role="status">'+esc(cashTargetState.message||'Loading approved project targets…')+'</p></section>';const includeVat=(mode==='budgeted'||targetMode)&&constructionMode(work),B=ProjectBudgetConstruction,input=cashFlowInputs(work,{includeVat,includePlan:mode!=='actual',includeActual:mode==='actual'||mode==='comparison',targetReduction:targetMode?cashTargetState.resolver:null});
  const horizon=[...input.budgeted.keys(),...input.actualEvents.keys(),work.projectStart,work.projectEnd].filter(Boolean).sort(),bounds={start:horizon[0]||'',end:horizon.at(-1)||'',frequency};
  const budgeted=B.cashPeriods(input.budgeted,bounds),actual=B.cashPeriods(input.actualEvents,bounds),active=mode==='actual'?actual:budgeted;
  const basis=includeVat?'Amounts include modeled purchase and invoice VAT, excluding statutory VAT settlement/refunds.':'Amounts exclude VAT because actual payments and receipts are recorded before VAT. Budgeted amounts use the same basis for a like-for-like comparison.';
- const note='<p class="muted"><strong>'+esc(includeVat?'VAT basis: Including VAT':'VAT basis: Excluding VAT')+'.</strong> '+esc(basis)+' '+(constructionMode(work)?'Budgeted cash uses dated costs and asset purchases, excluding depreciation. Manual planned payments are not added again.':'Budgeted cash uses the explicitly dated Payment Schedule.')+' Actual cash uses recorded dated payments and receipts only. Net cash = collections − payments.</p>';
+ const note=(targetMode?'<p class="muted"><strong>Target cash scenario only.</strong> Approved cost reductions are applied to modeled dated operating cost payments; asset purchases and receipts do not change. It is not a revised approved schedule or a change to supplier obligations, recorded payments or collections.'+(cashTargetState.count?'':' No approved targets were found; amounts match the original forecast.')+'</p>':'')+'<p class="muted"><strong>'+esc(includeVat?'VAT basis: Including VAT':'VAT basis: Excluding VAT')+'.</strong> '+esc(basis)+' '+(constructionMode(work)?'Budgeted cash uses dated costs and asset purchases, excluding depreciation. Manual planned payments are not added again.':'Budgeted cash uses the explicitly dated Payment Schedule.')+' Actual cash uses recorded dated payments and receipts only. Net cash = collections − payments.</p>';
  if(!active.length)return head+note+'<p>No dated cash movements or project dates.</p></section>';
  const summary=(rows,label)=>{const z=rows.at(-1),gap=Math.max(0,-Math.min(0,...rows.map(r=>r.cashBalance)));return '<p><strong>'+label+' peak funding:</strong> '+esc(sar(gap/100))+' · <strong>Closing balance:</strong> '+esc(sar(z.cashBalance/100))+'</p>';};
- const noActual=mode!=='budgeted'&&!input.hasActual?'<p class="muted" role="status">No actual cash payments or collections recorded. Zero represents no recorded movements, not confirmed cash activity.</p>':'';
+ const noActual=(mode==='actual'||mode==='comparison')&&!input.hasActual?'<p class="muted" role="status">No actual cash payments or collections recorded. Zero represents no recorded movements, not confirmed cash activity.</p>':'';
  const dateRange=budgetDashboardRange(work),chartRange={from:dateRange.from||bounds.start,to:dateRange.to||bounds.end};
  const chartBudget=boundedCashChart(input.budgeted,chartRange,frequency),chartActual=boundedCashChart(input.actualEvents,chartRange,frequency);
  const domain={min:Math.min(0,...chartBudget.map(r=>r.cashBalance),...chartActual.map(r=>r.cashBalance)),max:Math.max(1,...[...chartBudget,...chartActual].flatMap(r=>[r.cumulativePayment,r.cumulativeCollection,r.cashBalance]))};
  const label='<p data-cash-chart-period class="muted"><strong>Chart period:</strong> '+esc(chartRange.from||'—')+' to '+esc(chartRange.to||'—')+' · '+esc(dateRange.fromSource)+' → '+esc(dateRange.toSource)+'. Opening balances include cash before the chart start; table totals retain the full dated schedule.</p>';
  const chartFor=mode==='actual'?chartActual:chartBudget;
- const plots=chartRange.from>chartRange.to?'<p role="alert">The last collection precedes the PO date. Review the budget dates.</p>':mode==='comparison'?'<h3>Budgeted</h3>'+summary(budgeted,'Budgeted')+cashFlowSeriesChart(chartBudget,domain)+'<h3>Actual</h3>'+summary(actual,'Actual')+cashFlowSeriesChart(chartActual,domain):summary(active,mode==='actual'?'Actual':'Budgeted')+cashFlowSeriesChart(chartFor);
+ const plots=chartRange.from>chartRange.to?'<p role="alert">The last collection precedes the PO date. Review the budget dates.</p>':mode==='comparison'?'<h3>Budgeted</h3>'+summary(budgeted,'Budgeted')+cashFlowSeriesChart(chartBudget,domain)+'<h3>Actual</h3>'+summary(actual,'Actual')+cashFlowSeriesChart(chartActual,domain):summary(active,mode==='actual'?'Actual':targetMode?'Target':'Budgeted')+cashFlowSeriesChart(chartFor);
  return head+note+noActual+label+plots+cashFlowTable(budgeted,actual,mode,input.hasActual)+'</section>';
  }catch(e){return head+'<p role="alert">'+esc(e.message)+'</p></section>';}
 }
-function bindCashFlow(){E('cash-flow-mode')?.addEventListener('change',e=>{cashFlowView.mode=e.target.value;render();});E('cash-flow-frequency')?.addEventListener('change',e=>{cashFlowView.frequency=e.target.value;render();});}
+function bindCashFlow(){E('cash-flow-mode')?.addEventListener('change',e=>{cashFlowView.mode=e.target.value;if(cashFlowView.mode==='target')cashTargetState=null;render();});E('cash-flow-frequency')?.addEventListener('change',e=>{cashFlowView.frequency=e.target.value;render();});}
 
 function excelPanel(){
  if(page==='plan'&&work.type===ProjectBudgetConstruction.TYPE)return constructionImportPanel();
@@ -2694,6 +2708,15 @@ function render(){
   if(!liveReady)return;
   try{renderWorkspace();mountCostCenterWorkspace();layoutBudgetRecordTables();renderBudgetEditorNavigation();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
+function mountProjectAnnualCostComparison(host,o){
+ if(!host||!o.version||!o.companyId||o.sourceProjectId==null)return;
+ const project=String(o.sourceProjectId),co=String(o.companyId),dept=o.departmentId??null,token=String(o.id)+':'+String(o.version);let generation=0;
+ const year0=Number(String(o.projectStart||new Date().toISOString()).slice(0,4))||new Date().getFullYear();
+ host.dataset.annualComparison=token;host.innerHTML='<h3>ERP actual costs &amp; Target Cost</h3><p class="muted">Annual project comparison; may include other client orders for this project. Actual shows imported ERP periods only. Year-wide variance is withheld until the full year's coverage is closed. The individual approved budget and legacy manual detail remain unchanged.</p><label class="field">Financial year<input type="number" id="project-erp-annual-year" min="2000" max="2199" value="'+esc(year0)+'"></label><div id="project-erp-annual-values" role="status"></div>';
+ const year=host.querySelector('input'),out=host.querySelector('#project-erp-annual-values');
+ const load=async()=>{const g=++generation,y=Number(year.value);if(!Number.isInteger(y)||y<2000||y>2199){out.textContent='Choose a valid year.';return;}out.textContent='Loading approved annual comparison…';try{const r=await liveRpc('project_budget_annual_report',{p_company:co,p_year:y,p_department:dept==null?null:Number(dept),p_project:Number(project),p_approved_only:true});if(!host.isConnected||host.dataset.annualComparison!==token||g!==generation)return;const covered=new Set((r.coverage||[]).map(x=>String(x.month).slice(0,7))),allClosed=(r.coverage||[]).filter(x=>x.closed===true).length===12;const keys=new Map();for(const x of r.rows||[]){if(!['project_direct','project_overhead','finance_cost','zakat_cost','other_expense'].includes(x.kind))continue;const k=x.kind+' / '+(groups[x.category]||overheadGroups[x.category]||x.category),v=keys.get(k)||{b:0,t:0,a:0,available:true};v.b+=Number(x.budgeted||0);v.t+=Number(x.target??x.budgeted??0);if(covered.has(String(x.month).slice(0,7))&&x.actualAvailable!==false&&x.actual!=null)v.a+=Number(x.actual);else v.available=false;keys.set(k,v);}const cell=v=>v==null?'—':sar(Number(v));const rows=[...keys].map(([k,v])=>[k,cell(v.b),cell(v.t),cell(covered.size?v.a:null),cell(v.available&&allClosed?v.t-v.a:null)]);out.innerHTML=(r.coverage||[]).length?'<p class="muted">ERP coverage: '+r.coverage.map(x=>esc(x.month)+' through '+esc(x.through)).join('; ')+'</p>':'<p class="muted">No ERP snapshot is active for this financial year. Actual ERP coverage is not assumed.</p>';out.insertAdjacentHTML('beforeend',table(['Cost category','Budgeted','Target','Actual (covered)','Target variance'],rows));if((r.allocations||[]).length)out.insertAdjacentHTML('beforeend','<p class="muted">Shared overhead allocations are available in Annual Master Budget and are not included twice here.</p>');}catch(e){if(host.isConnected&&g===generation)out.textContent='Annual ERP comparison unavailable for this scope: '+(e.message||'');}};
+ year.onchange=load;load();
+}
 function renderWorkspace(){
   if(page==='plan'&&section==='collections')section='billing';
   if(page==='plan'&&section==='costs-menu')section='cost-setup-menu';
@@ -2728,8 +2751,9 @@ function renderWorkspace(){
   if(page==='master-budget'){
     const kinds=allowedReportKinds().filter(k=>['project','department','company'].includes(k));
     if(!kinds.length){w.innerHTML='<section class="panel"><h2>No Master Budget report access</h2></section>';return;}
-    ProjectMasterBudget.open({host:w,rpc:liveRpc,allowedKinds:kinds,
+    const legacyOpen=host=>ProjectMasterBudget.open({host,rpc:liveRpc,allowedKinds:kinds,
       deps:{costLines,filteredCents,budgetValue,analytics,departmentShares,categoryLabel:k=>groups[k]||overheadGroups[k]||k}});
+    ProjectBudgetAnnual.open({host:w,rpc:liveRpc,companies:costCategoryDirectory,legacyOpen});
     return;
   }
   if(['reports','dashboard'].includes(page)){
@@ -2748,7 +2772,7 @@ function renderWorkspace(){
     w.innerHTML='<section class="panel"><h2>Budget Reference</h2><p class="muted">Contract information is maintained in the original budget, not re-entered with actuals.</p>'+table(['Budget','Company','Department','Customer','Project','Client PO','Project category'],[[budgetNumber(work),budgetCompany(work),work.department,work.customer,work.project,work.po||'Not received',work.type]])+'</section>';return;
   }
   if(section==='budget-summary'){
-    w.innerHTML='<section class="panel budget-summary-page">'+'<h2>Budget Summary</h2>'+budgetSummary(work,editorBaseline!==JSON.stringify(work))+lifecycleReport(work)+'</section>';
+    w.innerHTML='<section class="panel budget-summary-page">'+'<h2>Budget Summary</h2><div id="project-erp-annual-comparison"></div>'+budgetSummary(work,editorBaseline!==JSON.stringify(work))+lifecycleReport(work)+'</section>';mountProjectAnnualCostComparison(w.querySelector('#project-erp-annual-comparison'),work);
     if(page==='plan'&&!budgetEditorLocked()){w.insertAdjacentHTML('beforeend',recordPanel());w.querySelector('.record-bar').classList.add('budget-editor-actions');bindRecord();}return;
   }
   if(section==='budget-dashboard'){
