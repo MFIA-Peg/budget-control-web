@@ -1,0 +1,10 @@
+#nav{position:sticky;top:0;z-index:12;background:#fff}
+.enterprise-tiles{margin:1rem 0}
+.budget-type-choices{margin:0 0 12px;padding:10px;background:#eef5fd;border-radius:9px}
+@media print{#nav{position:static}}
+body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
+.enterprise-chart{margin:12px 0 18px}
+.enterprise-legend{display:flex;flex-wrap:wrap;gap:14px;margin:0 0 8px}
+.enterprise-legend span{font-size:.9rem;color:#3d5063}
+.enterprise-legend i{display:inline-block;width:.7rem;height:.7rem;border-radius:2px;margin-right:.4rem}
+.enterprise-chart svg text{fill:#475569}
