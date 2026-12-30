@@ -3,10 +3,10 @@
  const portalLabels={pras:'PRAS',budget:'Project Budgeting',pricing:'Supplier Pricing'};
  const roleLabels={
   pras:{creator:'Initiator',manager:'Department Manager',project:'Project Manager',finance:'Finance Manager',final:'Final Approver',bank:'Bank Officer',cash:'Cash Custodian',treasury:'Treasury Reviewer',accounting:'Accountant',report:'Reports'},
-  budget:{entry:'Initiator',reviewer:'Department Manager',procurement_manager:'Procurement Manager',approver:'Finance Manager',actuals:'Actual Cost Entry',report:'Reports'},
+  budget:{controller:'Budget Controller',entry:'Initiator',reviewer:'Department Manager',procurement_manager:'Procurement Manager',approver:'Finance Manager',actuals:'Actual Cost Entry',report:'Reports'},
   pricing:{entry:'Procurement Officer',reviewer:'Department Manager',project_manager:'Project Manager',approver:'Finance Manager',issuer:'Vendor PO Issuer',report:'Reports'}
  };
- const common={request_comparison:'Request Comparison',department_comparison:'Department Comparison',customer_comparison:'Customer Comparison',project_comparison:'Project Comparison',company_comparison:'Company Comparison',add:'Add',edit:'Edit',delete:'Delete',submit:'Send for review',issue:'Issue Vendor PO',read:'View Reports',export:'Export Reports',review:'Review',review_second:'Second review',technical_review:'Technical review',return:'Return',approve:'Approve',upload:'Upload bank transfers',proof:'Attach proof',post:'Post accounting entry',enter:'Enter actual costs'};
+ const common={manage_company:'Prepare and monitor all company budgets (no approval)',request_comparison:'Request Comparison',department_comparison:'Department Comparison',customer_comparison:'Customer Comparison',project_comparison:'Project Comparison',company_comparison:'Company Comparison',add:'Add',edit:'Edit',delete:'Delete',submit:'Send for review',issue:'Issue Vendor PO',read:'View Reports',export:'Export Reports',review:'Review',review_second:'Second review',technical_review:'Technical review',return:'Return',approve:'Approve',upload:'Upload bank transfers',proof:'Attach proof',post:'Post accounting entry',enter:'Enter actual costs'};
  function title(code){return String(code||'').replaceAll('_',' ').replace(/^./,c=>c.toUpperCase());}
  function permission(portal,role,code){
   if(code==='add'&&portal==='pricing')return 'Create comparison';
