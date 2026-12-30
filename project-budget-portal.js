@@ -120,7 +120,7 @@ function coverageDetail(host,{rpc,companies}){
  }
  q('coverage-company').onchange=()=>load(true);q('coverage-year').onchange=()=>load(true);dept.onchange=()=>load(false);load(true);
 }
-function baseline(host,{rpc,companies,initial}){
+function baseline(host,{rpc,companies,initial,canCreateProject=false}){
  const cs=unique(companies),state={company:String(initial?.company||uid(cs[0]||{})),year:initial?.year||prefs.year,kind:initial?.kind||'company',department:String(initial?.department??'')};let epoch=0;
  host.innerHTML='<section class="panel"><h2>Annual Budget · original baseline</h2><p>No secured project values are included in this baseline.</p><div class="grid"><label class="field">Company<select id="baseline-company">'+cs.map(c=>opt(uid(c),name(c),state.company)).join('')+'</select></label><label class="field">Financial year<input id="baseline-year" type="number" min="2000" max="2100" value="'+esc(state.year)+'"></label></div><p id="baseline-status" role="status"></p><div id="baseline-editor"></div></section>';
  const $=id=>host.querySelector('#'+id),status=$('baseline-status'),editor=$('baseline-editor');
@@ -146,7 +146,7 @@ function baseline(host,{rpc,companies,initial}){
       const btn=f.querySelector('button');btn.disabled=true;
       try{await rpc('project_budget_baseline_save',{p_company:state.company,p_year:state.year,p_rows:payload,p_force_draft:true});await load();status.textContent='Baseline draft saved.';}catch(err){status.textContent=err.message;btn.disabled=false;}
     };}
-   if(editing&&window.ProjectBudgetBulk){const bulk=document.createElement('section');bulk.id='baseline-bulk-import';editor.append(bulk);window.ProjectBudgetBulk.mount(bulk,{rpc,company:state.company,year:state.year,workspace:w,onSaved:async()=>{await load();status.textContent='Department workbook draft import saved. Project rows remain preparation only.';}});}
+   if(editing&&window.ProjectBudgetCombined){const combined=document.createElement('section');combined.id='baseline-combined-import';editor.append(combined);window.ProjectBudgetCombined.mount(combined,{rpc,company:state.company,year:state.year,workspace:w,canCreateProject,onSaved:async()=>{await load();status.textContent='Department workbook drafts saved. Return to Estimated Budgets to review each individually.';}});}
    editor.querySelectorAll('[data-baseline-action]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>String(x.id)===b.dataset.baselineRow),action=b.dataset.baselineAction;if(!r)return;const reason=action==='return'?prompt('Enter return reason'):'';if(reason===null)return;b.disabled=true;try{await rpc('project_budget_baseline_action',{p_company:state.company,p_id:r.id,p_version:r.version,p_action:action,p_reason:reason});await load();status.textContent='Baseline action complete.';}catch(err){status.textContent=err.message;b.disabled=false;}});
   }catch(err){if(mark===epoch&&editor.isConnected)status.textContent=err.message||'Baseline not available.';}
  }
