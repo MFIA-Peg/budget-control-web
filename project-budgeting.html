@@ -55,7 +55,7 @@
 <script src="./project-master-budget.js?v=3"></script>
 <script src="./project-budget-erp.js?v=enterprise-recognized-20261231"></script>
 <script src="./project-budget-annual.js?v=enterprise-20261230"></script>
-<script src="./project-budget-bulk.js?v=2"></script><script src="./project-multiproject.js?v=1"></script><script src="./project-budget-combined.js?v=1"></script><script src="./project-budget-portal.js?v=11"></script><link rel="stylesheet" href="./project-budget-portal.css?v=5">
+<script src="./project-budget-bulk.js?v=2"></script><script src="./project-multiproject.js?v=1"></script><script src="./project-budget-combined.js?v=1"></script><script src="./project-budget-portal.js?v=12"></script><link rel="stylesheet" href="./project-budget-portal.css?v=6">
 <script src="./project-budget-expected-billing.js?v=project-level-budget-20261227"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -2433,8 +2433,8 @@ function closeBudgetEditor(checked=false){
   readOnly=false;editorBaseline='';budgetNavigationHistory=[];go('plan','register',{back:true});
 }
 function nav(){
-  const major=[['dashboard','Dashboard','header'],['plan','Estimated Budgets','register'],...(importCompanies.length?[['actual-import','Actual Cost Import','header']]:[]),...(allowedReportKinds().length?[['reports','Reports','header']]:[])];
-  E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p||page==='master-budget'&&p==='plan'||page==='annual-report'&&p==='reports')+'">'+label+'</button>').join('')+'</div>';
+  const major=[['dashboard','Dashboard','header'],...(allowedReportKinds().some(k=>['company','department','project'].includes(k))?[['annual-targets','Annual Targets','header']]:[]),['plan','Project Budgets','register'],...(importCompanies.length?[['actual-import','Actual Cost Import','header']]:[]),...(allowedReportKinds().length?[['reports','Reports','header']]:[])];
+  E('nav').innerHTML='<div class="main-tabs" aria-label="Main navigation">'+major.map(([p,label,s])=>'<button type="button" data-page="'+p+'" data-sec="'+s+'" aria-pressed="'+(page===p||page==='master-budget'&&p==='annual-targets'||page==='annual-report'&&p==='reports')+'">'+label+'</button>').join('')+'</div>';
   E('nav').querySelectorAll('[data-page]').forEach(b=>b.onclick=()=>go(b.dataset.page,b.dataset.sec));if(E('budget-main-back'))E('budget-main-back').onclick=mainBack;
   const tabs=E('budget-detail-tabs');tabs.hidden=false;
   if(!inBudgetEditor()){
@@ -2647,7 +2647,7 @@ function entries(){
 }
 function budgetGuideView(){
   if(page==='dashboard')return 'budgetDashboard';
-  if(page==='reports'||page==='master-budget')return 'budgetReports';
+  if(page==='reports'||page==='master-budget'||page==='annual-targets')return 'budgetReports';
   if(section==='register'){
     const actions=[...(liveCatalog.access.can_input?['add']:[]),...E('workspace').querySelectorAll('[data-live-id]')].map(x=>typeof x==='string'?x:x.dataset.action);
     return 'budgetRegister:'+Array.from(new Set(actions)).join(',');
@@ -2728,8 +2728,17 @@ function renderWorkspace(){
   if(section==='budget-dashboard'&&!mayReport(work,'request')&&(work.version||!allowedReportKinds().includes('request')))section='header';
   if(section==='budget-summary'&&!canOpenBudgetSummary(work)){section='header';}
   nav();const w=E('workspace');
-  if(['dashboard','master-budget'].includes(page)&&!costCategoryDirectory.length&&annualDirectoryError){w.innerHTML='<section class="panel"><h2>Company and department directory unavailable</h2><p>'+esc(annualDirectoryError)+'</p><button id="retry-annual-directory" type="button">Retry loading companies and departments</button></section>';E('retry-annual-directory').onclick=bootLive;return;}
+  if(['dashboard','master-budget','annual-targets'].includes(page)&&!costCategoryDirectory.length&&annualDirectoryError){w.innerHTML='<section class="panel"><h2>Company and department directory unavailable</h2><p>'+esc(annualDirectoryError)+'</p><button id="retry-annual-directory" type="button">Retry loading companies and departments</button></section>';E('retry-annual-directory').onclick=bootLive;return;}
   if(page==='dashboard'){BudgetPortalNext.dashboard(w,{rpc:liveRpc,companies:costCategoryDirectory});return;}
+  if(page==='annual-targets'){
+    if(!allowedReportKinds().some(k=>['company','department','project'].includes(k))){w.innerHTML='<section class="panel"><h2>No Annual Targets access</h2></section>';return;}
+    const editable=costCategoryDirectory.some(c=>c.canFinance||c.departments?.some(d=>d.canEdit));
+    w.innerHTML='<div class="actions">'+(editable?'<button type="button" id="annual-sales">Direct Sales Budget</button><button type="button" id="annual-overhead">Other cost schedules</button>':'')+'</div><div id="annual-target-host"></div>';
+    const schedule=tab=>{annualPortalInitial={tab,kind:'department'};go('master-budget');};
+    if(E('annual-sales'))E('annual-sales').onclick=()=>schedule('sales');
+    if(E('annual-overhead'))E('annual-overhead').onclick=()=>schedule('overheads');
+    BudgetPortalNext.baseline(E('annual-target-host'),{rpc:liveRpc,companies:costCategoryDirectory,initial:{tab:'baseline',kind:'department'},canCreateProject:!!liveCatalog?.access?.can_input});return;
+  }
   if(page==='actual-import'){BudgetPortalNext.actual(w,{rpc:liveRpc,companies:importCompanies});return;}
   if(page==='annual-report'){
     if(!allowedReportKinds().length){w.textContent='Reports are not assigned.';return;}
@@ -2770,8 +2779,8 @@ function renderWorkspace(){
     if(!kinds.length){w.innerHTML='<section class="panel"><h2>No Master Budget report access</h2></section>';return;}
     const legacyOpen=host=>ProjectMasterBudget.open({host,rpc:liveRpc,allowedKinds:kinds,
       deps:{costLines,filteredCents,budgetValue,analytics,departmentShares,categoryLabel:k=>groups[k]||overheadGroups[k]||k}});
-    w.innerHTML='<div class="actions"><button type="button" id="annual-register-back">Back to Estimated Budgets</button></div><div id="annual-estimates-host"></div>';
-    E('annual-register-back').onclick=()=>go('plan','register');
+    w.innerHTML='<div class="actions"><button type="button" id="annual-register-back">Back to Annual Targets</button></div><div id="annual-estimates-host"></div>';
+    E('annual-register-back').onclick=()=>go('annual-targets');
     if(annualPortalInitial.tab==='baseline')BudgetPortalNext.baseline(E('annual-estimates-host'),{rpc:liveRpc,companies:costCategoryDirectory,initial:annualPortalInitial,canCreateProject:!!liveCatalog?.access?.can_input});else ProjectBudgetAnnual.open({host:E('annual-estimates-host'),rpc:liveRpc,companies:costCategoryDirectory,legacyOpen,initial:{...annualPortalInitial,centralImport:true,planOnly:true}});
     return;
   }
@@ -2782,24 +2791,10 @@ function renderWorkspace(){
     return;
   }
   if(section==='register'){
-    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Budget</button>'+(allowedReportKinds().includes('project')?'<button type="button" id="register-merge">Merge Budgets</button>':'')+(costCategoryDirectory.some(c=>c.can_manage)?'<button type="button" id="register-cost-catalog">Cost Category Setup</button>':'')+(recycleCompanies().length?'<button type="button" id="register-recycle-bin">Recycle Bin</button>':'')+'<button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
-    const openAnnual=initial=>{annualPortalInitial=initial;go('master-budget');};
-    E('register-new').disabled=!liveCatalog?.access?.can_input&&!allowedReportKinds().some(k=>['company','department','project'].includes(k));
-    E('register-new').onclick=()=>{
-      const old=E('budget-type-choices');if(old){old.remove();return;}
-      const box=document.createElement('div');box.id='budget-type-choices';box.className='actions budget-type-choices';
-      const choice=(label,fn)=>{const b=document.createElement('button');b.type='button';b.textContent=label;b.onclick=fn;box.append(b);};
-      if(liveCatalog?.access?.can_input)choice('Project Budget',()=>beginBudgetEditor(null,'plan'));
-      if(allowedReportKinds().some(k=>['company','department','project'].includes(k))){
-        choice('Department Annual Budget',()=>openAnnual({tab:'baseline',kind:'department'}));
-        choice('Direct Sales Budget',()=>openAnnual({tab:'sales'}));choice('Other cost schedules',()=>openAnnual({tab:'overheads'}));
-      }
-      E('register-new').closest('section').after(box);
-    };
-    if(allowedReportKinds().some(k=>['company','department','project'].includes(k))){
-      w.insertAdjacentHTML('beforeend','<section class="panel" id="combined-annual-register"></section>');
-      BudgetPortalNext.register(E('combined-annual-register'),{rpc:liveRpc,companies:costCategoryDirectory,openPlan:openAnnual});
-    }if(E('register-recycle-bin'))E('register-recycle-bin').onclick=openBudgetRecycleBin;
+    w.innerHTML='<section class="panel register-head"><h2>Project Budgets</h2><div class="actions"><button id="register-new" class="primary"'+(liveCatalog?.access?.can_input?'':' disabled')+'>New Project Budget</button>'+(allowedReportKinds().includes('project')?'<button type="button" id="register-merge">Merge Budgets</button>':'')+(costCategoryDirectory.some(c=>c.can_manage)?'<button type="button" id="register-cost-catalog">Cost Category Setup</button>':'')+(recycleCompanies().length?'<button type="button" id="register-recycle-bin">Recycle Bin</button>':'')+'<button id="register-reload">Refresh shared records</button></div></section>'+liveRegister();
+    E('register-new').disabled=!liveCatalog?.access?.can_input;
+    E('register-new').onclick=()=>{if(liveCatalog?.access?.can_input)beginBudgetEditor(null,'plan');};
+    if(E('register-recycle-bin'))E('register-recycle-bin').onclick=openBudgetRecycleBin;
     if(E('register-merge'))E('register-merge').onclick=openBudgetMerge;if(E('register-cost-catalog'))E('register-cost-catalog').onclick=openCostCategorySetup;bindLiveRegister();return;
   }
   

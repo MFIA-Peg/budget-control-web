@@ -33,3 +33,7 @@ body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
 .annual-budget-grid input[data-status=submitted]{background:#fff4de}
 .annual-budget-grid .annual-total{background:#e9f1f8;font-weight:700}
 .annual-budget-grid .annual-line-total{font-weight:600;white-space:nowrap}
+
+.enterprise-cost-items td,.enterprise-cost-items th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
+.enterprise-cost-items tfoot{background:#e9f1f8;font-weight:700}
+.enterprise-cost-items th[scope=row]{text-align:left}
