@@ -22,3 +22,14 @@ body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
 .enterprise-monthly th[scope=row]{text-align:left}
 .enterprise-monthly td{white-space:nowrap}
 .enterprise-monthly table{min-width:900px}
+
+.annual-budget-grid{overflow-x:auto}
+.annual-budget-grid table{min-width:1690px}
+.annual-budget-grid th[scope=row]{min-width:170px;white-space:normal;text-align:left;position:sticky;left:0;background:#fff;z-index:1}
+.annual-budget-grid th,.annual-budget-grid td{padding:5px;text-align:right;font-variant-numeric:tabular-nums}
+.annual-budget-grid input{width:100%;min-width:110px;padding:6px;text-align:center;box-sizing:border-box}
+.annual-budget-grid input[readonly]{background:#f3f5f7;color:#485564;border-color:#d1d8e0}
+.annual-budget-grid input[data-status=approved]{background:#e7f6ee}
+.annual-budget-grid input[data-status=submitted]{background:#fff4de}
+.annual-budget-grid .annual-total{background:#e9f1f8;font-weight:700}
+.annual-budget-grid .annual-line-total{font-weight:600;white-space:nowrap}
