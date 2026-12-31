@@ -16,7 +16,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace,refreshTreasury}) 
   const save = $('#pras-master-save');
   const description = $('#pras-master-description');
   const registers = {
-    companies:{title:'Companies',one:'Company',columns:[['code','Code'],['name','Company Name']]},
+    companies:{title:'Companies',one:'Company',columns:[['code','Code'],['name','Company Name'],['business_model','Business Model']]},
     departments:{title:'Departments',one:'Department',columns:[['code','Code'],['name','Department Name']]},
     projects:{title:'Projects',one:'Project',columns:[['name','Project Name'],['customer','Customer'],['department','Department'],['status','Status']]},
     banks:{title:'Bank Accounts',one:'Bank Account',treasuryKind:'bank',columns:[['name','Bank Account Name'],['bank_name','Bank Name'],['account_number','Bank Account Number'],['company','Company'],['holder_name','Bank Officer'],['status','Status']]},
@@ -52,6 +52,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace,refreshTreasury}) 
 
   function value(record,name) {
     if (name==='department') return projectDepartment(record);
+    if (name==='business_model')return ({mixed:'Mixed',direct_sales:'Direct Sales',project_based:'Project-Based'})[record.business_model]||'Mixed';
     if (name==='status') return registers[register].treasuryKind ? treasuryStatuses[record.status] || record.status
       : projectStatuses.find(item => item.id===record.status)?.name || record.status;
     return record[name];
@@ -171,6 +172,7 @@ window.createPrasMasterData = ({rpc,feedback,refreshWorkspace,refreshTreasury}) 
       appendInput('name',settings.one+' Name',data.name,{required:true,max:settings.treasuryKind ? 120 : 150});
       if (register!=='projects' && !settings.treasuryKind) appendInput('code',settings.one+' Code',data.code,
         usesLongCode ? {max:50} : {max:16,pattern:'[A-Za-z0-9](?:[A-Za-z0-9]|-){1,15}',required:true});
+      if (register==='companies') appendInput('business_model','Business Model',data.business_model||'mixed',{choices:[{id:'project_based',name:'Project-Based'},{id:'direct_sales',name:'Direct Sales'},{id:'mixed',name:'Mixed'}],required:true});
       if (settings.treasuryKind) {
         const company = appendInput('company_id','Company',data.company_id,{choices:record?directory.companies:directory.companies.filter(c=>c.can_add),required:true});
         company.disabled = !!record;

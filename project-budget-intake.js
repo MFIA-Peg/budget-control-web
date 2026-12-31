@@ -39,7 +39,7 @@
  const originLabel=(text,o)=>[text,origin(o)].filter(Boolean).join(' · ');
  const billingTypes=[['milestones','Milestones'],['monthly_rental','Monthly Rental'],['mixed','Mixed']];
  const billingLabel=v=>billingTypes.find(x=>x[0]===v)?.[1]||'Not specified';
- const companies=()=>Array.isArray(model?.companies)&&model.companies.length?model.companies:Array.isArray(liveCatalog?.companies)&&liveCatalog.companies.length?liveCatalog.companies:(model?.company?[{id:model.company_id||'',name:typeof model.company==='string'?model.company:model.company.name,departments:model.departments||[]}]:[]);
+ const companies=()=>(Array.isArray(model?.companies)&&model.companies.length?model.companies:Array.isArray(liveCatalog?.companies)&&liveCatalog.companies.length?liveCatalog.companies:(model?.company?[{id:model.company_id||'',name:typeof model.company==='string'?model.company:model.company.name,departments:model.departments||[]}]:[])).filter(c=>work.version||window.budgetProjectCompanyAllowed?.(c.id)!==false);
  const companyFor=s=>companies().find(c=>same(c.id,s.company))||(companies().length===1?companies()[0]:null);
  const depts=s=>companyFor(s)?.departments||[];
  const deptFor=s=>depts(s).find(d=>same(d.id,s.department));

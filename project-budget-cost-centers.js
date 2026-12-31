@@ -1,7 +1,7 @@
-/* Budget-only analytical cost centers. No shared-department or workflow changes. */
+/* Scoped shared analytical cost centers, retaining Budget-only legacy classifications. */
 (function(root){
 'use strict';
-const centers=Object.freeze([
+const legacyCenters=Object.freeze([
  Object.freeze({code:'maintenance',label:'Maintenance',group:'Maintenance'}),
  Object.freeze({code:'workshop',label:'Workshop & Fabrication',group:'Workshop & Fabrication'}),
  Object.freeze({code:'department_admin',label:'Department Administration',group:'Department Administration'}),
@@ -10,12 +10,20 @@ const centers=Object.freeze([
 ]);
 const key='costCenter',heading='Budget Cost Center',unassigned='unassigned',all='all';
 const canon=v=>String(v??'').trim().toLowerCase().replace(/\s+/g,' ');
-const labels=centers.map(c=>c.label), options=centers.map(c=>({value:c.code,label:c.label}));
+let centers=legacyCenters,shared=false;
+function configure(list,doc){
+ const scoped=(list||[]).filter(x=>x.id&&x.name).map(x=>Object.freeze({code:'shared:'+String(x.id).toLowerCase(),label:String(x.name),group:String(x.name)}));
+ shared=scoped.length>0;
+ if(!shared){centers=legacyCenters;return;}
+ const used=new Set([...Object.values(doc?.data?.plan||{}),...Object.values(doc?.data?.actual||{}),doc?.constructionPurchases||[]].flat().filter(Boolean).map(x=>x.costCenter));
+ centers=Object.freeze([...scoped,...legacyCenters.filter(x=>used.has(x.code))]);
+}
+const labels=()=>centers.map(c=>c.label), options=()=>centers.map(c=>({value:c.code,label:c.label}));
 function parse(v,{required=false}={}){
  const value=canon(v);
  if(!value){if(required)throw Error('Select a Budget Cost Center.');return '';}
  const found=centers.find(c=>c.code===value||canon(c.label)===value);
- if(!found)throw Error('Invalid Budget Cost Center. Select one of the five defined cost centers.');
+ if(!found)throw Error('Invalid Budget Cost Center. Select a cost center assigned to this department.');
  return found.code;
 }
 function hasAssigned(o){
@@ -39,7 +47,7 @@ function summary(lines){
  }
  return totals;
 }
-function writeValidation(ws,col,maxRows){for(let r=2;r<=maxRows+1;r++)ws.getCell(r,col).dataValidation={type:'list',allowBlank:false,formulae:['"'+labels.join(',')+'"'],showErrorMessage:true,errorTitle:'Budget Cost Center',error:'Choose a cost center from the list.'};}
+function writeValidation(ws,col,maxRows){for(let r=2;r<=maxRows+1;r++)ws.getCell(r,col).dataValidation={type:'list',allowBlank:false,formulae:['"'+labels().join(',')+'"'],showErrorMessage:true,errorTitle:'Budget Cost Center',error:'Choose a cost center from the list.'};}
 function workbookGuide(info){info.addRow(['Budget cost centers','Select one center for each cost line. Revenue, billing and collections are entered only once for the main budget.']);for(const c of centers)info.addRow([c.group,c.label]);}
-root.ProjectBudgetCostCenters=Object.freeze({centers,key,heading,unassigned,all,labels,options,parse,hasAssigned,enabled,setMode,code,label,validate,rowsFor,summary,writeValidation,workbookGuide});
+root.ProjectBudgetCostCenters=Object.freeze({get centers(){return centers},get shared(){return shared},get labels(){return labels()},get options(){return options()},configure,key,heading,unassigned,all,parse,hasAssigned,enabled,setMode,code,label,validate,rowsFor,summary,writeValidation,workbookGuide});
 })(typeof window==='object'?window:globalThis);

@@ -77,7 +77,7 @@ window.createPrasNativeOrganizationAdmin = ({rpc,feedback,fillSelect,refreshWork
         const row=document.createElement('li');row.textContent=parts.join(' · ');return row;
       }));
     }
-    fillList('#pras-native-organization-departments',(state?.linked_departments??[]).map(row=>[row.name,copy(row.active?'active':'inactive')]));
+    fillList('#pras-native-organization-departments',(state?.linked_departments??[]).map(row=>[row.name,copy(row.active?'active':'inactive'),...(row.costCenters?.length?['Cost centers: '+row.costCenters.map(c=>c.name).join(', ')]:[])]));
     drawLinked();
   }
   function drawLinked(){
