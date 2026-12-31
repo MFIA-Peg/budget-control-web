@@ -123,7 +123,8 @@ function dashboard(host,{rpc,companies}){
     project.innerHTML=opt('','All authorized projects',prefs.project)+ps.map(p=>opt(p.id,p.name,prefs.project)).join('');project.disabled=!ps.length;
    };
    if(!allCompany&&!pd){project.innerHTML=opt('','Choose an authorized department','');project.disabled=true;status.textContent='Choose an authorized department to view its dashboard.';return;}
-   if(projectCache.has(key))renderProjects(projectCache.get(key));
+   if(company.businessModel==='direct_sales'){prefs.project='';project.innerHTML=opt('','Direct Sales · no project budgets','');project.disabled=true;}
+   else if(projectCache.has(key))renderProjects(projectCache.get(key));
    else{
     project.innerHTML=opt('','Loading authorized projects…','');project.disabled=true;
     rpc('project_budget_annual_project_choices',{p_company:co,p_department:pd?Number(pd):null}).then(ps=>{
@@ -161,7 +162,7 @@ function dashboard(host,{rpc,companies}){
   const cell=v=>'<td>'+actualCash(v)+'</td>';
   const row=(label,baseline,secured,posted)=>'<tr><th scope="row">'+label+'</th>'+cell(baseline)+cell(secured)+cell(posted)+'</tr>';
   const scopeLabel=prefs.company?(name(selected[0]||{})+(prefs.department?' · '+(dept.selectedOptions[0]?.textContent||'Department'):' · All authorized departments')):'All authorized companies';
-  const fullScopeLabel=scopeLabel+(prefs.project?' · '+(project.selectedOptions[0]?.textContent||'Project'):'');
+  const fullScopeLabel=scopeLabel+(prefs.company&&selected[0]?.businessModel?(' · '+({direct_sales:'Direct Sales',mixed:'Mixed',project_based:'Project-Based'}[selected[0].businessModel]||'')):'')+(prefs.project?' · '+(project.selectedOptions[0]?.textContent||'Project'):'');
   out.innerHTML='<h3 class="enterprise-scope">'+esc(fullScopeLabel)+' · '+y+'</h3>'+(prefs.project?'<p class="enterprise-empty-note">Project view: annual company and department goals remain at their own level. Compare approved secured project work with posted actual results.</p>':(annualRevenue===null&&annualCost===null)?'<p class="enterprise-empty-note">Approved annual totals are not yet available. Enter department goals in Annual Targets → Department Annual Budget. Company goals are calculated automatically.</p>':'')+(partialCompanyGoal?'<p class="enterprise-empty-note">Company annual goals are accumulated from approved department goals only. The displayed goal totals are partial until all department months are available; coverage and gap remain unavailable until complete.</p>':'')+'<div class="grid enterprise-tiles"><div class="kpi"><span>Annual revenue goal</span><strong>'+actualCash(annualRevenue)+'</strong></div><div class="kpi"><span>Secured revenue plan</span><strong>'+actualCash(securedRevenue)+'</strong></div><div class="kpi"><span>Secured coverage</span><strong>'+(pct===null?'—':pct.toFixed(1)+'%')+'</strong></div><div class="kpi"><span>Remaining revenue gap</span><strong>'+actualCash(gap)+'</strong></div><div class="kpi"><span>Actual cost · imported periods</span><strong>'+actualCash(actual)+'</strong></div></div>'
    +'<h3 class="enterprise-chart-heading">Monthly performance · Target vs Budget vs Actual</h3>'+dashboardCharts(perCompany,y)+costItemsTable(perCompany,!!prefs.project)+monthlyComparison(perCompany,y,!!prefs.project)
    +'<section class="panel"><h3>Financial coverage by lane</h3><div class="table"><table id="three-lane-summary"><thead><tr><th>Metric</th><th>Target</th><th>Budget</th><th>Actual</th></tr></thead><tbody>'

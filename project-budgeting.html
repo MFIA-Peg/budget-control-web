@@ -46,7 +46,7 @@
 <link rel="stylesheet" href="./erp-workflow-demo.css?v=1"><script defer src="./erp-workflow-demo.js?v=5"></script>
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
-<script src="./project-budget-cost-centers.js?v=main-costs-20261228"></script>
+<script src="./project-budget-cost-centers.js?v=shared-centers-20261231"></script>
 <script src="./project-budget-construction.js?v=annual-erp-20261230"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
@@ -55,7 +55,7 @@
 <script src="./project-master-budget.js?v=3"></script>
 <script src="./project-budget-erp.js?v=enterprise-recognized-20261231"></script>
 <script src="./project-budget-annual.js?v=enterprise-20261230"></script>
-<script src="./project-budget-bulk.js?v=2"></script><script src="./project-multiproject.js?v=1"></script><script src="./project-budget-combined.js?v=1"></script><script src="./project-budget-portal.js?v=13"></script><link rel="stylesheet" href="./project-budget-portal.css?v=7">
+<script src="./project-budget-bulk.js?v=2"></script><script src="./project-multiproject.js?v=1"></script><script src="./project-budget-combined.js?v=1"></script><script src="./project-budget-portal.js?v=14"></script><link rel="stylesheet" href="./project-budget-portal.css?v=7">
 <script src="./project-budget-expected-billing.js?v=project-level-budget-20261227"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -592,6 +592,13 @@ function record(workspace){
 const costKeys=Object.keys(groups).filter(k=>k!=='billing');
 const defaultCostKeys=[...costKeys],customCategoryKey=k=>/^custom_(amount|quantity)_[0-9a-f]{32}$/.test(k),amountCategory=k=>/^custom_amount_/.test(k);
 let costCategoryDirectory=[];
+function budgetCompanyProfile(id){return costCategoryDirectory.find(c=>String(c.company_id)===String(id))??liveCatalog?.company_structure?.find(c=>String(c.company_id)===String(id));}
+window.budgetProjectCompanyAllowed=id=>budgetCompanyProfile(id)?.businessModel!=='direct_sales';
+function syncSharedCostCenters(o){
+ const c=budgetCompanyProfile(o?.companyId);
+ CC.configure((c?.centralCostCenters||[]).filter(x=>String(x.departmentId)===String(o?.departmentId||'')),o);
+}
+
 function installCostCatalog(directory){
   costCategoryDirectory=Array.isArray(directory)?directory:[];
   for(const k of [...costKeys])if(customCategoryKey(k)){delete groups[k];delete EXCEL_ALLOWED[k];delete EXCEL_REQ[k];INPUT_TOTAL_GROUPS.delete(k);}
@@ -2622,8 +2629,8 @@ function mountCostCenterWorkspace(){
  const operationsActive=['operations-group','installation','operations'].includes(active);
  const ops='<button type="button" data-budget-center="operations-group" aria-pressed="'+(active==='operations-group')+'" aria-expanded="'+operationsActive+'"><span>Operations &amp; Projects</span>'+badge(count('installation')+count('operations'))+'</button>'+
    '<div class="budget-center-children">'+center('installation','Installation & Execution')+center('operations','Operations & Rental')+'</div>';
- const sidebar=document.createElement('aside');sidebar.className='budget-center-sidebar';sidebar.setAttribute('aria-label','Sub-departments');
- sidebar.innerHTML='<h3>Sub-departments</h3><nav class="budget-center-tree">'+(count(CC.unassigned)||active===CC.unassigned?center(CC.unassigned,CC.label(CC.unassigned)):'')+center('maintenance','Maintenance')+center('workshop','Workshop & Fabrication')+center('department_admin','Department Administration')+ops+'</nav>';
+ const sidebar=document.createElement('aside');sidebar.className='budget-center-sidebar';sidebar.setAttribute('aria-label','Cost Centers');
+ sidebar.innerHTML='<h3>Cost Centers</h3><nav class="budget-center-tree">'+(count(CC.unassigned)||active===CC.unassigned?center(CC.unassigned,CC.label(CC.unassigned)):'')+(CC.shared?CC.centers.map(c=>center(c.code,c.label)).join(''):center('maintenance','Maintenance')+center('workshop','Workshop & Fabrication')+center('department_admin','Department Administration')+ops)+'</nav>';
  const content=document.createElement('div');content.className='budget-center-main';
  if(CC.centers.some(c=>c.code===active)||active===CC.unassigned){
    const strip=document.createElement('nav');strip.className='budget-center-strip';strip.setAttribute('aria-label','Cost elements');strip.innerHTML=keys.map(categoryButton).join('');content.append(strip);
@@ -2707,6 +2714,7 @@ function renderBudgetEditorNavigation(){
  bar.classList.add('budget-editor-actions');w.append(bar);
 }
 function render(){
+  syncSharedCostCenters(inBudgetEditor()?work:null);
   if(!liveReady)return;
   try{document.body.classList.toggle('budget-dashboard-landing',page==='dashboard');renderWorkspace();if(page==='reports'&&allowedReportKinds().length&&costCategoryDirectory.length&&!E('open-annual-detailed-report')){const b=document.createElement('button');b.id='open-annual-detailed-report';b.type='button';b.textContent='Annual Budget Detail';b.onclick=()=>go('annual-report');E('workspace').prepend(b);}mountCostCenterWorkspace();layoutBudgetRecordTables();renderBudgetEditorNavigation();}finally{document.querySelector('main').dataset.guideView=budgetGuideView();}
 }
@@ -3214,9 +3222,9 @@ function budgetSummary(o,unsaved=false){
    return costRow(label,sum.plan,sum.actual,'summary-subtotal')+[...cats].map(([k,v])=>costRow('　　'+(costKeys.includes(k)?costCategoryLabel(o,k):overheadGroups[k]+' (allocation)'),v.plan,v.actual)).join('');
   };
   const installTotal=centerTotal('installation'),runTotal=centerTotal('operations');
-  const centerTable=(sectionTotals.has(CC.unassigned)?centerRows(CC.unassigned):'')+['maintenance','workshop','department_admin'].map(centerRows).join('')+
+  const centerTable=(sectionTotals.has(CC.unassigned)?centerRows(CC.unassigned):'')+(CC.shared?CC.centers.map(c=>centerRows(c.code)).join(''):['maintenance','workshop','department_admin'].map(centerRows).join('')+
     costRow('Operations & Projects (subtotal)',installTotal.plan+runTotal.plan,installTotal.actual+runTotal.actual,'summary-subtotal')+
-    centerRows('installation')+centerRows('operations');
+    centerRows('installation')+centerRows('operations'));
   const meta=[['Budget No.',budgetNumber(o)],['Customer',o.customer],['Project',o.project],['Company',budgetCompany(o)],['Department',o.department],['Client PO',o.po||'Preliminary'],['Status',liveStatus(o)]];
   return '<section aria-label="Budget summary"><div class="budget-summary-meta">'+meta.map(([label,value])=>'<span><strong>'+esc(label)+':</strong> '+esc(value||'—')+'</span>').join('')+'</div>'+
    (unsaved?'<p class="muted">Includes unsaved changes in this editor. Incomplete cost rows without valid dates may not be included.</p>':'')+
@@ -3448,7 +3456,7 @@ function bindLiveRegister(){
 }
 bootLive();
 
-</script><script src="./project-budget-intake.js?v=project-level-budget-20261227"></script>
+</script><script src="./project-budget-intake.js?v=activity-model-20261231"></script>
 <script>
 (()=>{const enhance=window.enhancePortalDropdowns;if(!enhance)return;
  const pending=new Set();let scheduled=false;
