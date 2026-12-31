@@ -87,7 +87,7 @@ function parse(wb,options={}){
   const from=z.start||z.date,to=z.end||z.date;const sheetLabel=names[i]||extraItems[i-10]?.sheet||element;
   if(z.due&&z.due<from)w.push(sheetLabel+' row '+r+': expected payment precedes cost date (prepayment).');
   if(options.start&&from<options.start||options.end&&to>options.end)w.push(sheetLabel+' row '+r+': cost date outside project period; confirm the original date.');
-  if(kind!=='labor'&&kind!=='assets')z.purchaseVatRate=pct(g('Purchase VAT (%)'),'purchase VAT',BC?.group(kind)==='overhead'?0:DEFAULT_PURCHASE_VAT);
+  if(kind===BC?.byName.get('Administrative Salaries')?.key){if(pct(g('Purchase VAT (%)'),'purchase VAT',0)!==0)throw Error('Administrative salaries do not carry purchase VAT');z.purchaseVatRate=0;}else if(kind!=='labor'&&kind!=='assets')z.purchaseVatRate=pct(g('Purchase VAT (%)'),'purchase VAT',BC?.group(kind)==='overhead'?0:DEFAULT_PURCHASE_VAT);
   const sign=JSON.stringify([kind,element,z.job||z.item,from,to,z.qty,z.rate,z.laborRate,z.workers,z.cost,z.monthly]);if(seen.has(sign)&&!present(g('Line Reference')))throw Error('Duplicate cost row; supply a distinct Line Reference for a genuine second cost');seen.add(sign);
   result.costs.push(z);
   const cached=g('Total Cost','Cost','Rentals Cost','Contribution');if(present(cached)){const actual=amount(z);if(money(Number(cached))!==actual)w.push(sheetLabel+' row '+r+': file total '+Number(cached).toFixed(2)+' differs from recalculated '+(actual/100).toFixed(2)+'.');}
@@ -264,7 +264,7 @@ function amounts(r){
  return pos(r.qty,'quantity')*pos(r.rate,'unit rate');
 }
 const amount=r=>money(amounts(r));
-const purchaseTax=(r,base)=>['labor','assets'].includes(r.kind)||r.nonCash?0:Math.round(base*pct(r.purchaseVatRate,'purchase VAT',r.kind==='legacy'?0:DEFAULT_PURCHASE_VAT)/100);
+const purchaseTax=(r,base)=>['labor','assets',BC?.byName.get('Administrative Salaries')?.key].includes(r.kind)||r.nonCash?0:Math.round(base*pct(r.purchaseVatRate,'purchase VAT',r.kind==='legacy'?0:DEFAULT_PURCHASE_VAT)/100);
 function countWork(a,b,pattern){let n=0;for(let i=0;i<days(a,b);i++)if(workday(add(a,i),pattern))n++;return n;}
 function workday(d,pattern){const n=new Date(Date.parse(d)).getUTCDay();return pattern==='Sun–Thu'?n!==5&&n!==6:pattern==='Mon–Fri'?n!==0&&n!==6:true;}
 function datedCosts(r){

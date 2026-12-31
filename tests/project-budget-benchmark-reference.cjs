@@ -9,7 +9,7 @@ require('../project-budget-bulk.js');
 require('../project-budget-combined.js');
 const B=global.ProjectBudgetConstruction,R=global.ProjectBudgetBenchmarks;
 assert.equal(R.items.filter(x=>x.group==='direct').length,12);
-assert.equal(R.items.filter(x=>x.group==='overhead').length,5);
+assert.equal(R.items.filter(x=>x.group==='overhead').length,6);
 const wb=B.build(X,'',false);
 assert(wb.getWorksheet('Rented Equipment'));assert(wb.getWorksheet('Fuel Utilities General Svcs'));
 for(const x of R.items.filter(x=>x.key.startsWith('custom_')&&x.label!=='Transportation & Logistics'||['contract','administrative'].includes(x.key))){
@@ -18,7 +18,7 @@ for(const x of R.items.filter(x=>x.key.startsWith('custom_')&&x.label!=='Transpo
 wb.getWorksheet('Transportation & Logistics').addRow(['Truck','2027-01-02',2,10,0,'1',0]);
 wb.getWorksheet('Materials & Components').addRow(['Material','2027-01-02',2,'EA',10,0,'1',0]);
 wb.getWorksheet('Maintenance & Consumables').addRow(['Maintenance','2027-01-02',2,'EA',10,0,'1',0]);
-const parsed=B.parse(wb,{costCenters:false});assert.deepEqual(parsed.errors,[]);assert.equal(parsed.costs.length,14);
+const parsed=B.parse(wb,{costCenters:false});assert.deepEqual(parsed.errors,[]);assert.equal(parsed.costs.length,15);
 for(const r of parsed.costs)assert.equal(B.amount(r),2000);
 const raw=new X.Workbook();for(let i=0;i<B.names.length;i++)raw.addWorksheet(B.names[i]).addRow(B.headers[i]);
 raw.getWorksheet('2- Logistic Cost').addRow(['Truck','2027-01-02',1,40,0,1,0]);raw.getWorksheet('7- Other Cost').addRow(['Other','2027-01-02',1,'EA',30,0,1,0]);
