@@ -1,7 +1,7 @@
 (function(root){'use strict';
 const esc=v=>String(v??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const headers=['Line ID','Kind','Month','Category Key','Amount SAR','Source Reference','Cost Center Path','Project ID','Order ID'];
-const kinds=['goal_revenue','goal_cost','department_overhead','sales_revenue','sales_cost','project_prepare_revenue','project_prepare_cost'];
+const kinds=['goal_revenue','goal_cost','goal_capital','department_overhead','sales_revenue','sales_cost','project_prepare_revenue','project_prepare_cost'];
 const plain=(cell)=>{const v=cell.value;if(v==null)return '';if(typeof v==='string'||typeof v==='number')return String(v).trim();throw Error('Use plain text or numeric values, not formulas, dates, or links.');};
 function parse(book,company,department,year,workspace){
  const control=book.getWorksheet('Scope'),sheet=book.getWorksheet('Department Budget');if(!control||!sheet)throw Error('Download the current department template.');
@@ -9,7 +9,7 @@ function parse(book,company,department,year,workspace){
  if(sheet.rowCount>1441||sheet.columnCount>9)throw Error('Workbook exceeds permitted dimensions.');
  for(let c=1;c<=headers.length;c++)if(plain(sheet.getRow(1).getCell(c))!==headers[c-1])throw Error('Invalid workbook headers.');
  const rows=[];for(let r=2;r<=sheet.rowCount;r++){const row=sheet.getRow(r),v=headers.map((_,i)=>plain(row.getCell(i+1)));if(v.every(x=>!x))continue;
- const [lineId,kind,month,categoryRaw,amount,sourceRef,centerPath,projectId,orderId]=v;const category=categoryRaw.toLowerCase()==='revenue'?'revenue':root.ProjectBudgetBenchmarks?.byName.get(categoryRaw)?.key||(workspace?.categories||[]).find(x=>x.enabled!==false&&x.label===categoryRaw)?.key||categoryRaw;
+ const [lineId,kind,month,categoryRaw,amount,sourceRef,centerPath,projectId,orderId]=v;const category=categoryRaw==='New Asset Additions (CAPEX)'?'capital_asset_additions':categoryRaw.toLowerCase()==='revenue'?'revenue':root.ProjectBudgetBenchmarks?.byName.get(categoryRaw)?.key||(workspace?.categories||[]).find(x=>x.enabled!==false&&x.label===categoryRaw)?.key||categoryRaw;
  if(!/^[A-Za-z0-9_-]{1,80}$/.test(lineId)||!kinds.includes(kind)||!new RegExp('^'+year+'-(0[1-9]|1[0-2])-01$').test(month)||!category||!sourceRef||!/^\d+(\.\d{1,2})?$/.test(amount)||Number(amount)>9999999999999999)throw Error('Invalid line '+r+'. Check kind, month, category and amount.');
  if(kind.startsWith('project_prepare_')?(!/^\d+$/.test(projectId)||!/^\d+$/.test(orderId)):(projectId||orderId))throw Error('Project/order IDs are required only for project preparation at line '+r+'.');
  rows.push({lineId,kind,month,category,amount,sourceRef,centerPath,projectId:projectId||null,orderId:orderId||null});
@@ -23,9 +23,9 @@ async function template({company,department,year,workspace}){
  w.addRow(headers);w.views=[{state:'frozen',ySplit:1}];w.columns.forEach((x,i)=>x.width=[18,28,18,25,18,36,32,20,20][i]);w.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};w.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF153B61'}};
  for(let r=2;r<=1441;r++){w.getCell(r,2).dataValidation={type:'list',allowBlank:true,formulae:['"'+kinds.join(',')+'"']};w.getCell(r,3).numFmt='@';w.getCell(r,8).numFmt='@';w.getCell(r,9).numFmt='@';}
  h.addRows([['Instructions'],['Use month YYYY-MM-01 as text. Keep Scope unchanged.'],['Each line must have a unique Line ID and unique reference within kind/month/category/center.'],['Use leaf cost center paths only, e.g. Regional/Workshop. Do not enter a parent total as well.'],['goal_revenue / goal_cost are independent annual goals; do not add to secured work.'],['department_overhead / sales_revenue / sales_cost create separate draft schedules.'],['project_prepare_revenue / project_prepare_cost are preparation only: enter exact existing project and order IDs. No secured project budget is created. Use normal project budget/Rawabi editor to confirm detailed costs and submit.'],['Revenue categories use revenue. Cost categories must be enabled.'],['Allowed category keys'],['Key','Name'],['revenue','Revenue']]);
- for(const a of workspace.categories||[])if(a.enabled!==false)h.addRow([a.key??a.category_key,a.label]);
+ for(const a of workspace.categories||[])if(a.enabled!==false)h.addRow([a.key??a.category_key,a.label]);h.addRow(['capital_asset_additions','New Asset Additions (CAPEX)']);
  const end=h.rowCount; // the Revenue row, followed by the authorized cost items
- const first=end-(workspace.categories||[]).filter(a=>a.enabled!==false).length;
+ const first=end-(workspace.categories||[]).filter(a=>a.enabled!==false).length-1;
  b.definedNames.add("'Instructions'!$B$"+first+":$B$"+end,'BudgetCostItems');
  for(let r=2;r<=1441;r++)w.getCell(r,4).dataValidation={type:'list',allowBlank:true,formulae:['BudgetCostItems'],showErrorMessage:true};
  h.columns=[{width:100},{width:50}];c.columns=[{width:25},{width:45}];
