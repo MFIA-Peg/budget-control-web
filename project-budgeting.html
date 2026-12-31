@@ -47,7 +47,7 @@
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-cost-centers.js?v=shared-centers-20261231"></script>
-<script src="./project-budget-benchmarks.js?v=1"></script>
+<script src="./project-budget-benchmarks.js?v=2"></script>
 <script src="./project-budget-construction.js?v=benchmark-20261231"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
@@ -56,7 +56,7 @@
 <script src="./project-master-budget.js?v=3"></script>
 <script src="./project-budget-erp.js?v=benchmark-20261231"></script>
 <script src="./project-budget-annual.js?v=enterprise-20261230"></script>
-<script src="./project-budget-bulk.js?v=3"></script><script src="./project-multiproject.js?v=2"></script><script src="./project-budget-combined.js?v=2"></script><script src="./project-budget-portal.js?v=17"></script><link rel="stylesheet" href="./project-budget-portal.css?v=9">
+<script src="./project-budget-bulk.js?v=3"></script><script src="./project-multiproject.js?v=2"></script><script src="./project-budget-combined.js?v=2"></script><script src="./project-budget-portal.js?v=18"></script><link rel="stylesheet" href="./project-budget-portal.css?v=10">
 <script src="./project-budget-expected-billing.js?v=project-level-budget-20261227"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -671,7 +671,7 @@ function financingMonths(o,lane='plan',asOf=financingToday()){
   return Math.max(1,whole+(addMonth(a,whole)<end?1:0));
 }
 function financedPrincipal(o,lane,base){
-  const directAdmin=(o.data?.[lane]?.administrative||[]).reduce((sum,r)=>sum+money(result('administrative',r,lane)[0]),0);
+  const fundedOverheads=['administrative',window.ProjectBudgetBenchmarks?.byName.get('Government Fees')?.key,window.ProjectBudgetBenchmarks?.byName.get('Rent')?.key].filter(Boolean);const directAdmin=fundedOverheads.reduce((total,k)=>total+(o.data?.[lane]?.[k]||[]).reduce((sum,r)=>sum+money(result(k,r,lane)[0]),0),0);
   return Math.max(0,base+directAdmin+money(base/100*overheadRate(o,lane,'admin')/100));
 }
 function financingSchedule(o,lane,base,asOf=financingToday(),collectionLane=lane){
@@ -3213,8 +3213,8 @@ function budgetSummary(o,unsaved=false){
   const m=budgetSummaryModel(o),amount=v=>v==null?'—':sar(v/100);
   const ratio=v=>v==null?'—':new Intl.NumberFormat('en',{minimumFractionDigits:1,maximumFractionDigits:2}).format(v)+'%';
   const costRow=(label,p,a,kind='')=>'<tr class="'+kind+'"><th scope="row">'+esc(label)+'</th><td>'+esc(amount(p))+'</td><td>'+esc(amount(a))+'</td><td class="'+(a>p?'summary-unfavorable':a<p?'summary-favorable':'')+'">'+esc(amount(a-p))+'</td><td>'+esc(pct(a,p))+'</td></tr>';
-  const refSum=group=>{const a=companyCategoryRows(o).filter(c=>c.benchmark!=null&&(group==='all'||window.ProjectBudgetBenchmarks?.group(c.category_key)===group));return a.length?a.reduce((n,c)=>n+Number(c.benchmark),0):null;};
-  const benchRow=(key,label,p,a,kind='',reference=null)=>{const v=reference??companyCategoryRows(o).find(c=>c.category_key===key)?.benchmark;return costRow(label,p,a,kind).replace('</th>','</th><td>'+esc(v==null?'—':v+'%')+'</td>');};
+  const refSum=group=>{const a=companyCategoryRows(o).filter(c=>c.benchmark!=null&&c.category_key!==window.ProjectBudgetBenchmarks?.byName.get('Finance / Other Costs')?.key&&(group==='all'||window.ProjectBudgetBenchmarks?.group(c.category_key)===group));return a.length?a.reduce((n,c)=>n+Number(c.benchmark),0):null;};
+  const benchRow=(key,label,p,a,kind='',reference=null)=>{const v=reference??companyCategoryRows(o).find(c=>c.category_key===key)?.benchmark;return costRow(label,p,a,kind).replace('</th>','</th><td>'+esc(v==null?'—':v+'%'+(key===window.ProjectBudgetBenchmarks?.byName.get('Finance / Other Costs')?.key?' annual':''))+'</td>');};
   const metric=(label,p,a,r=amount)=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(r(p))+'</td><td>'+esc(r(a))+'</td></tr>';
   const wrap=(heads,body)=>'<div class="budget-summary-table" tabindex="0"><table><thead><tr>'+heads.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
   const sectionTotals=CC.enabled(o)?CC.summary(['plan','actual'].flatMap(l=>costLines(o,l).lines)):new Map();
@@ -3236,7 +3236,7 @@ function budgetSummary(o,unsaved=false){
      [...m.costs].filter(([key])=>costKeys.includes(key)&&key!=='administrative'&&window.ProjectBudgetBenchmarks?.group(key)!=='overhead').sort(([a],[b])=>(window.ProjectBudgetBenchmarks?.order(a)??999)-(window.ProjectBudgetBenchmarks?.order(b)??999)).map(([key,v])=>benchRow(key,costCategoryLabel(o,key)+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
      benchRow(null,'Total Direct Costs',m.direct.plan,m.direct.actual,'summary-subtotal',refSum('direct'))+
      [...m.costs].filter(([key])=>key==='administrative'||!costKeys.includes(key)||window.ProjectBudgetBenchmarks?.group(key)==='overhead').map(([key,v])=>benchRow(key,(costKeys.includes(key)?costCategoryLabel(o,key):overheadGroups[key]+' (allocation)')+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
-     benchRow(null,'Total Project Costs',m.total.plan,m.total.actual,'summary-total',refSum('all')))+
+     benchRow(null,'Total Project Costs',m.total.plan,m.total.actual,'summary-total',null))+
    (m.financingImpact?'<p class="muted">Actual financing through '+esc(m.financingImpact.asOf)+'. Additional financing due to collection delay (already included): <strong>'+esc(amount(m.financingImpact.delay))+'</strong>. On-time cost using the same actual principal and rate: '+esc(amount(m.financingImpact.onTime))+'.</p>':'')+
    (CC.enabled(o)?'<h3>Cost Centers — Budget vs Actual</h3>'+wrap(['Budget cost center / cost element','Estimated','Actual','Variance (SAR)','Variance (%)'],centerTable+costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total')):'')+
    '<h3>Project Profitability</h3>'+wrap(['Metric','Estimated (full project)','Actual (to date)'],

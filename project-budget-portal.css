@@ -72,3 +72,6 @@ body:has(.annual-entry) .portal-brand-watermark{display:none!important}
 .annual-budget-grid input[data-row]{min-width:72px;padding:5px 3px}
 .annual-budget-grid .annual-benchmark input{min-width:65px;width:65px}
 .annual-budget-grid .annual-line-total{min-width:100px;text-align:right}
+.annual-financing-cell input[data-funded]{border-color:#57748c;background:#fff}
+.annual-financing-cell input[data-row]{background:#c0d9f2;color:#13365a;border:none;margin-top:3px;font-weight:600}
+.annual-benchmark small{display:block;margin-top:2px;font-size:10px;color:#fff}

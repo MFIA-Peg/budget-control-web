@@ -256,11 +256,15 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   const lines=[{kind:'revenue',key:'revenue',label:'Revenue',enabled:true},...categories.map(c=>({...c,kind:'cost'}))];
   const index=new Map(rows.map(r=>[[r.kind,r.category,String(r.month).slice(0,10)].join('|'),r]));
   const data=lines.map(l=>({l,entries:months.map((_,i)=>index.get([l.kind,l.key,monthDate(i)].join('|')))}));
-  const tr=data.map(({l,entries},ri)=>{const ref=l.benchmark==null?null:Number(l.benchmark);const paired=entries.flatMap((r,i)=>r&&data[0].entries[i]?[{cost:Number(r.amount),rev:Number(data[0].entries[i].amount)}]:[]);const revenue=paired.reduce((n,r)=>n+r.rev,0),persisted=paired.length&&revenue>0?Math.round(10000*paired.reduce((n,r)=>n+r.cost,0)/revenue)/100:null;const rate=persisted??ref;return '<tr><th scope="row">'+esc(l.label)+'</th><td class="annual-benchmark">'+(ri===0?'100%':edit&&ref!=null?'<input type="number" data-rate="'+ri+'" aria-label="'+esc(l.label+' benchmark (%)')+'" min="0" max="1000" step=".01" value="'+rate+'" title="Saved cost share when available, otherwise reference percentage; adjustable">':'<span data-rate-view="'+ri+'">—</span>')+'</td>'+entries.map((r,i)=>{
+  const isFin=l=>l.key===BC?.byName.get('Finance / Other Costs')?.key;
+  const isRent=l=>l.key===BC?.byName.get('Rent')?.key;
+  const tr=data.map(({l,entries},ri)=>{const financing=isFin(l);const ref=l.benchmark==null?null:Number(l.benchmark);const paired=entries.flatMap((r,i)=>r&&data[0].entries[i]?[{cost:Number(r.amount),rev:Number(data[0].entries[i].amount)}]:[]);const revenue=paired.reduce((n,r)=>n+r.rev,0),persisted=paired.length&&revenue>0?Math.round(10000*paired.reduce((n,r)=>n+r.cost,0)/revenue)/100:null;const savedRates=entries.filter(r=>r?.financeRate!=null).map(r=>Number(r.financeRate));const rate=financing?(savedRates.length?savedRates[0]:ref):(persisted??ref);return '<tr><th scope="row">'+esc(l.label)+'</th><td class="annual-benchmark">'+(ri===0?'100%':edit&&(ref!=null||isRent(l)||financing)?'<input type="number" data-rate="'+ri+'" '+(financing?'data-finance-rate aria-label="Annual financing rate (%)"':'aria-label="'+esc(l.label+' benchmark (%)')+'"')+' min="0" max="1000" step="'+(financing?'.0001':'.01')+'" value="'+esc(rate??'')+'" title="'+(financing?'Annual interest rate; monthly cost is funded amount × annual rate ÷ 1200':'Saved cost share when available, otherwise reference percentage; adjustable')+'">'+(financing?'<small>Annual %</small>':''):'<span data-rate-view="'+ri+'">—</span>')+'</td>'+entries.map((r,i)=>{
     const editable=edit&&(!r?l.enabled!==false:['draft','returned'].includes(r.status));
     const val=r?.amount??'';
     const title=r?(approveLabel[r.status]||r.status):'Not entered';
-    return '<td><input aria-label="'+esc(l.label+' · '+months[i])+'" data-row="'+ri+'" data-month="'+i+'" type="number" min="0" max="9999999999999999.99" step=".01" value="'+esc(val)+'" '+(!editable?'readonly aria-readonly="true"':'')+' title="'+esc(title)+'"'+(r?' data-status="'+esc(r.status)+'"':'')+'></td>';
+    const costInput='<input aria-label="'+esc(l.label+' · '+months[i])+'" data-row="'+ri+'" data-month="'+i+'" type="number" min="0" max="9999999999999999.99" step=".01" value="'+esc(val)+'" '+(!editable||financing?'readonly aria-readonly="true"':'')+' title="'+esc(title)+'"'+(r?' data-status="'+esc(r.status)+'"':'')+'>';
+    if(financing&&!consolidated&&edit)return '<td class="annual-financing-cell"><input type="number" min="0" max="9999999999999999.99" step=".01" aria-label="Funded amount · '+months[i]+'" placeholder="Funding" data-funded="'+i+'" value="'+esc(r?.fundingBasis??'')+'" '+(!editable?'readonly aria-readonly="true"':'')+' title="'+esc(editable?'Actual funded balance for this month (SAR)':title)+'">'+costInput+'</td>';
+    return '<td>'+costInput+'</td>';
    }).join('')+'<td class="annual-line-total" data-total-row="'+ri+'">—</td></tr>';});
   const totalsRow=(label,kind)=>'<tr class="annual-total" data-total-group="'+kind+'"><th scope="row">'+label+'</th><td data-total-rate="'+kind+'">—</td>'+months.map((_,i)=>'<td data-total-kind="'+kind+'" data-month-total="'+i+'">—</td>').join('')+'<td data-year-total="'+kind+'">—</td></tr>';
   const section=label=>'<tr class="annual-group"><th colspan="15">'+label+'</th></tr>';
@@ -270,21 +274,22 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   const body=tr[0]+section('Direct operating costs')+directIndices.map(i=>tr[i]).join('')+totalsRow('Total direct costs','direct')+totalsRow('Gross profit','gross')+section('Overhead costs')+overheadIndices.map(i=>tr[i]).join('')+totalsRow('Total overhead costs','overhead')+(legacyIndices.length?section('Other / historical costs')+legacyIndices.map(i=>tr[i]).join(''):'')+totalsRow('Total costs','cost')+totalsRow('Net profit / (loss)','profit');
   const submitted=rows.filter(r=>r.status==='submitted'),drafts=rows.filter(r=>['draft','returned'].includes(r.status));
   const countText=rows.length?rows.length+' saved monthly amounts · '+drafts.length+' draft/returned · '+submitted.length+' pending · '+rows.filter(r=>r.status==='approved').length+' approved':'No saved amounts for this selection.';
-  editor.innerHTML='<p class="muted">'+(consolidated?'Company total: approved department amounts only. Add or revise goals in the respective department.':'Enter revenue and costs in SAR for January–December. Benchmark rates are adjustable; use Apply benchmarks to calculate monthly costs from entered revenue. Existing drafts change only when you explicitly select Update draft amounts; approved and submitted amounts stay locked. Leave unknown values blank; enter 0 for a confirmed zero.')+'</p><form id="baseline-grid-form"><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th><th scope="col">Benchmark %</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<label><input type="checkbox" id="baseline-update-rates"> Update draft amounts</label><button type="button" id="baseline-apply-rates">Apply benchmarks</button><button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'</div></form>';
+  editor.innerHTML='<p class="muted">'+(consolidated?'Company total: approved department amounts only. Add or revise goals in the respective department.':'Enter revenue and costs in SAR for January–December. Benchmark rates are adjustable; use Apply benchmarks to calculate cost shares from revenue. For Finance / Other Costs, enter the annual rate and each month’s funded amount; the monthly cost is calculated separately. Existing drafts change only when you explicitly select Update draft amounts; approved and submitted amounts stay locked. Leave unknown values blank; enter 0 for a confirmed zero.')+'</p><form id="baseline-grid-form"><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th><th scope="col">Benchmark %</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<label><input type="checkbox" id="baseline-update-rates"> Update draft amounts</label><button type="button" id="baseline-apply-rates">Apply benchmarks</button><button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'</div></form>';
   if(!edit&&!consolidated)say('View only: your role may not enter this budget.');
   const f=$('baseline-grid-form'),ins=[...f.querySelectorAll('input[data-row]')];
   const cells=new Map(ins.map(e=>[e.dataset.row+'|'+e.dataset.month,e]));
+  const financeIndex=data.findIndex(d=>isFin(d.l));const fundingInputs=[...f.querySelectorAll('[data-funded]')];const annualRate=f.querySelector('[data-finance-rate]');const changedFunding=new Set();
   const value=(ri,i)=>{const v=cells.get(ri+'|'+i)?.value;return v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);};
   const tally=vs=>{const provided=vs.filter(v=>v!==null);return provided.length?provided.reduce((a,v)=>a+v,0):null;};
   const moneyCell=(sel,v)=>{f.querySelector(sel).textContent=amount(v);};
   function calculate(){
    const years=data.map((_,ri)=>tally(months.map((_,i)=>value(ri,i))));
    const ratio=(v,r)=>v==null||r==null||r===0?'—':(100*v/r).toFixed(1)+'%';
-   data.forEach((_,ri)=>{moneyCell('[data-total-row="'+ri+'"]',years[ri]);const k=f.querySelector('[data-rate-view="'+ri+'"]');if(k)k.textContent=ratio(years[ri],years[0]);});
+   data.forEach((_,ri)=>{moneyCell('[data-total-row="'+ri+'"]',years[ri]);const k=f.querySelector('[data-rate-view="'+ri+'"]');if(k){const rates=[...new Set(data[ri].entries.filter(r=>r?.financeRate!=null).map(r=>Number(r.financeRate)))];k.textContent=ri===financeIndex?(rates.length===1?rates[0]+'% annual':'—'):ratio(years[ri],years[0]);}});
    const rev=months.map((_,i)=>value(0,i)),indices=data.flatMap((d,i)=>i?[i]:[]);
    const sumIndices=(a,i)=>tally(a.map(j=>value(j,i)));
    const complete=(a,i)=>a.every(j=>data[j].l.enabled===false||value(j,i)!==null);
-   const plannedRate=(idx)=>idx.reduce((n,i)=>{const x=f.querySelector('[data-rate="'+i+'"]');return n+(x&&x.value!==''?Number(x.value):0);},0);
+   const plannedRate=(idx)=>idx.reduce((n,i)=>{const x=f.querySelector('[data-rate="'+i+'"]');return n+(i!==financeIndex&&x&&x.value!==''?Number(x.value):0);},0);
    const referenceRate={direct:plannedRate(directIndices),overhead:plannedRate(overheadIndices),cost:plannedRate(indices)};
    referenceRate.gross=100-referenceRate.direct;referenceRate.profit=100-referenceRate.cost;
    const hasRates=edit&&f.querySelector('[data-rate]')!==null;
@@ -298,14 +303,17 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
    for(const [k,vs] of Object.entries(totals)){
     for(let i=0;i<12;i++)moneyCell('[data-total-kind="'+k+'"][data-month-total="'+i+'"]',vs[i]);
     const v=(k==='profit'||k==='gross')&&!vs.every(x=>x!==null)?null:tally(vs);
-    moneyCell('[data-year-total="'+k+'"]',v);f.querySelector('[data-total-rate="'+k+'"]').textContent=hasRates?referenceRate[k].toFixed(1)+'%':ratio(v,years[0]);
+    moneyCell('[data-year-total="'+k+'"]',v);f.querySelector('[data-total-rate="'+k+'"]').textContent=hasRates&&(k==='direct'||k==='gross')?referenceRate[k].toFixed(1)+'%':ratio(v,years[0]);
    }
   }
-  ins.forEach(el=>el.oninput=()=>{dirty=true;calculate();});f.querySelectorAll('[data-rate]').forEach(el=>el.oninput=calculate);calculate();
+  function computeFin(el){const i=Number(el.dataset.funded);if(el.readOnly)return;const cost=cells.get(financeIndex+'|'+i),r=annualRate?.value;if(!cost||!annualRate)return;const raw=el.value;if(raw===''||r===''){cost.value='';changedFunding.add(i);dirty=true;calculate();return;}if(!el.checkValidity()||!annualRate.checkValidity())return;cost.value=(Math.round(Number(raw)*Number(r)/12)/100).toFixed(2);changedFunding.add(i);dirty=true;calculate();}
+  fundingInputs.forEach(el=>el.oninput=()=>computeFin(el));
+  if(annualRate)annualRate.oninput=()=>{for(const el of fundingInputs)if(el.value!=='')computeFin(el);calculate();};
+  ins.forEach(el=>el.oninput=()=>{dirty=true;calculate();});f.querySelectorAll('[data-rate]:not([data-finance-rate])').forEach(el=>el.oninput=calculate);calculate();
   if($('baseline-apply-rates'))$('baseline-apply-rates').onclick=()=>{
    if(busy||!f.reportValidity())return;
    let n=0;const update=$('baseline-update-rates')?.checked===true;
-   for(const rate of f.querySelectorAll('[data-rate]')){if(rate.value==='')continue;const pct=Number(rate.value);if(!Number.isFinite(pct)||pct<0)continue;
+   for(const rate of f.querySelectorAll('[data-rate]')){if(rate.hasAttribute('data-finance-rate')||rate.value==='')continue;const pct=Number(rate.value);if(!Number.isFinite(pct)||pct<0)continue;
     for(let i=0;i<12;i++){const el=cells.get(rate.dataset.rate+'|'+i),r=value(0,i);if(!el||el.readOnly||(!update&&el.value!=='')||r===null)continue;const next=(Math.round(r*pct)/100).toFixed(2);if(el.value!==next){el.value=next;n++;}}}
    if(n){dirty=true;calculate();}say(n?n+' monthly cost cells calculated. Review and save draft.':'No eligible empty cost cells. Enter monthly revenue first.');
   };
@@ -313,7 +321,15 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   f.onsubmit=async e=>{
    e.preventDefault();if(busy||!edit||!f.reportValidity())return;
    const payload=[];
-   for(const input of ins){if(input.readOnly)continue;const ri=Number(input.dataset.row),i=Number(input.dataset.month),{l,entries}=data[ri],prior=entries[i];const v=input.value;
+   for(const input of ins){const ri=Number(input.dataset.row),i=Number(input.dataset.month),{l,entries}=data[ri],prior=entries[i];const v=input.value;
+    if(isFin(l)){
+      if(!changedFunding.has(i))continue;
+      const funded=fundingInputs.find(el=>Number(el.dataset.funded)===i);
+      if(!funded||funded.readOnly)continue;
+      if(funded.value===''||annualRate?.value===''||v===''){say('Enter a funded amount and annual financing rate, including 0 when intentional.');return;}
+      payload.push({...(prior?{id:prior.id,version:prior.version,sourceRef:prior.sourceRef||''}:{}),departmentId:state.department,kind:l.kind,category:l.key,month:monthDate(i),amount:v,fundingBasis:funded.value,financeRate:annualRate.value});continue;
+    }
+    if(input.readOnly)continue;
     if(v===''){if(prior){say('A saved amount cannot be removed by leaving it blank. Enter a replacement amount, including 0 if intentional.');return;}continue;}
     if(prior&&Number(prior.amount)===Number(v))continue;
     payload.push({...(prior?{id:prior.id,version:prior.version}:{}),departmentId:state.department||null,kind:l.kind,category:l.key,month:monthDate(i),amount:v});
