@@ -156,36 +156,90 @@ function coverageDetail(host,{rpc,companies}){
  q('coverage-company').onchange=()=>load(true);q('coverage-year').onchange=()=>load(true);dept.onchange=()=>load(false);load(true);
 }
 function baseline(host,{rpc,companies,initial,canCreateProject=false}){
- const cs=unique(companies),state={company:String(initial?.company||uid(cs[0]||{})),year:initial?.year||prefs.year,kind:initial?.kind||'company',department:String(initial?.department??'')};let epoch=0;
- host.innerHTML='<section class="panel"><h2>Annual Budget · original baseline</h2><p>No secured project values are included in this baseline.</p><div class="grid"><label class="field">Company<select id="baseline-company">'+cs.map(c=>opt(uid(c),name(c),state.company)).join('')+'</select></label><label class="field">Financial year<input id="baseline-year" type="number" min="2000" max="2100" value="'+esc(state.year)+'"></label></div><p id="baseline-status" role="status"></p><div id="baseline-editor"></div></section>';
- const $=id=>host.querySelector('#'+id),status=$('baseline-status'),editor=$('baseline-editor');
- async function load(){
-  const mark=++epoch;editor.replaceChildren();status.textContent='Loading baseline…';
-  try{
-   const w=await rpc('project_budget_baseline_workspace',{p_company:state.company,p_year:state.year});if(!editor.isConnected||mark!==epoch)return;status.textContent='';
-   const departments=(w.departments||[]),rows=(w.rows||[]).filter(r=>initial?.planId?String(r.id)===String(initial.planId):true);
-   const canEdit=r=>r.departmentId==null?!!(w.canFinance||w.canEditCompany):!!(w.canFinance||departments.find(d=>String(d.id)===String(r.departmentId))?.canEdit);
-   const editing=!!(w.canEditCompany||w.canFinance||departments.some(d=>d.canEdit));
-   const actions=r=>{const names=r.actions||r.allowedActions||(!canEdit(r)?[]:r.status==='draft'||r.status==='returned'?['submit']:r.status==='submitted'&&w.canFinance?['approve','return']:[]);return names.map(a=>'<button type="button" data-baseline-row="'+esc(r.id)+'" data-baseline-action="'+esc(a)+'">'+esc(a)+'</button>').join(' ');};
-   const form=editing?'<form id="baseline-form"><div class="grid"><label class="field">Scope<select name="departmentId">'+(w.canFinance||w.canEditCompany?opt('','Company-wide baseline',state.department):'')+departments.filter(d=>w.canFinance||d.canEdit).map(d=>opt(d.id,d.name,state.department)).join('')+'</select></label><label class="field">Budget type<select name="kind">'+opt('revenue','Revenue goal','revenue')+opt('cost','Cost budget','')+'</select></label><label class="field">Cost category<select name="category">'+opt('revenue','Revenue','revenue')+'</select></label></div><div class="grid">'+Array.from({length:12},(_,i)=>'<label class="field">'+esc(new Date(2020,i,1).toLocaleString('en',{month:'long'}))+'<input type="number" name="month-'+(i+1)+'" min="0" step=".01"></label>').join('')+'</div><button type="submit">Save baseline draft</button></form>':'';
-   editor.innerHTML=form+'<h3>Authorized baseline records</h3><div class="table"><table><thead><tr><th>Scope</th><th>Month</th><th>Type</th><th>Category</th><th>Amount</th><th>Status</th><th></th></tr></thead><tbody>'+rows.map(r=>'<tr><td>'+esc(r.departmentId==null?'Company-wide':departments.find(d=>String(d.id)===String(r.departmentId))?.name||'Department')+'</td><td>'+esc(r.month)+'</td><td>'+esc(r.kind)+'</td><td>'+esc(r.category)+'</td><td>'+cash(r.amount)+'</td><td>'+esc(r.status)+'</td><td>'+actions(r)+'</td></tr>').join('')+'</tbody></table></div>';
-   const f=$('baseline-form');if(f){const es=f.elements;const cat=()=>{es.category.innerHTML=es.kind.value==='revenue'?opt('revenue','Revenue','revenue'):(w.categories||[]).filter(c=>c.enabled!==false&&c.key!=='revenue').map(c=>opt(c.key,c.label,'')).join('');};es.kind.onchange=cat;
-    if(state.kind==='department'&&!state.department){const d=departments.find(d=>d.canEdit||w.canFinance);if(d)es.departmentId.value=String(d.id);}
-    cat();f.onsubmit=async e=>{e.preventDefault();const dept=es.departmentId.value||null,kind=es.kind.value,category=es.category.value;
-      if(!category){status.textContent='Choose a category.';return;}
-      const payload=[];
-      for(let i=1;i<=12;i++){const v=es['month-'+i].value;if(v==='')continue;const month=state.year+'-'+String(i).padStart(2,'0')+'-01';const prior=(w.rows||[]).find(r=>String(r.departmentId??'')===String(dept??'')&&String(r.month).slice(0,10)===month&&r.kind===kind&&r.category===category);
-       if(prior&&!['draft','returned'].includes(prior.status)){status.textContent='An approved or pending baseline already exists for '+month+'. Return it through the approval workflow before editing.';return;}
-       payload.push({...(prior?{id:prior.id,version:prior.version}:{}),departmentId:dept,kind,category,month,amount:v});}
-      if(!payload.length){status.textContent='Enter at least one monthly amount.';return;}
-      const btn=f.querySelector('button');btn.disabled=true;
-      try{await rpc('project_budget_baseline_save',{p_company:state.company,p_year:state.year,p_rows:payload,p_force_draft:true});await load();status.textContent='Baseline draft saved.';}catch(err){status.textContent=err.message;btn.disabled=false;}
-    };}
-   if(editing&&window.ProjectBudgetCombined){const combined=document.createElement('section');combined.id='baseline-combined-import';editor.append(combined);window.ProjectBudgetCombined.mount(combined,{rpc,company:state.company,year:state.year,workspace:w,canCreateProject,onSaved:async()=>{await load();status.textContent='Department workbook drafts saved. Return to Estimated Budgets to review each individually.';}});}
-   editor.querySelectorAll('[data-baseline-action]').forEach(b=>b.onclick=async()=>{const r=rows.find(x=>String(x.id)===b.dataset.baselineRow),action=b.dataset.baselineAction;if(!r)return;const reason=action==='return'?prompt('Enter return reason'):'';if(reason===null)return;b.disabled=true;try{await rpc('project_budget_baseline_action',{p_company:state.company,p_id:r.id,p_version:r.version,p_action:action,p_reason:reason});await load();status.textContent='Baseline action complete.';}catch(err){status.textContent=err.message;b.disabled=false;}});
-  }catch(err){if(mark===epoch&&editor.isConnected)status.textContent=err.message||'Baseline not available.';}
+ const cs=unique(companies),months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ const requested=String(initial?.company??'');
+ const state={company:cs.some(c=>uid(c)===requested)?requested:uid(cs[0]||{}),year:Number(initial?.year||prefs.year),kind:initial?.kind==='department'||(initial?.department!=null&&initial.department!=='')?'department':'company',department:String(initial?.department??'')};
+ let epoch=0,dirty=false,busy=false,workspace=null;
+ const amount=v=>v==null?'—':new Intl.NumberFormat('en-SA',{minimumFractionDigits:2,maximumFractionDigits:2}).format(v);
+ const approveLabel={draft:'Draft',returned:'Returned',submitted:'Pending approval',approved:'Approved'};
+ host.innerHTML='<section class="panel annual-entry"><h2>'+(state.kind==='department'?'Department Annual Budget':'Company Annual Budget')+'</h2><div class="grid"><label class="field">Company<select id="baseline-company">'+cs.map(c=>opt(uid(c),name(c),state.company)).join('')+'</select></label><label class="field">Financial year<input id="baseline-year" type="number" min="2000" max="2100" step="1" value="'+esc(state.year)+'"></label><label class="field" id="baseline-department-field"'+(state.kind==='company'?' hidden':'')+'>Department<select id="baseline-department"></select></label></div><p id="baseline-status" role="status" aria-live="polite"></p><div id="baseline-editor"></div></section>';
+ const $=id=>host.querySelector('#'+id),status=$('baseline-status'),editor=$('baseline-editor'),dept=$('baseline-department');
+ const say=t=>{status.textContent=t;};
+ const monthDate=i=>state.year+'-'+String(i+1).padStart(2,'0')+'-01';
+ const matches=r=>String(r.departmentId??'')===state.department;
+ const canEditScope=w=>state.kind==='company'?!!(w.canFinance||w.canEditCompany):!!(w.canFinance||w.departments?.find(d=>String(d.id)===state.department)?.canEdit);
+ function confirmDiscard(){return !dirty||confirm('Discard unsaved annual budget changes?');}
+ function draw(w){
+  const ds=w.departments||[];
+  if(state.kind==='department'){
+   if(!ds.some(d=>String(d.id)===state.department))state.department='';
+   dept.innerHTML=opt('','Select department',state.department)+ds.map(d=>opt(d.id,d.name+(d.canEdit||w.canFinance?'':' · View only'),state.department)).join('');
+   dept.disabled=!ds.length;
+   if(!state.department){editor.innerHTML='<p>Select the department whose annual budget you want to prepare.</p>';return;}
+  }else state.department='';
+  const rows=(w.rows||[]).filter(matches);
+  const edit=canEditScope(w);
+  const categories=(w.categories||[]).filter(c=>c.key!=='revenue'&&(c.enabled!==false||rows.some(r=>r.kind==='cost'&&r.category===c.key)));
+  const known=new Set(categories.map(c=>c.key));
+  for(const r of rows)if(r.kind==='cost'&&!known.has(r.category)){known.add(r.category);categories.push({key:r.category,label:r.category,enabled:false});}
+  const lines=[{kind:'revenue',key:'revenue',label:'Revenue goal',enabled:true},...categories.map(c=>({...c,kind:'cost'}))];
+  const index=new Map(rows.map(r=>[[r.kind,r.category,String(r.month).slice(0,10)].join('|'),r]));
+  const data=lines.map(l=>({l,entries:months.map((_,i)=>index.get([l.kind,l.key,monthDate(i)].join('|')))}));
+  const tr=data.map(({l,entries},ri)=>'<tr><th scope="row">'+esc(l.label)+'</th>'+entries.map((r,i)=>{
+    const editable=edit&&(!r?l.enabled!==false:['draft','returned'].includes(r.status));
+    const val=r?.amount??'';
+    const title=r?(approveLabel[r.status]||r.status):'Not entered';
+    return '<td><input aria-label="'+esc(l.label+' · '+months[i])+'" data-row="'+ri+'" data-month="'+i+'" type="number" min="0" max="9999999999999999.99" step=".01" value="'+esc(val)+'" '+(!editable?'readonly aria-readonly="true"':'')+' title="'+esc(title)+'"'+(r?' data-status="'+esc(r.status)+'"':'')+'></td>';
+   }).join('')+'<td class="annual-line-total" data-total-row="'+ri+'">—</td></tr>').join('');
+  const totalsRow=(label,kind)=>'<tr class="annual-total"><th>'+label+'</th>'+months.map((_,i)=>'<td data-total-kind="'+kind+'" data-month-total="'+i+'">—</td>').join('')+'<td data-year-total="'+kind+'">—</td></tr>';
+  const submitted=rows.filter(r=>r.status==='submitted'),drafts=rows.filter(r=>['draft','returned'].includes(r.status));
+  const countText=rows.length?rows.length+' saved monthly amounts · '+drafts.length+' draft/returned · '+submitted.length+' pending · '+rows.filter(r=>r.status==='approved').length+' approved':'No saved amounts for this selection.';
+  editor.innerHTML='<p class="muted">Enter amounts in SAR for January–December. Leave unknown values blank, enter 0 for a confirmed zero. Totals reflect entered amounts only. Approved and submitted amounts are locked.</p><form id="baseline-grid-form"><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+tr+totalsRow('Total costs','cost')+totalsRow('Profit / (loss)','profit')+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'</div></form>';
+  if(!edit)say('View only: your role may not enter this budget.');
+  const f=$('baseline-grid-form'),ins=[...f.querySelectorAll('input[data-row]')];
+  const value=(ri,i)=>{const v=ins[ri*12+i]?.value;return v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);};
+  const tally=vs=>{const provided=vs.filter(v=>v!==null);return provided.length?provided.reduce((a,v)=>a+v,0):null;};
+  const moneyCell=(sel,v)=>{f.querySelector(sel).textContent=amount(v);};
+  function calculate(){
+   data.forEach((_,ri)=>moneyCell('[data-total-row="'+ri+'"]',tally(months.map((_,i)=>value(ri,i)))));
+   const costTotals=months.map((_,i)=>tally(data.slice(1).map((d,j)=>value(j+1,i))));
+   // Profit requires a supplied revenue and every enabled cost item's input.
+   const profits=months.map((_,i)=>{const rev=value(0,i),costs=data.slice(1).map((d,j)=>({d,v:value(j+1,i)})).filter(x=>x.d.l.enabled!==false||x.v!==null);return rev===null||costs.some(x=>x.v===null)?null:rev-(costTotals[i]??0);});
+   for(let i=0;i<12;i++){moneyCell('[data-total-kind="cost"][data-month-total="'+i+'"]',costTotals[i]);moneyCell('[data-total-kind="profit"][data-month-total="'+i+'"]',profits[i]);}
+   moneyCell('[data-year-total="cost"]',tally(costTotals));moneyCell('[data-year-total="profit"]',profits.every(v=>v!==null)?tally(profits):null);
+  }
+  ins.forEach(el=>el.oninput=()=>{dirty=true;calculate();});calculate();
+  function setBusy(v){busy=v;f.querySelectorAll('button').forEach(b=>b.disabled=v);$('baseline-company').disabled=v;$('baseline-year').disabled=v;dept.disabled=v;}
+  f.onsubmit=async e=>{
+   e.preventDefault();if(busy||!edit||!f.reportValidity())return;
+   const payload=[];
+   for(const input of ins){if(input.readOnly)continue;const ri=Number(input.dataset.row),i=Number(input.dataset.month),{l,entries}=data[ri],prior=entries[i];const v=input.value;
+    if(v===''){if(prior){say('A saved amount cannot be removed by leaving it blank. Enter a replacement amount, including 0 if intentional.');return;}continue;}
+    if(prior&&Number(prior.amount)===Number(v))continue;
+    payload.push({...(prior?{id:prior.id,version:prior.version}:{}),departmentId:state.department||null,kind:l.kind,category:l.key,month:monthDate(i),amount:v});
+   }
+   if(!payload.length){say('No new or changed amounts to save.');return;}
+   setBusy(true);try{await rpc('project_budget_baseline_save',{p_company:state.company,p_year:state.year,p_rows:payload,p_force_draft:true});dirty=false;await load();say('Annual budget draft saved. Submit when ready.');}catch(err){say(err.message||'Save failed.');}finally{if(f.isConnected)setBusy(false);else{busy=false;$('baseline-company').disabled=false;$('baseline-year').disabled=false;dept.disabled=false;}}
+  };
+  async function action(which,items){
+   if(busy)return;if(dirty){say('Save your changes before submitting or approving.');return;}
+   let reason='';if(which==='return'){reason=prompt('Reason for returning pending annual amounts');if(!reason?.trim())return;}
+   setBusy(true);try{await rpc('project_budget_baseline_scope_action',{p_company:state.company,p_year:state.year,p_department:state.department?Number(state.department):null,p_rows:items.map(r=>({id:r.id,version:r.version})),p_action:which,p_reason:reason});dirty=false;await load();say('Annual budget action completed.');}catch(err){say(err.message||'Action failed.');}finally{if(f.isConnected)setBusy(false);else{busy=false;$('baseline-company').disabled=false;$('baseline-year').disabled=false;dept.disabled=false;}}
+  }
+  if($('baseline-submit'))$('baseline-submit').onclick=()=>action('submit',drafts);
+  if($('baseline-approve'))$('baseline-approve').onclick=()=>action('approve',submitted);
+  if($('baseline-return'))$('baseline-return').onclick=()=>action('return',submitted);
+  if(edit&&state.kind==='department'&&window.ProjectBudgetCombined){const combined=document.createElement('section');combined.id='baseline-combined-import';editor.append(combined);window.ProjectBudgetCombined.mount(combined,{rpc,company:state.company,year:state.year,workspace:w,canCreateProject,onSaved:async()=>{dirty=false;await load();say('Department workbook drafts saved.');}});}
  }
- $('baseline-company').onchange=e=>{state.company=e.target.value;state.department='';load();};$('baseline-year').onchange=e=>{const y=Number(e.target.value);if(Number.isInteger(y)&&y>=2000&&y<=2100){state.year=y;load();}else status.textContent='Choose a valid year.';};if(cs.length)load();else status.textContent='No authorized companies.';
+ async function load(){
+  const mark=++epoch;editor.replaceChildren();say('Loading annual budget…');
+  try{const w=await rpc('project_budget_baseline_workspace',{p_company:state.company,p_year:state.year});if(!editor.isConnected||mark!==epoch)return;workspace=w;say('');draw(w);}
+  catch(err){if(mark===epoch&&editor.isConnected)say(err.message||'Annual budget not available.');}
+ }
+ $('baseline-company').onchange=e=>{if(busy||!confirmDiscard()){e.target.value=state.company;return;}dirty=false;state.company=e.target.value;state.department='';load();};
+ $('baseline-year').onchange=e=>{const y=Number(e.target.value);if(busy||!Number.isInteger(y)||y<2000||y>2100||!confirmDiscard()){e.target.value=state.year;return;}dirty=false;state.year=y;load();};
+ dept.onchange=e=>{if(busy||!confirmDiscard()){e.target.value=state.department;return;}dirty=false;state.department=e.target.value;say('');if(workspace)draw(workspace);};
+ if(cs.length)load();else{say('No authorized companies were returned. Annual budget access must be checked.');$('baseline-company').disabled=true;dept.disabled=true;}
 }
 function register(host,{rpc,companies,openPlan}){
  const cs=unique(companies);host.innerHTML='<h3>Company, department and sales plans</h3><div class="grid"><label class="field">Financial year<input id="combined-register-year" type="number" min="2000" max="2100" value="'+prefs.year+'"></label><label class="field">Company<select id="combined-register-company">'+opt('','All authorized companies',prefs.company)+cs.map(c=>opt(uid(c),name(c),prefs.company)).join('')+'</select></label></div><div id="combined-register-plans" role="status"></div>';
