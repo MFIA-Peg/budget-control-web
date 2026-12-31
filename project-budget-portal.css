@@ -117,3 +117,7 @@ body:has(.annual-entry) .portal-brand-watermark{display:none!important}
 .annual-financing-cell .annual-money-display{margin-top:1px}
 .annual-finance-analysis .annual-money-field{display:grid}
 .annual-finance-analysis .annual-money-field>input{width:100%}
+
+.annual-save-status:not([hidden]){margin:7px 0 0;padding:7px 10px;border-radius:5px;border:1px solid #b5c9db;background:#edf5fc;color:#183d60;font-weight:650}
+.annual-save-status[data-tone=error]{background:#fff0f0;color:#9b202a;border-color:#e19fa6}
+.annual-save-status[data-tone=success]{background:#e5f6ee;color:#145438;border-color:#9ecdb6}
