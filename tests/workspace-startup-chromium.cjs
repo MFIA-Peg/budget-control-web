@@ -57,7 +57,7 @@ const origin='https://mock-budget.test';
      const creator=mode==='creator-pricing';
      const access={can_enter:true,scoped_assignment:true,scoped_finance:!creator,scoped_review:creator,scoped_technical:creator,scoped_issue:creator,permissions:{can_enter:creator,can_add:creator,can_edit:creator,can_submit:creator,can_read:false,can_review:creator,can_approve:!creator,can_issue:creator}};
      const model={
-      budget_v2_access:{system_admin:false,can_view:false},budget_v2_pricing_access:access,
+      budget_v2_access:{active_account:true,system_admin:false,can_view:false},budget_v2_pricing_access:access,
       budget_v2_current_user_name:{display_name:'Synthetic user'},budget_v2_pricing_finance_role_mode_access:false,budget_v2_pricing_finance_delete_access:false,
       budget_v2_pricing_line_inbox_stages:creator?['creator','project','purchasing','issue']:['finance'],
       budget_v2_pricing_master_data:{customers:[],projects:[],departments:[],orders:[]},budget_v2_pricing_categories:[],budget_v2_pricing_tender_catalog:{items:[],suppliers:[],item_groups:[],orders:[]},

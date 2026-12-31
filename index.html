@@ -164,7 +164,7 @@ main#workspace:is([data-view="project-plans"],[data-view="project-actuals"]) :is
 </form>
 <p id="first-login-error" role="alert"></p>
 </section>
-<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=budget-controller-20261230" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage customer, project, client purchase order and beneficiary master data.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="workflow-monitor-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">WM</span><strong>Workflow Monitoring</strong><small>Pending work, responsible employees and waiting times across authorized workspaces.</small><span class="module-access">Finance Manager · Read only</span></button></div></section>
+<section id="module-hub" hidden aria-label="Available workspaces"><div class="module-heading"><h2>Choose a Workspace</h2><p>Only workspaces assigned to your account are available.</p><p id="workspace-discovery-note" role="status" hidden></p><button type="button" id="workspace-discovery-retry" hidden>Retry loading workspaces</button></div><div class="module-grid"><a id="project-budgeting-live-module" class="module-card" href="./project-budgeting.html?v=budget-controller-20261230" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PB</span><strong>Project Budgeting</strong><small>Shared project estimates, billing, collections, costs and reports.</small><span class="module-access">Authorized access</span></a><button id="pricing-module" class="module-card pricing" type="button" hidden><span class="module-mark" aria-hidden="true">P</span><strong>Supplier Pricing</strong><small>Compare item prices, payment terms and prepare supplier decisions for approval.</small><span class="module-access">Authorized access</span></button><button id="shared-history-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">H</span><strong>Shared Data</strong><small>Manage customer, project, client purchase order and beneficiary master data.</small><span class="module-access">Shared registers</span></button><a id="pras-module" class="module-card" href="./payments-management.html" style="text-decoration:none" hidden><span class="module-mark" aria-hidden="true">PMT</span><strong>Payments Management (PRAS)</strong><small>Payment requests, approvals and treasury operations.</small><span class="module-access">Authorized access</span></a><button id="workflow-monitor-module" class="module-card" type="button" hidden><span class="module-mark" aria-hidden="true">WM</span><strong>Workflow Monitoring</strong><small>Pending work, responsible employees and waiting times across authorized workspaces.</small><span class="module-access">Finance Manager · Read only</span></button></div></section>
 <section id="workflow-monitoring" hidden aria-label="Workflow Monitoring"></section>
 <section id="assigned-workspace-entry" hidden aria-labelledby="assigned-workspace-title">
  <h2 id="assigned-workspace-title" tabindex="-1">Workspace</h2>
@@ -788,6 +788,7 @@ async function openSession(){
  if(!(await openWorkspaceLogin()))return;
  resetMonitorControls();
  const access=await rpc('access',{});
+ if(access.active_account!==true){const error=new Error('This user account is not active. Contact System Administration.');error.code='workspace_access_denied';throw error;}
  if(access.system_admin===true){
   currentAccess=access;
   currentScopedSharedData=false;
@@ -799,27 +800,22 @@ async function openSession(){
   return;
  }
  // Independent, authenticated workspace discovery: wait once before painting any card.
- const [pricing,assigned,legacyShared,scopedShared,projectManager,poIssuer,pras,scopedBudget,monitorAvailable]=await rpc('workspace_home_discovery',{}).then(result=>{if(!Array.isArray(result)||result.length!==9)throw Error('Invalid discovery response');return result;}).catch(()=>Promise.all([
-  rpc('pricing_access',{}).catch(()=>({can_enter:false})),
-  rpc('my_pricing_assignments',{}).catch(()=>[]),
-  rpc('shared_history_access',{}).catch(()=>false),
-  rpc('scoped_shared_data',{p_register:'access'}).catch(()=>false),
-  rpc('pricing_project_manager_access',{}).catch(()=>false),
-  rpc('pricing_line_inbox_access',{}).catch(()=>false),
-  rpc('pras_access',{}).then(value=>value===true).catch(()=>false),
-  access.can_view ? Promise.resolve(false) : request(session,'/rest/v1/rpc/project_budget_catalog',{}).then(value=>value?.access?.can_view===true).catch(()=>false),
-  rpc('workflow_monitoring_access',{}).then(value=>value===true).catch(()=>false)
- ]));
+ let incomplete=false;
+ const defaults=[{can_enter:false},[],false,false,false,false,false,false,false];
+ const [pricing,assigned,legacyShared,scopedShared,projectManager,poIssuer,pras,scopedBudget,monitorAvailable]=await rpc('workspace_home_discovery',{}).then(result=>{if(!Array.isArray(result)||result.length!==9)throw Error('Invalid discovery response');return result;}).catch(async()=>{
+  const results=await Promise.allSettled([
+   rpc('pricing_access',{}),rpc('my_pricing_assignments',{}),rpc('shared_history_access',{}),rpc('scoped_shared_data',{p_register:'access'}),
+   rpc('pricing_project_manager_access',{}),rpc('pricing_line_inbox_access',{}),rpc('pras_access',{}),
+   access.can_view?Promise.resolve(true):request(session,'/rest/v1/rpc/project_budget_home_access',{}),rpc('workflow_monitoring_access',{})
+  ]);
+  incomplete=results.some(r=>r.status==='rejected');
+  return results.map((r,i)=>r.status==='fulfilled'?r.value:defaults[i]);
+ });
  currentWorkspaceEntries=Array.isArray(assigned)?assigned:[];
  byId('assigned-workspace-entry').hidden=true;
  currentScopedSharedData=scopedShared===true;
  const sharedHistory=legacyShared===true||currentScopedSharedData;
  const budgetAvailable=access.can_view||scopedBudget||hasAssignedWorkspace('budget');
- if(!access.finance_admin&&!access.system_admin&&!budgetAvailable&&!pricing.can_enter&&!sharedHistory&&!projectManager&&!poIssuer&&!pras&&!monitorAvailable&&!currentWorkspaceEntries.length){
-  const error=new Error('This account has no active workspace permission.');
-  error.code='workspace_access_denied';
-  throw error;
- }
  currentAccess=access;currentPricingAccess=pricing;currentSharedHistory=sharedHistory===true;
  currentMonitorAccess=monitorAvailable===true;byId('workflow-monitor-module').hidden=!currentMonitorAccess;
  const budgetCard=byId('project-budgeting-live-module');
@@ -841,7 +837,12 @@ async function openSession(){
  byId('workspace').dataset.view='module-hub';
  login.hidden=true;byId('sign-in-label').hidden=true;
  byId('logout').hidden=false;byId('workspace-home').hidden=false;
- status.textContent='Signed in. Choose a workspace.';
+ const anyWorkspace=budgetAvailable||!!currentPricingDestination||sharedHistory||pras||hasAssignedWorkspace('pras')||currentMonitorAccess;
+ const note=byId('workspace-discovery-note'),retry=byId('workspace-discovery-retry');
+ note.hidden=!incomplete&&!!anyWorkspace;retry.hidden=!incomplete;
+ note.textContent=incomplete?'Your identity is verified. Some workspace permissions could not be loaded. Retry to reconnect.':!anyWorkspace?'Your account is active, but no workspace is assigned. Contact System Administration.':'';
+ retry.onclick=()=>void run(retry,openSession);
+ status.textContent=anyWorkspace?'Signed in. Choose a workspace.':'Signed in.';
  monitorControls();
  const requested=new URL(location.href);
  const requestedView=requested.searchParams.get('view');
