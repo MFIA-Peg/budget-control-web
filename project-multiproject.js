@@ -22,7 +22,7 @@ function index(book,company,department,year){
  return rows;
 }
 function block(book,slot,B){
- const allowed=[...B.names,B.combinedAssetName,'Budget Summary','Unit Rates','S Curve','Instructions'];
+ const allowed=[...(B.recognizedNames||B.names),B.combinedAssetName,'Budget Summary','Unit Rates','S Curve','Instructions'];
  const worksheets=book.worksheets.filter(w=>w.name.startsWith(slot+' ')).map(w=>{const name=w.name.slice(slot.length+1);if(!allowed.includes(name)||w.rowCount>2001)throw Error('Invalid or oversized worksheet '+w.name);return{name,rowCount:w.rowCount,getRow:r=>w.getRow(r)};});
  return{worksheets};
 }

@@ -43,3 +43,9 @@ body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
 .enterprise-cost-items td,.enterprise-cost-items th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .enterprise-cost-items tfoot{background:#e9f1f8;font-weight:700}
 .enterprise-cost-items th[scope=row]{text-align:left}
+.annual-budget-grid table{min-width:1820px}
+.annual-budget-grid .annual-benchmark input{width:76px;min-width:76px}
+.annual-budget-grid .annual-benchmark{white-space:nowrap;text-align:center}
+.annual-budget-grid .annual-group th{background:#254d6f;color:#fff;text-align:left;font-weight:650;padding:7px 10px}
+.annual-budget-grid .annual-total th[scope=row]{background:#e9f1f8}
+.annual-budget-grid .annual-total td[data-year-total=profit],.annual-budget-grid .annual-total td[data-year-total=gross]{color:#134e4a}

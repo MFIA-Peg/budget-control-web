@@ -47,15 +47,16 @@
 
 <script src="./project-budget-commercial.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-cost-centers.js?v=shared-centers-20261231"></script>
-<script src="./project-budget-construction.js?v=annual-erp-20261230"></script>
+<script src="./project-budget-benchmarks.js?v=1"></script>
+<script src="./project-budget-construction.js?v=benchmark-20261231"></script>
 <script src="./project-budgeting-rental.js?v=project-level-budget-20261227"></script>
 <script src="./project-budgeting-rental-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle.js?v=project-level-budget-20261227"></script>
 <script src="./project-budget-lifecycle-ui.js?v=project-level-budget-20261227"></script>
 <script src="./project-master-budget.js?v=3"></script>
-<script src="./project-budget-erp.js?v=enterprise-recognized-20261231"></script>
+<script src="./project-budget-erp.js?v=benchmark-20261231"></script>
 <script src="./project-budget-annual.js?v=enterprise-20261230"></script>
-<script src="./project-budget-bulk.js?v=2"></script><script src="./project-multiproject.js?v=1"></script><script src="./project-budget-combined.js?v=1"></script><script src="./project-budget-portal.js?v=14"></script><link rel="stylesheet" href="./project-budget-portal.css?v=7">
+<script src="./project-budget-bulk.js?v=3"></script><script src="./project-multiproject.js?v=2"></script><script src="./project-budget-combined.js?v=2"></script><script src="./project-budget-portal.js?v=15"></script><link rel="stylesheet" href="./project-budget-portal.css?v=8">
 <script src="./project-budget-expected-billing.js?v=project-level-budget-20261227"></script>
 <style>
 :root{font:15px/1.55 system-ui,sans-serif;color:#132742;background:#f1f5f9}*{box-sizing:border-box}body{margin:0}header{color:white;background:#112b47;padding:20px clamp(16px,1.6vw,28px);display:flex;align-items:center;justify-content:space-between;gap:15px}h1{font-size:22px;margin:0}header small{color:#c1d1e2}.badge{font-size:.8rem;border:1px solid #ffffff50;padding:4px 10px;border-radius:15px;white-space:nowrap}main{max-width:none;width:100%;margin:auto;padding:clamp(12px,1.6vw,28px)}.intro{margin:0 0 16px;color:#465e76}.layout{display:grid;grid-template-columns:253px minmax(0,1fr);gap:18px}.panel{background:white;border:1px solid #dce5ee;border-radius:12px;padding:19px;margin-bottom:15px;box-shadow:0 2px 5px #12263f08}nav{align-self:start}h2{font-size:19px;margin:0 0 8px}h3{font-size:15px;margin:0 0 10px}p{margin:0 0 12px}button,input,select{font:inherit}button{cursor:pointer;border:1px solid #acc2d9;background:#f4f8fc;color:#163c63;border-radius:7px;padding:8px 11px;font-weight:650}button:hover{background:#e5f0fb}button:focus-visible,input:focus-visible,select:focus-visible{outline:3px solid #2b73cd;outline-offset:2px}nav button{width:100%;text-align:left;margin:0 0 5px}nav .sub button{font-size:.9rem;border-color:transparent;background:white;margin-left:8px;width:calc(100% - 8px)}nav .sub button:hover{background:#edf5ff}button[aria-pressed=true],nav .sub button[aria-pressed=true]{background:#18518a;color:white;border-color:#18518a}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:12px}.field{display:grid;gap:4px;align-content:start;font-weight:650;font-size:.9rem}.field input,.field select{width:100%;min-height:39px;background:#fff;border:1px solid #aabed3;border-radius:6px;padding:6px 8px;color:#142e48;font-weight:400}.field input[type=number]{text-align:center}.muted{color:#48617a;font-size:.9em}.actions{display:flex;flex-wrap:wrap;gap:8px;align-items:center}.row{background:#f6f9fc;border:1px solid #dce5ef;border-radius:8px;margin-top:12px;padding:13px}.rowhead{display:flex;justify-content:space-between;gap:10px;align-items:center;margin-bottom:7px}.amount{font-variant-numeric:tabular-nums;font-weight:700;color:#0d5579}.totals{background:#eaf3ff;border-left:4px solid #216cb0;padding:10px 12px;margin-top:13px}.danger{color:#a02b33}table{border-collapse:collapse;width:100%;font-variant-numeric:tabular-nums}th,td{text-align:left;border-bottom:1px solid #d7e3f0;padding:7px 10px}td:not(:first-child),th:not(:first-child){text-align:right}.table{overflow:auto}.repeat{margin:12px 0}footer{margin:8px 0;color:#526982;font-size:.85em}@media(max-width:760px){.layout{grid-template-columns:minmax(0,1fr)}main{padding:12px}.panel{padding:12px}.grid{grid-template-columns:repeat(auto-fit,minmax(150px,1fr))}}
@@ -240,7 +241,7 @@
 <script>
 'use strict';
 const E=id=>document.getElementById(id), M=new Intl.NumberFormat('en-SA',{minimumFractionDigits:2,maximumFractionDigits:2}), sar=v=>M.format(v)+' SAR';
-const groups={materials:'Materials Used',labor:'Direct Labor',equipment:'Rented Machinery & Equipment',services:'Logistics & Other Services',contract:'Subcontractors',assets:'Project Assets',supplies:'Tools, Safety & Consumables',administrative:'Administrative & General Costs',billing:'Billing & Collections'};
+const groups={materials:'Materials & Components',labor:'Manpower & Labor',equipment:'Rented Equipment',services:'Legacy Logistics & Other Services',contract:'Subcontractors',assets:'Asset Depreciation (non-cash)',supplies:'Maintenance / Consumables',administrative:'Corporate / Admin Overhead',billing:'Billing & Collections'};
 const projects=['Build & Operate / Monthly Rental','Industrial Construction & Fabrication','Local or Imported Supply','Technical Services'];
 let page='dashboard',section='header';
 let importCompanies=[],annualPortalInitial={},annualDirectoryError='';
@@ -708,7 +709,7 @@ function lineMonths(key,r,lane){
 function costLines(order,lane){
   const direct=[];
   for(const key of costKeys)for(const r of order.data[lane][key]||[]) for(const part of lineMonths(key,r,lane))direct.push({order,key,r,lane,...part});
-  const base=direct.reduce((sum,row)=>sum+(row.key==='administrative'?0:row.cents),0), weights=direct.map(p=>p.key==='administrative'?0:p.cents);
+  const isOverhead=k=>k==='administrative'||window.ProjectBudgetBenchmarks?.group(k)==='overhead';const base=direct.reduce((sum,row)=>sum+(isOverhead(row.key)?0:row.cents),0), weights=direct.map(p=>isOverhead(p.key)?0:p.cents);
   const allocated=[];
   for(const key of Object.keys(overheadGroups)){
     const append=(target,chargeDate='')=>splitCents(target,direct,chargeDate?direct.map(d=>d.cents):weights).forEach((p,i)=>{if(p.cents){
@@ -917,12 +918,12 @@ const ACTUAL_BILL_HEADERS=[['ref','Budget Reference'],['kind','Transaction Type'
 const ACTUAL_TABS=ESTIMATE_TABS.filter(([key])=>key!=='billing').map(([key,name,fields])=>[key,name,['movementType','lineRef',...(fields.includes('date')?fields:[...fields.slice(0,1),'date',...fields.slice(1)]).filter(k=>k!=='lineRef')]]);
 ACTUAL_TABS.push(['actual-billing','Billing & Collections',ACTUAL_BILL_HEADERS.map(([k])=>k).filter(k=>k!=='ref')]);
 function customCostSheet(c){
-  const k=c.category_key,slug=String(c.label).replace(/[^a-zA-Z0-9؀-ۿ _-]/g,'').trim().slice(0,16)||'Cost';
+  const k=c.category_key,stable=window.ProjectBudgetBenchmarks?.sheet(k);if(stable)return stable.slice(0,31);const slug=String(c.label).replace(/[^a-zA-Z0-9؀-ۿ _-]/g,'').trim().slice(0,16)||'Cost';
   return slug+'-'+k.split('_').at(-1).slice(0,14);
 }
 function flexibleWorkbookTabs(estimate,o,all=false){
  const prior=estimate?ESTIMATE_TABS:ACTUAL_TABS,keys=new Set(all?companyCategoryRows(o).map(c=>c.category_key):categoryKeysFor(o,estimate?'plan':'actual'));
- const tabs=prior.filter(([k])=>k==='billing'||k==='actual-billing'||keys.has(k));
+ const tabs=prior.filter(([k])=>k==='billing'||k==='actual-billing'||keys.has(k)).map(([k,name,cols])=>[k,window.ProjectBudgetBenchmarks?.sheet(k)||name,cols]);
  const billing=tabs.pop();
  for(const c of companyCategoryRows(o).filter(c=>customCategoryKey(c.category_key)&&keys.has(c.category_key))){
    const k=c.category_key,columns=['item','date',...(amountCategory(k)?['amount']:['unit','qty','rate'])];
@@ -1001,7 +1002,7 @@ async function readExcel(file){
   if((legacy&&simple)||(simpleEstimate&&simpleActual))badXlsx('Use only one workbook format.');
   if(legacy&&EXCEL_CATEGORY_TABS.some(([,name])=>sheets.has(name)))badXlsx('Use either the older Data sheet or the category template, not both.');
   const resolveCostSheet=([k,name,cols])=>{
-    if(!customCategoryKey(k))return [k,name,cols];
+    if(!customCategoryKey(k)){const legacy=(simpleEstimate?ESTIMATE_TABS:ACTUAL_TABS).find(t=>t[0]===k)?.[1];if(legacy&&legacy!==name&&sheets.has(legacy)&&sheets.has(name))badXlsx('Duplicate category worksheet '+name);return [k,sheets.has(name)?name:legacy||name,cols];}
     const suffix='-'+k.split('_').at(-1).slice(0,14),matches=[...sheets.keys()].filter(x=>x.endsWith(suffix));
     if(matches.length>1)badXlsx('A custom cost category appears on more than one worksheet.');
     return [k,matches[0]||name,cols];
@@ -1451,7 +1452,7 @@ function bindConstructionPurchases(){
 function constructionPlannedCashEvents(o,includeVat=true,targetReduction=null){
  const B=ProjectBudgetConstruction,C=ProjectBudgetCommercial;
   const rows=Object.entries(o.data.plan).filter(([key])=>key!=='billing').flatMap(([key,rs])=>rs.filter(r=>r.mode==='Detailed').map(r=>({...r,kind:key,qty:r.qty??1,otHours:n(r.otHours),otRate:n(r.otRate),benefits:n(r.benefits),pattern:r.pattern||'All days',days:r.days??'',allocation:r.allocation??100,paymentDays:n(r.paymentDays),due:r.due||''})));
-  const eligible=rows.filter(r=>['labor','equipment','assets','materials','services','supplies'].includes(r.kind)&&r.constructionLineVersion===1);
+  const eligible=rows.filter(r=>(['labor','equipment','assets','materials','services','supplies','contract','administrative'].includes(r.kind)||window.ProjectBudgetBenchmarks?.map.has(r.kind))&&r.constructionLineVersion===1);
   // Manual legacy rows are included as project cost events using the existing calculated amount, without reinterpreting their rate fields.
   for(const r of rows.filter(r=>!eligible.includes(r))){const k=r.kind,rate=result(k,r,'plan')[0];if(!(rate>0)||!(r.date||r.start))continue;eligible.push({kind:'legacy',budgetKind:k,department:r.department,qty:1,rate,start:r.start,end:r.end,date:r.date||r.start,due:r.due||'',paymentDays:n(r.paymentDays),nonCash:k==='assets'});}
   const prep=C.prepare(structuredClone(o),structuredClone(o.data.plan.billing||[]),{strict:false}),receipts=[];
@@ -3195,7 +3196,7 @@ function budgetSummaryModel(o){
     if(costs.has(part.key))costs.get(part.key)[lane]+=part.cents;
   }
   const total=[...costs.values()].reduce((a,b)=>({plan:a.plan+b.plan,actual:a.actual+b.actual}),{plan:0,actual:0});
-  const direct=costKeys.filter(k=>k!=='administrative'&&costs.has(k)).reduce((sum,k)=>({plan:sum.plan+costs.get(k).plan,actual:sum.actual+costs.get(k).actual}),{plan:0,actual:0});
+  const direct=costKeys.filter(k=>k!=='administrative'&&window.ProjectBudgetBenchmarks?.group(k)!=='overhead'&&costs.has(k)).reduce((sum,k)=>({plan:sum.plan+costs.get(k).plan,actual:sum.actual+costs.get(k).actual}),{plan:0,actual:0});
   const value=budgetValue(o),contract=value===null?null:money(value);
   const financial=analytics([o],'',{from:'',to:''}).tot;
   const hasActual=costKeys.some(k=>(o.data.actual[k]||[]).length>0)||(o.data.actual.billing||[]).some(isIssued);
@@ -3212,6 +3213,8 @@ function budgetSummary(o,unsaved=false){
   const m=budgetSummaryModel(o),amount=v=>v==null?'—':sar(v/100);
   const ratio=v=>v==null?'—':new Intl.NumberFormat('en',{minimumFractionDigits:1,maximumFractionDigits:2}).format(v)+'%';
   const costRow=(label,p,a,kind='')=>'<tr class="'+kind+'"><th scope="row">'+esc(label)+'</th><td>'+esc(amount(p))+'</td><td>'+esc(amount(a))+'</td><td class="'+(a>p?'summary-unfavorable':a<p?'summary-favorable':'')+'">'+esc(amount(a-p))+'</td><td>'+esc(pct(a,p))+'</td></tr>';
+  const refSum=group=>{const a=companyCategoryRows(o).filter(c=>c.benchmark!=null&&(group==='all'||window.ProjectBudgetBenchmarks?.group(c.category_key)===group));return a.length?a.reduce((n,c)=>n+Number(c.benchmark),0):null;};
+  const benchRow=(key,label,p,a,kind='',reference=null)=>{const v=reference??companyCategoryRows(o).find(c=>c.category_key===key)?.benchmark;return costRow(label,p,a,kind).replace('</th>','</th><td>'+esc(v==null?'—':v+'%')+'</td>');};
   const metric=(label,p,a,r=amount)=>'<tr><th scope="row">'+esc(label)+'</th><td>'+esc(r(p))+'</td><td>'+esc(r(a))+'</td></tr>';
   const wrap=(heads,body)=>'<div class="budget-summary-table" tabindex="0"><table><thead><tr>'+heads.map(h=>'<th scope="col">'+esc(h)+'</th>').join('')+'</tr></thead><tbody>'+body+'</tbody></table></div>';
   const sectionTotals=CC.enabled(o)?CC.summary(['plan','actual'].flatMap(l=>costLines(o,l).lines)):new Map();
@@ -3229,11 +3232,11 @@ function budgetSummary(o,unsaved=false){
   return '<section aria-label="Budget summary"><div class="budget-summary-meta">'+meta.map(([label,value])=>'<span><strong>'+esc(label)+':</strong> '+esc(value||'—')+'</span>').join('')+'</div>'+
    (unsaved?'<p class="muted">Includes unsaved changes in this editor. Incomplete cost rows without valid dates may not be included.</p>':'')+
    '<p class="muted">All recorded dates · SAR excluding VAT · Cost variance = actual minus estimate.</p>'+
-   '<h3>Cost Summary</h3>'+wrap(['Cost category','Estimated','Actual','Variance (SAR)','Variance (%)'],
-     [...m.costs].filter(([key])=>costKeys.includes(key)&&key!=='administrative').map(([key,v])=>costRow(costCategoryLabel(o,key)+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
-     costRow('Total Direct Costs',m.direct.plan,m.direct.actual,'summary-subtotal')+
-     [...m.costs].filter(([key])=>key==='administrative'||!costKeys.includes(key)).map(([key,v])=>costRow((costKeys.includes(key)?costCategoryLabel(o,key):overheadGroups[key]+' (allocation)')+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
-     costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total'))+
+   '<h3>Cost Summary</h3><p class="muted">Reference benchmark percentages are a planning guide, not an approved project cost target.</p>'+wrap(['Cost category','Benchmark % of sales','Estimated','Actual','Variance (SAR)','Variance (%)'],
+     [...m.costs].filter(([key])=>costKeys.includes(key)&&key!=='administrative'&&window.ProjectBudgetBenchmarks?.group(key)!=='overhead').sort(([a],[b])=>(window.ProjectBudgetBenchmarks?.order(a)??999)-(window.ProjectBudgetBenchmarks?.order(b)??999)).map(([key,v])=>benchRow(key,costCategoryLabel(o,key)+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
+     benchRow(null,'Total Direct Costs',m.direct.plan,m.direct.actual,'summary-subtotal',refSum('direct'))+
+     [...m.costs].filter(([key])=>key==='administrative'||!costKeys.includes(key)||window.ProjectBudgetBenchmarks?.group(key)==='overhead').map(([key,v])=>benchRow(key,(costKeys.includes(key)?costCategoryLabel(o,key):overheadGroups[key]+' (allocation)')+(unbudgeted(o,key)?' · Unbudgeted Costs':''),v.plan,v.actual)).join('')+
+     benchRow(null,'Total Project Costs',m.total.plan,m.total.actual,'summary-total',refSum('all')))+
    (m.financingImpact?'<p class="muted">Actual financing through '+esc(m.financingImpact.asOf)+'. Additional financing due to collection delay (already included): <strong>'+esc(amount(m.financingImpact.delay))+'</strong>. On-time cost using the same actual principal and rate: '+esc(amount(m.financingImpact.onTime))+'.</p>':'')+
    (CC.enabled(o)?'<h3>Cost Centers — Budget vs Actual</h3>'+wrap(['Budget cost center / cost element','Estimated','Actual','Variance (SAR)','Variance (%)'],centerTable+costRow('Total Project Costs',m.total.plan,m.total.actual,'summary-total')):'')+
    '<h3>Project Profitability</h3>'+wrap(['Metric','Estimated (full project)','Actual (to date)'],
@@ -3258,8 +3261,8 @@ function mergeCostSummary(records,approvedOnly){
   const rows=records.map(o=>{
     let planned=0,actual=0;
     for(const lane of ['plan','actual'])for(const line of costLines(o,lane).lines){
-      const key=customCategoryKey(line.key)?String(o.companyId??budgetCompany(o))+':'+line.key:line.key;
-      if(!totals.has(key)){totals.set(key,{plan:0,actual:0});labels.set(key,customCategoryKey(line.key)?costCategoryLabel(o,line.key)+' · '+(budgetCompany(o)||'Owner company'):costCategoryLabel(o,line.key));}
+      const key=customCategoryKey(line.key)&&!window.ProjectBudgetBenchmarks?.map.has(line.key)?String(o.companyId??budgetCompany(o))+':'+line.key:line.key;
+      if(!totals.has(key)){totals.set(key,{plan:0,actual:0});labels.set(key,customCategoryKey(line.key)&&!window.ProjectBudgetBenchmarks?.map.has(line.key)?costCategoryLabel(o,line.key)+' · '+(budgetCompany(o)||'Owner company'):costCategoryLabel(o,line.key));}
       totals.get(key)[lane]+=line.cents;
       if(lane==='plan')planned+=line.cents;else actual+=line.cents;
     }
