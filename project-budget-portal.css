@@ -43,3 +43,35 @@ body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
 .enterprise-cost-items td,.enterprise-cost-items th:not(:first-child){text-align:right;font-variant-numeric:tabular-nums}
 .enterprise-cost-items tfoot{background:#e9f1f8;font-weight:700}
 .enterprise-cost-items th[scope=row]{text-align:left}
+.annual-budget-grid table{min-width:1820px}
+.annual-budget-grid .annual-benchmark input{width:76px;min-width:76px}
+.annual-budget-grid .annual-benchmark{white-space:nowrap;text-align:center}
+.annual-budget-grid .annual-group th{background:#254d6f;color:#fff;text-align:left;font-weight:650;padding:7px 10px}
+.annual-budget-grid .annual-total th[scope=row]{background:#e9f1f8}
+.annual-budget-grid .annual-total td[data-year-total=profit],.annual-budget-grid .annual-total td[data-year-total=gross]{color:#134e4a}
+
+/* GIE reference palette: dark navy (accent3, 75% shade), pale blue profit
+   rows, white data cells. Intentionally no yellow for editable/pending fields. */
+.annual-budget-grid thead th,.annual-budget-grid .annual-group th{background:#13365a;color:#fff}
+.annual-budget-grid .annual-benchmark,.annual-budget-grid .annual-line-total{background:#13365a;color:#fff}
+.annual-budget-grid .annual-benchmark input{color:#fff;background:#13365a;border:1px solid #c0d9f2}
+.annual-budget-grid .annual-benchmark input:focus{background:#fff;color:#13365a}
+.annual-budget-grid input[data-status=approved]{background:#dff3f2;color:#13365a}
+.annual-budget-grid input[data-status=submitted]{background:#e7e6e6;color:#13365a}
+.annual-budget-grid .annual-total:not([data-total-group=gross]):not([data-total-group=profit]) td,
+.annual-budget-grid .annual-total:not([data-total-group=gross]):not([data-total-group=profit]) th[scope=row]{background:#13365a;color:#fff}
+.annual-budget-grid .annual-total[data-total-group=gross] td,.annual-budget-grid .annual-total[data-total-group=gross] th[scope=row],
+.annual-budget-grid .annual-total[data-total-group=profit] td,.annual-budget-grid .annual-total[data-total-group=profit] th[scope=row]{background:#c0d9f2;color:#13365a}
+.annual-budget-grid .annual-total[data-total-group=gross] td:last-child,.annual-budget-grid .annual-total[data-total-group=profit] td:last-child{background:#13365a;color:#fff}
+.budget-summary-table thead th,.budget-summary-table .summary-subtotal th,.budget-summary-table .summary-subtotal td,
+.budget-summary-table .summary-total th,.budget-summary-table .summary-total td{background:#13365a;color:#fff}
+body:has(.annual-entry) .portal-brand-watermark{display:none!important}
+.annual-budget-grid table{min-width:1320px;width:100%;table-layout:auto}
+.annual-budget-grid th[scope=row]{min-width:176px;max-width:192px}
+.annual-budget-grid th,.annual-budget-grid td{padding:3px}
+.annual-budget-grid input[data-row]{min-width:72px;padding:5px 3px}
+.annual-budget-grid .annual-benchmark input{min-width:65px;width:65px}
+.annual-budget-grid .annual-line-total{min-width:100px;text-align:right}
+.annual-financing-cell input[data-funded]{border-color:#57748c;background:#fff}
+.annual-financing-cell input[data-row]{background:#c0d9f2;color:#13365a;border:none;margin-top:3px;font-weight:600}
+.annual-benchmark small{display:block;margin-top:2px;font-size:10px;color:#fff}

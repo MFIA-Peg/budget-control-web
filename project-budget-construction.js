@@ -5,6 +5,7 @@
 const TYPE='Industrial Construction & Fabrication', DAY=86400000;
 const CC=root.ProjectBudgetCostCenters||(typeof require==='function'?(require('./project-budget-cost-centers.js'),root.ProjectBudgetCostCenters):null);
 const names=['1- Manpower Cost','2- Logistic Cost','3- PEG Asset required','4- Rental Asset required','5- Material Cost','6- Tools Cost','7- Other Cost','8-Purcha PEG Asset','9- Consumables Cost','Revenue'];
+const BC=root.ProjectBudgetBenchmarks||(typeof require==='function'?(require('./project-budget-benchmarks.js'),root.ProjectBudgetBenchmarks):null);
 const common=['Payment Days','Line Reference'],purchaseCommon=[...common,'Purchase VAT (%)'],DEFAULT_PURCHASE_VAT=15;
 const headers=[
  ['Shift','Location','Category','Name/Designation','Status','Count','From Date','To Date','Labor Pay Basis','Labor Rate (SAR)','Benefits (%)','Work Calendar','Line Reference'],
@@ -20,6 +21,11 @@ const headers=[
 ];
 const combinedAssetName='3- PEG Assets & Purchases';
 const combinedAssetHeaders=['Asset Type','Asset Required Title','QTY','Unit Asset Value','Useful Life (Years)','Residual Value per Unit','From Date','To Date','Project Allocation (%)','Purchase Date','Purchase Reference',...purchaseCommon];
+const newNames={0:'Manpower & Labor',1:'Transportation & Logistics',4:'Materials & Components',3:'Rented Equipment',8:'Maintenance & Consumables'};
+const extraItems=(BC?.items||[]).filter(x=>x.key.startsWith('custom_quantity_')&&x.label!=='Transportation & Logistics'||['contract','administrative'].includes(x.key));
+const extraSheets=extraItems.map(x=>x.sheet);
+const recognizedNames=[...names,...Object.values(newNames),...extraSheets];
+const benchmarkKey=label=>BC?.byName.get(label)?.key;
 const norm=v=>String(v??'').trim().replace(/\s+/g,' ').toLowerCase(),txt=v=>String(v??'').trim(),present=v=>v!==''&&v!==null&&v!==undefined;
 function num(v,label,{optional=false,integer=false,max=1e12,min=0}={}){
  if(!present(v)){if(optional)return null;throw Error(label+' is required');}
@@ -64,12 +70,12 @@ function table(ws, marker, fn, errors){
 function parse(wb,options={}){
  const result={version:1,costs:[],purchases:[],revenue:[],pricingReference:[],warnings:[],errors:[],sourceRef:'',sourceRevenue:null};
  const e=result.errors,w=result.warnings,seen=new Set(),references=new Set();
- const sheet=i=>wb.worksheets.find(s=>norm(s.name)===norm(names[i]));
+ const sheet=i=>{const matches=wb.worksheets.filter(s=>norm(s.name)===norm(names[i])||newNames[i]&&norm(s.name)===norm(newNames[i]));if(matches.length>1)e.push('Use only one worksheet for '+(newNames[i]||names[i]));return matches[0];};
  const combinedAssets=wb.worksheets.find(s=>norm(s.name)===norm(combinedAssetName));
  if(combinedAssets&&(sheet(2)||sheet(7)))e.push('Use the combined PEG Assets & Purchases worksheet or the two legacy sheets, not both.');
  const info=wb.worksheets.find(s=>norm(s.name)==='budget summary'||norm(s.name)==='budget summery');
  if(info){for(let r=1;r<=30;r++){const a=info.getRow(r); if(norm(a.getCell(3).text)==='purchase order no.')result.sourceRef=txt(a.getCell(5).text);if(norm(a.getCell(1).text)==='budget reference')result.sourceRef=txt(a.getCell(2).text);if(norm(a.getCell(1).text)==='expected revenue')try{result.sourceRevenue=num(value(a.getCell(2)),'Expected revenue');}catch(err){e.push(info.name+': '+err.message);}}}
- const unknown=wb.worksheets.filter(s=>![...names,combinedAssetName,'Budget Summary','Budget Summery','Unit Rates','S Curve','Instructions'].some(n=>norm(n)===norm(s.name)));if(unknown.length)e.push('Unrecognized sheets: '+unknown.map(s=>s.name).join(', '));
+ const unknown=wb.worksheets.filter(s=>![...recognizedNames,combinedAssetName,'Budget Summary','Budget Summery','Unit Rates','S Curve','Instructions'].some(n=>norm(n)===norm(s.name)));if(unknown.length)e.push('Unrecognized sheets: '+unknown.map(s=>s.name).join(', '));
  const classification=g=>{
   if(options.costCenters===false){if(present(g(CC.heading)))throw Error('This budget uses Main Department Only. Download the matching template or enable sub-departments.');return {};}
   return g.has(CC.heading)?{costCenter:CC.parse(g(CC.heading),{required:true})}:{};
@@ -78,13 +84,13 @@ function parse(wb,options={}){
  function reference(g,i,r){const ref=txt(g('Line Reference'))||('RAW-'+(i+1)+'-'+String(r).padStart(4,'0'));const key=i+':'+norm(ref);if(references.has(key))throw Error('Duplicate Line Reference '+ref+' within this worksheet');references.add(key);return ref;}
  function push(kind,element,g,r,i,row,col){
   const z={mode:'Detailed',kind,costElement:element,lineRef:reference(g,i,r),...classification(g),...(kind==='labor'?{}:timing(g)),...row};
-  const from=z.start||z.date,to=z.end||z.date;
-  if(z.due&&z.due<from)w.push(names[i]+' row '+r+': expected payment precedes cost date (prepayment).');
-  if(options.start&&from<options.start||options.end&&to>options.end)w.push(names[i]+' row '+r+': cost date outside project period; confirm the original date.');
-  if(kind!=='labor'&&kind!=='assets')z.purchaseVatRate=pct(g('Purchase VAT (%)'),'purchase VAT',DEFAULT_PURCHASE_VAT);
+  const from=z.start||z.date,to=z.end||z.date;const sheetLabel=names[i]||extraItems[i-10]?.sheet||element;
+  if(z.due&&z.due<from)w.push(sheetLabel+' row '+r+': expected payment precedes cost date (prepayment).');
+  if(options.start&&from<options.start||options.end&&to>options.end)w.push(sheetLabel+' row '+r+': cost date outside project period; confirm the original date.');
+  if(kind===BC?.byName.get('Administrative Salaries')?.key){if(pct(g('Purchase VAT (%)'),'purchase VAT',0)!==0)throw Error('Administrative salaries do not carry purchase VAT');z.purchaseVatRate=0;}else if(kind!=='labor'&&kind!=='assets')z.purchaseVatRate=pct(g('Purchase VAT (%)'),'purchase VAT',BC?.group(kind)==='overhead'?0:DEFAULT_PURCHASE_VAT);
   const sign=JSON.stringify([kind,element,z.job||z.item,from,to,z.qty,z.rate,z.laborRate,z.workers,z.cost,z.monthly]);if(seen.has(sign)&&!present(g('Line Reference')))throw Error('Duplicate cost row; supply a distinct Line Reference for a genuine second cost');seen.add(sign);
   result.costs.push(z);
-  const cached=g('Total Cost','Cost','Rentals Cost','Contribution');if(present(cached)){const actual=amount(z);if(money(Number(cached))!==actual)w.push(names[i]+' row '+r+': file total '+Number(cached).toFixed(2)+' differs from recalculated '+(actual/100).toFixed(2)+'.');}
+  const cached=g('Total Cost','Cost','Rentals Cost','Contribution');if(present(cached)){const actual=amount(z);if(money(Number(cached))!==actual)w.push(sheetLabel+' row '+r+': file total '+Number(cached).toFixed(2)+' differs from recalculated '+(actual/100).toFixed(2)+'.');}
  }
  for(let i=0;i<10;i++){
   if(combinedAssets&&i===7)continue;
@@ -106,7 +112,7 @@ function parse(wb,options={}){
     if(p)result.purchases.push(p);
    },e);continue;
   }
-  const ws=sheet(i);if(!ws){e.push('Missing worksheet '+names[i]);continue;}
+  const ws=sheet(i);if(!ws){if(i===5&&sheet(8)?.name===newNames[8]||i===6&&wb.worksheets.some(x=>x.name==='Other Direct Costs'))continue;e.push('Missing worksheet '+names[i]);continue;}
   if(i===0)table(ws,'Name/Designation',(g,row,r)=>{
    const start=date(g('From Date'),'from date'),end=date(g('To Date'),'to date');days(start,end);
    const status=choice(g('Status'),'labor status',['Hired','Rental']);
@@ -146,9 +152,19 @@ function parse(wb,options={}){
   }
   else {
    const title=i===1?'Service Title':'Item Title';
-   const kind=i===4?'materials':i===5||i===8?'supplies':'services',element=['','Logistic Cost','','','Material Cost','Tools Cost','Other Cost','','Consumables Cost'][i];
+   const kind=i===4?'materials':i===5||i===8?'supplies':i===1?(benchmarkKey('Transportation & Logistics')||'services'):(benchmarkKey('Other Direct Costs')||'services'),element=ws.name===names[i]?['','Logistic Cost','','','Material Cost','Tools Cost','Other Cost','','Consumables Cost'][i]:(BC?.label(kind)||ws.name);
    table(ws,title,(g,row,r)=>push(kind,element,g,r,i,{item:txt(g(title)),date:date(g('Date'),'cost date'),qty:pos(g(i===1?'Count':'QTY'),'quantity'),unit:txt(g('UOM'))||'EA',rate:pos(g('Unit Rate'),'unit rate')},null),e);
   }
+ }
+ if(sheet(6)&&wb.worksheets.some(s=>s.name==='Other Direct Costs'))e.push('Use the legacy Other Cost or Other Direct Costs sheet, not both.');
+ if(sheet(5)&&sheet(8)?.name===newNames[8])e.push('Use the legacy Tools/Consumables worksheets or Maintenance & Consumables, not both.');
+ for(const [index,x] of extraItems.entries()){
+  const ws=wb.worksheets.find(s=>norm(s.name)===norm(x.sheet));if(!ws)continue;
+  table(ws,'Item Title',(g,row,r)=>{
+   const qty=pos(g('QTY'),'quantity'),rate=pos(g('Unit Rate'),'unit rate'),d=date(g('Date'),'cost date');
+   const rowData={item:txt(g('Item Title')),date:d,qty,unit:txt(g('UOM'))||'EA',rate,...(['contract','administrative'].includes(x.key)?{amount:Math.round(qty*rate*100)/100,start:d,end:d}:{})};
+   push(x.key,x.label,g,r,10+index,rowData,null);
+  },e);
  }
  const pricing=wb.worksheets.find(s=>norm(s.name)==='unit rates');if(pricing){
   let block='',cols={};for(let j=1;j<=Math.min(pricing.rowCount,2000);j++){const row=pricing.getRow(j),a=norm(row.getCell(1).value),b=norm(row.getCell(2).value);
@@ -248,7 +264,7 @@ function amounts(r){
  return pos(r.qty,'quantity')*pos(r.rate,'unit rate');
 }
 const amount=r=>money(amounts(r));
-const purchaseTax=(r,base)=>['labor','assets'].includes(r.kind)||r.nonCash?0:Math.round(base*pct(r.purchaseVatRate,'purchase VAT',r.kind==='legacy'?0:DEFAULT_PURCHASE_VAT)/100);
+const purchaseTax=(r,base)=>['labor','assets',BC?.byName.get('Administrative Salaries')?.key].includes(r.kind)||r.nonCash?0:Math.round(base*pct(r.purchaseVatRate,'purchase VAT',r.kind==='legacy'?0:DEFAULT_PURCHASE_VAT)/100);
 function countWork(a,b,pattern){let n=0;for(let i=0;i<days(a,b);i++)if(workday(add(a,i),pattern))n++;return n;}
 function workday(d,pattern){const n=new Date(Date.parse(d)).getUTCDay();return pattern==='Sun–Thu'?n!==5&&n!==6:pattern==='Mon–Fri'?n!==0&&n!==6:true;}
 function datedCosts(r){
@@ -288,10 +304,11 @@ function weekly(costs,purchases,receipts,{start='',end='',actualPayments=null}={
 function build(ExcelJS,ref='',costCenters=true){
  const wb=new ExcelJS.Workbook(),info=wb.addWorksheet('Budget Summary');info.addRows([['Construction & Fabrication — budget input'],['Budget Reference',ref],['Instructions','Use this workbook for Unit Rate or Lump Sum. Contract quantities remain in official PO. Enter cost inputs and expected revenue; do not enter calculated totals. Line Reference must be unique within each worksheet; numbering may restart in another worksheet.'],['PEG Assets & Purchases','Choose Existing or New Purchase. Enter the asset value per unit, quantity, useful life, residual and project use dates for depreciation. For New Purchase enter purchase date (and optional reference, payment terms and VAT); the same row also produces the cash outflow. Existing assets leave purchase fields blank. Rental assets remain separate.'],['Due dates','Enter payment days for purchases and costs. The system calculates expected payment dates from cost dates (zero days when blank), and expected collection dates from each invoice date plus Collection Days if provided (otherwise contract payment terms). Do not enter due dates.'],['Manpower','Monthly rate × calendar days ÷ 30 × workers × (1 + benefits %). Daily rate × working days × workers × (1 + benefits %). Labor cash is dated on the cost date, without purchase VAT.'],['Purchase VAT','Enter pre-tax purchase unit rates. Purchase VAT defaults to 15% if blank; override per line including zero. Salaries, wages and depreciation have no VAT. Purchase VAT is shown separately in expected cash payments.']]);info.getColumn(1).width=28;info.getColumn(2).width=85;info.getColumn(2).alignment={wrapText:true};
  if(costCenters)CC.workbookGuide(info);else info.addRow(['Budget Cost Structure','Main Department Only']);
- for(let i=0;i<names.length;i++){if(i===7)continue;const hlist=i===9?headers[i]:[...(costCenters?[CC.heading]:[]),...(i===2?combinedAssetHeaders:headers[i])],ws=wb.addWorksheet(i===2?combinedAssetName:names[i]);ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{const col=ws.getColumn(j+1);col.width=h===CC.heading?47:/Title|Designation/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))col.numFmt='yyyy-mm-dd';const choices={'Asset Type':['Existing','New Purchase'],'Status':['Hired','Rental'],'Location':['Workshop','Site','Mixed'],'Category':['Direct','Indirect'],'Shift':['Day','Night','Mixed'],'Labor Pay Basis':['Monthly','Daily'],'Work Calendar':['All days','Sun–Thu','Mon–Fri'],'Invoice Type':['Advance expected','Invoice']}[h];if(h===CC.heading)CC.writeValidation(ws,j+1,200);if(choices)for(let r=2;r<=201;r++)ws.getCell(r,j+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+choices.join(',')+'"'],showErrorMessage:true};});}
+ for(let i=0;i<names.length;i++){if(i===7||i===5||i===6)continue;const hlist=i===9?headers[i]:[...(costCenters?[CC.heading]:[]),...(i===2?combinedAssetHeaders:headers[i])],ws=wb.addWorksheet(i===2?combinedAssetName:newNames[i]||names[i]);ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{const col=ws.getColumn(j+1);col.width=h===CC.heading?47:/Title|Designation/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))col.numFmt='yyyy-mm-dd';const choices={'Asset Type':['Existing','New Purchase'],'Status':['Hired','Rental'],'Location':['Workshop','Site','Mixed'],'Category':['Direct','Indirect'],'Shift':['Day','Night','Mixed'],'Labor Pay Basis':['Monthly','Daily'],'Work Calendar':['All days','Sun–Thu','Mon–Fri'],'Invoice Type':['Advance expected','Invoice']}[h];if(h===CC.heading)CC.writeValidation(ws,j+1,200);if(choices)for(let r=2;r<=201;r++)ws.getCell(r,j+1).dataValidation={type:'list',allowBlank:true,formulae:['"'+choices.join(',')+'"'],showErrorMessage:true};});}
+ for(const x of extraItems){const ws=wb.addWorksheet(x.sheet),hlist=[...(costCenters?[CC.heading]:[]),...headers[4]];ws.addRow(hlist);ws.getRow(1).font={bold:true,color:{argb:'FFFFFFFF'}};ws.getRow(1).fill={type:'pattern',pattern:'solid',fgColor:{argb:'FF173B5E'}};ws.getRow(1).alignment={wrapText:true,vertical:'middle'};ws.getRow(1).height=32;ws.views=[{state:'frozen',ySplit:1}];hlist.forEach((h,j)=>{ws.getColumn(j+1).width=h===CC.heading?47:/Title/.test(h)?34:Math.max(15,Math.min(23,h.length+3));if(/Date/.test(h))ws.getColumn(j+1).numFmt='yyyy-mm-dd';if(h===CC.heading)CC.writeValidation(ws,j+1,200);});}
  return wb;
 }
-root.ProjectBudgetConstruction=Object.freeze({TYPE,names,headers,combinedAssetName,combinedAssetHeaders,parse,amount,purchaseTax,DEFAULT_PURCHASE_VAT,paymentDateLabel,datedCosts,cashEvents,cashPeriods,weekly,build,applyBudget});
+root.ProjectBudgetConstruction=Object.freeze({TYPE,names,recognizedNames,headers,combinedAssetName,combinedAssetHeaders,parse,amount,purchaseTax,DEFAULT_PURCHASE_VAT,paymentDateLabel,datedCosts,cashEvents,cashPeriods,weekly,build,applyBudget});
 })(typeof window==='object'?window:globalThis);
 
 
