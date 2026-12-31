@@ -6,6 +6,9 @@ const name=c=>c.company_name||c.name||c.label||uid(c);
 const yearNow=()=>new Date().getFullYear();
 const cash=x=>x==null?'Not available':new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'}).format(x);
 const finite=x=>x!=null&&x!==''&&Number.isFinite(Number(x));
+const chartSeries=[['target','#315b86','Target'],['budget','#09866c','Budget'],['actual','#c77920','Actual']];
+const chartLegend=series=>'<div class="enterprise-legend">'+series.map(([k,c,label])=>'<span><i style="background:'+c+'"></i>'+esc(label)+'</span>').join('')+'</div>';
+const chartTick=v=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(v);
 let prefs={year:yearNow(),company:'',department:'',project:'',companyChosen:false},importCompany='';
 const unique=cs=>[...new Map((cs||[]).filter(uid).map(c=>[uid(c),c])).values()];
 const complete=(r,y)=>new Set((r.coverage||[]).filter(x=>x.closed===true&&String(x.month).startsWith(String(y)+'-')).map(x=>String(x.month).slice(0,7))).size===12;
@@ -20,17 +23,18 @@ function monthlyChart(source,year,{title,annualKey,securedKey,actualKey,actualLa
   return {name:monthNames[i],budgeted:strict(annualKey),secured:strict(securedKey),actual:actuals.length?actuals.reduce((v,{m})=>v+Number(m[actualKey]),0):null,count:actuals.length};
  });
  const values=rows.flatMap(r=>['budgeted','secured','actual'].map(k=>r[k]).filter(finite));
- const hasValues=values.length>0,lo=Math.min(0,...values),hi=Math.max(1,...values),y=v=>20+(hi-v)/(hi-lo)*150,zero=y(0);
- const series=[['budgeted','#315b86','Target'],['secured','#09866c','Budget'],['actual','#c77920',actualLabel]];
- const bars=rows.map((r,i)=>{const x=63+i*57;const columns=series.map(([k,color,label],j)=>{
+ const hasValues=values.length>0,lo=Math.min(0,...values),hi=Math.max(lo===0?1:0,...values),y=v=>28+(hi-v)/(hi-lo)*190,zero=y(0);
+ const series=[['budgeted',chartSeries[0][1],'Target'],['secured',chartSeries[1][1],'Budget'],['actual',chartSeries[2][1],actualLabel]];
+ const ticks=hasValues?Array.from({length:5},(_,i)=>hi-(hi-lo)*i/4):[];
+ const grid=ticks.map(v=>'<line x1="64" x2="752" y1="'+y(v)+'" y2="'+y(v)+'" stroke="#dce6ef"/><text x="58" y="'+(y(v)+4)+'" text-anchor="end" font-size="11">'+chartTick(v)+'</text>').join('');
+ const bars=rows.map((r,i)=>{const x=69+i*57;const columns=series.map(([k,color,label],j)=>{
    if(!finite(r[k]))return '';
-   const v=r[k],yy=y(v);return '<rect x="'+(x+j*14)+'" y="'+Math.min(zero,yy)+'" width="12" height="'+Math.max(0.9,Math.abs(zero-yy))+'" fill="'+color+'"'+(k==='actual'&&r.count<source.length?' opacity=".65"':'')+'><title>'+esc(r.name+' · '+label+' · '+cash(v)+(k==='actual'?' · '+r.count+' of '+source.length+' companies':''))+'</title></rect>';
+   const v=r[k],yy=y(v);return '<rect x="'+(x+j*14)+'" y="'+(v===0?zero-1:Math.min(zero,yy))+'" width="12" height="'+Math.max(1,Math.abs(zero-yy))+'" fill="'+color+'"'+(k==='actual'&&r.count<source.length?' opacity=".65"':'')+'><title>'+esc(r.name+' · '+label+' · '+cash(v)+(k==='actual'?' · '+r.count+' of '+source.length+' companies':''))+'</title></rect>';
   }).join('');
-  return columns+'<text x="'+(x+20)+'" y="190" text-anchor="middle" font-size="11">'+r.name+'</text>';
+  return columns+'<text x="'+(x+20)+'" y="240" text-anchor="middle" font-size="12">'+r.name+'</text>';
  }).join('');
- const tick=v=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(v);
- const legend='<div class="enterprise-legend">'+series.map(([k,c,label])=>'<span><i style="background:'+c+'"></i>'+esc(label)+'</span>').join('')+'</div>';
- return '<section class="panel enterprise-chart"><h3>'+esc(title)+'</h3>'+legend+'<div class="table"><svg viewBox="0 0 760 200" role="img" aria-label="'+esc(title+' · monthly comparison')+'" style="width:100%;min-width:480px"><text x="8" y="12" font-size="10">SAR</text>'+(hasValues?'<text x="8" y="24" font-size="11">'+tick(hi)+'</text><text x="8" y="'+(zero+4)+'" font-size="10">0</text>'+(lo<0?'<text x="8" y="170" font-size="10">'+tick(lo)+'</text>':''):'')+'<line x1="56" x2="752" y1="'+zero+'" y2="'+zero+'" stroke="#8799ab"/>'+bars+(!hasValues?'<text x="400" y="95" text-anchor="middle" font-size="15">No approved or imported values yet</text>':'')+'</svg></div><p class="muted">'+esc(note)+' Missing amounts are not zero; only available bars are drawn.</p></section>';
+ return '<section class="panel enterprise-chart"><h3>'+esc(title)+'</h3>'+chartLegend(series)+'<div class="enterprise-plot" tabindex="0" aria-label="'+esc(title+' chart')+'"><svg viewBox="0 0 760 252" role="img" aria-label="'+esc(title+' · monthly comparison')+'"><text x="8" y="14" font-size="12">SAR</text>'+grid+'<line x1="64" x2="752" y1="'+zero+'" y2="'+zero+'" stroke="#8799ab"/>'+bars+(!hasValues?'<text x="410" y="117" text-anchor="middle" font-size="17">No approved or imported values yet</text>':'')+'</svg></div><p class="muted">'+esc(note)+' Missing amounts are not zero; only available bars are drawn.</p></section>';
+
 }
 function dashboardCharts(source,year){
  const metrics=[
@@ -58,6 +62,25 @@ function monthlyComparison(source,year,projectSelected){
  const sub=metrics.map(()=>lanes.map(l=>'<th scope="col">'+esc(l)+'</th>').join('')).join('');
  return '<section class="panel enterprise-monthly"><h3>Monthly comparison · '+year+'</h3><p class="muted">Amounts in SAR. '+(projectSelected?'The annual company/department goal is not assigned to individual projects. Compare secured work with actuals. ':'')+'Revenue and profit use verified comparable periods; costs include posted classified imports. — means unavailable; * indicates partial company coverage.</p><div class="table"><table id="enterprise-monthly-comparison"><thead><tr><th rowspan="2" scope="col">Month</th>'+headers+'</tr><tr>'+sub+'</tr></thead><tbody>'+months.map(r=>'<tr><th scope="row">'+r.label+'</th>'+r.values.map(x=>'<td>'+esc(numeric(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></section>';
 }
+function costItemsChart(rows){
+ const values=rows.flatMap(r=>chartSeries.map(([k])=>r[k]).filter(finite));
+ const hasValues=values.length>0,lo=Math.min(0,...values),hi=Math.max(lo===0?1:0,...values);
+ const left=235,right=735,x=v=>left+(v-lo)/(hi-lo)*(right-left),zero=x(0),height=45+rows.length*62;
+ const ticks=hasValues?Array.from({length:5},(_,i)=>lo+(hi-lo)*i/4):[];
+ const grid=ticks.map(v=>'<line x1="'+x(v)+'" x2="'+x(v)+'" y1="26" y2="'+(height-8)+'" stroke="#dce6ef"/><text x="'+x(v)+'" y="17" text-anchor="middle" font-size="11">'+chartTick(v)+'</text>').join('');
+ const groups=rows.map((r,i)=>{
+  const y=30+i*62;
+  const words=String(r.label).split(/\s+/),lines=[''];
+  for(const word of words){const last=lines.length-1;if((lines[last]+' '+word).trim().length>29&&lines[last])lines.push(word);else lines[last]=(lines[last]+' '+word).trim();}
+  const label='<text x="8" y="'+(y+25-(lines.length-1)*7)+'" font-size="12"><title>'+esc(r.label)+'</title>'+lines.map((line,j)=>'<tspan x="8" dy="'+(j?14:0)+'">'+esc(line)+'</tspan>').join('')+'</text>';
+  const bars=chartSeries.map(([k,c,label],j)=>{
+   if(!finite(r[k]))return '';
+   const v=r[k];return '<rect x="'+(v===0?zero-1:Math.min(zero,x(v)))+'" y="'+(y+j*15)+'" width="'+Math.max(1,Math.abs(x(v)-zero))+'" height="12" rx="2" fill="'+c+'"><title>'+esc(r.label+' · '+label+' · '+cash(v))+'</title></rect>';
+  }).join('');
+  return label+bars+(!chartSeries.some(([k])=>finite(r[k]))?'<text x="'+(left+8)+'" y="'+(y+26)+'" font-size="11" fill="#64748b">No data</text>':'')+'<line x1="4" x2="748" y1="'+(y+53)+'" y2="'+(y+53)+'" stroke="#edf2f7"/>';
+ }).join('');
+ return '<section class="panel enterprise-item-chart"><h3>Cost Items · Target vs Budget vs Actual</h3>'+chartLegend(chartSeries)+'<p class="muted">Amounts in SAR. Hover over a bar for its exact amount. Missing amounts are not zero.</p>'+(hasValues?'<div class="enterprise-plot" tabindex="0" aria-label="Cost items chart"><svg viewBox="0 0 760 '+height+'" role="img" aria-label="Cost items grouped comparison">'+grid+'<line x1="'+zero+'" x2="'+zero+'" y1="26" y2="'+(height-8)+'" stroke="#8799ab"/>'+groups+'</svg></div>':'<div class="enterprise-chart-empty">No approved or imported cost item values yet.</div>')+'</section>';
+}
 function costItemsTable(source,projectSelected){
  const labels={materials:'Materials Used',labor:'Direct Labor',equipment:'Rented Machinery & Equipment',services:'Logistics & Other Services',contract:'Subcontractors',assets:'Project Assets',supplies:'Tools, Safety & Consumables',administrative:'Administrative & General Costs',finance:'Financing Costs',zakat:'Zakat',other_expense:'Other Expenses'};
  const names=new Map(Object.entries(labels).slice(0,8));
@@ -73,7 +96,7 @@ function costItemsTable(source,projectSelected){
  const totalBudget=sumLane('budget')??(source.length&&source.every(x=>finite(x.r?.totals?.securedCost)&&Number(x.r.totals.securedCost)===0)?0:null);
  const val=v=>v===null?'—':cash(v);
  const row=r=>'<tr><th scope="row">'+esc(r.label)+'</th><td>'+val(r.target)+'</td><td>'+val(r.budget)+'</td><td>'+val(r.actual)+'</td></tr>';
- return '<section class="panel enterprise-cost-items"><h3>Cost Item Comparison</h3><p class="muted">Target = approved annual department goals. Budget = approved awarded-project costs. Actual = posted classified costs. '+(projectSelected?'Annual department targets are not allocated to individual projects. ':'')+'Amounts shown are available amounts; blanks are not zero.</p><div class="table"><table id="enterprise-cost-item-comparison"><thead><tr><th>Cost item</th><th>Target</th><th>Budget</th><th>Actual</th></tr></thead><tbody>'+rows.map(row).join('')+'</tbody><tfoot>'+row({label:'Total available costs',target:sumLane('target'),budget:totalBudget,actual:sumLane('actual')})+'</tfoot></table></div></section>';
+ return costItemsChart(rows)+'<section class="panel enterprise-cost-items"><h3>Cost Item Comparison</h3><p class="muted">Target = approved annual department goals. Budget = approved awarded-project costs. Actual = posted classified costs. '+(projectSelected?'Annual department targets are not allocated to individual projects. ':'')+'Amounts shown are available amounts; blanks are not zero.</p><div class="table"><table id="enterprise-cost-item-comparison"><thead><tr><th>Cost item</th><th>Target</th><th>Budget</th><th>Actual</th></tr></thead><tbody>'+rows.map(row).join('')+'</tbody><tfoot>'+row({label:'Total available costs',target:sumLane('target'),budget:totalBudget,actual:sumLane('actual')})+'</tfoot></table></div></section>';
 }
 function dashboard(host,{rpc,companies}){
  const cs=unique(companies);if(prefs.company&&!cs.some(x=>uid(x)===prefs.company)){prefs.company='';prefs.department='';prefs.project='';prefs.companyChosen=false;}if(!prefs.companyChosen&&cs.length===1)prefs.company=uid(cs[0]);
@@ -140,7 +163,7 @@ function dashboard(host,{rpc,companies}){
   const scopeLabel=prefs.company?(name(selected[0]||{})+(prefs.department?' · '+(dept.selectedOptions[0]?.textContent||'Department'):' · All authorized departments')):'All authorized companies';
   const fullScopeLabel=scopeLabel+(prefs.project?' · '+(project.selectedOptions[0]?.textContent||'Project'):'');
   out.innerHTML='<h3 class="enterprise-scope">'+esc(fullScopeLabel)+' · '+y+'</h3>'+(prefs.project?'<p class="enterprise-empty-note">Project view: annual company and department goals remain at their own level. Compare approved secured project work with posted actual results.</p>':(annualRevenue===null&&annualCost===null)?'<p class="enterprise-empty-note">Approved annual totals are not yet available. Enter department goals in Annual Targets → Department Annual Budget. Company goals are calculated automatically.</p>':'')+(partialCompanyGoal?'<p class="enterprise-empty-note">Company annual goals are accumulated from approved department goals only. The displayed goal totals are partial until all department months are available; coverage and gap remain unavailable until complete.</p>':'')+'<div class="grid enterprise-tiles"><div class="kpi"><span>Annual revenue goal</span><strong>'+actualCash(annualRevenue)+'</strong></div><div class="kpi"><span>Secured revenue plan</span><strong>'+actualCash(securedRevenue)+'</strong></div><div class="kpi"><span>Secured coverage</span><strong>'+(pct===null?'—':pct.toFixed(1)+'%')+'</strong></div><div class="kpi"><span>Remaining revenue gap</span><strong>'+actualCash(gap)+'</strong></div><div class="kpi"><span>Actual cost · imported periods</span><strong>'+actualCash(actual)+'</strong></div></div>'
-   +costItemsTable(perCompany,!!prefs.project)+dashboardCharts(perCompany,y)+monthlyComparison(perCompany,y,!!prefs.project)
+   +'<h3 class="enterprise-chart-heading">Monthly performance · Target vs Budget vs Actual</h3>'+dashboardCharts(perCompany,y)+costItemsTable(perCompany,!!prefs.project)+monthlyComparison(perCompany,y,!!prefs.project)
    +'<section class="panel"><h3>Financial coverage by lane</h3><div class="table"><table id="three-lane-summary"><thead><tr><th>Metric</th><th>Target</th><th>Budget</th><th>Actual</th></tr></thead><tbody>'
    +row('Revenue plan / Actual recognized revenue to date',annualRevenue,securedRevenue,recognizedToDate.value)+row('Verified recognized revenue · comparable periods',null,null,recognized.value)+row('Costs',annualCost,securedCost,actual)+row('Planned / comparable actual profit',sum(rs,'annualProfit'),sum(rs,'securedProfit'),profit.value)+row('Direct-sales ledger revenue',null,null,directSales.value)+row('Project recognized revenue · actual ledger',null,null,recognizedProjects.value)+row('Project invoice billing · separate source'+(billing!==null?' ('+billed.length+' of '+selected.length+' companies)':''),null,null,billing)+'</tbody></table></div><p class="muted">Target is the approved annual department goal; company goals roll up departments automatically. Budget is approved awarded-project budgets only. Actual recognized revenue to date includes open periods and may be partial; verified revenue and comparable profit include only confirmed observations. Invoice billing is not recognized revenue. '+esc(metricNote('Recognized revenue to date',recognizedToDate)+metricNote('Verified recognized revenue',recognized)+metricNote('Comparable profit',profit))+'</p></section>'
    +'<p id="enterprise-coverage" class="muted">'+(covered.length?'Actual includes '+covered.length+' of '+selected.length+' selected companies with '+covered.reduce((a,x)=>a+x.periods.size,0)+' covered company-months. Latest included import: '+esc(cutoff)+'. Each company may have a different cutoff.':'No usable actuals have been imported for this selection.')+'</p>'

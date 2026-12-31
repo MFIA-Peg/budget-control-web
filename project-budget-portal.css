@@ -11,9 +11,15 @@ body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
 
 .enterprise-scope{margin:1rem 0 .35rem}
 .enterprise-empty-note{padding:.75rem 1rem;background:#f0f5fa;border-left:4px solid #315b86;border-radius:5px}
-.enterprise-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,380px),1fr));gap:12px;margin:1rem 0}
+.enterprise-charts{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,530px),1fr));gap:12px;margin:1rem 0}
 .enterprise-charts .enterprise-chart{margin:0;min-width:0;padding:12px}
-.enterprise-charts .enterprise-chart svg{min-width:0!important}
+.enterprise-plot{overflow-x:auto;max-width:100%;border-radius:6px}
+.enterprise-plot svg{width:100%;min-width:580px;height:auto;display:block}
+.enterprise-item-chart .enterprise-plot svg{max-width:1000px;margin:0 auto}
+.enterprise-item-chart svg text{fill:#475569}
+.enterprise-chart-heading{margin:1.3rem 0 .5rem;font-size:1.05rem}
+.enterprise-chart-empty{padding:2rem 1rem;text-align:center;border:1px dashed #c1d0e0;border-radius:8px;color:#48617a;background:#f6f9fc}
+.enterprise-chart p{margin-top:8px;margin-bottom:0}
 .enterprise-charts .enterprise-legend{gap:8px;font-size:.8rem}
 .enterprise-charts .enterprise-chart p{font-size:.8rem}
 
