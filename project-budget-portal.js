@@ -262,7 +262,7 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
     const title=r?(approveLabel[r.status]||r.status):'Not entered';
     return '<td><input aria-label="'+esc(l.label+' · '+months[i])+'" data-row="'+ri+'" data-month="'+i+'" type="number" min="0" max="9999999999999999.99" step=".01" value="'+esc(val)+'" '+(!editable?'readonly aria-readonly="true"':'')+' title="'+esc(title)+'"'+(r?' data-status="'+esc(r.status)+'"':'')+'></td>';
    }).join('')+'<td class="annual-line-total" data-total-row="'+ri+'">—</td></tr>';});
-  const totalsRow=(label,kind)=>'<tr class="annual-total"><th scope="row">'+label+'</th><td data-total-rate="'+kind+'">—</td>'+months.map((_,i)=>'<td data-total-kind="'+kind+'" data-month-total="'+i+'">—</td>').join('')+'<td data-year-total="'+kind+'">—</td></tr>';
+  const totalsRow=(label,kind)=>'<tr class="annual-total" data-total-group="'+kind+'"><th scope="row">'+label+'</th><td data-total-rate="'+kind+'">—</td>'+months.map((_,i)=>'<td data-total-kind="'+kind+'" data-month-total="'+i+'">—</td>').join('')+'<td data-year-total="'+kind+'">—</td></tr>';
   const section=label=>'<tr class="annual-group"><th colspan="15">'+label+'</th></tr>';
   const directIndices=data.flatMap((d,i)=>i&&group(d.l)==='direct'?[i]:[]);
   const overheadIndices=data.flatMap((d,i)=>i&&group(d.l)==='overhead'?[i]:[]);
@@ -284,6 +284,10 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
    const rev=months.map((_,i)=>value(0,i)),indices=data.flatMap((d,i)=>i?[i]:[]);
    const sumIndices=(a,i)=>tally(a.map(j=>value(j,i)));
    const complete=(a,i)=>a.every(j=>data[j].l.enabled===false||value(j,i)!==null);
+   const plannedRate=(idx)=>idx.reduce((n,i)=>{const x=f.querySelector('[data-rate="'+i+'"]');return n+(x&&x.value!==''?Number(x.value):0);},0);
+   const referenceRate={direct:plannedRate(directIndices),overhead:plannedRate(overheadIndices),cost:plannedRate(indices)};
+   referenceRate.gross=100-referenceRate.direct;referenceRate.profit=100-referenceRate.cost;
+   const hasRates=edit&&f.querySelector('[data-rate]')!==null;
    const totals={
     direct:months.map((_,i)=>sumIndices(directIndices,i)),
     overhead:months.map((_,i)=>sumIndices(overheadIndices,i)),
@@ -294,10 +298,10 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
    for(const [k,vs] of Object.entries(totals)){
     for(let i=0;i<12;i++)moneyCell('[data-total-kind="'+k+'"][data-month-total="'+i+'"]',vs[i]);
     const v=(k==='profit'||k==='gross')&&!vs.every(x=>x!==null)?null:tally(vs);
-    moneyCell('[data-year-total="'+k+'"]',v);f.querySelector('[data-total-rate="'+k+'"]').textContent=ratio(v,years[0]);
+    moneyCell('[data-year-total="'+k+'"]',v);f.querySelector('[data-total-rate="'+k+'"]').textContent=hasRates?referenceRate[k].toFixed(1)+'%':ratio(v,years[0]);
    }
   }
-  ins.forEach(el=>el.oninput=()=>{dirty=true;calculate();});calculate();
+  ins.forEach(el=>el.oninput=()=>{dirty=true;calculate();});f.querySelectorAll('[data-rate]').forEach(el=>el.oninput=calculate);calculate();
   if($('baseline-apply-rates'))$('baseline-apply-rates').onclick=()=>{
    if(busy||!f.reportValidity())return;
    let n=0;const update=$('baseline-update-rates')?.checked===true;
