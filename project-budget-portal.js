@@ -6,7 +6,7 @@ const name=c=>c.company_name||c.name||c.label||uid(c);
 const yearNow=()=>new Date().getFullYear();
 const cash=x=>x==null?'Not available':new Intl.NumberFormat('en-SA',{style:'currency',currency:'SAR'}).format(x);
 const finite=x=>x!=null&&x!==''&&Number.isFinite(Number(x));
-let prefs={year:yearNow(),company:'',department:''},importCompany='';
+let prefs={year:yearNow(),company:'',department:'',project:''},importCompany='';
 const unique=cs=>[...new Map((cs||[]).filter(uid).map(c=>[uid(c),c])).values()];
 const complete=(r,y)=>new Set((r.coverage||[]).filter(x=>x.closed===true&&String(x.month).startsWith(String(y)+'-')).map(x=>String(x.month).slice(0,7))).size===12;
 const sum=(rs,k,p=()=>true)=>rs.length&&rs.every(r=>r&&p(r)&&finite(r.totals?.[k]))?rs.reduce((a,r)=>a+Number(r.totals[k]),0):null;
@@ -40,19 +40,43 @@ function dashboardCharts(source,year){
  ];
  return '<div class="enterprise-charts">'+metrics.map(metric=>monthlyChart(source,year,metric)).join('')+'</div>';
 }
+function monthlyComparison(source,year,projectSelected){
+ const metrics=[['Revenue','annualRevenue','securedRevenue','actualRevenue'],['Costs','annualCost','securedCost','actualCost'],['Profit','annualProfit','securedProfit','actualProfit']];
+ const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
+ const months=monthNames.map((label,i)=>{
+  const month=String(year)+'-'+String(i+1).padStart(2,'0');
+  const rows=source.map(x=>({x,m:(x.r?.monthly||[]).find(z=>String(z.month).slice(0,7)===month)}));
+  return {label,values:metrics.flatMap(([_,a,b,c])=>{
+   const strict=k=>rows.length&&rows.every(({m})=>finite(m?.[k]))?rows.reduce((n,{m})=>n+Number(m[k]),0):null;
+   const actual=rows.filter(({x,m})=>x.periods.has(month)&&finite(m?.[c]));
+   return [{value:strict(a)},{value:strict(b)},{value:actual.length?actual.reduce((n,{m})=>n+Number(m[c]),0):null,partial:actual.length>0&&actual.length<rows.length}];
+  })};
+ });
+ const lanes=['Annual budget','Secured work','ERP actual'];
+ const numeric=x=>x.value==null?'—':new Intl.NumberFormat('en-SA',{maximumFractionDigits:2,minimumFractionDigits:2}).format(x.value)+(x.partial?' *':'');
+ const headers=metrics.map(m=>'<th colspan="3" scope="colgroup">'+esc(m[0])+'</th>').join('');
+ const sub=metrics.map(()=>lanes.map(l=>'<th scope="col">'+esc(l)+'</th>').join('')).join('');
+ return '<section class="panel enterprise-monthly"><h3>Monthly comparison · '+year+'</h3><p class="muted">Amounts in SAR. '+(projectSelected?'The annual company/department goal is not assigned to individual projects. Compare secured work with ERP actuals. ':'')+'Revenue and profit use verified comparable periods; costs include posted classified imports. — means unavailable; * indicates partial company coverage.</p><div class="table"><table id="enterprise-monthly-comparison"><thead><tr><th rowspan="2" scope="col">Month</th>'+headers+'</tr><tr>'+sub+'</tr></thead><tbody>'+months.map(r=>'<tr><th scope="row">'+r.label+'</th>'+r.values.map(x=>'<td>'+esc(numeric(x))+'</td>').join('')+'</tr>').join('')+'</tbody></table></div></section>';
+}
 function dashboard(host,{rpc,companies}){
- const cs=unique(companies);if(!cs.some(x=>uid(x)===prefs.company)){prefs.company='';prefs.department='';}
- host.innerHTML='<section class="panel budget-enterprise"><h2>Budget Dashboard</h2><p class="muted">Annual goals, approved secured work and posted ERP results are separate. They are never added together.</p><div class="grid"><label class="field">Financial year<input id="enterprise-year" type="number" min="2000" max="2100" value="'+prefs.year+'"></label><label class="field">Company<select id="enterprise-company">'+opt('','All authorized companies',prefs.company)+cs.map(c=>opt(uid(c),name(c),prefs.company)).join('')+'</select></label><label class="field">Department<select id="enterprise-department"></select></label></div><p id="enterprise-status" role="status"></p><div id="enterprise-results"></div></section>';
- const q=id=>host.querySelector('#'+id),status=q('enterprise-status'),out=q('enterprise-results'),dept=q('enterprise-department');let epoch=0;
+ const cs=unique(companies);if(!cs.some(x=>uid(x)===prefs.company)){prefs.company='';prefs.department='';prefs.project='';}
+ host.innerHTML='<section class="panel budget-enterprise"><h2>Budget Dashboard</h2><p class="muted">Annual goals, approved secured work and posted ERP results are separate. They are never added together.</p><div class="grid"><label class="field">Financial year<input id="enterprise-year" type="number" min="2000" max="2100" value="'+prefs.year+'"></label><label class="field">Company<select id="enterprise-company">'+opt('','All authorized companies',prefs.company)+cs.map(c=>opt(uid(c),name(c),prefs.company)).join('')+'</select></label><label class="field">Department<select id="enterprise-department"></select></label><label class="field">Project<select id="enterprise-project"></select></label></div><p id="enterprise-status" role="status"></p><div id="enterprise-results"></div></section>';
+ const q=id=>host.querySelector('#'+id),status=q('enterprise-status'),out=q('enterprise-results'),dept=q('enterprise-department'),project=q('enterprise-project');let epoch=0;
  async function load(){const token=++epoch,y=Number(q('enterprise-year').value);if(!Number.isInteger(y)||y<2000||y>2100){status.textContent='Choose a valid financial year.';out.replaceChildren();return;}
   prefs.year=y;const selected=cs.filter(c=>!prefs.company||uid(c)===prefs.company);out.replaceChildren();status.textContent='Loading approved budget and ERP coverage…';
   const active=()=>status.isConnected&&epoch===token;
   if(prefs.company){
    const w=await rpc('project_budget_annual_workspace',{p_company:prefs.company,p_year:y}).catch(()=>null);if(!active())return;
    const ds=w?.departments||[];if(!ds.some(d=>String(d.id)===prefs.department))prefs.department='';
-   dept.innerHTML=opt('','All authorized departments',prefs.department)+ds.map(d=>opt(d.id,d.name,prefs.department)).join('');dept.disabled=!ds.length;
-  }else{prefs.department='';dept.innerHTML=opt('','Choose a company to filter departments','');dept.disabled=true;}
-  const result=await Promise.all(selected.map(async c=>({c,r:await rpc('project_budget_coverage_report',{p_company:uid(c),p_year:y,p_department:prefs.department?Number(prefs.department):null}).catch(()=>null)})));if(!active())return;
+   const allCompany=w?.canCompany!==false;
+   if(!allCompany&&!prefs.department&&ds.length===1)prefs.department=String(ds[0].id);
+   dept.innerHTML=opt('',allCompany?'All authorized departments':'Choose an authorized department',prefs.department)+ds.map(d=>opt(d.id,d.name,prefs.department)).join('');dept.disabled=!ds.length;
+   const ps=[...new Map((w?.projects||[]).filter(p=>prefs.department?String(p.departmentId)===prefs.department:allCompany).map(p=>[String(p.id),p])).values()];
+   if(!ps.some(p=>String(p.id)===prefs.project))prefs.project='';
+   project.innerHTML=opt('','All authorized projects',prefs.project)+ps.map(p=>opt(p.id,p.name,prefs.project)).join('');project.disabled=!ps.length;
+   if(!allCompany&&!prefs.department){status.textContent='Choose an authorized department to view its dashboard.';return;}
+  }else{prefs.department='';prefs.project='';dept.innerHTML=opt('','Choose a company to filter departments','');dept.disabled=true;project.innerHTML=opt('','Choose a company to filter projects','');project.disabled=true;}
+  const result=await Promise.all(selected.map(async c=>({c,r:await rpc(prefs.project?'project_budget_project_coverage_report':'project_budget_coverage_report',{p_company:uid(c),p_year:y,p_department:prefs.department?Number(prefs.department):null,...(prefs.project?{p_project:Number(prefs.project)}:{})}).catch(()=>null)})));if(!active())return;
   const rs=result.map(x=>x.r),ready=rs.filter(Boolean);status.textContent=!selected.length?'No authorized companies.':ready.length<selected.length?'Some company results are unavailable. Annual and secured group totals are withheld; actuals show only covered observations.':'';
   const actualCash=x=>x==null?'—':cash(x);
   const perCompany=result.map(({c,r})=>{
@@ -79,8 +103,9 @@ function dashboard(host,{rpc,companies}){
   const cell=v=>'<td>'+actualCash(v)+'</td>';
   const row=(label,baseline,secured,posted)=>'<tr><th scope="row">'+label+'</th>'+cell(baseline)+cell(secured)+cell(posted)+'</tr>';
   const scopeLabel=prefs.company?(name(selected[0]||{})+(prefs.department?' · '+(dept.selectedOptions[0]?.textContent||'Department'):' · All authorized departments')):'All authorized companies';
-  out.innerHTML='<h3 class="enterprise-scope">'+esc(scopeLabel)+' · '+y+'</h3>'+((annualRevenue===null&&annualCost===null)?'<p class="enterprise-empty-note">Approved annual totals are not yet available for this selection. To enter it: Estimated Budgets → New Budget → Company Annual Budget or Department Annual Budget.</p>':'')+'<div class="grid enterprise-tiles"><div class="kpi"><span>Annual revenue goal</span><strong>'+actualCash(annualRevenue)+'</strong></div><div class="kpi"><span>Secured revenue plan</span><strong>'+actualCash(securedRevenue)+'</strong></div><div class="kpi"><span>Secured coverage</span><strong>'+(pct===null?'—':pct.toFixed(1)+'%')+'</strong></div><div class="kpi"><span>Remaining revenue gap</span><strong>'+actualCash(gap)+'</strong></div><div class="kpi"><span>ERP actual cost · imported periods</span><strong>'+actualCash(actual)+'</strong></div></div>'
-   +dashboardCharts(perCompany,y)
+  const fullScopeLabel=scopeLabel+(prefs.project?' · '+(project.selectedOptions[0]?.textContent||'Project'):'');
+  out.innerHTML='<h3 class="enterprise-scope">'+esc(fullScopeLabel)+' · '+y+'</h3>'+(prefs.project?'<p class="enterprise-empty-note">Project view: annual company and department goals remain at their own level. Compare approved secured project work with posted ERP results.</p>':(annualRevenue===null&&annualCost===null)?'<p class="enterprise-empty-note">Approved annual totals are not yet available for this selection. To enter it: Estimated Budgets → New Budget → Company Annual Budget or Department Annual Budget.</p>':'')+'<div class="grid enterprise-tiles"><div class="kpi"><span>Annual revenue goal</span><strong>'+actualCash(annualRevenue)+'</strong></div><div class="kpi"><span>Secured revenue plan</span><strong>'+actualCash(securedRevenue)+'</strong></div><div class="kpi"><span>Secured coverage</span><strong>'+(pct===null?'—':pct.toFixed(1)+'%')+'</strong></div><div class="kpi"><span>Remaining revenue gap</span><strong>'+actualCash(gap)+'</strong></div><div class="kpi"><span>ERP actual cost · imported periods</span><strong>'+actualCash(actual)+'</strong></div></div>'
+   +dashboardCharts(perCompany,y)+monthlyComparison(perCompany,y,!!prefs.project)
    +'<section class="panel"><h3>Financial coverage by lane</h3><div class="table"><table id="three-lane-summary"><thead><tr><th>Metric</th><th>Annual Budget</th><th>Secured Work</th><th>Actual · posted ERP</th></tr></thead><tbody>'
    +row('Revenue plan / ERP recognized revenue to date',annualRevenue,securedRevenue,recognizedToDate.value)+row('Verified recognized revenue · comparable periods',null,null,recognized.value)+row('Costs',annualCost,securedCost,actual)+row('Planned / comparable actual profit',sum(rs,'annualProfit'),sum(rs,'securedProfit'),profit.value)+row('Direct-sales ledger revenue',null,null,directSales.value)+row('Project recognized revenue · ERP ledger',null,null,recognizedProjects.value)+row('Project invoice billing · separate source'+(billing!==null?' ('+billed.length+' of '+selected.length+' companies)':''),null,null,billing)+'</tbody></table></div><p class="muted">Annual Budget is the original approved goal. Secured Work is approved awarded-project budgets only. ERP recognized revenue to date includes open periods and may be partial; verified revenue and comparable profit include only confirmed observations. Invoice billing is not recognized revenue. '+esc(metricNote('Recognized revenue to date',recognizedToDate)+metricNote('Verified recognized revenue',recognized)+metricNote('Comparable profit',profit))+'</p></section>'
    +'<p id="enterprise-coverage" class="muted">'+(covered.length?'Actual includes '+covered.length+' of '+selected.length+' selected companies with '+covered.reduce((a,x)=>a+x.periods.size,0)+' covered company-months. Latest included import: '+esc(cutoff)+'. Each company may have a different cutoff.':'No usable ERP actuals have been imported for this selection.')+'</p>'
@@ -88,7 +113,7 @@ function dashboard(host,{rpc,companies}){
    +(notes.length?'<h3>Coverage and classification notes</h3><ul>'+notes.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'');
 
  }
- q('enterprise-year').onchange=load;q('enterprise-company').onchange=e=>{prefs.company=e.target.value;prefs.department='';load();};dept.onchange=e=>{prefs.department=e.target.value;load();};load();
+ q('enterprise-year').onchange=load;q('enterprise-company').onchange=e=>{prefs.company=e.target.value;prefs.department='';prefs.project='';load();};dept.onchange=e=>{prefs.department=e.target.value;prefs.project='';load();};project.onchange=e=>{prefs.project=e.target.value;load();};load();
 }
 async function importAccess(rpc,companies){return (await Promise.all(unique(companies).map(async c=>{try{const p=await rpc('project_budget_erp_catalog',{p_company:uid(c)});return p&&(p.finance===true||p.controller===true||p.canImport===true||Object.hasOwn(p,'mapping_version'))?{...c,finance:p.finance===true}:null;}catch{return null;}}))).filter(Boolean);}
 function actual(host,{rpc,companies}){

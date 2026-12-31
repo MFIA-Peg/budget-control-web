@@ -16,3 +16,9 @@ body.budget-dashboard-landing .portal-brand-watermark{display:none!important}
 .enterprise-charts .enterprise-chart svg{min-width:0!important}
 .enterprise-charts .enterprise-legend{gap:8px;font-size:.8rem}
 .enterprise-charts .enterprise-chart p{font-size:.8rem}
+
+.enterprise-monthly th,.enterprise-monthly td{white-space:normal;text-align:right;font-variant-numeric:tabular-nums}
+.enterprise-monthly th[scope=colgroup]{text-align:center;background:#e9f1f8}
+.enterprise-monthly th[scope=row]{text-align:left}
+.enterprise-monthly td{white-space:nowrap}
+.enterprise-monthly table{min-width:900px}
