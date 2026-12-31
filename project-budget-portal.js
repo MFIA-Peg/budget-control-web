@@ -10,27 +10,35 @@ let prefs={year:yearNow(),company:'',department:''},importCompany='';
 const unique=cs=>[...new Map((cs||[]).filter(uid).map(c=>[uid(c),c])).values()];
 const complete=(r,y)=>new Set((r.coverage||[]).filter(x=>x.closed===true&&String(x.month).startsWith(String(y)+'-')).map(x=>String(x.month).slice(0,7))).size===12;
 const sum=(rs,k,p=()=>true)=>rs.length&&rs.every(r=>r&&p(r)&&finite(r.totals?.[k]))?rs.reduce((a,r)=>a+Number(r.totals[k]),0):null;
-function monthlyChart(source,year){
+function monthlyChart(source,year,{title,annualKey,securedKey,actualKey,actualLabel,note}){
  const keys=Array.from({length:12},(_,i)=>String(year)+'-'+String(i+1).padStart(2,'0'));
  const monthNames=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
  const rows=keys.map((month,i)=>{
   const rs=source.map(x=>({x,m:(x.r?.monthly||[]).find(z=>String(z.month).slice(0,7)===month)}));
   const strict=k=>rs.length&&rs.every(({m})=>finite(m?.[k]))?rs.reduce((v,{m})=>v+Number(m[k]),0):null;
-  const actuals=rs.filter(({x,m})=>x.periods.has(month)&&finite(m?.actualCost));
-  return {name:monthNames[i],budgeted:strict('annualCost'),target:strict('securedCost'),actual:actuals.length?actuals.reduce((v,{m})=>v+Number(m.actualCost),0):null,count:actuals.length};
+  const actuals=rs.filter(({x,m})=>x.periods.has(month)&&finite(m?.[actualKey]));
+  return {name:monthNames[i],budgeted:strict(annualKey),secured:strict(securedKey),actual:actuals.length?actuals.reduce((v,{m})=>v+Number(m[actualKey]),0):null,count:actuals.length};
  });
- const values=rows.flatMap(r=>['budgeted','target','actual'].map(k=>r[k]).filter(finite));
- if(!values.length)return '<section class="panel enterprise-chart"><h3>Monthly cost performance</h3><p>No monthly values available for this selection.</p></section>';
- const lo=Math.min(0,...values),hi=Math.max(1,...values),y=v=>20+(hi-v)/(hi-lo)*150,zero=y(0);
- const series=[['budgeted','#315b86','Annual baseline'],['target','#09866c','Secured work'],['actual','#c77920','ERP actual']];
+ const values=rows.flatMap(r=>['budgeted','secured','actual'].map(k=>r[k]).filter(finite));
+ const hasValues=values.length>0,lo=Math.min(0,...values),hi=Math.max(1,...values),y=v=>20+(hi-v)/(hi-lo)*150,zero=y(0);
+ const series=[['budgeted','#315b86','Annual budget'],['secured','#09866c','Secured work'],['actual','#c77920',actualLabel]];
  const bars=rows.map((r,i)=>{const x=63+i*57;const columns=series.map(([k,color,label],j)=>{
    if(!finite(r[k]))return '';
    const v=r[k],yy=y(v);return '<rect x="'+(x+j*14)+'" y="'+Math.min(zero,yy)+'" width="12" height="'+Math.max(0.9,Math.abs(zero-yy))+'" fill="'+color+'"'+(k==='actual'&&r.count<source.length?' opacity=".65"':'')+'><title>'+esc(r.name+' · '+label+' · '+cash(v)+(k==='actual'?' · '+r.count+' of '+source.length+' companies':''))+'</title></rect>';
   }).join('');
-  return columns+'<text x="'+(x+20)+'" y="190" text-anchor="middle" font-size="11">'+r.name+'</text>'+(r.actual===null?'<text x="'+(x+34)+'" y="'+Math.max(12,zero-4)+'" fill="#8a5017" font-size="10">—</text>':'');
+  return columns+'<text x="'+(x+20)+'" y="190" text-anchor="middle" font-size="11">'+r.name+'</text>';
  }).join('');
  const tick=v=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(v);
- return '<section class="panel enterprise-chart"><h3>Monthly cost performance</h3><div class="enterprise-legend">'+series.map(([k,c,label])=>'<span><i style="background:'+c+'"></i>'+label+'</span>').join('')+'</div><div class="table"><svg viewBox="0 0 760 200" role="img" aria-label="Monthly annual baseline, secured work and ERP actual costs" style="width:100%;min-width:650px"><text x="8" y="12" font-size="10">SAR</text><text x="8" y="24" font-size="11">'+tick(hi)+'</text><text x="8" y="'+(zero+4)+'" font-size="10">0</text><line x1="56" x2="752" y1="'+zero+'" y2="'+zero+'" stroke="#8799ab"/>'+bars+'</svg></div><p class="muted">Actual bars reflect imported periods only; a dash means unavailable. Hover a bar for exact amount and number of covered companies; lighter actual bars mean partial company coverage.</p></section>';
+ const legend='<div class="enterprise-legend">'+series.map(([k,c,label])=>'<span><i style="background:'+c+'"></i>'+esc(label)+'</span>').join('')+'</div>';
+ return '<section class="panel enterprise-chart"><h3>'+esc(title)+'</h3>'+legend+'<div class="table"><svg viewBox="0 0 760 200" role="img" aria-label="'+esc(title+' · monthly comparison')+'" style="width:100%;min-width:480px"><text x="8" y="12" font-size="10">SAR</text>'+(hasValues?'<text x="8" y="24" font-size="11">'+tick(hi)+'</text><text x="8" y="'+(zero+4)+'" font-size="10">0</text>'+(lo<0?'<text x="8" y="170" font-size="10">'+tick(lo)+'</text>':''):'')+'<line x1="56" x2="752" y1="'+zero+'" y2="'+zero+'" stroke="#8799ab"/>'+bars+(!hasValues?'<text x="400" y="95" text-anchor="middle" font-size="15">No approved or imported values yet</text>':'')+'</svg></div><p class="muted">'+esc(note)+' Missing amounts are not zero; only available bars are drawn.</p></section>';
+}
+function dashboardCharts(source,year){
+ const metrics=[
+  {title:'Revenue · monthly',annualKey:'annualRevenue',securedKey:'securedRevenue',actualKey:'actualRevenue',actualLabel:'Verified ERP revenue',note:'Actual revenue uses verified comparable periods, not invoice billing.'},
+  {title:'Costs · monthly',annualKey:'annualCost',securedKey:'securedCost',actualKey:'actualCost',actualLabel:'ERP actual cost',note:'Actual cost includes imported periods; lighter bars indicate partial company coverage.'},
+  {title:'Profit · monthly',annualKey:'annualProfit',securedKey:'securedProfit',actualKey:'actualProfit',actualLabel:'Comparable ERP profit',note:'Actual profit uses verified comparable periods only.'}
+ ];
+ return '<div class="enterprise-charts">'+metrics.map(metric=>monthlyChart(source,year,metric)).join('')+'</div>';
 }
 function dashboard(host,{rpc,companies}){
  const cs=unique(companies);if(!cs.some(x=>uid(x)===prefs.company)){prefs.company='';prefs.department='';}
@@ -70,10 +78,12 @@ function dashboard(host,{rpc,companies}){
   const notes=[...new Set(ready.flatMap(r=>(r.warnings||[]).map(x=>typeof x==='string'?x:x?.message||JSON.stringify(x))))];
   const cell=v=>'<td>'+actualCash(v)+'</td>';
   const row=(label,baseline,secured,posted)=>'<tr><th scope="row">'+label+'</th>'+cell(baseline)+cell(secured)+cell(posted)+'</tr>';
-  out.innerHTML='<div class="grid enterprise-tiles"><div class="kpi"><span>Annual revenue goal</span><strong>'+actualCash(annualRevenue)+'</strong></div><div class="kpi"><span>Secured revenue plan</span><strong>'+actualCash(securedRevenue)+'</strong></div><div class="kpi"><span>Secured coverage</span><strong>'+(pct===null?'—':pct.toFixed(1)+'%')+'</strong></div><div class="kpi"><span>Remaining revenue gap</span><strong>'+actualCash(gap)+'</strong></div><div class="kpi"><span>ERP actual cost · imported periods</span><strong>'+actualCash(actual)+'</strong></div></div>'
+  const scopeLabel=prefs.company?(name(selected[0]||{})+(prefs.department?' · '+(dept.selectedOptions[0]?.textContent||'Department'):' · All authorized departments')):'All authorized companies';
+  out.innerHTML='<h3 class="enterprise-scope">'+esc(scopeLabel)+' · '+y+'</h3>'+((annualRevenue===null&&annualCost===null)?'<p class="enterprise-empty-note">Approved annual totals are not yet available for this selection. To enter it: Estimated Budgets → New Budget → Company Annual Budget or Department Annual Budget.</p>':'')+'<div class="grid enterprise-tiles"><div class="kpi"><span>Annual revenue goal</span><strong>'+actualCash(annualRevenue)+'</strong></div><div class="kpi"><span>Secured revenue plan</span><strong>'+actualCash(securedRevenue)+'</strong></div><div class="kpi"><span>Secured coverage</span><strong>'+(pct===null?'—':pct.toFixed(1)+'%')+'</strong></div><div class="kpi"><span>Remaining revenue gap</span><strong>'+actualCash(gap)+'</strong></div><div class="kpi"><span>ERP actual cost · imported periods</span><strong>'+actualCash(actual)+'</strong></div></div>'
+   +dashboardCharts(perCompany,y)
    +'<section class="panel"><h3>Financial coverage by lane</h3><div class="table"><table id="three-lane-summary"><thead><tr><th>Metric</th><th>Annual Budget</th><th>Secured Work</th><th>Actual · posted ERP</th></tr></thead><tbody>'
    +row('Revenue plan / ERP recognized revenue to date',annualRevenue,securedRevenue,recognizedToDate.value)+row('Verified recognized revenue · comparable periods',null,null,recognized.value)+row('Costs',annualCost,securedCost,actual)+row('Planned / comparable actual profit',sum(rs,'annualProfit'),sum(rs,'securedProfit'),profit.value)+row('Direct-sales ledger revenue',null,null,directSales.value)+row('Project recognized revenue · ERP ledger',null,null,recognizedProjects.value)+row('Project invoice billing · separate source'+(billing!==null?' ('+billed.length+' of '+selected.length+' companies)':''),null,null,billing)+'</tbody></table></div><p class="muted">Annual Budget is the original approved goal. Secured Work is approved awarded-project budgets only. ERP recognized revenue to date includes open periods and may be partial; verified revenue and comparable profit include only confirmed observations. Invoice billing is not recognized revenue. '+esc(metricNote('Recognized revenue to date',recognizedToDate)+metricNote('Verified recognized revenue',recognized)+metricNote('Comparable profit',profit))+'</p></section>'
-   +monthlyChart(perCompany,y)+'<p id="enterprise-coverage" class="muted">'+(covered.length?'Actual includes '+covered.length+' of '+selected.length+' selected companies with '+covered.reduce((a,x)=>a+x.periods.size,0)+' covered company-months. Latest included import: '+esc(cutoff)+'. Each company may have a different cutoff.':'No usable ERP actuals have been imported for this selection.')+'</p>'
+   +'<p id="enterprise-coverage" class="muted">'+(covered.length?'Actual includes '+covered.length+' of '+selected.length+' selected companies with '+covered.reduce((a,x)=>a+x.periods.size,0)+' covered company-months. Latest included import: '+esc(cutoff)+'. Each company may have a different cutoff.':'No usable ERP actuals have been imported for this selection.')+'</p>'
    +'<div class="table"><table><thead><tr><th>Company</th><th>Annual revenue</th><th>Secured revenue</th><th>Actual cost · available periods</th><th>ERP source date</th><th>Covered months</th><th>Excluded budget references</th><th>Unresolved ERP rows</th></tr></thead><tbody>'+perCompany.map(({c,r,amount,latest,periods})=>'<tr><th scope="row">'+esc(name(c))+'</th>'+cell(r?.totals?.annualRevenue)+cell(r?.totals?.securedRevenue)+cell(amount)+'<td>'+esc(latest||'Not imported')+'</td><td>'+periods.size+' / 12</td><td>'+esc(r?.counts?.excluded??'—')+'</td><td>'+esc(r?.totals?.unclassifiedRows??'—')+'</td></tr>').join('')+'</tbody></table></div>'
    +(notes.length?'<h3>Coverage and classification notes</h3><ul>'+notes.map(t=>'<li>'+esc(t)+'</li>').join('')+'</ul>':'');
 
