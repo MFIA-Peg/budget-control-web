@@ -259,8 +259,7 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   const index=new Map(rows.map(r=>[[r.kind,r.category,String(r.month).slice(0,10)].join('|'),r]));
   const data=lines.map(l=>({l,entries:months.map((_,i)=>index.get([l.kind,l.key,monthDate(i)].join('|')))}));
   const isFin=l=>l.key===BC?.byName.get('Finance / Other Costs')?.key;
-  const isRent=l=>[BC?.byName.get('Rent')?.key,BC?.byName.get('Administrative Salaries')?.key].includes(l.key);
-  const tr=data.map(({l,entries},ri)=>{const financing=isFin(l);const ref=l.benchmark==null?null:Number(l.benchmark);const paired=entries.flatMap((r,i)=>r&&data[0].entries[i]?[{cost:Number(r.amount),rev:Number(data[0].entries[i].amount)}]:[]);const revenue=paired.reduce((n,r)=>n+r.rev,0),persisted=paired.length&&revenue>0?Math.round(10000*paired.reduce((n,r)=>n+r.cost,0)/revenue)/100:null;const savedRates=entries.filter(r=>r?.financeRate!=null).map(r=>Number(r.financeRate));const rate=financing?(savedRates.length?savedRates[0]:ref):(persisted??ref);return '<tr><th scope="row">'+esc(l.label)+'</th><td class="annual-benchmark">'+(ri===0?'100%':edit&&(ref!=null||isRent(l)||financing)?'<input type="number" data-rate="'+ri+'" '+(financing?'data-finance-rate aria-label="Annual financing rate (%)"':'aria-label="'+esc(l.label+' benchmark (%)')+'"')+' min="0" max="1000" step="'+(financing?'.000001':'.01')+'" value="'+esc(rate??'')+'" title="'+(financing?'Annual interest rate; monthly cost is funded amount × annual rate ÷ 1200':'Saved cost share when available, otherwise reference percentage; adjustable')+'">'+(financing?'<small>Annual %</small>':''):'<span data-rate-view="'+ri+'">—</span>')+'</td>'+entries.map((r,i)=>{
+  const tr=data.map(({l,entries},ri)=>{const financing=isFin(l);const ref=l.benchmark==null?null:Number(l.benchmark);const paired=entries.flatMap((r,i)=>r&&data[0].entries[i]?[{cost:Number(r.amount),rev:Number(data[0].entries[i].amount)}]:[]);const revenue=paired.reduce((n,r)=>n+r.rev,0),persisted=paired.length&&revenue>0?Math.round(10000*paired.reduce((n,r)=>n+r.cost,0)/revenue)/100:null;const savedRates=entries.filter(r=>r?.financeRate!=null).map(r=>Number(r.financeRate));const rate=financing?(savedRates.length?savedRates[0]:ref):(persisted??ref);return '<tr><th scope="row">'+esc(l.label)+'</th><td class="annual-benchmark">'+(ri===0?'100%':edit&&l.kind==='cost'&&l.enabled!==false?'<input type="number" data-rate="'+ri+'" '+(financing?'data-finance-rate aria-label="Annual financing rate (%)"':'aria-label="'+esc(l.label+' benchmark (%)')+'"')+' min="0" '+(financing?'max="1000" ':'')+'step="'+(financing?'.000001':'.01')+'" value="'+esc(rate??'')+'" title="'+(financing?'Annual interest rate; monthly cost is funded amount × annual rate ÷ 1200':'Cost share of revenue in months with entered amounts; editing applies the percentage to editable months only')+'">'+(financing?'<small>Annual %</small>':''):'<span data-rate-view="'+ri+'">—</span>')+'</td>'+entries.map((r,i)=>{
     const editable=edit&&(!r?l.enabled!==false:['draft','returned'].includes(r.status));
     const val=r?.amount??'';
     const title=r?(approveLabel[r.status]||r.status):'Not entered';
@@ -276,7 +275,7 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   const body=tr[0]+section('Direct operating costs')+directIndices.map(i=>tr[i]).join('')+totalsRow('Total direct costs','direct')+totalsRow('Gross profit','gross')+section('Overhead costs')+overheadIndices.map(i=>tr[i]).join('')+totalsRow('Total overhead costs','overhead')+(legacyIndices.length?section('Other / historical costs')+legacyIndices.map(i=>tr[i]).join(''):'')+totalsRow('Total costs','cost')+totalsRow('Accounting profit / (loss)','profit')+section('Capital investments · not a P&L expense')+tr[data.findIndex(d=>d.l.kind==='capital')];
   const submitted=rows.filter(r=>r.status==='submitted'),drafts=rows.filter(r=>['draft','returned'].includes(r.status));
   const countText=rows.length?rows.length+' saved monthly amounts · '+drafts.length+' draft/returned · '+submitted.length+' pending · '+rows.filter(r=>r.status==='approved').length+' approved':'No saved amounts for this selection.';
-  editor.innerHTML='<p class="muted">'+(consolidated?'Company total: approved department amounts only. Add or revise goals in the respective department.':'Enter revenue and costs in SAR for January–December. Benchmark rates are adjustable; use Apply benchmarks to calculate cost shares from revenue. For Finance / Other Costs, enter the annual rate and each month’s funded amount; the monthly cost is calculated separately. Existing drafts change only when you explicitly select Update draft amounts; approved and submitted amounts stay locked. Leave unknown values blank; enter 0 for a confirmed zero. * Profit based on entered costs only.')+'</p><form id="baseline-grid-form"><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th><th scope="col">Benchmark %</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<label><input type="checkbox" id="baseline-update-rates"> Update draft amounts</label><button type="button" id="baseline-apply-rates">Apply benchmarks</button><button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'</div></form>';
+  editor.innerHTML='<p class="muted">'+(consolidated?'Company total: approved department amounts only. Add or revise goals in the respective department.':'Enter revenue and costs in SAR for January–December. Enter an amount to update its cost percentage automatically; edit a percentage to recalculate its editable months from monthly revenue. Apply benchmarks fills empty cells (or updates draft amounts if selected). Financing uses funded balance and annual interest, not revenue. Approved and submitted amounts stay locked. Leave unknown values blank; enter 0 for a confirmed zero. * Profit based on entered costs only.')+'</p><form id="baseline-grid-form"><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th><th scope="col">Benchmark %</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<label><input type="checkbox" id="baseline-update-rates"> Update draft amounts</label><button type="button" id="baseline-apply-rates">Apply benchmarks</button><button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'</div></form>';
   if(!edit&&!consolidated)say('View only: your role may not enter this budget.');
   const f=$('baseline-grid-form'),ins=[...f.querySelectorAll('input[data-row]')];
   const cells=new Map(ins.map(e=>[e.dataset.row+'|'+e.dataset.month,e]));
@@ -284,17 +283,49 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   const value=(ri,i)=>{const v=cells.get(ri+'|'+i)?.value;return v===''||v==null||!Number.isFinite(Number(v))?null:Number(v);};
   const tally=vs=>{const provided=vs.filter(v=>v!==null);return provided.length?provided.reduce((a,v)=>a+v,0):null;};
   const moneyCell=(sel,v)=>{f.querySelector(sel).textContent=amount(v);};
+  // Older browsers without CSS field-sizing still size numeric fields to their current values.
+  const nativeContentSizing=window.CSS?.supports('field-sizing','content');
+  function resizeAnnualInputs(){
+   if(nativeContentSizing)return;
+   f.querySelectorAll('.annual-budget-grid input').forEach(el=>{
+    el.style.setProperty('--annual-input-ch',String(Math.max(5,(el.value||el.placeholder||'').length+1)));
+   });
+  }
+  // Derive an effective rate only from months that have both cost and revenue.
+  // Do not replace the reference percentage when there is not yet a comparable amount.
+  function syncCostRate(ri){
+   const rate=f.querySelector('[data-rate="'+ri+'"]');
+   if(!rate||ri===financeIndex||data[ri].l.kind!=='cost')return;
+   let cost=0,revenue=0,paired=0;
+   for(let i=0;i<12;i++){const c=value(ri,i),r=value(0,i);if(c!==null&&r!==null){cost+=c;revenue+=r;paired++;}}
+   if(paired&&revenue>0)rate.value=String(Math.round(10000*cost/revenue)/100);
+  }
+  function applyCostRate(rate,onlyEmpty=false){
+   if(rate.value===''||!rate.checkValidity())return 0;
+   const ri=Number(rate.dataset.rate),pct=Number(rate.value);
+   if(ri===financeIndex||data[ri].l.kind!=='cost'||!Number.isFinite(pct)||pct<0)return 0;
+   let n=0;
+   // Validate the complete set before changing it; never change approved/submitted values.
+   const updates=[];
+   for(let i=0;i<12;i++){
+    const el=cells.get(ri+'|'+i),r=value(0,i);
+    if(!el||el.readOnly||(onlyEmpty&&el.value!=='')||r===null)continue;
+    const next=(Math.round(r*pct)/100).toFixed(2);
+    if(!Number.isFinite(Number(next))||Number(next)>Number(el.max))return 0;
+    if(el.value!==next)updates.push([el,next]);
+   }
+   for(const [el,next] of updates){el.value=next;n++;}
+   if(n){dirty=true;if(savedFinanceModel||financingSource)forecastStale=true;}
+   return n;
+  }
   function calculate(){
+   resizeAnnualInputs();
    const years=data.map((_,ri)=>tally(months.map((_,i)=>value(ri,i))));
    const ratio=(v,r)=>v==null||r==null||r===0?'—':(100*v/r).toFixed(1)+'%';
    data.forEach((_,ri)=>{moneyCell('[data-total-row="'+ri+'"]',years[ri]);const k=f.querySelector('[data-rate-view="'+ri+'"]');if(k){const rates=[...new Set(data[ri].entries.filter(r=>r?.financeRate!=null).map(r=>Number(r.financeRate)))];k.textContent=data[ri].l.kind==='capital'?'—':ri===financeIndex?(rates.length===1?rates[0]+'% annual':'—'):ratio(years[ri],years[0]);}});
    const rev=months.map((_,i)=>value(0,i)),indices=data.flatMap((d,i)=>i&&d.l.kind==='cost'?[i]:[]);
    const sumIndices=(a,i)=>tally(a.map(j=>value(j,i)));
    const complete=(a,i)=>a.every(j=>data[j].l.enabled===false||value(j,i)!==null);
-   const plannedRate=(idx)=>idx.reduce((n,i)=>{const x=f.querySelector('[data-rate="'+i+'"]');return n+(i!==financeIndex&&x&&x.value!==''?Number(x.value):0);},0);
-   const referenceRate={direct:plannedRate(directIndices),overhead:plannedRate(overheadIndices),cost:plannedRate(indices)};
-   referenceRate.gross=100-referenceRate.direct;referenceRate.profit=100-referenceRate.cost;
-   const hasRates=edit&&f.querySelector('[data-rate]')!==null;
    const totals={
     direct:months.map((_,i)=>sumIndices(directIndices,i)),
     overhead:months.map((_,i)=>sumIndices(overheadIndices,i)),
@@ -306,18 +337,26 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
     const profitRow=k==='gross'||k==='profit',basis=k==='gross'?directIndices:indices;
     for(let i=0;i<12;i++){const e=f.querySelector('[data-total-kind="'+k+'"][data-month-total="'+i+'"]');const partial=profitRow&&vs[i]!==null&&!complete(basis,i);e.textContent=amount(vs[i])+(partial?' *':'');e.title=partial?'Provisional: some cost estimates are not entered.':'';}
     const v=profitRow&&!vs.every(x=>x!==null)?null:tally(vs);
-    const ye=f.querySelector('[data-year-total="'+k+'"]'),partialYear=profitRow&&v!==null&&months.some((_,i)=>!complete(basis,i));ye.textContent=amount(v)+(partialYear?' *':'');ye.title=partialYear?'Provisional: some cost estimates are not entered.':'';f.querySelector('[data-total-rate="'+k+'"]').textContent=hasRates&&(k==='direct'||k==='gross')?referenceRate[k].toFixed(1)+'%':ratio(v,years[0]);
+    const ye=f.querySelector('[data-year-total="'+k+'"]'),partialYear=profitRow&&v!==null&&months.some((_,i)=>!complete(basis,i));ye.textContent=amount(v)+(partialYear?' *':'');ye.title=partialYear?'Provisional: some cost estimates are not entered.':'';f.querySelector('[data-total-rate="'+k+'"]').textContent=ratio(v,years[0]);
    }
   }
   function computeFin(el){const i=Number(el.dataset.funded);if(el.readOnly)return;const cost=cells.get(financeIndex+'|'+i),r=annualRate?.value;if(!cost||!annualRate)return;const raw=el.value;if(raw===''||r===''){cost.value='';changedFunding.add(i);dirty=true;calculate();return;}if(!el.checkValidity()||!annualRate.checkValidity())return;cost.value=(Math.round(Number(raw)*Number(r)/12)/100).toFixed(2);changedFunding.add(i);dirty=true;calculate();}
-  fundingInputs.forEach(el=>el.oninput=()=>{financingSource=null;forecastStale=false;computeFin(el);});
+  fundingInputs.forEach(el=>el.oninput=()=>{resizeAnnualInputs();financingSource=null;forecastStale=false;computeFin(el);});
   if(annualRate)annualRate.oninput=()=>{financingSource=null;forecastStale=false;for(const el of fundingInputs)if(el.value!=='')computeFin(el);calculate();};
-  ins.forEach(el=>el.oninput=()=>{dirty=true;if(Number(el.dataset.row)!==financeIndex&&(financingSource||savedFinanceModel))forecastStale=true;calculate();});f.querySelectorAll('[data-rate]:not([data-finance-rate])').forEach(el=>el.oninput=calculate);calculate();
+  ins.forEach(el=>el.oninput=()=>{
+   dirty=true;const ri=Number(el.dataset.row);
+   if(ri!==financeIndex&&(financingSource||savedFinanceModel))forecastStale=true;
+   if(ri===0)data.forEach((_,j)=>syncCostRate(j));else syncCostRate(ri);
+   calculate();
+  });
+  f.querySelectorAll('[data-rate]:not([data-finance-rate])').forEach(el=>{
+   el.oninput=()=>{applyCostRate(el);calculate();};
+   el.onchange=()=>{syncCostRate(Number(el.dataset.rate));calculate();};
+  });calculate();
   if($('baseline-apply-rates'))$('baseline-apply-rates').onclick=()=>{
    if(busy||!f.reportValidity())return;
    let n=0;const update=$('baseline-update-rates')?.checked===true;
-   for(const rate of f.querySelectorAll('[data-rate]')){if(rate.hasAttribute('data-finance-rate')||rate.value==='')continue;const pct=Number(rate.value);if(!Number.isFinite(pct)||pct<0)continue;
-    for(let i=0;i<12;i++){const el=cells.get(rate.dataset.rate+'|'+i),r=value(0,i);if(!el||el.readOnly||(!update&&el.value!=='')||r===null)continue;const next=(Math.round(r*pct)/100).toFixed(2);if(el.value!==next){el.value=next;n++;}}}
+   for(const rate of f.querySelectorAll('[data-rate]:not([data-finance-rate])'))n+=applyCostRate(rate,!update);
    if(n){dirty=true;if(savedFinanceModel||financingSource)forecastStale=true;calculate();}say(n?n+' monthly cost cells calculated. Review and save draft.':'No eligible empty cost cells. Enter monthly revenue first.');
   };
   // Financing is intentionally a separate study, not an extra cash line in annual targets.
