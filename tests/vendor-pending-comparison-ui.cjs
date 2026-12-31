@@ -17,7 +17,7 @@ const {chromium}=require('playwright'),serverless=require('@sparticuz/chromium')
   const fn=new URL(route.request().url()).pathname.split('/').at(-1),body=route.request().postDataJSON();
   const master={customers:[{id:3,name:'Fixture client'}],projects:[{id:5,name:'Fixture project',customer_id:3,department_id:4}],departments:[{id:4,name:'Procurement',company_id:company},{id:6,name:'Fabrication',company_id:company}],orders:[{id:7,code:'ERP-7',order_number:'PO-7',department_ids:[6],department_id:6,customer_id:3,project_id:5}]};
   const model={
-   budget_v2_access:{system_admin:false,can_view:false},
+   budget_v2_access:{active_account:true,system_admin:false,can_view:false},
    budget_v2_pricing_access:{can_enter:true,scoped_assignment:true,scoped_finance:false,scoped_review:false,scoped_issue:true,permissions:{can_enter:true,can_add:true,can_edit:true,can_submit:true,can_read:true,can_issue:true}},
    budget_v2_current_user_name:{display_name:'Fixture creator'},budget_v2_pricing_finance_role_mode_access:false,budget_v2_pricing_finance_delete_access:false,
    budget_v2_pricing_line_inbox_stages:['creator','issue'],
