@@ -75,3 +75,11 @@ body:has(.annual-entry) .portal-brand-watermark{display:none!important}
 .annual-financing-cell input[data-funded]{border-color:#57748c;background:#fff}
 .annual-financing-cell input[data-row]{background:#c0d9f2;color:#13365a;border:none;margin-top:3px;font-weight:600}
 .annual-benchmark small{display:block;margin-top:2px;font-size:10px;color:#fff}
+.annual-finance-analysis{border:1px solid #c0d9f2;border-radius:8px;margin:12px 0 16px;padding:12px;background:#f4f8fc}
+.annual-finance-analysis summary{font-weight:700;color:#13365a;cursor:pointer}
+.annual-finance-analysis .grid{margin:10px 0}
+.annual-finance-analysis label{display:grid;gap:5px}
+.annual-finance-analysis input{width:100%;min-width:0}
+.annual-finance-analysis .annual-finance-kpis{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:8px}
+.annual-finance-analysis .kpi{background:white;border:1px solid #c0d9f2;padding:10px;border-radius:6px}
+.annual-finance-analysis .kpi span,.annual-finance-analysis .kpi strong{display:block}

@@ -1,0 +1,10 @@
+const assert=require('node:assert/strict'),F=require('../project-budget-annual-financing.js');
+const base={year:2027,revenue:Array(12).fill(100000),cashCosts:Array(12).fill(60000),openingCash:0,collectionLag:2,paymentLag:0,annualRate:12};
+let a=F.forecast(base);assert.equal(a.peakGap,120000);assert(a.peakFunding>a.peakGap);assert.equal(a.recoveryMonth,'2027-05');assert.equal(a.rows.filter(r=>r.scheduledRepayment>0).length,3);assert.equal(a.outstanding,0);assert.equal(a.repaymentShortfall,0);assert.equal(a.totalDrawn,a.totalRepaid);
+for(const r of a.rows)assert(Math.abs(r.interest-r.fundingBasis*a.rate/1200)<.011);
+let b=F.forecast({...base,targetInterest:15000});assert(Math.abs(b.annualInterest-15000)<.05);assert.equal(b.rows.filter(r=>r.repayment>0).length,3);
+let c=F.forecast({...base,cashCosts:[160000,...base.cashCosts.slice(1)]});assert(c.peakFunding>a.peakFunding);
+let d=F.forecast({...base,collectionLag:0});assert.equal(d.peakFunding,0);assert.equal(d.annualInterest,0);assert.equal(d.recoveryMonth,null);assert.throws(()=>F.forecast({...base,collectionLag:0,targetInterest:1000}),/No cash funding gap/);
+let e=F.forecast({...base,revenue:Array(12).fill(20000)});assert(e.outstanding>0);assert.equal(e.recoveryMonth,null);assert.equal(e.totalRepaid,0);
+assert.deepEqual(F.parseSourceRef(F.sourceRef({...base,targetInterest:15000})),{openingCash:0,collectionLag:2,paymentLag:0,targetInterest:15000});
+console.log('PASS annual financing: gap, interest, three installments, cost-target rate, CAPEX cash impact, no-gap and unrecovered scenarios.');
