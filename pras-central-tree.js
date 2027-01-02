@@ -15,7 +15,7 @@
   approve:'الاعتماد النهائي',return:'إرجاع',post:'ترحيل قيد',upload:'رفع مستند',proof:'إرفاق إثبات',
   issue:'إصدار أمر شراء للمورّد',submit:'إرسال للمراجعة',technical_review:'مراجعة فنية',export:'تصدير التقارير',read:'عرض التقارير'};
  const portalLabel=(k,m)=>language()==='ar'?m.title_ar||portalsAr[k]||m.title:m.title_en||portalsEn[k]||m.title;
- const budgetRoles={controller:['مراقب الموازنات','Budget Controller'],entry:['المنشئ','Initiator'],reviewer:['مدير القسم','Department Manager'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
+ const budgetRoles={controller:['مراقب الموازنات','Budget Controller'],entry:['المنشئ','Initiator'],reviewer:['مدير القسم (اطلاع فقط)','Department Manager (View only)'],procurement_manager:['مدير المشتريات','Procurement Manager'],approver:['المدير المالي','Finance Manager']};
  const budgetDirect={report:{
  request_comparison:['مقارنة الطلب','Request Comparison'],
  department_comparison:['مقارنة الأقسام','Department Comparison'],
@@ -24,7 +24,7 @@
  company_comparison:['مقارنة الشركات','Company Comparison'],
  export:['تصدير التقارير','Export Reports']},actuals:{enter:['إدخال التكاليف الفعلية','Enter Actual Costs']}};
  const reportChoices={budget:budgetDirect.report,pras:{read:['عرض التقارير','Read Reports'],export:['تصدير التقارير','Export Reports']}};
- const budgetActions={manage_company:['إدارة موازنات جميع أقسام الشركة دون مراجعة أو اعتماد','Prepare and monitor all company budgets (no approval)'],add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمراجعة','Submit to Review'],review:['مراجعة القسم','Department Review'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
+ const budgetActions={manage_company:['إدارة موازنات جميع أقسام الشركة دون مراجعة أو اعتماد','Prepare and monitor all company budgets (no approval)'],add:['إنشاء موازنة جديدة','Create New Budget'],edit:['تعديل','Edit Plan'],submit:['إرسال للمدير المالي','Submit to Finance'],review:['الاطلاع على موازنات القسم','View Department Budgets'],review_second:['مراجعة المشتريات','Procurement Review'],approve:['اعتماد نهائي','Final Approval'],return:['إرجاع','Return']};
  const roleLabel=(p,k,label)=>p==='budget'&&budgetRoles[k]?tr(...budgetRoles[k]):p==='pras'&&k==='creator'?tr('المنشئ','Initiator'):p==='pras'?(language()==='en'?(k==='finance'?'Finance Manager':rolesEn[k]||label):label):language()==='en'?label:p==='budget'&&k==='entry'?'منشئ الموازنة':rolesAr[k]||label;
  const permissionLabel=(p,k,label)=>p==='budget'&&budgetActions[k]?tr(...budgetActions[k]):p==='pras'?(language()==='en'?(k==='approve'?'Final Approval':permissionsEn[k]||label):label):k==='add'&&p==='pricing'?tr('إنشاء مقارنة أسعار','Create Price Comparison'):k==='add'&&p==='budget'?tr('إنشاء موازنة جديدة','Create New Budget'):language()==='ar'?permissionsAr[k]||label:label;
 
@@ -381,7 +381,7 @@
  for(const [portalKey,meta] of Object.entries(data.catalog)){
  if(Array.isArray(x.portals)&&!x.portals.includes(portalKey))continue
  const pk=dp+'/'+portalKey,sub=portal?dept:branch(dept,pk,meta.title,false)
- const roleEntries=Object.entries(meta.roles);
+ const roleEntries=Object.entries(meta.roles).filter(([role])=>portalKey!=='budget'||['controller','entry','reviewer','approver','report'].includes(role));
  if(portalKey==='budget'){
   const order=['controller','entry','reviewer','procurement_manager','approver','actuals','report'];
   const orderOf=key=>order.includes(key)?order.indexOf(key):order.length;
@@ -389,7 +389,7 @@
  }
  for(const [role,[label,...actions]] of roleEntries){
  if(reportChoices[portalKey]&&role==='report')continue;
- const key=pk+'/'+role, visible=allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions;
+ const key=pk+'/'+role, visible=(allowed?actions.filter(a=>allowed.has(key+'/'+a)):actions).filter(a=>portalKey!=='budget'||role!=='reviewer'||a==='review');
  const direct=portalKey==='budget'?budgetDirect[role]:null;
  if(direct){
   if(!visible.length)continue;
@@ -415,9 +415,9 @@
  const items=branch(sub,key,roleLabel(portalKey,role,label),false);
  for(const a of visible){const lab=el('label',items),label=permissionLabel(portalKey,a,data.labels[a]);check(lab,key+'/'+a,label);lab.append(label)}
  if(portalKey==='budget'){
-  el('small',items,role==='controller'?tr('جميع أقسام الشركة: إنشاء وتعديل وإرسال ومتابعة الموازنات وإدخال التكاليف الفعلية دون اعتماد.','All company departments: create, edit, submit, follow up and enter actual costs without approval.'):role==='approver'?tr('المدير المالي يرى التقارير الخمسة تلقائياً ضمن شركته؛ التصدير مستقل.','Finance Manager sees all five reports automatically within the assigned company; export is independent.'):tr('عرض التقارير (اختيارات مستقلة)','View Reports (individual choices)'));
+  el('small',items,role==='controller'?tr('جميع أقسام الشركة: إنشاء وتعديل وإرسال ومتابعة الموازنات وإدخال التكاليف الفعلية دون اعتماد.','All company departments: create, edit, submit, follow up and enter actual costs without approval.'):role==='approver'?tr('المدير المالي يرى التقارير الخمسة تلقائياً ضمن شركته؛ التصدير مستقل.','Finance Manager sees all five reports automatically within the assigned company; export is independent.'):role==='reviewer'?tr('عرض موازنات القسم فقط، دون تعديل أو اعتماد.','View department budgets only; no edit or approval.'):tr('إنشاء وعرض موازنات القسم المصرّح به.','Create and view budgets in the assigned department.'));
  }
- const reports=role!=='controller'&&reportChoices[portalKey]?appendReportChoices(items,sub,pk,meta,portalKey):[];
+ const reports=role!=='controller'&&reportChoices[portalKey]&&(portalKey!=='budget'||role==='approver')?appendReportChoices(items,sub,pk,meta,portalKey):[];
  // Checking a Budget workflow role must not automatically select any report.
  rolePresets.set(key,[...visible.map(a=>key+'/'+a),...(portalKey==='budget'?[]:reports)]);
  }
