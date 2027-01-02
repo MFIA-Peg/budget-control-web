@@ -121,3 +121,12 @@ body:has(.annual-entry) .portal-brand-watermark{display:none!important}
 .annual-save-status:not([hidden]){margin:7px 0 0;padding:7px 10px;border-radius:5px;border:1px solid #b5c9db;background:#edf5fc;color:#183d60;font-weight:650}
 .annual-save-status[data-tone=error]{background:#fff0f0;color:#9b202a;border-color:#e19fa6}
 .annual-save-status[data-tone=success]{background:#e5f6ee;color:#145438;border-color:#9ecdb6}
+
+#budget-dashboard-scope[hidden],#nav[hidden],.enterprise-secondary-scope[hidden]{display:none!important}
+#budget-dashboard-scope{margin-bottom:8px;padding:12px 16px}
+#budget-dashboard-scope h2{margin-bottom:6px}
+#budget-dashboard-scope .enterprise-primary-scope{grid-template-columns:minmax(105px,150px) minmax(200px,420px);gap:8px 14px;align-items:end}
+#budget-dashboard-scope .field{gap:2px}
+#budget-dashboard-scope .field input,#budget-dashboard-scope .field select,#budget-dashboard-scope .portal-dropdown__button{min-height:34px;padding-top:4px;padding-bottom:4px}
+.enterprise-secondary-scope{margin-bottom:10px}
+@media(max-width:560px){#budget-dashboard-scope .enterprise-primary-scope{grid-template-columns:1fr}}
