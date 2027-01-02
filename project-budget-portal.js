@@ -139,7 +139,21 @@ function dashboard(host,{rpc,companies,scopeHost,onScopeChange=()=>{}}){
     }).catch(()=>{if(active()){project.innerHTML=opt('','Project list unavailable · reselect company','');project.disabled=true;}});
    }
   }else{prefs.department='';prefs.project='';dept.innerHTML=opt('','Choose a company to filter departments','');dept.disabled=true;project.innerHTML=opt('','Choose a company to filter projects','');project.disabled=true;}
-  const result=[];const queryDept=prefs.department,queryProject=prefs.project;for(const c of selected){if(!active())return;const r=await rpc(queryProject?'project_budget_project_coverage_report':'project_budget_coverage_report',{p_company:uid(c),p_year:y,p_department:queryDept?Number(queryDept):null,...(queryProject?{p_project:Number(queryProject)}:{})},controller.signal).catch(()=>null);result.push({c,r});}if(!active())return;
+   const result=[];const queryDept=prefs.department,queryProject=prefs.project;
+   // Group dashboard: one bounded API request for all current companies, not six serial requests.
+   // The RPC calls the same individually authorized coverage report for each company.
+   if(selected.length>1&&!queryDept&&!queryProject){
+    for(let i=0;i<selected.length;i+=25){
+     if(!active())return;const chunk=selected.slice(i,i+25);let reports;
+     try{reports=await rpc('project_budget_group_coverage_report',{p_companies:chunk.map(uid),p_year:y},controller.signal);}catch(e){
+      if(!active())return;
+      // Older database compatibility only; do not amplify timeouts into a request storm.
+      if(e.status===404){for(const c of chunk){if(!active())return;const r=await rpc('project_budget_coverage_report',{p_company:uid(c),p_year:y,p_department:null},controller.signal).catch(()=>null);result.push({c,r});}continue;}
+     }
+     if(!active())return;const byCompany=new Map(Array.isArray(reports)?reports.map(x=>[String(x.company_id),x.report]):[]);for(const c of chunk)result.push({c,r:byCompany.get(uid(c))||null});
+    }
+   }else for(const c of selected){if(!active())return;const r=await rpc(queryProject?'project_budget_project_coverage_report':'project_budget_coverage_report',{p_company:uid(c),p_year:y,p_department:queryDept?Number(queryDept):null,...(queryProject?{p_project:Number(queryProject)}:{})},controller.signal).catch(()=>null);result.push({c,r});}
+   if(!active())return;
   const rs=result.map(x=>x.r),ready=rs.filter(Boolean);status.textContent=!selected.length?'No authorized companies.':ready.length<selected.length?'Some company results are unavailable. Annual and secured group totals are withheld; actuals show only covered observations.':'';
   const actualCash=x=>x==null?'—':cash(x);
   const perCompany=result.map(({c,r})=>{
@@ -180,7 +194,11 @@ function dashboard(host,{rpc,companies,scopeHost,onScopeChange=()=>{}}){
  }
  q('enterprise-year').onchange=load;q('enterprise-company').onchange=e=>{prefs.company=e.target.value;prefs.companyChosen=true;prefs.department='';prefs.project='';load();};dept.onchange=e=>{prefs.department=e.target.value;prefs.project='';load();};project.onchange=e=>{prefs.project=e.target.value;load();};load();
 }
-async function importAccess(rpc,companies){return (await Promise.all(unique(companies).map(async c=>{try{const p=await rpc('project_budget_erp_catalog',{p_company:uid(c)});return p&&(p.finance===true||p.controller===true||p.canImport===true||Object.hasOwn(p,'mapping_version'))?{...c,finance:p.finance===true}:null;}catch{return null;}}))).filter(Boolean);}
+async function importAccess(rpc,companies){
+ // The directory derives this flag from the exact existing ERP access guard.
+ // No mapping data is requested until Actual Cost Import is opened.
+ return unique(companies).filter(c=>c.canImport===true||(c.canImport===undefined&&c.canFinance===true)).map(c=>({...c,finance:c.erpFinance===true||(c.erpFinance===undefined&&c.canFinance===true)}));
+}
 function actual(host,{rpc,companies}){
  const cs=unique(companies);if(prefs.company&&cs.some(c=>uid(c)===prefs.company))importCompany=prefs.company;else if(!cs.some(c=>uid(c)===importCompany))importCompany=cs[0]?uid(cs[0]):'';
  host.innerHTML='<section class="panel"><h2>Actual Cost Import</h2>'+(!cs.length?'<p>No Finance or Controller import authority.</p>':'<label class="field">Company<select id="central-erp-company">'+cs.map(c=>opt(uid(c),name(c),importCompany)).join('')+'</select></label><div id="central-erp-host"></div>')+'</section>';
