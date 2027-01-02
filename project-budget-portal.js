@@ -100,12 +100,16 @@ function costItemsTable(source,projectSelected){
  const row=r=>'<tr><th scope="row">'+esc(r.label)+'</th><td>'+val(r.target)+'</td><td>'+val(r.budget)+'</td><td>'+val(r.actual)+'</td></tr>';
  return costItemsChart(rows)+'<section class="panel enterprise-cost-items"><h3>Cost Item Comparison</h3><p class="muted">Target = approved annual department goals. Budget = approved awarded-project costs. Actual = posted classified costs. '+(projectSelected?'Annual department targets are not allocated to individual projects. ':'')+'Amounts shown are available amounts; blanks are not zero.</p><div class="table"><table id="enterprise-cost-item-comparison"><thead><tr><th>Cost item</th><th>Target</th><th>Budget</th><th>Actual</th></tr></thead><tbody>'+rows.map(row).join('')+'</tbody><tfoot>'+row({label:'Total available costs',target:sumLane('target'),budget:totalBudget,actual:sumLane('actual')})+'</tfoot></table></div></section>';
 }
-function dashboard(host,{rpc,companies}){
+function dashboard(host,{rpc,companies,scopeHost,onScopeChange=()=>{}}){
  const cs=unique(companies);if(prefs.company&&!cs.some(x=>uid(x)===prefs.company)){prefs.company='';prefs.department='';prefs.project='';prefs.companyChosen=false;}if(!prefs.companyChosen&&cs.length===1)prefs.company=uid(cs[0]);
- host.innerHTML='<section class="panel budget-enterprise"><h2>Budget Dashboard</h2><p class="muted">Annual goals, approved secured work and posted actual results are separate. They are never added together.</p><div class="grid"><label class="field">Financial year<input id="enterprise-year" type="number" min="2000" max="2100" value="'+prefs.year+'"></label><label class="field">Company<select id="enterprise-company">'+opt('','All authorized companies',prefs.company)+cs.map(c=>opt(uid(c),name(c),prefs.company)).join('')+'</select></label><label class="field">Department<select id="enterprise-department"></select></label><label class="field">Project<select id="enterprise-project"></select></label></div><p id="enterprise-status" role="status"></p><div id="enterprise-results"></div></section>';
- const q=id=>host.querySelector('#'+id),status=q('enterprise-status'),out=q('enterprise-results'),dept=q('enterprise-department'),project=q('enterprise-project');let epoch=0;const projectCache=new Map();
+ const scopeMarkup='<h2>Budget Dashboard</h2><div class="grid enterprise-primary-scope"><label class="field">Financial year<input id="enterprise-year" type="number" min="2000" max="2100" value="'+prefs.year+'"></label><label class="field">Company<select id="enterprise-company">'+opt('','All authorized companies',prefs.company)+cs.map(c=>opt(uid(c),name(c),prefs.company)).join('')+'</select></label></div>';
+ if(scopeHost){scopeHost.hidden=false;scopeHost.innerHTML=scopeMarkup;}
+ host.innerHTML='<section class="panel budget-enterprise">'+(scopeHost?'':scopeMarkup)+'<div class="grid enterprise-secondary-scope"'+(prefs.company?'':' hidden')+'><label class="field">Department<select id="enterprise-department"></select></label><label class="field">Project<select id="enterprise-project"></select></label></div><p class="muted">Annual goals, approved secured work and posted actual results are separate. They are never added together.</p><p id="enterprise-status" role="status"></p><div id="enterprise-results"></div></section>';
+ const q=id=>host.querySelector('#'+id)||scopeHost?.querySelector('#'+id),status=q('enterprise-status'),out=q('enterprise-results'),dept=q('enterprise-department'),project=q('enterprise-project');let epoch=0;const projectCache=new Map();
+ const syncScope=()=>{host.querySelector('.enterprise-secondary-scope').hidden=!prefs.company;onScopeChange({...prefs});};
+ syncScope();
  async function load(){const controller=beginRead(),token=++epoch,y=Number(q('enterprise-year').value);if(!Number.isInteger(y)||y<2000||y>2100){status.textContent='Choose a valid financial year.';out.replaceChildren();return;}
-  prefs.year=y;const selected=cs.filter(c=>!prefs.company||uid(c)===prefs.company);out.replaceChildren();status.textContent='Loading approved budget and actual coverage…';
+  prefs.year=y;syncScope();const selected=cs.filter(c=>!prefs.company||uid(c)===prefs.company);out.replaceChildren();status.textContent='Loading approved budget and actual coverage…';
   const active=()=>status.isConnected&&epoch===token&&!controller.signal.aborted;
   if(prefs.company){
    const company=selected[0],co=prefs.company;
@@ -178,7 +182,7 @@ function dashboard(host,{rpc,companies}){
 }
 async function importAccess(rpc,companies){return (await Promise.all(unique(companies).map(async c=>{try{const p=await rpc('project_budget_erp_catalog',{p_company:uid(c)});return p&&(p.finance===true||p.controller===true||p.canImport===true||Object.hasOwn(p,'mapping_version'))?{...c,finance:p.finance===true}:null;}catch{return null;}}))).filter(Boolean);}
 function actual(host,{rpc,companies}){
- const cs=unique(companies);if(!cs.some(c=>uid(c)===importCompany))importCompany=cs[0]?uid(cs[0]):'';
+ const cs=unique(companies);if(prefs.company&&cs.some(c=>uid(c)===prefs.company))importCompany=prefs.company;else if(!cs.some(c=>uid(c)===importCompany))importCompany=cs[0]?uid(cs[0]):'';
  host.innerHTML='<section class="panel"><h2>Actual Cost Import</h2>'+(!cs.length?'<p>No Finance or Controller import authority.</p>':'<label class="field">Company<select id="central-erp-company">'+cs.map(c=>opt(uid(c),name(c),importCompany)).join('')+'</select></label><div id="central-erp-host"></div>')+'</section>';
  if(!cs.length)return;const s=host.querySelector('select'),h=host.querySelector('#central-erp-host');const mount=()=>{
   const co=importCompany,child=document.createElement('div'),config=document.createElement('div');h.replaceChildren(child,config);
@@ -520,5 +524,5 @@ function register(host,{rpc,companies,openPlan}){
   out.querySelectorAll('[data-plan-open]').forEach(b=>b.onclick=()=>{const {c,r}=listed[Number(b.dataset.planOpen)];openPlan({company:uid(c),year,department:r.departmentId,tab:r.kind?.startsWith('baseline_')?'baseline':r.kind?.includes('sales')||r.salesReference?'sales':'overheads',planId:r.id});});
  }y.onchange=sel.onchange=load;load();
 }
-window.BudgetPortalNext={dashboard,actual,register,importAccess,baseline,coverageDetail,cancel};
+window.BudgetPortalNext={dashboard,actual,register,importAccess,baseline,coverageDetail,cancel,scope:()=>({...prefs})};
 })();
