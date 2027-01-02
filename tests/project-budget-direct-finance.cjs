@@ -1,0 +1,85 @@
+const {PGlite}=require('@electric-sql/pglite'),fs=require('node:fs'),assert=require('node:assert/strict');
+const src=require('node:path').resolve(__dirname,'..'),migration=fs.readFileSync(src+'/supabase/migrations/20270102143800_budget_direct_finance_workflow.sql','utf8');
+const C='10000000-0000-0000-0000-000000000001', C2='10000000-0000-0000-0000-000000000002';
+const entry='20000000-0000-0000-0000-000000000001',manager='20000000-0000-0000-0000-000000000002',controller='20000000-0000-0000-0000-000000000003',finance='20000000-0000-0000-0000-000000000004',other='20000000-0000-0000-0000-000000000005';
+const legacy='30000000-0000-0000-0000-000000000004';
+const b1='30000000-0000-0000-0000-000000000001',b2='30000000-0000-0000-0000-000000000002',b3='30000000-0000-0000-0000-000000000003',ar='40000000-0000-0000-0000-000000000001';
+(async()=>{
+ const db=new PGlite();await db.waitReady;
+ const q=(s,p)=>db.query(s,p),e=s=>db.exec(s);
+ await e(`create schema auth; create schema project_budget_live; create schema workspace_org_private; create schema workspace_operations_impl; create schema pras_private; create schema budget_v2;create role anon;create role authenticated;
+ create function auth.uid() returns uuid language sql stable as $$select nullif(current_setting('test.actor',true),'')::uuid$$;
+ create table budget_v2.members(user_id uuid primary key,active bool default true,system_admin bool default false,removed_at timestamptz,finance_admin bool default false,display_name text);
+ create table budget_v2.departments(id bigint primary key,name text);
+ create table pras_private.companies(id uuid primary key,name text);
+ create table budget_v2.customers(id bigint primary key,name text);
+ create table budget_v2.projects(id bigint primary key,name text,customer_id bigint,department_id bigint,budget_shared_global bool);
+ create table budget_v2.orders(id bigint primary key,order_number text,customer_id bigint,project_id bigint,primary_department_id bigint,contract_value numeric,code text,client_po_date date,billing_type text,cost_category text,start_date date,end_date date,delivery_date date,final_payment_date date);
+ create table budget_v2.department_customers(department_id bigint,customer_id bigint);
+ create function public.budget_v2_access() returns jsonb language sql AS $$select '{}'::jsonb$$;
+ create function project_budget_live.shared_depts(oid bigint) returns bigint[] language sql AS $$select array[primary_department_id] from budget_v2.orders where id=oid$$;
+ insert into budget_v2.customers values(10,'Test');
+ insert into budget_v2.projects values(10,'Project A',10,1,true),(11,'Project B',10,2,true);
+ insert into budget_v2.orders(id,order_number,customer_id,project_id,primary_department_id) values(10,'PO1',10,10,1),(11,'PO2',10,11,2);
+ 
+ create table pras_private.departments(id bigint primary key,shared_id bigint);
+ create table pras_private.central_nodes(member uuid,path text,primary key(member,path));
+ create table workspace_org_private.company_departments(company_id uuid,shared_department_id bigint);create table workspace_org_private.employee_home_org(user_id uuid,company_id uuid,shared_department_id bigint);
+ create table project_budget_live.budgets(id uuid primary key,temporary_ref text,workflow_company_id uuid,workflow_owner_department_id bigint,department_ids bigint[],source_order_id bigint,order_key text,reference_customer_id bigint,reference_project_id bigint,reference_order_id bigint,document jsonb,stage text,direct_finance bool default false,created_by uuid,submitted_by uuid,reviewed_by uuid,procurement_reviewed_by uuid,approved_by uuid,solo_finance_actor uuid,version int default 1,updated_at timestamptz default now());
+ create table project_budget_live.annual_baseline(id uuid primary key,company_id uuid,department_id bigint,fiscal_year int,month date,kind text,category text,amount_sar numeric,source_ref text,status text,version int default 1,created_by uuid,updated_by uuid,approved_by uuid,updated_at timestamptz,funding_basis_sar numeric,annual_finance_rate numeric);
+ 
+ create table project_budget_live.annual_target (like project_budget_live.annual_baseline including all);
+ alter table project_budget_live.annual_target add column project_id bigint,add column reduction_pct numeric,add column base_active_id uuid;
+ create table project_budget_live.events(id bigint generated always as identity,budget_id uuid,version int,action text,snapshot jsonb,actor uuid default auth.uid(),at timestamptz default now());
+ create table project_budget_live.detail_keys(budget_id uuid);
+ create table project_budget_live.master_requests(id uuid,company_id uuid,department_id bigint,kind text,state text,created_by uuid,stage_entered_at timestamptz);
+ insert into budget_v2.members(user_id) values('${entry}'),('${manager}'),('${controller}'),('${finance}'),('${other}');
+ insert into budget_v2.departments values(1,'A'),(2,'B'),(3,'C');
+ insert into pras_private.companies values('${C}','Company A'),('${C2}','Company B');
+ insert into pras_private.departments values(11,1),(12,2),(13,3);
+ insert into workspace_org_private.company_departments values('${C}',1),('${C}',2),('${C2}',3);
+ create function project_budget_live.master_scope(uuid,bigint) returns bool language sql stable as $$select exists(select 1 from workspace_org_private.company_departments where company_id=$1 and shared_department_id=$2)$$;
+ create function project_budget_live.annual_department(uuid,bigint) returns bool language sql as $$select project_budget_live.master_scope($1,$2)$$;
+ create function project_budget_live.master_finance_access(uuid) returns bool language sql stable as $$select auth.uid()='${finance}'::uuid$$;
+ create function project_budget_live.controller_allowed(uuid) returns bool language sql stable as $$select auth.uid()='${controller}'::uuid$$;
+ create function project_budget_live.workflow_role_allowed(uuid,bigint,text,text) returns bool language sql stable as $$select auth.uid()='${finance}'::uuid$$;
+ create function project_budget_live.workflow_company_department(uuid,text) returns bigint language sql as $$select 1::bigint$$;
+ create function project_budget_live.annual_finance(uuid) returns bool language sql as $$select project_budget_live.master_finance_access($1)$$;
+ create function project_budget_live.is_system_admin() returns bool language sql as $$select false$$;
+ create function project_budget_live.workflow_actor_session() returns void language sql as $$select$$;
+ create function project_budget_live.annual_identity() returns void language sql as $$select$$;
+ create function project_budget_live.annual_validate_period(integer,date) returns void language sql as $$select$$;
+ create function project_budget_live.effective(bigint[],bigint) returns bigint[] language sql as $$select $1$$;
+ create function project_budget_live.dt(text) returns date language sql as $$select nullif($1,'')::date$$;
+ create function project_budget_live.pack(b project_budget_live.budgets) returns jsonb language sql as $$select to_jsonb(b)$$;
+ create function project_budget_live.baseline_event(uuid,text,uuid,text,text,jsonb,jsonb) returns void language sql as $$select$$;
+ create function project_budget_live.annual_event(uuid,text,uuid,text,text,jsonb,jsonb) returns void language sql as $$select$$;
+ create function budget_v2.require_operations_identity() returns void language sql as $$select$$;
+ `);
+ for(const [actor,dept,role,perms] of [[entry,11,'entry',['add','edit','submit']],[manager,11,'reviewer',['review','return']],[other,12,'entry',['add','edit','submit']]]){
+  const root=C+'/'+dept+'/budget/'+role;const paths=[C,C+'/'+dept,C+'/'+dept+'/budget',root,...perms.map(p=>root+'/'+p)];for(const x of paths)await q('insert into pras_private.central_nodes values($1,$2) on conflict do nothing',[actor,x]);
+ }
+ const old=fs.readFileSync(src+'/supabase/migrations/20261230160700_budget_controller.sql','utf8').match(/ALTER TABLE project_budget_live\.budgets ADD CONSTRAINT budgets_verified_dual_review CHECK \([\s\S]*?\n\);/)[0];await e(old);
+ // Definitions that depend on unrelated schemas are compiled by PostgreSQL on first use.
+ // Our exercised paths invoke the real new permission and action bodies against isolated tables.
+ await e('set check_function_bodies=off;');
+ await e(migration);
+ const actor=async id=>q("select set_config('test.actor',$1,false)",[id]);
+ const doc={orderStatus:'Preliminary — awaiting purchase order',projectValueHeaderVersion:'1',projectValueBeforeVat:'100',projectValueAfterVat:'115',data:{plan:{materials:[{qty:1,rate:10}]}}};
+ for(const [id,who] of [[b1,entry],[b2,finance],[b3,other]])await q('insert into project_budget_live.budgets(id,temporary_ref,workflow_company_id,workflow_owner_department_id,department_ids,document,stage,created_by) values($1,$2,$3,$4,array[$4]::bigint[],$5,\'draft\',$6)',[id,'EST-'+id.slice(-10),C,who===other?2:1,JSON.stringify(doc),who]);
+ const rights=async id=>(await q('select project_budget_live.workflow_assignment_state(b) x from project_budget_live.budgets b where id=$1',[id])).rows[0].x;
+ const act=async(id,ver,a)=>(await q('select workspace_operations_impl.project_budget_action($1,$2,$3,null) x',[id,ver,a])).rows[0].x;
+ await q("insert into project_budget_live.budgets(id,temporary_ref,workflow_company_id,workflow_owner_department_id,department_ids,document,stage,created_by,submitted_by) values($1,'EST-0000000004',$2,1,array[1]::bigint[],$3,'submitted',$4,$4)",[legacy,C,JSON.stringify(doc),entry]);
+ await actor(entry);await assert.rejects(act(b1,1,'approve'),/not available/);let x=await rights(b1);assert.equal(x.maySubmit,true);assert.equal(x.mayApprove,false);assert.equal((await rights(b3)).mayView,false);assert.equal((await act(b1,1,'submit')).stage,'finance_submitted');
+ await actor(manager);x=await rights(b1);assert.equal(x.mayView,true);assert.equal(x.mayEdit,false);assert.equal(x.mayApprove,false);assert.equal(x.mayReturn,false);assert.equal((await rights(b3)).mayView,false);await assert.rejects(act(b1,2,'review'),/not available/);await assert.rejects(act(b1,2,'approve'),/not available/);
+ await actor(controller);assert.equal((await rights(b3)).mayView,true);assert.equal((await rights(b3)).maySubmit,true);assert.equal((await rights(b1)).mayApprove,false);await assert.rejects(act(b1,2,'approve'),/not available/);
+ await actor(finance);assert.equal((await rights(legacy)).mayApprove,true);assert.equal((await act(legacy,1,'approve')).stage,'approved');assert.equal((await rights(b1)).mayApprove,true);assert.equal((await act(b1,2,'approve')).stage,'approved');assert.equal((await rights(b2)).mayApprove,true);const self=await act(b2,1,'approve');assert.equal(self.stage,'approved');assert.equal(self.approved_by,finance);assert.equal(self.submitted_by,finance);
+ await actor(other);assert.equal((await act(b3,1,'submit')).stage,'finance_submitted');await actor(finance);assert.equal((await act(b3,2,'return')).stage,'draft');
+ await q("insert into project_budget_live.annual_baseline(id,company_id,department_id,fiscal_year,month,kind,category,amount_sar,status,version,created_by) values($1,$2,1,2027,'2027-01-01','revenue','revenue',100,'draft',1,$3)",[ar,C,finance]);
+ let result=await q("select public.project_budget_baseline_scope_action($1,2027,1,$2,'approve','') x",[C,JSON.stringify([{id:ar,version:1}])]);assert.equal(result.rows[0].x.rows[0].status,'approved');
+ await actor(entry);let dir=(await q('select project_budget_live.annual_scope_directory($1) x',[C])).rows[0].x;assert.equal(dir.canCompany,false);assert.equal(dir.departments.length,1);assert.equal(dir.departments[0].canEdit,true);const ed=(await q('select project_budget_live.editor_companies() x')).rows[0].x;assert.equal(ed.length,1);assert.equal(ed[0].departments.find(d=>d.id===1).can_create_budget,true);assert.equal(ed[0].departments.find(d=>d.id===2).can_create_budget,false);assert(!(await q('select project_budget_live.available_report_kinds() x')).rows[0].x.includes('company'));const cat=(await q('select workspace_operations_impl.project_budget_catalog() x')).rows[0].x;assert.equal(cat.access.can_input,true);assert.equal(cat.orders.length,1);assert.equal(cat.orders[0].id,10);
+ await actor(manager);dir=(await q('select project_budget_live.annual_scope_directory($1) x',[C])).rows[0].x;assert.equal(dir.departments.length,1);assert.equal(dir.departments[0].canEdit,false);assert.equal(dir.departments[0].canSubmit,false);
+ await actor(controller);dir=(await q('select project_budget_live.annual_scope_directory($1) x',[C])).rows[0].x;assert.equal(dir.canCompany,true);assert.equal(dir.canImport,true);assert.equal(dir.canFinance,false);
+ console.log('PASS isolated PostgreSQL migration: scoped creator, read-only manager, controller all/no approval, Finance direct self approval and pending approval, return-to-draft, annual self approval, directory permissions and constraints.');
+ await db.close();
+})().catch(e=>{console.error(e.message,e.code,e.detail,e.where,e.query?.slice(0,500));process.exit(1)});
