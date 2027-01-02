@@ -283,7 +283,7 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   const body=tr[0]+section('Direct operating costs')+directIndices.map(i=>tr[i]).join('')+totalsRow('Total direct costs','direct')+totalsRow('Gross profit','gross')+section('Overhead costs')+overheadIndices.map(i=>tr[i]).join('')+totalsRow('Total overhead costs','overhead')+(legacyIndices.length?section('Other / historical costs')+legacyIndices.map(i=>tr[i]).join(''):'')+totalsRow('Total costs','cost')+totalsRow('Accounting profit / (loss)','profit')+section('Capital investments · not a P&L expense')+tr[data.findIndex(d=>d.l.kind==='capital')];
   const submitted=rows.filter(r=>r.status==='submitted'),drafts=rows.filter(r=>['draft','returned'].includes(r.status));
   const countText=rows.length?rows.length+' saved monthly amounts · '+drafts.length+' draft/returned · '+submitted.length+' pending · '+rows.filter(r=>r.status==='approved').length+' approved':'No saved amounts for this selection.';
-  editor.innerHTML='<p class="muted">'+(consolidated?'All Departments: approved department targets are consolidated automatically. Choose one department to add or revise its targets.':'Enter revenue and costs in SAR for January–December. Amounts display as whole SAR; focus a cell to edit the exact value. Enter an amount to update its cost percentage automatically; edit a percentage to recalculate its editable months from monthly revenue. Apply benchmarks fills empty cells (or updates draft amounts if selected). Financing uses funded balance and annual interest, not revenue. Approved and submitted amounts stay locked. Leave unknown values blank; enter 0 for a confirmed zero. * Profit based on entered costs only.')+'</p><form id="baseline-grid-form" novalidate><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th><th scope="col">Benchmark %</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<label><input type="checkbox" id="baseline-update-rates"> Update draft amounts</label><button type="button" id="baseline-apply-rates">Apply benchmarks</button><button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'</div><p id="baseline-save-status" class="annual-save-status" role="status" aria-live="polite" hidden></p></form>';
+  editor.innerHTML='<p class="muted">'+(consolidated?'All Departments: approved department targets are consolidated automatically. Choose one department to add or revise its targets.':'Enter revenue and costs in SAR for January–December. Amounts display as whole SAR; focus a cell to edit the exact value. Enter an amount to update its cost percentage automatically; edit a percentage to recalculate its editable months from monthly revenue. Apply benchmarks fills empty cells (or updates draft amounts if selected). Financing uses funded balance and annual interest, not revenue. Approved and submitted amounts stay locked. Leave unknown values blank; enter 0 for a confirmed zero. * Profit based on entered costs only.')+'</p><form id="baseline-grid-form" novalidate><div class="table annual-budget-grid"><table><thead><tr><th scope="col">Budget item</th><th scope="col">Benchmark %</th>'+months.map(m=>'<th scope="col">'+m+'</th>').join('')+'<th scope="col">Year total</th></tr></thead><tbody>'+body+'</tbody></table></div><p class="muted">'+esc(countText)+'</p><div class="actions">'+(edit?'<label><input type="checkbox" id="baseline-update-rates"> Update draft amounts</label><button type="button" id="baseline-apply-rates">Apply benchmarks</button><button type="submit" class="primary" id="baseline-save">Save draft</button>':'')+(edit&&drafts.length?'<button type="button" id="baseline-submit">Submit for approval</button>':'')+(w.canFinance&&submitted.length?'<button type="button" id="baseline-approve">Approve pending</button><button type="button" id="baseline-return">Return pending</button>':'')+'<button type="button" id="annual-template-download"'+(consolidated?' disabled':'')+'>Download Excel Template</button><button type="button" id="annual-approved-download"'+(consolidated?' disabled':'')+'>Download Approved Budget</button></div><p id="baseline-save-status" class="annual-save-status" role="status" aria-live="polite" hidden></p></form>';
   if(!edit&&!consolidated)say('View only: your role may not enter this budget.');
   const f=$('baseline-grid-form'),ins=[...f.querySelectorAll('input[data-row]')];
   function saveNotice(message,type='info'){
@@ -292,6 +292,26 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
    if(notice){notice.hidden=false;notice.dataset.tone=type;notice.textContent=message;}
   }
   const notSaved=reason=>saveNotice('Draft not saved. '+reason,'error');
+  async function downloadAnnual(approved){
+   if(busy||consolidated)return;
+   const company=state.company,department=state.department,year=state.year;
+   const button=$('annual-'+(approved?'approved':'template')+'-download');
+   button.disabled=true;try{
+    if(typeof window.ensureBudgetExcel==='function')await window.ensureBudgetExcel();
+    if(!window.ExcelJS||!window.ProjectBudgetAnnualExcel)throw Error('Excel library unavailable.');
+    const fresh=approved?await rpc('project_budget_baseline_workspace',{p_company:company,p_year:year}):w;
+    if(!f.isConnected||state.company!==company||state.department!==department||state.year!==year)return;
+    const selectedDept=fresh.departments?.find(d=>String(d.id)===department);
+    if(!selectedDept)throw Error('Department access is no longer available.');
+    const companyName=name(cs.find(c=>uid(c)===company)||{}),departmentName=selectedDept.name;
+    const book=window.ProjectBudgetAnnualExcel.build(window.ExcelJS,{company,department,year,companyName,departmentName,workspace:fresh,rows:fresh.rows||[],approved});
+    const safe=x=>String(x).replace(/[^a-zA-Z0-9 _.-]/g,'_').trim();
+    await window.ProjectBudgetAnnualExcel.download(book,(approved?'Approved-Annual-Budget-':'Annual-Targets-Template-')+safe(companyName)+'-'+safe(departmentName)+'-'+year+'.xlsx');
+    saveNotice(approved?'Approved department budget downloaded.':'Annual Targets template downloaded.','success');
+   }catch(e){saveNotice(e.message||'Excel download failed.','error');}finally{if(button.isConnected&&!busy)button.disabled=false;}
+  }
+  $('annual-template-download').onclick=()=>downloadAnnual(false);
+  $('annual-approved-download').onclick=()=>downloadAnnual(true);
   // Keep the original number input for validation, accessibility, precision and persistence.
   // The overlay formats only its non-focused presentation; focusing reveals the exact value.
   const moneyDisplays=new Map();
@@ -428,7 +448,7 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
    fp('finance-preview').onclick=()=>calculateForecast(false);if(fp('finance-apply'))fp('finance-apply').onclick=()=>calculateForecast(true);
    if(previous)calculateForecast(false);panel.querySelectorAll('input').forEach(e=>e.oninput=()=>{if(previous||financingSource)forecastStale=true;});
   }
-  function setBusy(v){busy=v;f.querySelectorAll('button').forEach(b=>b.disabled=v);$('baseline-company').disabled=v;$('baseline-year').disabled=v;dept.disabled=v;}
+  function setBusy(v){busy=v;f.querySelectorAll('button').forEach(b=>b.disabled=v||(consolidated&&b.id.startsWith('annual-')&&b.id.endsWith('-download')));$('baseline-company').disabled=v;$('baseline-year').disabled=v;dept.disabled=v;}
   f.onsubmit=async e=>{
    e.preventDefault();
    if(busy)return;
@@ -477,7 +497,7 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   if($('baseline-submit'))$('baseline-submit').onclick=()=>action('submit',drafts);
   if($('baseline-approve'))$('baseline-approve').onclick=()=>action('approve',submitted);
   if($('baseline-return'))$('baseline-return').onclick=()=>action('return',submitted);
-  if(edit&&!consolidated&&state.kind==='department'&&window.ProjectBudgetCombined){const combined=document.createElement('section');combined.id='baseline-combined-import';editor.append(combined);window.ProjectBudgetCombined.mount(combined,{rpc,company:state.company,year:state.year,workspace:w,canCreateProject,onSaved:async()=>{dirty=false;await load();say('Department workbook drafts saved.');}});}
+  if(edit&&!consolidated&&state.kind==='department'&&window.ProjectBudgetCombined){const combined=document.createElement('section');combined.id='baseline-combined-import';editor.append(combined);window.ProjectBudgetCombined.mount(combined,{rpc,company:state.company,year:state.year,workspace:w,canCreateProject,initialDepartment:state.department,onSaved:async()=>{dirty=false;await load();say('Department workbook drafts saved.');}});}
  }
  async function load(){
   const controller=beginRead(),mark=++epoch;editor.replaceChildren();say('Loading annual budget…');
