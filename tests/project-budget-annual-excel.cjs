@@ -1,0 +1,23 @@
+const assert=require('node:assert/strict');
+const X=require('../vendor/exceljs-4.4.0.min.js');
+require('../project-budget-benchmarks.js');
+const A=require('../project-budget-annual-excel.js');
+require('../project-budget-combined.js');
+const cats=global.ProjectBudgetBenchmarks.items.map(c=>({...c,enabled:c.group!=='legacy',benchmark:c.key==='materials'?32.5:null}));
+const s={company:'A',department:'19',year:2027,companyName:'Test Company',departmentName:'Department A',workspace:{categories:cats}};
+const build=(rows=[],approved=false)=>A.build(X,{...s,rows,approved});
+(async()=>{
+ let b=build(),sh=b.getWorksheet('Annual Targets');assert.equal(sh.getCell('A1').value,'ANNUAL TARGETS TEMPLATE · 2027');assert.equal(sh.getCell('C5').value,null);
+ const mat=sh.getRows(5,sh.rowCount-4).find(r=>r.getCell(1).value==='Materials & Components');assert.equal(mat.getCell(2).value,.325);
+ sh.getCell('C5').value=1000000.01;mat.getCell(3).value=325000.23;
+ let cap=sh.getRows(5,sh.rowCount-4).find(r=>r.getCell(1).value==='New Asset Additions (CAPEX)');cap.getCell(3).value=12450;
+ let bytes=await b.xlsx.writeBuffer();b=new X.Workbook();await b.xlsx.load(bytes);
+ assert.equal(b.getWorksheet('Annual Targets').getCell('C5').value,1000000.01);
+ let parsed=global.ProjectBudgetCombined.read(b,s,s.workspace).rows;assert.equal(parsed.length,3);assert(parsed.some(r=>r.amount==='325000.23'));assert(parsed.some(r=>r.kind==='goal_capital'));
+ assert.throws(()=>A.parse(b,{...s,department:'20'},s.workspace),/current Annual Targets template/);
+ const rows=[{status:'approved',departmentId:'19',kind:'revenue',category:'revenue',month:'2027-01-01',amount:'1500000.01'}, {status:'draft',departmentId:'19',kind:'revenue',category:'revenue',month:'2027-02-01',amount:'7777'}, {status:'approved',departmentId:'20',kind:'revenue',category:'revenue',month:'2027-02-01',amount:'999999'}, {status:'approved',departmentId:'19',kind:'cost',category:'materials',month:'2027-01-01',amount:'400000.27'}, {status:'approved',departmentId:'19',kind:'cost',category:'custom_quantity_2082f98dc01e17e46774bb69cb298bc3',month:'2027-01-01',amount:'100.25',fundingBasis:'12030',financeRate:'10'}];
+ b=build(rows,true);sh=b.getWorksheet('Annual Targets');assert.equal(sh.getCell('C5').value,1500000.01);assert.equal(sh.getCell('D5').value,null);assert.equal(b.getWorksheet('Financing').getCell('B2').value,12030);assert.equal(b.getWorksheet('Scope').getCell('B8').value,3);
+ assert.throws(()=>A.parse(b,s,s.workspace),/approved exports cannot be imported/);assert.throws(()=>build(rows.filter(r=>r.status==='draft'),true),/No approved/);
+ bytes=await b.xlsx.writeBuffer();const reloaded=new X.Workbook();await reloaded.xlsx.load(bytes);assert.equal(reloaded.getWorksheet('Annual Targets').getCell('C5').value,1500000.01);
+ console.log('PASS monthly template XLSX round trip, exact decimals, approved-only scoped export, financing, CAPEX, approved export import denial and blank/no approval');
+})().catch(e=>{console.error(e);process.exit(1)});
