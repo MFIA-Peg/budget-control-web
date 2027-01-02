@@ -130,3 +130,7 @@ body:has(.annual-entry) .portal-brand-watermark{display:none!important}
 #budget-dashboard-scope .field input,#budget-dashboard-scope .field select,#budget-dashboard-scope .portal-dropdown__button{min-height:34px;padding-top:4px;padding-bottom:4px}
 .enterprise-secondary-scope{margin-bottom:10px}
 @media(max-width:560px){#budget-dashboard-scope .enterprise-primary-scope{grid-template-columns:1fr}}
+
+#nav .main-tabs>.back-to-dashboard{margin-left:auto;background:#edf4fa;color:#173b5e;border-color:#9cb5ca;font-weight:650}
+#budget-dashboard-scope.annual-entry>.grid{grid-template-columns:minmax(180px,360px) minmax(105px,150px) minmax(170px,320px);gap:8px 14px;align-items:end}
+@media(max-width:680px){#budget-dashboard-scope.annual-entry>.grid{grid-template-columns:repeat(auto-fit,minmax(min(100%,170px),1fr))}}

@@ -9,7 +9,7 @@ const finite=x=>x!=null&&x!==''&&Number.isFinite(Number(x));
 const chartSeries=[['target','#315b86','Target'],['budget','#09866c','Budget'],['actual','#c77920','Actual']];
 const chartLegend=series=>'<div class="enterprise-legend">'+series.map(([k,c,label])=>'<span><i style="background:'+c+'"></i>'+esc(label)+'</span>').join('')+'</div>';
 const chartTick=v=>new Intl.NumberFormat('en',{notation:'compact',maximumFractionDigits:1}).format(v);
-let prefs={year:yearNow(),company:'',department:'',project:'',companyChosen:false},importCompany='',readController=null;
+let prefs={year:yearNow(),company:'',department:'',project:'',companyChosen:false},importCompany='',readController=null,baselineLeave=()=>true;
 function cancel(){readController?.abort();readController=null;}
 function beginRead(){cancel();readController=new AbortController();return readController;}
 const unique=cs=>[...new Map((cs||[]).filter(uid).map(c=>[uid(c),c])).values()];
@@ -238,7 +238,7 @@ function coverageDetail(host,{rpc,companies}){
  }
  q('coverage-company').onchange=()=>load(true);q('coverage-year').onchange=()=>load(true);dept.onchange=()=>load(false);load(true);
 }
-function baseline(host,{rpc,companies,initial,canCreateProject=false}){
+function baseline(host,{rpc,companies,initial,canCreateProject=false,scopeHost,onScopeChange=()=>{}}){
  const cs=unique(companies),months=['Jan','Feb','Mar','Apr','May','Jun','Jul','Aug','Sep','Oct','Nov','Dec'];
  const requested=String(initial?.company??'');
  const state={company:cs.some(c=>uid(c)===requested)?requested:uid(cs[0]||{}),year:Number(initial?.year||prefs.year),kind:'department',department:String(initial?.department??'')};
@@ -246,8 +246,10 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
  const moneyFormat=new Intl.NumberFormat('en-US',{minimumFractionDigits:0,maximumFractionDigits:0});
  const amount=v=>v==null?'—':moneyFormat.format(v);
  const approveLabel={draft:'Draft',returned:'Returned',submitted:'Pending approval',approved:'Approved'};
- host.innerHTML='<section class="panel annual-entry"><h2>'+(state.kind==='department'?'Department Annual Budget':'Company Annual Budget')+'</h2><div class="grid"><label class="field">Company<select id="baseline-company">'+cs.map(c=>opt(uid(c),name(c),state.company)).join('')+'</select></label><label class="field">Financial year<input id="baseline-year" type="number" min="2000" max="2100" step="1" value="'+esc(state.year)+'"></label><label class="field" id="baseline-department-field"'+(state.kind==='company'?' hidden':'')+'>Department<select id="baseline-department"></select></label></div><p id="baseline-status" role="status" aria-live="polite"></p><div id="baseline-editor"></div></section>';
- const $=id=>host.querySelector('#'+id),status=$('baseline-status'),editor=$('baseline-editor'),dept=$('baseline-department');
+ const header='<h2>'+(state.kind==='department'?'Department Annual Budget':'Company Annual Budget')+'</h2><div class="grid"><label class="field">Company<select id="baseline-company">'+cs.map(c=>opt(uid(c),name(c),state.company)).join('')+'</select></label><label class="field">Financial year<input id="baseline-year" type="number" min="2000" max="2100" step="1" value="'+esc(state.year)+'"></label><label class="field" id="baseline-department-field"'+(state.kind==='company'?' hidden':'')+'>Department<select id="baseline-department"></select></label></div>';
+ if(scopeHost){scopeHost.hidden=false;scopeHost.innerHTML=header;}
+ host.innerHTML='<section class="panel annual-entry">'+(scopeHost?'':header)+'<p id="baseline-status" role="status" aria-live="polite"></p><div id="baseline-editor"></div></section>';
+ const $=id=>host.querySelector('#'+id)||scopeHost?.querySelector('#'+id),status=$('baseline-status'),editor=$('baseline-editor'),dept=$('baseline-department');
  const say=t=>{status.textContent=t;};
  const monthDate=i=>state.year+'-'+String(i+1).padStart(2,'0')+'-01';
  const matches=r=>String(r.departmentId??'')===state.department;
@@ -268,10 +270,12 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
 
  const canEditScope=w=>state.kind==='company'?!!(w.canFinance||w.canEditCompany):!!(w.canFinance||w.departments?.find(d=>String(d.id)===state.department)?.canEdit);
  function confirmDiscard(){return !dirty||confirm('Discard unsaved annual budget changes?');}
+ baselineLeave=()=>!editor.isConnected||(!busy&&confirmDiscard());
+ function syncScope(){if(prefs.company!==state.company){prefs.project='';prefs.department='';}prefs.company=state.company;prefs.companyChosen=true;prefs.year=state.year;prefs.project='';prefs.department=state.department==='__company__'?'':state.department;onScopeChange({...prefs});}
  function draw(w){
   const ds=w.departments||[];
   if(state.kind==='department'){
-   fillDepartments(ds,w);
+   fillDepartments(ds,w);syncScope();
    if(!state.department){editor.innerHTML='<p>Select the department whose annual budget you want to prepare.</p>';return;}
   }else state.department='';
   const consolidated=state.department==='__company__';
@@ -522,25 +526,14 @@ function baseline(host,{rpc,companies,initial,canCreateProject=false}){
   if(edit&&!consolidated&&state.kind==='department'&&window.ProjectBudgetCombined){const combined=document.createElement('section');combined.id='baseline-combined-import';editor.append(combined);window.ProjectBudgetCombined.mount(combined,{rpc,company:state.company,year:state.year,workspace:w,canCreateProject,initialDepartment:state.department,onSaved:async()=>{dirty=false;await load();say('Department workbook drafts saved.');}});}
  }
  async function load(){
-  const controller=beginRead(),mark=++epoch;editor.replaceChildren();say('Loading annual budget…');
+  const controller=beginRead(),mark=++epoch;syncScope();editor.replaceChildren();say('Loading annual budget…');
   try{const w=await rpc('project_budget_baseline_workspace',{p_company:state.company,p_year:state.year},controller.signal);if(!editor.isConnected||mark!==epoch)return false;workspace=w;say('');draw(w);return true;}
   catch(err){if(mark===epoch&&editor.isConnected&&!controller.signal.aborted){say(err.message||'Annual budget not available.');const retry=document.createElement('button');retry.textContent='Retry loading annual budget';retry.onclick=load;editor.append(retry);}return false;}
  }
  $('baseline-company').onchange=e=>{if(busy||!confirmDiscard()){e.target.value=state.company;return;}dirty=false;state.company=e.target.value;state.department='';workspace=null;seedDepartments();load();};
  $('baseline-year').onchange=e=>{const y=Number(e.target.value);if(busy||!Number.isInteger(y)||y<2000||y>2100||!confirmDiscard()){e.target.value=state.year;return;}dirty=false;state.year=y;workspace=null;load();};
- dept.onchange=e=>{if(busy||!confirmDiscard()){e.target.value=state.department;return;}dirty=false;state.department=e.target.value;if(workspace){say('');draw(workspace);}else say('Loading annual budget…');};
+ dept.onchange=e=>{if(busy||!confirmDiscard()){e.target.value=state.department;return;}dirty=false;state.department=e.target.value;syncScope();if(workspace){say('');draw(workspace);}else say('Loading annual budget…');};
  if(cs.length){seedDepartments();load();}else{say('No authorized companies were returned. Annual budget access must be checked.');$('baseline-company').disabled=true;dept.disabled=true;}
 }
-function register(host,{rpc,companies,openPlan}){
- const cs=unique(companies);host.innerHTML='<h3>Company, department and sales plans</h3><div class="grid"><label class="field">Financial year<input id="combined-register-year" type="number" min="2000" max="2100" value="'+prefs.year+'"></label><label class="field">Company<select id="combined-register-company">'+opt('','All authorized companies',prefs.company)+cs.map(c=>opt(uid(c),name(c),prefs.company)).join('')+'</select></label></div><div id="combined-register-plans" role="status"></div>';
- const y=host.querySelector('input'),sel=host.querySelector('select'),out=host.querySelector('#combined-register-plans');let tick=0;
- async function load(){const t=++tick,year=Number(y.value);if(!Number.isInteger(year)||year<2000||year>2100){out.textContent='Choose a valid year.';return;}
-  out.textContent='Loading authorized annual plans…';const controller=beginRead(),data=[];for(const c of cs.filter(c=>!sel.value||sel.value===uid(c))){if(!out.isConnected||tick!==t||controller.signal.aborted)return;const w=await rpc('project_budget_annual_workspace',{p_company:uid(c),p_year:year},controller.signal).catch(()=>null);if(!out.isConnected||tick!==t||controller.signal.aborted)return;const baseline=await rpc('project_budget_baseline_workspace',{p_company:uid(c),p_year:year},controller.signal).catch(()=>null);data.push({c,w,baseline});}if(!out.isConnected||tick!==t||controller.signal.aborted)return;
-  const rows=data.flatMap(({c,w,baseline})=>[...(w?.plans||[]),...(w?.directSalesPlans||w?.salesPlans||[])].map(r=>({c,w,r})).concat((baseline?.rows||[]).filter(r=>r.departmentId!=null).map(r=>({c,w:baseline,r:{...r,kind:'baseline_'+r.kind}}))));
-  const listed=[...new Map(rows.map(x=>[[uid(x.c),x.r.kind,x.r.id??x.r.reference??x.r.departmentId].join(':'),x])).values()];
-  out.innerHTML=(data.some(x=>!x.w)?'<p>Some annual plans could not be loaded.</p>':'')+(listed.length?'<div class="table"><table><thead><tr><th>Company</th><th>Plan</th><th>Department or reference</th><th>Status</th><th></th></tr></thead><tbody>'+listed.map(({c,w,r},i)=>'<tr><td>'+esc(name(c))+'</td><td>'+esc(({company_overhead:'Company G&A',department_overhead:'Department G&A',sales_revenue:'Direct Sales Revenue',sales_cost:'Direct Sales Cost',baseline_revenue:'Annual baseline · Revenue',baseline_cost:'Annual baseline · Cost'})[r.kind]||r.kind||'Direct Sales')+'</td><td>'+esc(r.reference||r.salesReference||w.departments?.find(d=>String(d.id)===String(r.departmentId))?.name||'Company-wide')+'</td><td>'+esc(r.status||'—')+'</td><td><button type="button" data-plan-open="'+i+'">Open</button></td></tr>').join('')+'</tbody></table></div>':'<p>No annual plans found in this scope.</p>');
-  out.querySelectorAll('[data-plan-open]').forEach(b=>b.onclick=()=>{const {c,r}=listed[Number(b.dataset.planOpen)];openPlan({company:uid(c),year,department:r.departmentId,tab:r.kind?.startsWith('baseline_')?'baseline':r.kind?.includes('sales')||r.salesReference?'sales':'overheads',planId:r.id});});
- }y.onchange=sel.onchange=load;load();
-}
-window.BudgetPortalNext={dashboard,actual,register,importAccess,baseline,coverageDetail,cancel,scope:()=>({...prefs})};
+window.BudgetPortalNext={dashboard,actual,importAccess,baseline,coverageDetail,cancel,canLeaveBaseline:()=>baselineLeave(),scope:()=>({...prefs})};
 })();
